@@ -54,6 +54,17 @@ class SigningTests(unittest.TestCase):
         self.answers["bundleIds/B1/bundleIdCapabilities"] = {"data": [{"attributes": {"capabilityType": "APP_GROUPS"}}]}
         asc_signing.require_app_groups("B1", "tw.x.app")
 
+    def test_the_app_without_sign_in_with_apple_fails(self):
+        self.answers["bundleIds/B1/bundleIdCapabilities"] = {"data": [{"attributes": {"capabilityType": "APP_GROUPS"}}]}
+        with self.assertRaises(asc_signing.ApiError) as e:
+            asc_signing.require_app_groups("B1", "tw.x.app", apple_sign_in=True)
+        self.assertIn("Sign in with Apple", str(e.exception))
+
+    def test_the_app_with_both_capabilities_passes(self):
+        self.answers["bundleIds/B1/bundleIdCapabilities"] = {"data": [{"attributes": {"capabilityType": "APP_GROUPS"}},
+                                                                      {"attributes": {"capabilityType": "APPLE_ID_AUTH"}}]}
+        asc_signing.require_app_groups("B1", "tw.x.app", apple_sign_in=True)
+
     def test_cleanup_deletes_both_profiles_then_the_certificate(self):
         for name in ("ASC_PROFILE_ID", "ASC_WIDGET_PROFILE_ID", "ASC_CERT_ID"):
             self.addCleanup(os.environ.pop, name, None)
@@ -71,6 +82,9 @@ class SigningTests(unittest.TestCase):
     def test_group_entitlements_match_project_yml(self):
         # project.yml: com.apple.security.application-groups: ['$(APP_GROUP_ID)'], APP_GROUP_ID = group.$(ETF_APP_BUNDLE_ID).
         self.assertEqual(asc_signing.group_entitlements("tw.x.app"), {"com.apple.security.application-groups": ["group.tw.x.app"]})
+        # The app adds com.apple.developer.applesignin: [Default].
+        self.assertEqual(asc_signing.app_entitlements("tw.x.app"), {"com.apple.security.application-groups": ["group.tw.x.app"],
+                                                                   "com.apple.developer.applesignin": ["Default"]})
 
     def test_written_check_options_and_entitlements(self):
         asc_signing.folder.mkdir(parents=True, exist_ok=True)
@@ -84,6 +98,8 @@ class SigningTests(unittest.TestCase):
         self.assertEqual((check["destination"], check["signingStyle"], check["teamID"]), ("export", "automatic", "TEAM1"))
         groups = plistlib.loads((asc_signing.folder / "app-group.entitlements").read_bytes())
         self.assertEqual(groups, {"com.apple.security.application-groups": ["group.tw.x.app"]})
+        app = plistlib.loads((asc_signing.folder / "app.entitlements").read_bytes())
+        self.assertEqual(app["com.apple.developer.applesignin"], ["Default"])
 
     def test_prepare_falls_back_to_cloud_signing_after_both_checks(self):
         asc_signing.folder.mkdir(parents=True, exist_ok=True)
@@ -94,7 +110,7 @@ class SigningTests(unittest.TestCase):
         self.answers[lookup + "tw.x.app"] = {"data": [{"id": "B1", "attributes": {"identifier": "tw.x.app", "seedId": "TEAM1"}}]}
         self.answers[lookup + "tw.x.app.widget"] = {"data": [{"id": "B2", "attributes": {"identifier": "tw.x.app.widget", "seedId": "TEAM1"}}]}
         groups = {"data": [{"attributes": {"capabilityType": "APP_GROUPS"}}]}
-        self.answers["bundleIds/B1/bundleIdCapabilities"] = groups
+        self.answers["bundleIds/B1/bundleIdCapabilities"] = {"data": groups["data"] + [{"attributes": {"capabilityType": "APPLE_ID_AUTH"}}]}
         self.answers["bundleIds/B2/bundleIdCapabilities"] = groups
         self.answers["certificates?limit=200"] = {"data": []}
         self.answers[("POST", "certificates")] = asc_signing.ApiError("App Store Connect POST certificates: HTTP 409.")

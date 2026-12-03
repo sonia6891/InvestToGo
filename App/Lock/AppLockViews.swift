@@ -31,7 +31,7 @@ struct AppLockScreen: View {
             Spacer(minLength: 8)
             SkinStage(size: 80) { SkinImage(.heroDollar).padding(16) }
                 .accessibilityHidden(true)
-            Text("投資袋著走").skinFont(.title(22)).foregroundStyle(skin.color(\.ink))
+            Text("ETF 袋著走").skinFont(.title(22)).foregroundStyle(skin.color(\.ink))
                 .padding(.top, 10)
                 .accessibilityAddTraits(.isHeader)
             PasscodePanel(prompt: prompt, message: shownMessage, warning: warning || blocked, filled: code.count, shakes: shakes,
@@ -574,7 +574,7 @@ struct LockFlowSheet: View {
 
     private func useBiometry() {
         Task {
-            switch await lock.biometricCheck(reason: "關閉投資袋著走的 App 上鎖") {
+            switch await lock.biometricCheck(reason: "關閉 ETF 袋著走的 App 上鎖") {
             case .success:
                 lock.turnOff()
                 onNote(nil)

@@ -92,12 +92,16 @@ def find_bundle(identifier: str) -> tuple[str, str]:
     return found[0]["id"], found[0]["attributes"]["seedId"]
 
 
-def require_app_groups(resource_id: str, identifier: str) -> None:
-    """ApiError unless the Bundle ID has the App Groups capability (the widget shares the app's data through one)."""
+def require_app_groups(resource_id: str, identifier: str, apple_sign_in: bool = False) -> None:
+    """ApiError unless the Bundle ID has the App Groups capability (the widget shares the app's data through one) and,
+    for the app (`apple_sign_in`), Sign in with Apple (帳號登入, 2026-12-04 design)."""
     capabilities = call("GET", f"bundleIds/{resource_id}/bundleIdCapabilities")["data"]
-    if not any(c["attributes"].get("capabilityType") == "APP_GROUPS" for c in capabilities):
+    types = {c["attributes"].get("capabilityType") for c in capabilities}
+    if "APP_GROUPS" not in types:
         main = identifier[:-len(".widget")] if identifier.endswith(".widget") else identifier
         raise ApiError(f"Bundle ID {identifier} 沒有開啟 App Groups；請在開發者網站開啟並指定 group.{main}。")
+    if apple_sign_in and "APPLE_ID_AUTH" not in types:
+        raise ApiError(f"Bundle ID {identifier} 沒有開啟 Sign in with Apple；請在開發者網站的 Identifiers 開啟它（選 Enable as a primary App ID）。")
 
 
 def make_profile(bundle_resource_id: str, cert_id: str, name: str) -> tuple[str, str]:
@@ -139,9 +143,17 @@ def write_check_options() -> None:
     print("Wrote the local export options (destination=export).")
 
 
+def app_entitlements(bundle: str) -> dict:
+    """What project.yml puts in Support/ETFToGo.entitlements: the App Group and Sign in with Apple (the widget has
+    only the App Group)."""
+    return {**group_entitlements(bundle), "com.apple.developer.applesignin": ["Default"]}
+
+
 def write_entitlements() -> None:
-    (folder / "app-group.entitlements").write_bytes(plistlib.dumps(group_entitlements(os.environ["ETF_BUNDLE_ID"])))
-    print(f"Wrote the App Group entitlements (group.{os.environ['ETF_BUNDLE_ID']}).")
+    bundle = os.environ["ETF_BUNDLE_ID"]
+    (folder / "app-group.entitlements").write_bytes(plistlib.dumps(group_entitlements(bundle)))
+    (folder / "app.entitlements").write_bytes(plistlib.dumps(app_entitlements(bundle)))
+    print(f"Wrote the widget's (group.{bundle}) and the app's (group.{bundle}, Sign in with Apple) entitlements.")
 
 
 def prepare() -> None:
@@ -150,7 +162,7 @@ def prepare() -> None:
     # Both ids and their App Groups are checked before anything is created, so a missing portal step costs nothing.
     bundle_id, team = find_bundle(bundle)
     widget_id, _ = find_bundle(widget)
-    require_app_groups(bundle_id, bundle)
+    require_app_groups(bundle_id, bundle, apple_sign_in=True)
     require_app_groups(widget_id, widget)
 
     # What the account already holds: the distribution certificate limit is per team.

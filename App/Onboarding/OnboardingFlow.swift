@@ -72,6 +72,8 @@ struct FirstLaunchView: View {
     /// 0 is the splash; 1–4 the onboarding pages.
     @State private var page: Int
     @Environment(\.motionReduced) private var reduceMotion
+    /// 帳號登入 (2026-12-04 design) comes between the splash and the onboarding pages.
+    @ObservedObject private var account = AccountStore.shared
 
     init(start: OnboardingStart, play: OpeningPlay = .still, onPastSplash: @escaping () -> Void = {}, onFinish: @escaping () -> Void) {
         self.onFinish = onFinish
@@ -88,11 +90,20 @@ struct FirstLaunchView: View {
             if page == 0 {
                 SplashView(play: play) { withAnimation(.easeOut(duration: reduceMotion ? 0.2 : 0.35)) { page = 1 } }
                     .transition(.opacity)
+            } else if account.phase != .ready {
+                AccountGate()
+                    .transition(.opacity)
+                    .onAppear(perform: onPastSplash)
             } else {
                 OnboardingFlow(page: $page, onFinish: onFinish)
                     .transition(.opacity)
                     .onAppear(perform: onPastSplash)
             }
+        }
+        // A new phone signing in to an account that has finished onboarding elsewhere: its settings came back with the
+        // records (`onboarded` among them), so it goes straight on to the lobby.
+        .onChange(of: account.phase) { _, value in
+            if value == .ready, page > 0, UserDefaults.standard.bool(forKey: Onboarding.doneKey) { onFinish() }
         }
     }
 }
@@ -343,10 +354,11 @@ struct OnboardingFlow: View {
 
     // MARK: 4 Start
 
-    /// No sign-in exists yet, so there are no sign-in buttons (ruling R32): one 「開始」 and where the data lives.
+    /// Signed in already (the sign-in screen comes before these pages, 2026-12-04 design): one 「開始」 and where the
+    /// data lives.
     private var loginPage: some View {
         VStack(alignment: .leading, spacing: 18) {
-            heading(4, "準備好了", "資料先存在這支 iPhone，登入功能即將開放")
+            heading(4, "準備好了", "已登入，持股與紀錄會自動備份到雲端")
             SkinStage(size: 160) { SkinImage(.pocketIcon).padding(30) }
                 .accessibilityHidden(true)
                 .frame(maxWidth: .infinity)
@@ -354,21 +366,12 @@ struct OnboardingFlow: View {
                 .buttonStyle(SkinButtonStyle(primary: true))
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("onboarding-start")
-            // Skipping is not a confirmation: no sound or haptic (ruling R28).
-            Button(action: { finish(confirm: false) }) {
-                Text("稍後再說").skinFont(.title(15)).foregroundStyle(skin.color(\.sub))
-                    .frame(minWidth: 120, minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-            .accessibilityIdentifier("login-later")
         }
     }
 
     // MARK: Finish
 
-    /// 開始 (with the skin's confirm sound and haptic) and 稍後再說 (silent) both lead to the lobby; sign-in is planned
-    /// separately (2026-11-11 文件).
+    /// 開始 (with the skin's confirm sound and haptic) leads to the lobby.
     private func finish(confirm: Bool) {
         let defaults = UserDefaults.standard
         if let amount { defaults.set(amount, forKey: Onboarding.monthlyKey) }

@@ -19,6 +19,8 @@ import UserNotifications
         // Nothing is written from records that are locked or failed to read (a damaged file): the widget keeps its streak.
         WidgetSync.shared.locked = WidgetSync.locked(by: store)
         store.onCommit = { WidgetSync.shared.sync($0) }
+        // 雲端同步 (2026-12-04 design): every save of the records, the alerts and the settings is followed from here.
+        CloudSync.shared.attach(store)
         Onboarding.reset(args)
         ReportSettings.reset(args)
         LobbyShownStore.reset(args)
@@ -80,6 +82,8 @@ struct LaunchGate: View {
     @Environment(\.motionReduced) private var reduceMotion
     @Environment(\.scenePhase) private var phase
     @ObservedObject private var lock = AppLock.shared
+    /// 帳號登入 (2026-12-04 design): the app is used only once the account is ready (signed in, first sync done).
+    @ObservedObject private var account = AccountStore.shared
     /// Decided once per launch, so finishing the flow is what leaves it (also when a screenshot forced it open).
     @State private var start: OnboardingStart?
     /// How the opening plays at this launch, decided once with `start`.
@@ -101,7 +105,7 @@ struct LaunchGate: View {
     /// turns true the day of use is counted and, on an eligible day, the rating sheet waits for a free moment
     /// (`ReviewPrompt`); turning false cancels the wait.
     private var reviewReady: Bool {
-        phase == .active && !opening && start == nil && lock.lobbyReleased && !lock.locked && !lock.covered
+        phase == .active && !opening && start == nil && lock.lobbyReleased && !lock.locked && !lock.covered && account.phase == .ready
     }
 
     init() {
@@ -133,7 +137,12 @@ struct LaunchGate: View {
                 }
                 .transition(.opacity)
             } else if lock.lobbyReleased {
-                RootView().transition(.opacity)
+                // Signed out (the sign-in expired, 登出, the account deleted): the sign-in screen, the records kept.
+                if account.phase == .ready {
+                    RootView().transition(.opacity)
+                } else {
+                    AccountGate().transition(.opacity)
+                }
             } else {
                 // Until the cold launch is decided and, with the lock on, passed: the cover, never the lobby.
                 LockCover()
@@ -287,6 +296,8 @@ struct RootView: View {
             // 口袋會員前 7 天全開: judged again on every return, wherever the app is (not only over the lobby), so the
             // tools close at the end on any screen.
             MembershipStore.shared.refreshOpen()
+            // 雲端同步: another phone's changes are fetched on the way back (at most every 30 seconds).
+            await CloudSync.shared.returned()
             guard !ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }
             store.live.start()
             await store.followMarket()
@@ -296,10 +307,10 @@ struct RootView: View {
         }
         // Rebuilt from the records, so logging a DCA (or deleting it) and a new month change what is pending.
         .task(id: reminderInputs) { if !store.recordsLocked && !store.readFailed { await DCAReminders.sync(reminderInputs) } }
-        .onChange(of: phase) { _, value in if value == .background { store.live.stop(); PriceAlertMonitor.scheduleNext() } }
+        .onChange(of: phase) { _, value in if value == .background { store.live.stop(); PriceAlertMonitor.scheduleNext(); CloudSync.shared.leaving() } }
         // Locked records are empty, not gone: the reminders already scheduled stay until they can be read.
         .task(id: store.data.dividends.map(\.id)) { if !store.recordsLocked { await DividendReminders.syncIfEnabled(store.data.dividends) } }
-        .alert("投資袋著走", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) { Button("知道了", role: .cancel) { store.message = nil } } message: { Text(store.message ?? "") }
+        .alert("ETF 袋著走", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) { Button("知道了", role: .cancel) { store.message = nil } } message: { Text(store.message ?? "") }
     }
 
     /// LEVEL×UP, when one is due and the lobby is the screen in front (spec 5.4): never over a feature screen, where it

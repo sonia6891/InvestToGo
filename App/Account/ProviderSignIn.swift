@@ -1,0 +1,113 @@
+import AuthenticationServices
+import UIKit
+
+/// The window the system's sign-in sheets come up over.
+@MainActor enum SignInAnchor {
+    static func window() -> UIWindow {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        return windows.first { $0.isKeyWindow } ?? windows.first ?? UIWindow()
+    }
+}
+
+/// What Sign in with Apple gave back.
+struct AppleCredential {
+    let idToken: String
+    /// A one-time code, good for five minutes: deleting the account sends it so Apple's authorisation is revoked.
+    let authorizationCode: String?
+    let rawNonce: String
+}
+
+/// Sign in with Apple through `ASAuthorizationController`, as one async call. Used to delete the account (a fresh
+/// authorisation code is needed to revoke it); the sign-in screen uses the system's own button.
+final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private var continuation: CheckedContinuation<AppleCredential, Error>?
+    private var nonce = ""
+    /// Kept alive while the sheet is up.
+    private static var running: AppleSignIn?
+
+    @MainActor static func request() async throws -> AppleCredential {
+        let helper = AppleSignIn()
+        running = helper
+        defer { running = nil }
+        return try await withCheckedThrowingContinuation { continuation in
+            helper.continuation = continuation
+            helper.nonce = AuthCrypto.randomString(length: 32)
+            let request = ASAuthorizationAppleIDProvider().createRequest()
+            request.requestedScopes = [.email]
+            request.nonce = AuthCrypto.sha256Hex(helper.nonce)
+            let controller = ASAuthorizationController(authorizationRequests: [request])
+            controller.delegate = helper
+            controller.presentationContextProvider = helper
+            controller.performRequests()
+        }
+    }
+
+    /// The credential the sign-in button's completion gave, checked and read.
+    static func read(_ authorization: ASAuthorization, nonce: String) throws -> AppleCredential {
+        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let tokenData = credential.identityToken, let token = String(data: tokenData, encoding: .utf8) else {
+            throw AuthError.refused("Apple 沒有回傳登入憑證")
+        }
+        let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+        return AppleCredential(idToken: token, authorizationCode: code, rawNonce: nonce)
+    }
+
+    /// An error from the Apple sheet: closing it is `cancelled`, so nothing is said.
+    static func mapped(_ error: Error) -> Error {
+        if let error = error as? ASAuthorizationError, error.code == .canceled { return AuthError.cancelled }
+        if (error as NSError).domain == NSURLErrorDomain { return AuthError.offline }
+        return AuthError.refused(error.localizedDescription)
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        do { continuation?.resume(returning: try Self.read(authorization, nonce: nonce)) } catch { continuation?.resume(throwing: error) }
+        continuation = nil
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        continuation?.resume(throwing: Self.mapped(error))
+        continuation = nil
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        MainActor.assumeIsolated { SignInAnchor.window() }
+    }
+}
+
+/// Google through Supabase's own sign-in page in the system's web sheet (no Google SDK), with PKCE: the page sends
+/// back a one-time code to `etftogo://auth-callback`, exchanged with the verifier only this phone has.
+final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private static var running: GoogleSignIn?
+    private var session: ASWebAuthenticationSession?
+
+    @MainActor static func start() async throws -> AuthSession {
+        let verifier = AuthCrypto.randomString(length: 64)
+        let url = AuthAPI.googleURL(challenge: AuthCrypto.challenge(verifier))
+        let helper = GoogleSignIn()
+        running = helper
+        defer { running = nil }
+        let callback: URL = try await withCheckedThrowingContinuation { continuation in
+            let session = ASWebAuthenticationSession(url: url, callback: .customScheme(CloudConfig.callbackScheme)) { url, error in
+                if let url { continuation.resume(returning: url); return }
+                if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
+                    continuation.resume(throwing: AuthError.cancelled)
+                } else {
+                    continuation.resume(throwing: error.map { ($0 as NSError).domain == NSURLErrorDomain ? AuthError.offline : AuthError.refused($0.localizedDescription) } ?? AuthError.cancelled)
+                }
+            }
+            session.presentationContextProvider = helper
+            helper.session = session
+            if !session.start() { continuation.resume(throwing: AuthError.refused("無法開啟 Google 登入頁")) }
+        }
+        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty else {
+            let said = items.first { $0.name == "error_description" }?.value ?? items.first { $0.name == "error" }?.value
+            throw AuthError.refused(said ?? "Google 沒有回傳登入憑證")
+        }
+        return try await AuthAPI.exchangeCode(code, verifier: verifier)
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated { SignInAnchor.window() }
+    }
+}

@@ -14,7 +14,7 @@ on:
       app_name:
         description: App name to set in App Store Connect (blank keeps it)
         required: false
-        default: 投資袋著走
+        default: ETF 袋著走
       build:
         description: Build number to hand to testers when not uploading (blank for the newest)
         required: false
@@ -129,12 +129,14 @@ jobs:
             # widget, then the app.
             "$RUNNER_TEMP/asc-venv/bin/python" Scripts/asc_signing.py entitlements
             ENTITLEMENTS="$RUNNER_TEMP/etf-signing/app-group.entitlements"
+            # The app's add Sign in with Apple (帳號登入); the widget has only the App Group.
+            APP_ENTITLEMENTS="$RUNNER_TEMP/etf-signing/app.entitlements"
             for framework in "$APP_DIR"/Frameworks/*.framework; do
               codesign -f -s - "$framework"
             done
             codesign -f -s - --entitlements "$ENTITLEMENTS" "$APPEX_DIR"
-            codesign -f -s - --entitlements "$ENTITLEMENTS" "$APP_DIR"
-            echo "Signed the widget and the app ad hoc with group.$ETF_BUNDLE_ID for the export to carry"
+            codesign -f -s - --entitlements "$APP_ENTITLEMENTS" "$APP_DIR"
+            echo "Signed the widget and the app ad hoc with group.$ETF_BUNDLE_ID (and Sign in with Apple in the app) for the export to carry"
           fi
           python3 -c "import plistlib; from pathlib import Path; p=plistlib.loads(Path('build/ETFToGo.xcarchive/Products/Applications/ETFToGo.app/Info.plist').read_bytes()); assert p['UIDeviceFamily']==[1], p['UIDeviceFamily']; print('Verified iPhone-only archive', p['CFBundleShortVersionString'], p['CFBundleVersion'])"
           # The 連續定投 widget rides in the app: <id>.widget, the app's build number, and the App Group in both.
@@ -178,6 +180,10 @@ jobs:
             grep -qF "group.$ETF_BUNDLE_ID" <<<"$ENT" || { echo "::error::The exported $(basename "$bundle") lacks the App Group group.$ETF_BUNDLE_ID"; exit 1; }
             echo "Verified group.$ETF_BUNDLE_ID in the exported $(basename "$bundle")"
           done
+          # 帳號登入: without Sign in with Apple in the app, Apple's sign-in sheet fails on every phone.
+          APP_ENT=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null || true)
+          grep -qF "com.apple.developer.applesignin" <<<"$APP_ENT" || { echo "::error::The exported app lacks Sign in with Apple (com.apple.developer.applesignin)"; exit 1; }
+          echo "Verified Sign in with Apple in the exported app"
           # No ad hoc signature may survive the export (the cloud path signs ad hoc before it), and the whole app verifies.
           for code in "$APP" "$APPEX" "$APP"/Frameworks/*.framework; do
             INFO=$(codesign -dv "$code" 2>&1 || true)

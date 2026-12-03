@@ -816,13 +816,13 @@ final class ETFToGoUITests: XCTestCase {
         waitSelected(day)
         sleep(1); capture(app, "onboarding-3")
         onboardingNext(app)
-        // Page 4: one 「開始」 and where the data lives; no sign-in buttons until sign-in exists (ruling R32).
+        // Page 4: one 「開始」 and where the data lives. Signing in came before the pages (2026-12-04 design), so
+        // there is nothing to skip and no sign-in button here.
         let start = app.buttons["onboarding-start"]
         XCTAssertTrue(start.waitForExistence(timeout: 5), "Page 4 offers 開始")
         XCTAssertEqual(start.label, "開始")
-        XCTAssertTrue(app.buttons["login-later"].exists, "稍後再說 is still there, silent")
-        for button in ["login-apple", "login-google", "login-email"] { XCTAssertFalse(app.buttons[button].exists, "\(button) is gone") }
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '資料先存在這支 iPhone，登入功能即將開放'")).firstMatch.exists, "Says where the data lives")
+        for button in ["login-later", "login-apple", "login-google", "login-email"] { XCTAssertFalse(app.buttons[button].exists, "\(button) is gone") }
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '已登入，持股與紀錄會自動備份到雲端'")).firstMatch.exists, "Says where the data lives")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '同意服務條款'")).firstMatch.exists, "No terms line")
         sleep(1); capture(app, "onboarding-4-start")
         start.tap()
@@ -832,6 +832,33 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "The next launch goes straight to the lobby")
         XCTAssertFalse(app.buttons["splash"].exists, "No splash once onboarded")
         XCTAssertFalse(app.buttons["habit-dca"].exists, "No onboarding once onboarded")
+    }
+
+    /// 帳號登入 (2026-12-04 design): signed out, the app opens on the sign-in screen with no way past it but signing in.
+    /// The simulated account signs in at once; the first sync with an empty phone and an empty (in-memory) cloud asks
+    /// nothing; 設定 › 帳號與雲端備份 shows the account; 登出 (keeping the records) goes back to the sign-in screen.
+    func testSignInGateAndAccountPage() {
+        let app = launch(["--signed-out"])
+        let apple = app.buttons["login-apple"]
+        XCTAssertTrue(apple.waitForExistence(timeout: 10), "Signed out, the sign-in screen comes first")
+        XCTAssertTrue(app.buttons["login-google"].exists)
+        XCTAssertFalse(app.buttons["lobby-find"].exists, "No lobby before signing in")
+        XCTAssertFalse(app.buttons["login-later"].exists, "Nothing to skip")
+        sleep(1); capture(app, "sign-in")
+        apple.tap()
+        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "Signed in and synced: the lobby")
+
+        app.terminate(); app.launchArguments = ["--ui-testing", "--skip-onboarding", "--open", "account"]; app.launch()
+        let card = app.descendants(matching: .any)["account-card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "設定 › 帳號與雲端備份 opens")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Apple'")).firstMatch.exists, "Signed in with Apple")
+        XCTAssertTrue(app.buttons["account-delete"].exists, "刪除帳號 is on the page")
+        sleep(1); capture(app, "account")
+        app.buttons["account-sign-out"].tap()
+        let keep = app.buttons["保留資料並登出"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5), "登出 asks whether to keep the records")
+        keep.tap()
+        XCTAssertTrue(app.buttons["login-apple"].waitForExistence(timeout: 10), "Signed out: back on the sign-in screen")
     }
 
     /// 開場動畫: a later launch forced to play it (`--opening`) offers 略過, which goes straight to the lobby.
@@ -1506,7 +1533,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 10), "隱私與安全 has 「傳送匿名使用統計」")
         for _ in 0..<6 where !(toggle.exists && toggle.isHittable) { app.swipeUp() }
         XCTAssertEqual(toggle.value as? String, "1", "On by default")
-        XCTAssertTrue(app.staticTexts["只傳匿名安裝碼、平台、App 版本、地區與開啟時間，每天最多一次；持股、金額與交易紀錄永遠不會上傳。"].exists, "It says what is sent")
+        XCTAssertTrue(app.staticTexts["只傳匿名安裝碼、平台、App 版本、地區與開啟時間，每天最多一次；持股、金額與交易紀錄不會放進使用統計，也不會和你的帳號連結。"].exists, "It says what is sent")
         sleep(1); capture(app, "usage-stats-settings")
     }
 }

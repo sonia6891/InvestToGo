@@ -5,6 +5,8 @@ import Charts
 enum AppRoute: Hashable {
     case feature(Feature), dcaHistory
     case overview, monthDividends(next: Bool), notices, settings, sources, privacy, about
+    /// 設定 › 帳號與雲端備份 (2026-12-04 design).
+    case account
     case recentDividends, yearDividends, dividendDetail(UUID), dividendForm(id: UUID?, symbol: String?, officialEx: String?, holding: UUID? = nil), dividendDone(UUID)
     case holdingDetail(UUID), holdingForm(id: UUID?, symbol: String?), tradeForm
     case watchlist, basis(String), dexCard(String)
@@ -37,6 +39,7 @@ struct RouteView: View {
         case .settings: SettingsView()
         case .sources: SourcesView()
         case .privacy: PrivacyView()
+        case .account: AccountView()
         case .about: AboutView()
         case .recentDividends: RecentDividendsView()
         case .yearDividends: YearDividendsView()
@@ -341,15 +344,19 @@ struct SettingsView: View {
             .onChange(of: netValue) { _, _ in store.objectWillChange.send() }
             .onAppear { feeRates = SellCosts.rates() }
             Card(padding: 12) {
+                link("person.crop.circle.fill", Palette.blue, "帳號與雲端備份", AccountStore.shared.session.map { "已用 \($0.providerName) 登入・自動同步" } ?? "未登入", .account)
+            }
+            .accessibilityIdentifier("settings-account")
+            Card(padding: 12) {
                 link("cylinder.split.1x2.fill", Palette.blue, "資料更新", "報價、配息與 ETF 名單的更新狀態", .sources)
                 Divider()
-                link("icloud.and.arrow.up.fill", Palette.teal, "資料備份與還原", "本地匯出・匯入", .backup)
+                link("square.and.arrow.down.fill", Palette.teal, "資料備份與還原", "匯出・匯入備份檔", .backup)
                 Divider()
                 link("key.fill", Palette.purple, "富果行情連線", "使用你自己的 API Key", .connection)
                 Divider()
                 link("checkmark.shield.fill", Palette.green, "隱私與安全", "App 上鎖・資料存放與金鑰保存", .privacy)
                 Divider()
-                link("info.circle.fill", Palette.deepBlue, "關於 投資袋著走", "版本・使用說明", .about)
+                link("info.circle.fill", Palette.deepBlue, "關於 ETF 袋著走", "版本・使用說明", .about)
             }
         }
         .navigationTitle("設定").navigationBarTitleDisplayMode(.inline)
@@ -461,7 +468,12 @@ struct SourcesView: View {
 struct PrivacyView: View {
     var body: some View {
         Page {
-            Card { Text("資料存放").font(.headline).foregroundStyle(Palette.ink); Text("持有、配息與交易紀錄只存在這支 iPhone 的 App 資料夾，可在「資料備份與還原」匯出；下方的當機回報不含這些紀錄。").font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6) }
+            Card {
+                Text("資料存放").font(.headline).foregroundStyle(Palette.ink)
+                Text("持有、配息與交易紀錄存在這支 iPhone，並備份到你登入的帳號（雲端備份，存放在 Supabase 的伺服器，傳輸全程加密），換手機登入同一個帳號就會回來；也可在「資料備份與還原」另外匯出。富果金鑰與 App 上鎖密碼不會離開這支手機。下方的當機回報不含這些紀錄。")
+                    .font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6)
+                NavigationLink("帳號與雲端備份", value: AppRoute.account).font(.subheadline.bold()).padding(.top, 6)
+            }
             // Release builds report crashes and load failures to Sentry (Task 14); the privacy manifest declares
             // CrashData and OtherDiagnosticData, and this card says the same in words (final review I4).
             Card {
@@ -500,7 +512,7 @@ struct UsageStatsSettingsCard: View {
                 .labelsHidden().tint(Palette.blue)
                 .accessibilityIdentifier("usage-stats-toggle")
             }
-            Text("只傳匿名安裝碼、平台、App 版本、地區與開啟時間，每天最多一次；持股、金額與交易紀錄永遠不會上傳。")
+            Text("只傳匿名安裝碼、平台、App 版本、地區與開啟時間，每天最多一次；持股、金額與交易紀錄不會放進使用統計，也不會和你的帳號連結。")
                 .font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6)
         }
     }
@@ -512,7 +524,7 @@ struct AboutView: View {
             Card {
                 VStack(spacing: 8) {
                     Image("Pocket").resizable().scaledToFit().frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 18))
-                    Text("投資袋著走").font(.title3.bold()).foregroundStyle(Palette.ink)
+                    Text("ETF 袋著走").font(.title3.bold()).foregroundStyle(Palette.ink)
                     Text("版本 \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")").font(.caption).foregroundStyle(Palette.muted)
                 }.frame(maxWidth: .infinity)
             }
@@ -527,6 +539,6 @@ struct AboutView: View {
                 }.font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6)
             }
         }
-        .navigationTitle("關於 投資袋著走").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("關於 ETF 袋著走").navigationBarTitleDisplayMode(.inline)
     }
 }

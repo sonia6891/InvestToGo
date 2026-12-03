@@ -41,6 +41,28 @@
 <key>NSPrivacyCollectedDataTypeTracking</key><false/>
 <key>NSPrivacyCollectedDataTypePurposes</key><array><string>NSPrivacyCollectedDataTypePurposeAnalytics</string></array>
 </dict>
+<!-- 帳號登入與雲端同步 (2026-12-04 design, App/Account): signing in with Apple or Google gives an account id and an
+     e-mail address (Apple's private relay when the person hides theirs); the records (holdings, trades, dividends, price
+     alerts, game progress, settings) are kept in the cloud under that account. Linked to the person, for the app's own
+     function only (backup and moving to a new phone): never for tracking, advertising or analytics. -->
+<dict>
+<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeUserID</string>
+<key>NSPrivacyCollectedDataTypeLinked</key><true/>
+<key>NSPrivacyCollectedDataTypeTracking</key><false/>
+<key>NSPrivacyCollectedDataTypePurposes</key><array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+<dict>
+<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeEmailAddress</string>
+<key>NSPrivacyCollectedDataTypeLinked</key><true/>
+<key>NSPrivacyCollectedDataTypeTracking</key><false/>
+<key>NSPrivacyCollectedDataTypePurposes</key><array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+<dict>
+<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeOtherFinancialInfo</string>
+<key>NSPrivacyCollectedDataTypeLinked</key><true/>
+<key>NSPrivacyCollectedDataTypeTracking</key><false/>
+<key>NSPrivacyCollectedDataTypePurposes</key><array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
 </array>
 <!-- The app's own @AppStorage/UserDefaults, and Sentry's required-reason APIs: it is linked statically, so its own
      privacy manifest is not shipped and its reasons are declared here. -->

@@ -538,6 +538,19 @@ import SwiftUI
             try Data(contentsOf: url).write(to: directory.appendingPathComponent("before-import-\(UUID().uuidString).json"), options: [.atomic, .completeFileProtection])
         }
     }
+    /// 雲端同步's first sign-in: the copy about to be replaced (this phone's, or the cloud's), saved in the same
+    /// recovery folder as a backup file that 匯入 reads, 到價提醒 included.
+    func saveRecoveryCopy(_ records: Portfolio, label: String) throws {
+        let directory = url.deletingLastPathComponent().appendingPathComponent("Recovery")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(records).write(to: directory.appendingPathComponent("before-\(label)-\(UUID().uuidString).json"), options: [.atomic, .completeFileProtection])
+    }
+    /// 登出 or 刪除帳號 with 「清除這支手機的資料」: the records and the alerts emptied (caches go with them).
+    func clearAll() throws {
+        try commit(Portfolio())
+        if !alerts.isEmpty { try saveAlerts([]) }
+        LobbyShownStore().reset()
+    }
     /// `automatic` (at launch) skips the three requests when today's list is already on the device; the 立即更新 buttons always fetch.
     func refreshCatalog(automatic: Bool = false) async {
         await ensureSideFiles()

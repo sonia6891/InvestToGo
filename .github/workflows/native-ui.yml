@@ -170,7 +170,7 @@ jobs:
           # setting resolves to the whole DSN (`//` and `@` intact).
           python3 -c "import plistlib; from pathlib import Path; p=plistlib.loads(Path('build/DerivedData/Build/Products/Debug-iphonesimulator/ETFToGo.app/Info.plist').read_bytes()); assert p.get('SentryDSN', None) == '', repr(p.get('SentryDSN', None)); print('Verified empty SentryDSN in Debug')"
           # App 上鎖: Face ID asks with this line (2026-11-22 design).
-          python3 -c "import plistlib; from pathlib import Path; p=plistlib.loads(Path('build/DerivedData/Build/Products/Debug-iphonesimulator/ETFToGo.app/Info.plist').read_bytes()); assert p.get('NSFaceIDUsageDescription') == '用 Face ID 解鎖投資袋著走', repr(p.get('NSFaceIDUsageDescription')); print('Verified NSFaceIDUsageDescription')"
+          python3 -c "import plistlib; from pathlib import Path; p=plistlib.loads(Path('build/DerivedData/Build/Products/Debug-iphonesimulator/ETFToGo.app/Info.plist').read_bytes()); assert p.get('NSFaceIDUsageDescription') == '用 Face ID 解鎖 ETF 袋著走', repr(p.get('NSFaceIDUsageDescription')); print('Verified NSFaceIDUsageDescription')"
           # -target, not -scheme (the two are exclusive): one target, so the first SENTRY_DSN line is the app's.
           xcodebuild -showBuildSettings -project ETFToGo.xcodeproj -target ETFToGo -configuration Release -sdk iphonesimulator > build/release-settings.txt
           RELEASE_DSN=$(sed -n 's/^ *SENTRY_DSN = //p' build/release-settings.txt | head -n 1)

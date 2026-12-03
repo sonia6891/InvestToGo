@@ -178,7 +178,7 @@ struct WorkstationTransport: UsageTransport {
 /// Queues and sends the events. Every dependency is injected, so tests never touch the network, the real defaults or
 /// the clock.
 actor UsageReporter {
-    /// 投資袋著走's product id in the workstation.
+    /// ETF 袋著走's product id in the workstation.
     static let productID = "94265929d4b69a431c5a"
     static let enabledKey = "usageStats.on"
     static let firstOpenKey = "usageStats.firstOpenQueued"
