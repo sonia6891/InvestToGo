@@ -47,7 +47,7 @@ FONTS = ROOT / "App" / "Resources" / "Fonts"
 FULL_FONTS_COMMIT = "a5573d2"
 TOTAL_LIMIT = 4_000_000
 # How many characters of Scripts/common-chars.txt are kept on top of the app's own text.
-INSURANCE = 550
+INSURANCE = 500
 
 # The full fonts the subsets are made from: where they came from (ruling R7), their version string (name ID 5) and the
 # sha256 of the file in FULL_FONTS_COMMIT. Task 2 did not record the exact download URL of each file, so `source` is
