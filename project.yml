@@ -54,6 +54,8 @@ targets:
         # not the generated white: a slow cold start never shows a blank white screen.
         UILaunchScreen:
           UIColorName: LaunchBackground
+        # ProMotion: without it iPhone caps the app's own animations (the lobby objects' moves) at 60 Hz.
+        CADisableMinimumFrameDurationOnPhone: true
         # Sentry's DSN; empty in Debug (and so in CI, which builds Debug), the project DSN in Release.
         SentryDSN: '$(SENTRY_DSN)'
         # The App Group the widget's file lives in (WidgetFile); the unsigned simulator build may have no container.
