@@ -51,6 +51,39 @@ final class DexCardTests: XCTestCase {
         XCTAssertEqual(young[0].blocks, 5); XCTAssertEqual(young[4].blocks, 5)
     }
 
+    func testSizeReadsInYiAndZhao() {
+        XCTAssertEqual(DexText.size(26332), "2.63 兆")
+        XCTAssertEqual(DexText.size(7703), "7,703 億")
+        XCTAssertEqual(DexText.size(44.4), "44 億")
+        XCTAssertEqual(DexText.size(0.53), "0.5 億")
+    }
+
+    /// The snapshot fills 規模, 殖利率 and 波動; a fund listed under a year says so instead of "—".
+    func testSnapshotBarsAndAYoungFund() {
+        let old = Fund(id: "0050", name: "元大台灣50", strategy: .saving)
+        let young = Fund(id: "00999A", name: "主動測試", strategy: .unclassified)
+        var facts = DexFacts()
+        facts.listed = ["0050": DataChecks.date("2003-06-30")!, "00999A": DataChecks.date("2026-06-01")!]
+        facts.aum = ["0050": 26332, "00999A": 12]
+        facts.yield = ["0050": 1.61]
+        facts.volatility = ["0050": 18.2]
+        let bars = DexText.bars(Dex.stats(for: old, among: [old, young], facts: facts), fund: old, facts: facts, now: now)
+        XCTAssertEqual(bars[1].value, "2.63 兆")
+        XCTAssertEqual(bars[2].value, "1.61%")
+        XCTAssertEqual(bars[3].value, "18.2%")
+        let fresh = DexText.bars(Dex.stats(for: young, among: [old, young], facts: facts), fund: young, facts: facts, now: now)
+        XCTAssertEqual(fresh[1].value, "12 億")
+        XCTAssertEqual(fresh[2].value, "未滿 1 年")
+        XCTAssertEqual(fresh[3].value, "未滿 1 年")
+    }
+
+    func testFootnoteNamesTheDataDay() throws {
+        let snapshot = try XCTUnwrap(DexSnapshot.bundled)
+        XCTAssertTrue(DexCardView.footnote(snapshot).contains("截至 \(snapshot.asOf)"))
+        XCTAssertFalse(DexCardView.footnote(nil).contains("截至"))
+        for word in ["推薦", "建議", "適合"] { XCTAssertFalse(DexCardView.footnote(snapshot).contains(word)) }
+    }
+
     func testRiskStarsFollowTheAssetType() {
         XCTAssertEqual(DexText.riskStars(Fund(id: "00631L", name: "元大台灣50正2", strategy: .risk)), 5)
         XCTAssertEqual(DexText.riskStars(Fund(id: "00679B", name: "元大美債20年", strategy: .unclassified)), 3)

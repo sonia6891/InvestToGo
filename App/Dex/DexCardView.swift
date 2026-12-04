@@ -40,9 +40,14 @@ struct DexCardView: View {
             .accessibilityAction(named: "下一張") { move(1, in: deck, from: current) }
             .accessibilityAction(named: "上一張") { move(-1, in: deck, from: current) }
             pager(deck: deck, current: current)
-            Text("\(series.rawValue)系列　已收集 \(progress.got) / \(progress.total)")
-                .skinFont(.mono(12)).skinForeground(\.sub)
-                .frame(maxWidth: .infinity)
+            NavigationLink(value: AppRoute.dexBook) {
+                Text("\(series.rawValue)系列　已收集 \(progress.got) / \(progress.total)　›")
+                    .skinFont(.mono(12)).skinForeground(\.sub)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("打開圖鑑收藏冊")
+            .accessibilityIdentifier("dex-open-book")
             HStack(spacing: 12) {
                 Button("PK 比一比") {
                     do { try store.appendToComparison(current); navigation.push(.comparison) } catch { store.message = error.localizedDescription }
@@ -52,12 +57,20 @@ struct DexCardView: View {
                     .buttonStyle(SkinButtonStyle(primary: true, horizontal: 24, seed: SkinSeed.of("加入口袋")))
             }
             .frame(maxWidth: .infinity)
-            Text("能力條把官方數據換算成 1–10 格：費用越低、上市越久，格數越多；規模與上市時間在全部 ETF 裡排，殖利率與波動在同類型裡排。缺資料顯示「—」。只描述事實，不是評分或推薦。")
+            Text(Self.footnote(DexSnapshot.bundled))
                 .skinFont(.body(11)).skinForeground(\.sub)
+                .accessibilityIdentifier("dex-footnote")
         }
         .task { if ranking == nil { ranking = (store.dexFacts(), store.dexFunds) } }
         .navigationTitle("ETF 圖鑑").navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+    }
+
+    /// How the bars are made and where the numbers come from (spec G5: facts only).
+    static func footnote(_ snapshot: DexSnapshot?) -> String {
+        let data = snapshot.map { "規模、殖利率（近一年配息 ÷ 收盤價）與波動（近一年每日漲跌的年化標準差）取自證交所與櫃買中心公開資料，截至 \($0.asOf)。" } ?? ""
+        return "能力條把官方數據換算成 1–10 格：費用越低、上市越久、規模越大、殖利率越高、波動越大，格數越多；規模與上市時間在全部 ETF 裡排，殖利率與波動在同類型裡排。"
+            + data + "缺資料顯示「—」。只描述事實，不是評分或推薦。"
     }
 
     private var transition: AnyTransition {
@@ -116,15 +129,14 @@ struct DexCard: View {
                 Spacer(minLength: 4)
                 stars(DexText.riskStars(fund), color: text)
             }
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(fund.id).skinFont(.big(64)).lineLimit(1).minimumScaleFactor(0.5)
-                        .accessibilityIdentifier("dex-code")
-                    Text(fund.name).skinFont(.title(16)).lineLimit(2)
-                }
-                Spacer(minLength: 4)
-                SkinImage(Self.art(series)).frame(width: 84, height: 84).accessibilityHidden(true)
+            // The series object over the code and name, centred like the lobby's tool entries.
+            VStack(spacing: 2) {
+                SkinImage(Self.art(series)).frame(width: 96, height: 96).accessibilityHidden(true)
+                Text(fund.id).skinFont(.big(64)).lineLimit(1).minimumScaleFactor(0.5)
+                    .accessibilityIdentifier("dex-code")
+                Text(fund.name).skinFont(.title(16)).lineLimit(2).multilineTextAlignment(.center)
             }
+            .frame(maxWidth: .infinity)
             VStack(spacing: 8) {
                 ForEach(DexText.bars(stats, fund: fund, facts: facts)) { bar in row(bar, text: text) }
             }

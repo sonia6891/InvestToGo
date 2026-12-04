@@ -45,6 +45,7 @@ extension AppRoute {
         case "skins": return [.feature(.tools), .member, .skins]
         case "detail" where testing: return [.feature(.find), .fundDetail(symbol)]
         case "dex" where testing: return [.feature(.find), .dexCard(symbol)]
+        case "dexBook" where testing: return [.feature(.find), .dexBook]
         case "reminders" where testing: return [.feature(.tools), .reminders]
         case "goalPlanner" where testing: return [.feature(.tools), .goalPlanner]
         case "backtest" where testing: return [.feature(.tools), .backtest]

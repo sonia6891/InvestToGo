@@ -120,8 +120,8 @@ final class QuestAchievementTests: XCTestCase {
             XCTAssertFalse(a.title.contains("萬"), a.title)
             XCTAssertFalse(a.title.contains("元"), a.title)
         }
-        XCTAssertEqual(Achievements.all.count, 11)
-        XCTAssertEqual(Set(Achievements.all.map(\.id)).count, 11)
+        XCTAssertEqual(Achievements.all.count, 15)
+        XCTAssertEqual(Set(Achievements.all.map(\.id)).count, 15)
         XCTAssertEqual(Achievements.all.first { $0.id == "dividendMilestone" }?.title, "累計領息里程碑")
     }
 

@@ -10,6 +10,8 @@ enum AppRoute: Hashable {
     case recentDividends, yearDividends, dividendDetail(UUID), dividendForm(id: UUID?, symbol: String?, officialEx: String?, holding: UUID? = nil), dividendDone(UUID)
     case holdingDetail(UUID), holdingForm(id: UUID?, symbol: String?), tradeForm
     case watchlist, basis(String), dexCard(String)
+    /// 圖鑑收藏冊: every card slot by series.
+    case dexBook
     /// A fund's 詳情 by code. The app pushes `Fund` values; this route is only for `--open detail` (UI tests).
     case fundDetail(String)
     case plan, goal, calculator, comparison, exposure, backup, broker, connection, reminders
@@ -52,6 +54,7 @@ struct RouteView: View {
         case .watchlist: WatchlistView()
         case .basis(let symbol): BasisView(symbol: symbol)
         case .dexCard(let symbol): DexCardView(symbol: symbol)
+        case .dexBook: DexBookView()
         case .fundDetail(let symbol): FundDetailBySymbol(symbol: symbol)
         case .plan: PlanView()
         case .goal: GoalView()

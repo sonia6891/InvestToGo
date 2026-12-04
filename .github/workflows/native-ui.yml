@@ -27,6 +27,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/asc"
           "$RUNNER_TEMP/asc/bin/pip" install --quiet cryptography
           "$RUNNER_TEMP/asc/bin/python" -m unittest discover -s Scripts -p 'test_asc_signing.py' -v
+      - name: Test the 圖鑑 facts script
+        run: python3 -m unittest discover -s Scripts -p 'test_build_dex_facts.py' -v
       - name: The harvest art is reproducible
         # 收成's SVGs are generated; the committed files must be exactly what the script writes.
         run: |
@@ -191,10 +193,10 @@ jobs:
           assert app['ETFAppGroup'] == ext['ETFAppGroup'], (app['ETFAppGroup'], ext['ETFAppGroup'])
           print('Verified the widget extension', ext['CFBundleIdentifier'], ext['CFBundleShortVersionString'], ext['CFBundleVersion'], ext['ETFAppGroup'])
           PY
-          for fund in catalog.json annual-fees.json official-dividends.json; do
+          for fund in catalog.json annual-fees.json official-dividends.json dex-facts.json; do
             test -z "$(find "$APPEX" -name "$fund")" || { echo "::error::the widget carries $fund"; exit 1; }
           done
-          echo 'Verified the widget extension holds none of catalog.json, annual-fees.json and official-dividends.json'
+          echo 'Verified the widget extension holds none of catalog.json, annual-fees.json, official-dividends.json and dex-facts.json'
           # The widget's own privacy manifest: App Store Connect scans each bundle's required-reason APIs by itself.
           test -f "$APPEX/PrivacyInfo.xcprivacy" || { echo "::error::the widget has no PrivacyInfo.xcprivacy"; exit 1; }
           python3 -c "import plistlib,sys; p=plistlib.loads(open(sys.argv[1],'rb').read()); assert p['NSPrivacyTracking'] is False and p['NSPrivacyCollectedDataTypes']==[] and [a['NSPrivacyAccessedAPIType'] for a in p['NSPrivacyAccessedAPITypes']]==['NSPrivacyAccessedAPICategoryUserDefaults'], p" "$APPEX/PrivacyInfo.xcprivacy"

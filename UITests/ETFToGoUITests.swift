@@ -314,7 +314,23 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["dex-bar-history"].label.hasPrefix("上市時間"))
         XCTAssertTrue(app.buttons["PK 比一比"].exists)
         XCTAssertTrue(app.buttons["加入口袋"].exists)
+        for bar in ["size", "yield", "volatility"] {
+            XCTAssertNotEqual(app.descendants(matching: .any)["dex-bar-\(bar)"].value as? String, "—", "\(bar) comes from the bundled snapshot")
+        }
         capture(app, "dex-0050")
+
+        // The 收藏冊 from the card: 0050 is collected and opens its card again.
+        app.buttons["dex-open-book"].tap()
+        let count = app.staticTexts["dex-book-count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        XCTAssertTrue(count.label.hasPrefix("已收集 "), count.label)
+        let slot = app.buttons["dex-slot-0050"]
+        XCTAssertTrue(slot.waitForExistence(timeout: 5))
+        XCTAssertEqual(slot.label, "0050 元大台灣50，已收集")
+        XCTAssertTrue(app.buttons["dex-slot-0051"].label.hasSuffix("尚未收集"), "Not opened yet: an outline")
+        capture(app, "dex-book")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["PK 比一比"].waitForExistence(timeout: 5))
 
         // Back to the list and in again: already collected, so no reveal.
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -917,11 +933,11 @@ final class ETFToGoUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH 'achievement-' AND value MATCHES %@", "^[0-9]+ / [0-9]+$"))
         XCTAssertGreaterThan(locked.count, 0, "A locked achievement shows its progress as numbers")
         // No feature counts 體檢完成 or 口袋年報 yet: they are not on the wall, and nothing on it says 「即將推出」
-        // (App Review, guideline 2.1). 除息季限定外觀主題 is on it. The count is out of the nine that can be reached.
-        XCTAssertTrue(app.staticTexts["achievements-count"].label.hasSuffix(" / 9"), app.staticTexts["achievements-count"].label)
-        let last = app.descendants(matching: .any)["achievement-dividendMilestone"]
-        if !last.exists { app.swipeUp() }
-        XCTAssertTrue(last.waitForExistence(timeout: 5), "The last one on the wall is in view, so the whole wall has been drawn")
+        // (App Review, guideline 2.1). 除息季限定外觀主題 is on it. The count is out of the thirteen that can be reached.
+        XCTAssertTrue(app.staticTexts["achievements-count"].label.hasSuffix(" / 13"), app.staticTexts["achievements-count"].label)
+        let milestone = app.descendants(matching: .any)["achievement-dividendMilestone"]
+        if !milestone.exists { app.swipeUp() }
+        XCTAssertTrue(milestone.waitForExistence(timeout: 5))
         for hidden in ["checkupDone", "yearReport"] {
             XCTAssertFalse(app.descendants(matching: .any)["achievement-\(hidden)"].exists, "\(hidden) is not shown")
         }
@@ -930,6 +946,10 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertEqual(season.value as? String, "0 / 1")
         XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "value == %@ OR label CONTAINS %@", "即將推出", "即將推出")).count, 0)
         sleep(1); capture(app, "achievements")
+        // The four 系列收齊 badges close the wall.
+        let last = app.descendants(matching: .any)["achievement-dexSeriesTheme"]
+        for _ in 0..<4 where !last.exists { app.swipeUp() }
+        XCTAssertTrue(last.waitForExistence(timeout: 5), "The last one on the wall is in view, so the whole wall has been drawn")
     }
 
     func testLevelUpShowsOnce() {

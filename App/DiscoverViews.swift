@@ -177,6 +177,7 @@ struct DiscoverView: View {
                 Text("FIND×ETF").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
                 Text("找 ETF").skinFont(.title(34)).skinForeground(\.ink)
                 Text("台灣上市・上櫃 ETF").skinFont(.body(12)).skinForeground(\.sub)
+                DexBookLink()
             }
             Spacer(minLength: 8)
             // The skin's decoration stays inside the magnifier's own square, away from the title and the search box.
@@ -518,7 +519,8 @@ struct FundDetail: View {
         let fee = AnnualFeeCatalog.bundled?.records[fund.id]
         let items: [(String, String)] = [
             (fee.map { "\(decimal($0.total))%" } ?? "—", "內扣費用 / 年"),
-            (store.trailingYield(fund.id).map { "\(decimal($0))%" } ?? "—", "近一年殖利率"),
+            // This phone's own figure when it has the dividends and a quote, else the bundled 圖鑑 snapshot's.
+            ((store.trailingYield(fund.id) ?? DexSnapshot.bundled?.funds[fund.id]?.yield).map { "\(decimal($0))%" } ?? "—", "近一年殖利率"),
             (store.official.frequency(fund.id) ?? "—", "配息頻率"),
             (store.data.components?[fund.id].map { "\($0.components.count) 檔" } ?? "—", "成分股"),
         ]

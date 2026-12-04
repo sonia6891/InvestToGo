@@ -112,6 +112,7 @@ targets:
           - Resources/catalog.json
           - Resources/annual-fees.json
           - Resources/official-dividends.json
+          - Resources/dex-facts.json
     info:
       path: Support/ETFToGoWidget-Info.plist
       properties:

@@ -41,7 +41,8 @@ final class MemberFeatureTests: XCTestCase {
         XCTAssertFalse(Upcoming.visible)
         let wall = Achievements.shown()
         XCTAssertFalse(wall.contains { $0.comingSoon })
-        XCTAssertEqual(wall.map(\.id), ["dividendStreak", "holdingAnniversary", "dcaPunchCard", "steadyYear", "reconcileMaster", "feeSaver", "dexCollector", "exDividendSkin", "dividendMilestone"])
+        XCTAssertEqual(wall.map(\.id), ["dividendStreak", "holdingAnniversary", "dcaPunchCard", "steadyYear", "reconcileMaster", "feeSaver", "dexCollector", "exDividendSkin", "dividendMilestone",
+                                     "dexSeriesMarketCap", "dexSeriesHighDividend", "dexSeriesBond", "dexSeriesTheme"])
         XCTAssertEqual(Achievements.shown(upcoming: true).count, Achievements.all.count, "Nothing was deleted")
         XCTAssertEqual(Achievements.shown(upcoming: false).count, Achievements.all.count - 2)
     }
