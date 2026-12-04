@@ -224,7 +224,7 @@ struct ReportCardView: View {
 
     static let levelLabel = "目前等級"
     /// The app's name as the App Store and the home screen show it (project.yml's CFBundleDisplayName).
-    static let brand = "ETF 袋著走"
+    static let brand = "存股獸"
 
     private func row(_ title: String, _ value: String, id: String) -> some View {
         HStack(alignment: .firstTextBaseline) {

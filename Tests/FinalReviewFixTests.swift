@@ -208,7 +208,7 @@ final class FinalReviewFixTests: XCTestCase {
     @MainActor func testCopy() {
         XCTAssertEqual(MemberLockCopy.sample, "示意畫面，非真實資料", "Every lock card says its preview is a sample")
         XCTAssertEqual(ReportCardView.levelLabel, "目前等級", "A past period's card shows today's level, and says so")
-        XCTAssertEqual(ReportCardView.brand, "ETF 袋著走")
+        XCTAssertEqual(ReportCardView.brand, "存股獸")
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, ReportCardView.brand, "The app's own name")
         XCTAssertEqual(ActiveTrackingView.supported, "目前支援元大、國泰、富邦、群益、復華、中信六家投信。")
         XCTAssertEqual(Issuer.allCases.count, 6, "The six it names are the six the app reads")

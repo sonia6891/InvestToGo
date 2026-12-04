@@ -310,7 +310,7 @@ struct RootView: View {
         .onChange(of: phase) { _, value in if value == .background { store.live.stop(); PriceAlertMonitor.scheduleNext(); CloudSync.shared.leaving() } }
         // Locked records are empty, not gone: the reminders already scheduled stay until they can be read.
         .task(id: store.data.dividends.map(\.id)) { if !store.recordsLocked { await DividendReminders.syncIfEnabled(store.data.dividends) } }
-        .alert("ETF 袋著走", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) { Button("知道了", role: .cancel) { store.message = nil } } message: { Text(store.message ?? "") }
+        .alert("存股獸", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) { Button("知道了", role: .cancel) { store.message = nil } } message: { Text(store.message ?? "") }
     }
 
     /// LEVEL×UP, when one is due and the lobby is the screen in front (spec 5.4): never over a feature screen, where it
@@ -356,7 +356,8 @@ struct RootView: View {
         LobbyNavigation(
             toLobby: { move { path = NavigationPath(); feature = nil } },
             open: { next in move { feature = next; path = NavigationPath([AppRoute.feature(next)]) } },
-            push: { route in move { path.append(route) } })
+            push: { route in move { path.append(route) } },
+            openIn: { parent, route in move { feature = parent; path = NavigationPath([AppRoute.feature(parent), route]) } })
     }
 
     /// With Reduce Motion, screens change without the push or zoom; the new screen fades in instead (spec 3.5).

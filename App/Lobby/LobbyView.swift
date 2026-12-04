@@ -21,9 +21,11 @@ struct LobbyHero: Equatable {
     }
 }
 
-/// The navigation root (spec 4.2): level, experience, coins and the achievements target along the top; the four
-/// feature objects around the streak numeral; this month's quests; 「→ 點物件進入 ←」. The skin's decoration lives
-/// only in the numeral's zone.
+/// The navigation root (spec 4.2; laid out anew 2026-12-05): level, experience, coins and the streak on plates along
+/// the top; the mascot on its pedestal (`LobbyStage`) with a column of small objects on each side (`LobbyShortcut`); the
+/// streak and the mascot's line under it; this
+/// month's quests; and the four feature objects in a row pinned to the bottom. The skin's decoration lives only in
+/// the stage's zone.
 struct LobbyView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin
@@ -68,6 +70,8 @@ struct LobbyView: View {
     @State private var quickDCAAppeared = false
     /// The quests that were ticked when 記一筆 opened: nothing new ticks until the replay, after the sheet has gone.
     @State private var ticksAtOpen: Set<String> = []
+    /// The notices already read (`NoticesView` keeps the same list): the 通知 object shows how many are not.
+    @AppStorage("readNotices") private var readNotices = ""
     private let shownStore = LobbyShownStore()
     private static let space = "lobby-replay"
 
@@ -85,42 +89,63 @@ struct LobbyView: View {
         let game = store.data.game ?? GameState(), now = Date()
         let hero = LobbyHero.of(game, now: now)
         let ambient = self.ambient
+        // Notices not opened yet, as 口袋's bell counts them.
+        let readIDs = Set(readNotices.split(separator: ",").map(String.init))
+        let unreadNotices = AppNotice.all(store).filter { !readIDs.contains($0.id) }.count
         ScrollView {
             VStack(spacing: 10) {
-                topBar(game, ambient: ambient)
+                topBar(game, hero: hero, ambient: ambient)
                 // 口袋會員前 7 天全開: on every day of the 7, at the top, so everyone knows (nothing outside them).
                 MemberOpenBanner()
                 Text("\(skin.code) · \(skin.name)").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(alignment: .top) { entry(.find, ambient: ambient); Spacer(); entry(.dividends, ambient: ambient) }
-                HeroNumber(value: hero.value, caption: hero.caption, label: hero.label, action: { navigation.push(.dcaHistory) }, ambient: ambient)
+                LobbyStage(ambient: ambient)
                     .marksSpot(in: Self.space) { spots[.numeral] = $0 }
-                    // The opening: the numeral drops into place.
+                    // The opening: the mascot drops onto its pedestal.
                     .offset(y: opened ? 0 : -36)
                     .opacity(opened ? 1 : 0)
                     .animation(LobbyOpening.animation(skin, delay: LobbyOpening.numeralDelay), value: opened)
                     .background(alignment: .top) {
                         ZStack {
                             SkinDecor(page: .lobby, drifts: ambient).padding(.horizontal, -20)
-                            // Specks rising from around the numeral.
+                            // Specks rising from around the mascot.
                             AmbientParticles(enabled: ambient).frame(width: 260)
                         }
-                        .frame(height: HeroNumber.numeralHeight)
+                        .frame(height: LobbyStage.height)
                     }
-                VStack(spacing: 6) {
+                    .overlay(alignment: .top) {
+                        HStack(alignment: .top, spacing: 0) {
+                            VStack(spacing: LobbyShortcut.spacing) {
+                                achievementsObject
+                                ForEach(LobbyShortcut.left, id: \.self) { shortcut($0, unreadNotices: unreadNotices) }
+                            }
+                            Spacer(minLength: 0)
+                            VStack(spacing: LobbyShortcut.spacing) {
+                                ForEach(LobbyShortcut.right, id: \.self) { shortcut($0, unreadNotices: unreadNotices) }
+                            }
+                        }
+                        .padding(.top, 8)
+                    }
+                // What the mascot says, on a plate under the pedestal.
+                Text(greeting(game, month: YearMonth(now))).skinFont(.title(13))
+                    .foregroundStyle(skin.lightText ? skin.color(\.accent) : skin.color(\.ink))
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16).padding(.vertical, 7)
+                    .background(Capsule().fill(skin.color(\.card)))
+                    .overlay(Capsule().strokeBorder(skin.color(\.accent), lineWidth: 1.5))
+                HStack(spacing: 8) {
                     SkinTag(hero.tag)
                     if let record = hero.record { Text(record).skinFont(.mono(12)).skinForeground(\.sub) }
                 }
-                HStack(alignment: .top) { entry(.pocket, ambient: ambient); Spacer(); entry(.tools, ambient: ambient) }
                 if reportNotice, membership.has(.report) { reportNoticeCard }
                 questCard(game, month: YearMonth(now), ambient: ambient)
-                Text("→ 點物件進入 ←").skinFont(.mono(11)).skinForeground(\.dim).padding(.top, 4)
-                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 16)
-            .overlay { replayOverlay }
-            .coordinateSpace(.named(Self.space))
         }
+        // The four big objects stay at the bottom, where the feature screens keep their bar: always in reach.
+        .safeAreaInset(edge: .bottom, spacing: 0) { dock(ambient: ambient) }
+        .overlay { replayOverlay }
+        .coordinateSpace(.named(Self.space))
         .scrollBounceBehavior(.basedOnSize)
         // A tap anywhere during the replay jumps to the final numbers; the tap itself still does what it does.
         .simultaneousGesture(TapGesture().onEnded { replayer.cancel() }, including: replayer.playing ? .all : .subviews)
@@ -248,7 +273,7 @@ struct LobbyView: View {
     private var replayOverlay: some View {
         ZStack {
             if let start = replayer.flight, let to = spots[.coins], let from = flightOrigin {
-                ReplayCoinFlight(start: start, from: from, to: CGPoint(x: to.minX + 7, y: to.midY))
+                ReplayCoinFlight(start: start, from: from, to: CGPoint(x: to.minX + 16, y: to.midY))
             }
             if let float = replayer.xpFloat, let bar = spots[.bar] {
                 ReplayXPFloat(float: float, at: CGPoint(x: bar.midX, y: bar.maxY + 12))
@@ -262,7 +287,7 @@ struct LobbyView: View {
     private var flightOrigin: CGPoint? {
         if let feature = returningFrom, let rect = spots[.feature(feature)] { return CGPoint(x: rect.midX, y: rect.midY) }
         guard let numeral = spots[.numeral] else { return nil }
-        return CGPoint(x: numeral.midX, y: numeral.minY + HeroNumber.numeralHeight / 2)
+        return CGPoint(x: numeral.midX, y: numeral.midY)
     }
 
     // MARK: Opening
@@ -316,59 +341,90 @@ struct LobbyView: View {
 
     // MARK: Top bar
 
-    private func topBar(_ game: GameState, ambient: Bool) -> some View {
+    /// Three resource plates, as a game's lobby has: the level on a round medal with its title and experience bar,
+    /// the coins, and the streak (a tap opens the DCA history).
+    private func topBar(_ game: GameState, hero: LobbyHero, ambient: Bool) -> some View {
         // While a replay plays, the bar, the level and the coins show its numbers; VoiceOver always hears the saved ones.
         let level = GameRules.level(xp: game.xp), display = replayer.display
         let fraction = CGFloat(display?.fraction ?? LobbyReplayPlayer.fraction(xp: game.xp))
         let coins = display?.coins ?? game.coins
-        return HStack(spacing: 8) {
-            Text("LV.\(display?.level ?? level)").skinFont(.big(13))
-                .contentTransition(.numericText())
-                .foregroundStyle(skin.onFill(skin.colors.accent))
-                .padding(.horizontal, 9).padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: skin.style.button == .pixelBlock ? 0 : 6).fill(skin.color(\.accent)))
-                .accessibilityLabel("等級 \(level)")
-            Capsule().fill(skin.color(\.line))
-                .overlay(alignment: .leading) {
-                    GeometryReader { geo in
-                        Capsule().fill(skin.color(\.ink))
-                            // A highlight runs along the fill.
-                            .overlay { BarShine(enabled: ambient, color: skin.lightText ? skin.color(\.accent) : .white) }
-                            .clipShape(Capsule())
-                            .frame(width: geo.size.width * fraction)
+        return HStack(spacing: 6) {
+            HStack(spacing: 7) {
+                ZStack {
+                    Circle().fill(skin.color(\.accent))
+                    Circle().strokeBorder(skin.onFill(skin.colors.accent).opacity(0.45), lineWidth: 1.5).padding(3)
+                    VStack(spacing: -3) {
+                        Text("\(display?.level ?? level)").skinFont(.big(17)).contentTransition(.numericText())
+                        Text("LV").skinFont(.mono(8))
                     }
+                    .foregroundStyle(skin.onFill(skin.colors.accent))
                 }
-                // The full bar's flash before LEVEL×UP.
-                .overlay {
-                    Capsule().fill(Color.white).opacity(replayer.flashing ? 0.9 : 0)
-                        .shadow(color: skin.color(\.accent), radius: replayer.flashing ? 6 : 0)
-                        .allowsHitTesting(false)
+                .frame(width: 44, height: 44)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("等級 \(level)")
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(LevelTitle.of(display?.level ?? level)).skinFont(.title(12)).skinForeground(\.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .accessibilityHidden(true)
+                    Capsule().fill(skin.color(\.line))
+                        .overlay(alignment: .leading) {
+                            GeometryReader { geo in
+                                Capsule().fill(skin.color(\.accent))
+                                    // A highlight runs along the fill.
+                                    .overlay { BarShine(enabled: ambient, color: .white) }
+                                    .clipShape(Capsule())
+                                    .frame(width: geo.size.width * fraction)
+                            }
+                        }
+                        // The full bar's flash before LEVEL×UP.
+                        .overlay {
+                            Capsule().fill(Color.white).opacity(replayer.flashing ? 0.9 : 0)
+                                .shadow(color: skin.color(\.accent), radius: replayer.flashing ? 6 : 0)
+                                .allowsHitTesting(false)
+                        }
+                        .frame(width: 84, height: 6)
+                        .scaleEffect(y: replayer.flashing ? 1.6 : 1)
+                        .marksSpot(in: Self.space) { spots[.bar] = $0 }
+                        .accessibilityElement()
+                        .accessibilityLabel("經驗")
+                        .accessibilityValue("\(game.xp) 經驗")
+                        .accessibilityIdentifier("lobby-xp")
                 }
-                .frame(width: 92, height: 6)
-                .scaleEffect(y: replayer.flashing ? 1.6 : 1)
-                .marksSpot(in: Self.space) { spots[.bar] = $0 }
-                .accessibilityElement()
-                .accessibilityLabel("經驗")
-                .accessibilityValue("\(game.xp) 經驗")
-                .accessibilityIdentifier("lobby-xp")
-            Spacer(minLength: 4)
-            HStack(spacing: 5) {
-                Circle().fill(skin.color(\.accent)).overlay(Circle().strokeBorder(skin.color(\.line), lineWidth: 3)).frame(width: 14, height: 14)
+            }
+            .padding(.trailing, 14)
+            .background(Capsule().fill(skin.color(\.card)))
+            .overlay(Capsule().strokeBorder(skin.color(\.accent), lineWidth: 1.5))
+            Spacer(minLength: 2)
+            plate {
+                Artwork(name: "div-coins", size: 20)
                 Text(coins.formatted()).skinFont(.mono(12)).skinForeground(\.ink)
                     .contentTransition(.numericText(value: Double(coins)))
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
             .marksSpot(in: Self.space) { spots[.coins] = $0 }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("金幣 \(game.coins)")
-            Button { navigation.open(.achievements) } label: {
-                SkinImage(.achievements).frame(width: 40, height: 40).frame(width: 44, height: 44)
+            Button { navigation.push(.dcaHistory) } label: {
+                plate {
+                    Artwork(name: "misc-bulb", size: 20)
+                    Text(hero.caption).skinFont(.mono(12)).skinForeground(\.ink)
+                        .contentTransition(.numericText(value: Double(hero.value)))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .modifier(ZoomSource(feature: .achievements, namespace: namespace))
-            .marksSpot(in: Self.space) { spots[.feature(.achievements)] = $0 }
-            .accessibilityLabel("成就")
-            .accessibilityIdentifier("lobby-achievements")
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel(hero.label)
         }
+    }
+
+    /// A small resource plate: a picture and a number on a rounded card.
+    private func plate<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 4) { content() }
+            .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 6)
+            .background(Capsule().fill(skin.color(\.card)))
+            .overlay(Capsule().strokeBorder(skin.color(\.line), lineWidth: 1))
     }
 
     // MARK: Entries
@@ -382,13 +438,13 @@ struct LobbyView: View {
             navigation.open(feature)
         } label: {
             VStack(spacing: 6) {
-                SkinImage(feature.art).frame(width: 76, height: 76)
+                SkinImage(feature.art).frame(width: 64, height: 64)
                     .signatureMove(feature, enabled: ambient)
                     .ambientBob(phase: LobbySignature.phase(feature), enabled: ambient)
-                    .overlay { RingBurst(trigger: taps[feature] ?? 0, color: skin.color(\.accent)).frame(width: 150, height: 150) }
+                    .overlay { RingBurst(trigger: taps[feature] ?? 0, color: skin.color(\.accent)).frame(width: 130, height: 130) }
                 SkinTag(feature.title)
             }
-            .frame(minWidth: 96)
+            .frame(minWidth: 80)
             .contentShape(Rectangle())
             // The opening: the objects pop in one after another.
             .scaleEffect(opened ? 1 : 0.4)
@@ -402,6 +458,99 @@ struct LobbyView: View {
         .marksSpot(in: Self.space) { spots[.feature(feature)] = $0 }
         .accessibilityLabel(feature.title)
         .accessibilityIdentifier("lobby-\(feature.rawValue)")
+    }
+
+    // MARK: Dock and side objects
+
+    /// 找 ETF, 配息, 口袋 and 工具 in a row along the bottom, on the same page-coloured backing as `GameBottomBar`.
+    private func dock(ambient: Bool) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach([Feature.find, .dividends, .pocket, .tools], id: \.self) { feature in
+                entry(feature, ambient: ambient).frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 6)
+        .background(alignment: .bottom) {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [skin.color(\.page).opacity(0), skin.color(\.page)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: GameBottomBar.fade)
+                skin.color(\.page)
+            }
+            .padding(.top, -GameBottomBar.fade)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// A round object beside the stage: its picture in a ring of the main colour, its name on a plate over the ring's
+    /// foot, and a red dot with a number when there is something new.
+    private func roundObject(_ icon: LobbyShortcut.Icon, title: String, badge: String?, delay: Double) -> some View {
+        VStack(spacing: -7) {
+            ZStack {
+                Circle().fill(skin.color(\.card))
+                Circle().strokeBorder(skin.color(\.accent), lineWidth: 2.5)
+                switch icon {
+                case .skin(let art): SkinImage(art).frame(width: 36, height: 36)
+                case .art(let name): Artwork(name: name, size: 30)
+                }
+            }
+            .frame(width: 52, height: 52)
+            .overlay(alignment: .topTrailing) {
+                if let badge {
+                    Text(badge).font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+                        .padding(.horizontal, 4).frame(minWidth: 17, minHeight: 17)
+                        .background(Capsule().fill(Color(rgb: 0xE5484D)))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.9), lineWidth: 1))
+                        .offset(x: 4, y: -3)
+                        .accessibilityHidden(true)
+                }
+            }
+            Text(title).skinFont(.title(10)).skinForeground(\.ink).lineLimit(1)
+                .padding(.horizontal, 8).padding(.vertical, 2)
+                .background(Capsule().fill(skin.color(\.page)))
+                .overlay(Capsule().strokeBorder(skin.color(\.accent), lineWidth: 1))
+        }
+        .frame(width: LobbyShortcut.column, height: LobbyShortcut.objectHeight)
+        .contentShape(Rectangle())
+        .scaleEffect(opened ? 1 : 0.4)
+        .opacity(opened ? 1 : 0)
+        .animation(LobbyOpening.animation(skin, delay: delay), value: opened)
+    }
+
+    /// A tap plays the skin's confirm and opens the object's screen, inside the feature it belongs to.
+    private func shortcut(_ item: LobbyShortcut, unreadNotices: Int) -> some View {
+        Button {
+            ConfirmFeedback.confirm(skin)
+            navigation.openIn(item.parent, item.route)
+        } label: {
+            roundObject(item.icon, title: item.title, badge: item == .notices ? LobbyShortcut.badgeText(unreadNotices) : nil,
+                        delay: item.openingDelay)
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(item == .notices && unreadNotices > 0 ? "\(item.label)，\(unreadNotices) 則未讀" : item.label)
+        .accessibilityIdentifier("lobby-side-\(item.rawValue)")
+    }
+
+    /// 成就, above the left column: the fifth feature, which zooms open like the big objects.
+    private var achievementsObject: some View {
+        Button {
+            ConfirmFeedback.confirm(skin)
+            navigation.open(.achievements)
+        } label: {
+            roundObject(.skin(.achievements), title: Feature.achievements.title, badge: nil, delay: LobbyShortcut.firstDelay)
+        }
+        .buttonStyle(PressableStyle())
+        .modifier(ZoomSource(feature: .achievements, namespace: namespace))
+        .marksSpot(in: Self.space) { spots[.feature(.achievements)] = $0 }
+        .accessibilityLabel("成就")
+        .accessibilityIdentifier("lobby-achievements")
+    }
+
+    private func greeting(_ game: GameState, month: YearMonth) -> String {
+        let quests = Quests.forMonth(month, habit: game.habit ?? .dca, isNewbie: game.isNewbie)
+        let done = quests.filter { game.isDone($0, in: month, records: store.data) }.count
+        return LobbyGreeting.line(done: done, total: quests.count, newbie: game.isNewbie)
     }
 
     // MARK: Quests
@@ -451,6 +600,10 @@ struct LobbyView: View {
                     Text("本月任務 \(done)/\(quests.count)")
                         .contentTransition(.numericText(value: Double(done)))
                         .accessibilityLabel("本月任務 \(finalDone)/\(quests.count)")
+                        // A banner in the main colour, as a game heads its quests.
+                        .foregroundStyle(skin.onFill(skin.colors.accent))
+                        .padding(.horizontal, 10).padding(.vertical, 3)
+                        .background(Capsule().fill(skin.color(\.accent)))
                         .scaleEffect(replayer.popping != nil ? 1.12 : 1, anchor: .leading)
                     Spacer()
                     // The reward not yet earned breathes (spec 5.1).

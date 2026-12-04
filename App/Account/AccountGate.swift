@@ -32,10 +32,10 @@ struct SignInScreen: View {
         ScrollView {
             VStack(spacing: 22) {
                 Spacer(minLength: 40)
-                SkinStage(size: 150) { SkinImage(.pocketIcon).padding(28) }
+                SkinStage(size: 150) { MascotMotion().padding(10) }
                     .accessibilityHidden(true)
                 VStack(spacing: 10) {
-                    Text("ETF 袋著走").skinFont(.title(30)).foregroundStyle(skin.color(\.ink))
+                    Text("存股獸").skinFont(.title(30)).foregroundStyle(skin.color(\.ink))
                     Text("登入後，持股與紀錄會備份到雲端，換手機也不會不見。")
                         .skinFont(.body(15)).foregroundStyle(skin.color(\.sub))
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)

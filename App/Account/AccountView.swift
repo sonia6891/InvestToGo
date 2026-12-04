@@ -55,7 +55,7 @@ struct AccountView: View {
                 .font(.subheadline).frame(maxWidth: .infinity).disabled(working)
                 .accessibilityIdentifier("account-delete")
             if working { ProgressView().frame(maxWidth: .infinity) }
-            Text("刪除後，雲端上這個帳號的 ETF 袋著走資料會全部刪除且無法復原；用 Apple 登入的帳號會同時撤銷對 ETF 袋著走的授權。")
+            Text("刪除後，雲端上這個帳號的 存股獸資料會全部刪除且無法復原；用 Apple 登入的帳號會同時撤銷對 存股獸的授權。")
                 .font(.caption).foregroundStyle(Palette.muted)
         }
         .navigationTitle("帳號與雲端備份").navigationBarTitleDisplayMode(.inline)

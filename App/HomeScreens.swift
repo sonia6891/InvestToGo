@@ -359,7 +359,7 @@ struct SettingsView: View {
                 Divider()
                 link("checkmark.shield.fill", Palette.green, "隱私與安全", "App 上鎖・資料存放與金鑰保存", .privacy)
                 Divider()
-                link("info.circle.fill", Palette.deepBlue, "關於 ETF 袋著走", "版本・使用說明", .about)
+                link("info.circle.fill", Palette.deepBlue, "關於 存股獸", "版本・使用說明", .about)
             }
         }
         .navigationTitle("設定").navigationBarTitleDisplayMode(.inline)
@@ -527,7 +527,7 @@ struct AboutView: View {
             Card {
                 VStack(spacing: 8) {
                     Image("Pocket").resizable().scaledToFit().frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 18))
-                    Text("ETF 袋著走").font(.title3.bold()).foregroundStyle(Palette.ink)
+                    Text("存股獸").font(.title3.bold()).foregroundStyle(Palette.ink)
                     Text("版本 \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")").font(.caption).foregroundStyle(Palette.muted)
                 }.frame(maxWidth: .infinity)
             }
@@ -542,6 +542,6 @@ struct AboutView: View {
                 }.font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6)
             }
         }
-        .navigationTitle("關於 ETF 袋著走").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("關於 存股獸").navigationBarTitleDisplayMode(.inline)
     }
 }

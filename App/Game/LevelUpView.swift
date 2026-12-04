@@ -260,7 +260,7 @@ struct LevelUpView: View {
     private func render() {
         let card = VStack(spacing: 14) {
             LevelUpHeader(moment: moment)
-            Text("ETF 袋著走 · 存 ETF，也存下好習慣。").skinFont(.body(13)).foregroundStyle(skin.color(\.sub))
+            Text("存股獸 · 存 ETF，也存下好習慣。").skinFont(.body(13)).foregroundStyle(skin.color(\.sub))
         }
         .padding(.vertical, 32)
         .frame(width: 390)

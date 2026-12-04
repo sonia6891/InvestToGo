@@ -14,7 +14,7 @@ on:
       app_name:
         description: App name to set in App Store Connect (blank keeps it)
         required: false
-        default: ETF 袋著走
+        default: 存股獸
       build:
         description: Build number to hand to testers when not uploading (blank for the newest)
         required: false

@@ -441,7 +441,7 @@ struct FundDetail: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 LiveQuoteButton(symbol: fund.id, market: fund.market)
                 favoriteButton
-                ShareLink(item: "\(fund.id) \(fund.name)｜ETF 袋著走") { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享")
+                ShareLink(item: "\(fund.id) \(fund.name)｜存股獸") { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享")
             }
         }
     }

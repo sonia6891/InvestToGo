@@ -72,6 +72,9 @@ struct LobbyNavigation {
     var open: (Feature) -> Void = { _ in }
     /// Pushes a screen on top of the current one.
     var push: (AppRoute) -> Void = { _ in }
+    /// Straight to a screen inside a feature, with the feature's first screen under it: the bottom bar and one step
+    /// back work as if the viewer had gone there by hand (the lobby's small objects).
+    var openIn: (Feature, AppRoute) -> Void = { _, _ in }
 }
 
 private struct LobbyNavigationKey: EnvironmentKey { static let defaultValue = LobbyNavigation() }

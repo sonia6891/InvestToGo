@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 開機 (spec 5.1) and the opening played on every cold launch (2026-11-21 design): the stage ring springs open, the
-/// 3D 「$」 drops in and lands, the skin's rays sweep out, then 「ETF 袋著走」, the skin's tag and 「存 ETF，也存下好習慣。」.
+/// the mascot (存股獸) drops in and lands, the skin's rays sweep out, then 「存股獸」, the skin's tag and 「存 ETF，也存下好習慣。」.
 /// `ending` says what follows: on the first launch 「→ 輕點開始 ←」 and a tap anywhere starts; on later launches it goes
 /// on by itself. 略過 (or a tap anywhere) skips: to the final frame on the first launch, to the lobby on later ones.
 struct SplashView: View {
@@ -74,7 +74,7 @@ struct SplashView: View {
             Spacer(minLength: 16)
             stage(pose)
                 .padding(.bottom, 22)
-            Text("ETF 袋著走").skinFont(.title(34)).foregroundStyle(skin.color(\.ink))
+            Text("存股獸").skinFont(.title(34)).foregroundStyle(skin.color(\.ink))
                 .offset(y: 24 * (1 - pose.titleRise))
                 .opacity(pose.titleOpacity)
                 .accessibilityAddTraits(.isHeader)
@@ -93,7 +93,7 @@ struct SplashView: View {
         }
     }
 
-    /// The rays, the stage ring and the 「$」, each moving on its own. Decorative.
+    /// The rays, the stage ring and the mascot (存股獸), each moving on its own. Decorative.
     private func stage(_ pose: OpeningPose) -> some View {
         Color.clear.frame(width: 220, height: 220)
             .background {
@@ -109,7 +109,8 @@ struct SplashView: View {
                     .opacity(pose.ringOpacity)
             }
             .overlay {
-                SkinImage(.heroDollar).padding(42).frame(width: 220, height: 220)
+                // Still while it drops in and lands; alive (breathing, a hop now and then) once the opening is over.
+                MascotMotion(active: ended).padding(14).frame(width: 220, height: 220)
                     .scaleEffect(x: 1 + pose.dollarSquash, y: 1 - pose.dollarSquash, anchor: .bottom)
                     .offset(y: -Opening.dropHeight * pose.dollarDrop)
                     .opacity(pose.dollarOpacity)
