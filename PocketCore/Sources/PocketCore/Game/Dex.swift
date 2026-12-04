@@ -157,3 +157,19 @@ extension GameState {
         (DexSeries.bundledCodes[s] ?? []).filter { collected[$0] != nil }.count
     }
 }
+
+/// Every ETF's game character (Scripts/export_characters.py): its name by code; the art is the asset
+/// "Characters/<code>". A fund listed after this bundle was built has none, and its card shows the series object.
+enum DexCharacters {
+    static let names: [String: String] = {
+        guard let url = CoreBundle.bundle.url(forResource: "dex-characters", withExtension: "json"),
+              let bytes = try? Data(contentsOf: url),
+              let value = try? JSONDecoder().decode([String: String].self, from: bytes) else { return [:] }
+        return value
+    }()
+
+    static func name(_ code: String) -> String? { names[code] }
+
+    /// The asset name of `code`'s character, nil when it has none.
+    static func asset(_ code: String) -> String? { names[code] == nil ? nil : "Characters/\(code)" }
+}

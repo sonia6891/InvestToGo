@@ -129,9 +129,14 @@ struct DexCard: View {
                 Spacer(minLength: 4)
                 stars(DexText.riskStars(fund), color: text)
             }
-            // The series object over the code and name, centred like the lobby's tool entries.
+            // The fund's character (or, for a fund newer than the bundle, the series object) over the code and name,
+            // centred like the lobby's tool entries.
             VStack(spacing: 2) {
-                SkinImage(Self.art(series)).frame(width: 96, height: 96).accessibilityHidden(true)
+                if DexCharacters.asset(fund.id) != nil {
+                    DexCharacterArt(code: fund.id, size: 170).padding(.bottom, 6)
+                } else {
+                    SkinImage(Self.art(series)).frame(width: 96, height: 96).accessibilityHidden(true)
+                }
                 Text(fund.id).skinFont(.big(64)).lineLimit(1).minimumScaleFactor(0.5)
                     .accessibilityIdentifier("dex-code")
                 Text(fund.name).skinFont(.title(16)).lineLimit(2).multilineTextAlignment(.center)
@@ -189,13 +194,42 @@ struct DexCard: View {
         .accessibilityIdentifier("dex-bar-\(bar.id)")
     }
 
-    /// The series' object, drawn in the current skin.
+    /// The series' object, drawn in the current skin: the art of a fund that has no character.
     static func art(_ series: DexSeries) -> SkinArtName {
         switch series {
         case .marketCap: return .pocketIcon
         case .highDividend: return .dividends
         case .bond: return .goal
         case .theme: return .badge
+        }
+    }
+}
+
+/// An ETF's game character on its charcoal tile (the renders are opaque, so every skin shows the same tile), with its
+/// name under it. The name is in the system font: the names' rare characters are left out of the skin fonts
+/// (SYSTEM_FONT_FILES in Scripts/subset_fonts.py). Draws nothing for a fund without a character.
+struct DexCharacterArt: View {
+    let code: String
+    let size: CGFloat
+    var showsName = true
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        if let asset = DexCharacters.asset(code) {
+            let tile = RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
+            VStack(spacing: 6) {
+                Image(asset).resizable().interpolation(.high).scaledToFit()
+                    .frame(width: size, height: size)
+                    .clipShape(tile)
+                    .overlay(tile.strokeBorder(skin.color(\.accent).opacity(0.6), lineWidth: 1.5))
+                if showsName, let name = DexCharacters.name(code) {
+                    Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        .accessibilityIdentifier("dex-character-name")
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(DexCharacters.name(code) ?? code)
+            .accessibilityIdentifier("dex-character")
         }
     }
 }

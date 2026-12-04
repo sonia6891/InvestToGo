@@ -111,10 +111,24 @@ struct DexBookView: View {
     }
 
     /// A small card: the light paper and accent edge of the full card when collected, a dashed outline when not.
+    /// A collected card shows its character; one not collected yet keeps the same square with a 「？」, so the rows
+    /// stay even and the character is the reveal.
     private func face(_ fund: Fund, number: Int, collected: Bool) -> some View {
         let paper = skin.lightText ? skin.colors.ink : skin.colors.card
         let text = collected ? skin.onFill(paper) : skin.color(\.sub)
+        let tile = RoundedRectangle(cornerRadius: 8, style: .continuous)
         return VStack(alignment: .leading, spacing: 4) {
+            if let asset = DexCharacters.asset(fund.id) {
+                Group {
+                    if collected {
+                        Image(asset).resizable().interpolation(.medium).scaledToFit().clipShape(tile)
+                    } else {
+                        tile.fill(text.opacity(0.08)).aspectRatio(1, contentMode: .fit)
+                            .overlay(Text("？").skinFont(.big(28)))
+                    }
+                }
+                .accessibilityHidden(true)
+            }
             Text("No.\(String(format: "%03d", number))").skinFont(.mono(9)).tracking(0.8)
             Text(fund.id).skinFont(.big(22)).lineLimit(1).minimumScaleFactor(0.5)
             Text(collected ? fund.name : "？？？").skinFont(.body(10)).lineLimit(1)

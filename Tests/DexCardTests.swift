@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import ETFToGo
 
@@ -81,7 +82,22 @@ final class DexCardTests: XCTestCase {
         let snapshot = try XCTUnwrap(DexSnapshot.bundled)
         XCTAssertTrue(DexCardView.footnote(snapshot).contains("截至 \(snapshot.asOf)"))
         XCTAssertFalse(DexCardView.footnote(nil).contains("截至"))
-        for word in ["推薦", "建議", "適合"] { XCTAssertFalse(DexCardView.footnote(snapshot).contains(word)) }
+        // The note ends by saying it is 「不是評分或推薦」; apart from that disclaimer it never recommends.
+        let note = DexCardView.footnote(snapshot)
+        XCTAssertTrue(note.contains("不是評分或推薦"))
+        let rest = note.replacingOccurrences(of: "不是評分或推薦", with: "")
+        for word in ["推薦", "建議", "適合"] { XCTAssertFalse(rest.contains(word), word) }
+    }
+
+    /// Every bundled ETF has its own character: a name no other fund has, and its art in the asset catalogue.
+    func testEveryBundledFundHasItsOwnCharacter() throws {
+        let codes = Set(try XCTUnwrap(CatalogSnapshot.bundled()).funds.map(\.id))
+        XCTAssertFalse(codes.isEmpty)
+        let names = codes.compactMap { DexCharacters.name($0) }
+        XCTAssertEqual(names.count, codes.count, "Missing: \(codes.filter { DexCharacters.name($0) == nil }.sorted())")
+        XCTAssertEqual(Set(names).count, names.count, "No two funds share a character")
+        for code in codes { XCTAssertNotNil(UIImage(named: "Characters/\(code)"), code) }
+        XCTAssertNil(DexCharacters.asset("99999X"), "A fund newer than the bundle has none and shows its series object")
     }
 
     func testRiskStarsFollowTheAssetType() {

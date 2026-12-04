@@ -127,6 +127,9 @@ COMMON_CHARS = ROOT / "Scripts" / "common-chars.txt"
 SCAN_ROOTS = ["App", "PocketCore"]
 SCAN_FILES = ["project.yml", "Scripts/contact_sheet.py"]
 SCAN_SUFFIXES = {".swift", ".json", ".strings", ".stringsdict", ".xcstrings", ".plist", ".yml", ".txt", ".py"}
+# Text the app draws in the system font, never a skin font: the 359 character names (DexCharacterName in App/Dex) carry rare
+# characters (鹮, 鷸, 麝…) that would push the subsets over the size gate.
+SYSTEM_FONT_FILES = {"dex-characters.json"}
 
 
 def is_cjk(ch: str) -> bool:
@@ -138,7 +141,8 @@ def app_characters() -> set[str]:
     """Every non-ASCII, printable character in the app's sources and bundled data (not the font licences)."""
     files: list[Path] = [ROOT / f for f in SCAN_FILES]
     for top in SCAN_ROOTS:
-        files += [p for p in (ROOT / top).rglob("*") if p.is_file() and p.suffix in SCAN_SUFFIXES and "Fonts" not in p.parts]
+        files += [p for p in (ROOT / top).rglob("*") if p.is_file() and p.suffix in SCAN_SUFFIXES and "Fonts" not in p.parts
+                  and p.name not in SYSTEM_FONT_FILES]
     chars: set[str] = set()
     for path in files:
         try:

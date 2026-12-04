@@ -314,6 +314,10 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["dex-bar-history"].label.hasPrefix("上市時間"))
         XCTAssertTrue(app.buttons["PK 比一比"].exists)
         XCTAssertTrue(app.buttons["加入口袋"].exists)
+        // 0050's own game character tops the card.
+        let character = app.descendants(matching: .any)["dex-character"]
+        XCTAssertTrue(character.waitForExistence(timeout: 5), "The card shows the fund's character")
+        XCTAssertEqual(character.label, "金甲老將軍")
         for bar in ["size", "yield", "volatility"] {
             XCTAssertNotEqual(app.descendants(matching: .any)["dex-bar-\(bar)"].value as? String, "—", "\(bar) comes from the bundled snapshot")
         }

@@ -21,6 +21,11 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/fonts"
           "$RUNNER_TEMP/fonts/bin/pip" install --quiet fonttools==4.66.1
           "$RUNNER_TEMP/fonts/bin/python" Scripts/subset_fonts.py --check
+      - name: Check every ETF's character ships within its size budget
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/fonts/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/fonts/bin/python" Scripts/export_characters.py --check
       - name: Test the signing script
         run: |
           set -euo pipefail
