@@ -175,7 +175,8 @@ struct DexCard: View {
                 .foregroundStyle(text.opacity(0.7))
             }
             Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 0) {
+            // One line: stacked, the pixel font's tall number ran into 「No.」.
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text("No.").skinFont(.mono(9))
                 Text(number.map { String(format: "%03d", $0) } ?? "—").skinFont(.mono(15))
             }

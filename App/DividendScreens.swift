@@ -447,7 +447,8 @@ struct DividendDoneView: View {
         Page {
             if let item = store.data.dividends.first(where: { $0.id == id }) {
                 VStack(spacing: 6) {
-                    Artwork(name: "div-confirm", size: 180)
+                    // The art is 384 px, sharp up to 128 pt at @3x; at 180 pt it was stretched and looked blurry.
+                    Artwork(name: "div-confirm", size: 128)
                     Text("配息已入帳！").font(.title.bold()).foregroundStyle(Palette.ink)
                     Text("此筆配息已依實際入帳金額完成紀錄").font(.subheadline).foregroundStyle(Palette.muted)
                 }.frame(maxWidth: .infinity)

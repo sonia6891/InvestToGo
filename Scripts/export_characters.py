@@ -7,8 +7,9 @@ Source: design/characters/originals/<code>.png, the 1024 px renders (kept out of
 Names:  PocketCore/Sources/PocketCore/Resources/dex-characters.json, {code: 角色名}; every name needs an image and
         every image a name.
 
-The renders are opaque on the black-gold page colour, so they ship as JPEG: 512 px (the card draws them at up to
-170 pt, which is 510 px at @3x), at the highest quality from QUALITIES that fits BUDGET_BYTES.
+The renders are opaque on the black-gold page colour, so they ship as JPEG at their full 1024 px: the card's picture
+window fills its width and is drawn about 1,100 px wide at @3x (512 px looked blurry there, 使用者 2026-12-06), at the
+highest quality from QUALITIES that fits BUDGET_BYTES.
 The run fails when one image is still over budget or the total is over TOTAL_LIMIT.
 Run from anywhere: python Scripts/export_characters.py
     --check   verify the shipped catalogue only (names match images, budgets hold); needs no originals, for CI
@@ -28,10 +29,10 @@ NAMES = ROOT / "PocketCore" / "Sources" / "PocketCore" / "Resources" / "dex-char
 OUT = ROOT / "App" / "Assets.xcassets" / "Characters"
 INFO = {"author": "xcode", "version": 1}
 
-SIZE = 512
-QUALITIES = [86, 82, 78, 74, 70]
-BUDGET_BYTES = 90_000
-TOTAL_LIMIT = 15_000_000
+SIZE = 1024
+QUALITIES = [82, 78, 74, 70]
+BUDGET_BYTES = 130_000
+TOTAL_LIMIT = 32_000_000
 
 
 def _clear_readonly(func, path, _exc):

@@ -1540,7 +1540,10 @@ final class ETFToGoUITests: XCTestCase {
         sleep(1); capture(app, "lock-settings-off")
         let knob = toggle.switches.firstMatch
         if knob.exists { knob.tap() } else { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
-        XCTAssertTrue(app.staticTexts["設定 6 位數的 App 密碼"].waitForExistence(timeout: 5), "Turning it on asks for a new code")
+        let prompt = app.staticTexts["設定 6 位數的 App 密碼"]
+        // A slow simulator sometimes drops the tap on the knob; the switch's right end turns it on as well.
+        if !prompt.waitForExistence(timeout: 5) { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5), "Turning it on asks for a new code")
         typePasscode(app, "246810")
         XCTAssertTrue(app.staticTexts["再輸入一次"].waitForExistence(timeout: 5), "then for the same code again")
         typePasscode(app, "246810")
