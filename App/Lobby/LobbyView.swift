@@ -493,7 +493,8 @@ struct LobbyView: View {
     /// A round object beside the stage: its picture in a ring of the main colour, its name on a plate over the ring's
     /// foot, and a red dot with a number when there is something new.
     private func roundObject(_ icon: LobbyShortcut.Icon, title: String, badge: String?, delay: Double) -> some View {
-        VStack(spacing: -7) {
+        // A highlighter name has no plate behind it, so over the ring's foot the ink lines would cross the text.
+        VStack(spacing: skin.style.tag == .highlighter ? -1 : -7) {
             // The skin's own stage backdrop, small, and the skin's own tag for the name.
             LobbyFrame(size: 52, seed: SkinSeed.of(title)) {
                 switch icon {

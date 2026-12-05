@@ -122,7 +122,7 @@ struct LobbyMedal<Content: View>: View {
     }
 }
 
-/// The count on a side object: the skin's own warning colour, in the skin's shape (a block in pixel, a disc elsewhere).
+/// The count on a side object: the skin's own red (its rising colour, which reads as "new" here), in the skin's shape (a block in pixel, a disc elsewhere).
 struct LobbyBadge: View {
     @Environment(\.skin) private var skin
     let text: String
@@ -130,17 +130,17 @@ struct LobbyBadge: View {
 
     var body: some View {
         let label = Text(text).skinFont(.mono(10)).monospacedDigit().lineLimit(1)
-            .foregroundStyle(skin.onFill(skin.colors.down))
+            .foregroundStyle(skin.onFill(skin.colors.up))
             .padding(.horizontal, 4).frame(minWidth: Self.size, minHeight: Self.size)
         switch skin.style.button {
         case .pixelBlock:
-            label.background(Rectangle().fill(skin.color(\.down)))
+            label.background(Rectangle().fill(skin.color(\.up)))
                 .overlay(Rectangle().strokeBorder(skin.color(\.ink), lineWidth: 1.5))
         case .sketchBox:
-            label.background(SketchCircleShape(seed: 9).fill(skin.color(\.down)))
+            label.background(SketchCircleShape(seed: 9).fill(skin.color(\.up)))
                 .overlay(SketchCircleShape(seed: 9).stroke(skin.color(\.ink), style: StrokeStyle(lineWidth: 1.5, lineCap: .round)))
         case .hex, .paperStitch:
-            label.background(Capsule().fill(skin.color(\.down)))
+            label.background(Capsule().fill(skin.color(\.up)))
                 .overlay(Capsule().strokeBorder(skin.color(\.page), lineWidth: 1.5))
         }
     }
