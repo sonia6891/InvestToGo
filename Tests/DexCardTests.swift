@@ -128,4 +128,21 @@ final class DexCardTests: XCTestCase {
         XCTAssertEqual(thinned.last?.value, 249)
         XCTAssertEqual(SkinTrendLine.thinned(Array(points.prefix(10)), to: 32).count, 10, "Short series are left alone")
     }
+
+    func testEachSeriesHasItsOwnColour() {
+        let hues = DexSeries.allCases.map(\.hue)
+        XCTAssertEqual(Set(hues).count, hues.count)
+    }
+
+    func testFoilLightCrossesThenRests() {
+        XCTAssertEqual(DexFoilSheen.phase(0), 0)
+        XCTAssertEqual(DexFoilSheen.phase(0.9), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(DexFoilSheen.phase(2.5), 1, "it rests past the right edge")
+        XCTAssertEqual(DexFoilSheen.phase(4.9), DexFoilSheen.phase(0.9), accuracy: 0.0001, "every four seconds")
+        for step in 0..<200 {
+            let t = Double(step) * 0.04
+            XCTAssertGreaterThanOrEqual(DexFoilSheen.phase(t), 0)
+            XCTAssertLessThanOrEqual(DexFoilSheen.phase(t), 1)
+        }
+    }
 }

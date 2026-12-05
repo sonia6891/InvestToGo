@@ -73,22 +73,31 @@ struct DexRevealView: View {
         _faceOpacity = State(initialValue: startPhase == nil && first == .face ? 0 : 1)
     }
 
+    private func face(_ fund: Fund, _ shown: (facts: DexFacts, funds: [Fund])?, art: CGFloat) -> some View {
+        Group {
+            if let shown {
+                DexCard(fund: fund, facts: shown.facts, among: shown.funds, art: art,
+                        held: store.data.holdings.contains { $0.symbol == fund.id })
+            }
+        }
+        .opacity(faceOpacity)
+        .padding(.horizontal, 20).padding(.vertical, 8)
+    }
+
     var body: some View {
         let fund = store.dexFund(item.symbol)
         let shown = ranking ?? (seeded ? (facts: store.dexFacts(), funds: store.dexFunds) : nil)
         VStack(spacing: 16) {
             ZStack {
                 if showFace {
-                    ScrollView {
-                        Group {
-                            if let shown {
-                                DexCard(fund: fund, facts: shown.facts, among: shown.funds)
-                            }
-                        }
-                        .opacity(faceOpacity)
-                        .padding(.horizontal, 20).padding(.vertical, 8)
+                    // The whole card at once: full size, or with a smaller character on a short screen or in the taller
+                    // serif skins; only when even that does not fit does it scroll (it looked cut off at the bottom).
+                    ViewThatFits(in: .vertical) {
+                        face(fund, shown, art: 200)
+                        face(fund, shown, art: 140)
+                        ScrollView { face(fund, shown, art: 140) }
+                            .scrollBounceBehavior(.basedOnSize)
                     }
-                    .scrollBounceBehavior(.basedOnSize)
                 } else {
                     back
                 }

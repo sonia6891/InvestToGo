@@ -68,6 +68,7 @@ final class LobbyShortcutTests: XCTestCase {
         XCTAssertGreaterThan(SkinDecor.softRays, 0.1)
         XCTAssertLessThan(SkinDecor.softRays, 0.4)
         XCTAssertFalse(SkinDecor(page: .lobby).soft, "the skin picker keeps the full drawing")
+        XCTAssertTrue(SkinDecor(page: .lobby, drifts: false, soft: true).soft, "the lobby asks for the quiet drawing")
     }
 
     func testTheStageShrinksOnlyOnNarrowScreens() {

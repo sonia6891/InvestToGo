@@ -542,7 +542,9 @@ struct SkinDecor: View {
 
     /// Sketch: a few pen doodles (star, wave, circle, tick) beside the lobby's stage; every other page stays blank.
     private func doodles(_ context: inout GraphicsContext, _ f: Frame) {
-        guard page == .lobby else { return }
+        // In the lobby itself the side objects stand where these marks are and their names would be crossed; the
+        // skin picker's preview (not `soft`) keeps them.
+        guard page == .lobby, !soft else { return }
         let style = StrokeStyle(lineWidth: 2 * f.scale, lineCap: .round, lineJoin: .round)
         let ink = GraphicsContext.Shading.color(skin.color(\.ink))
         var star = Path()

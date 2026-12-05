@@ -312,7 +312,8 @@ struct RewardToast: View {
         let earned = store.pendingReward
         store.pendingReward = 0
         drops += 1
-        show(Self.text(earned), reward: true, seconds: 5)
+        // A slow test machine can take longer than the toast stays just to look for it, so it stays longer there.
+        show(Self.text(earned), reward: true, seconds: AmbientMotion.uiTesting ? 15 : 5)
     }
 
     private func consumeNotice() {
