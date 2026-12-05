@@ -29,7 +29,7 @@ struct AppLockScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 8)
-            SkinStage(size: 80) { SkinImage(.heroDollar).padding(16) }
+            SkinStage(size: 80) { Image("Mascot").resizable().interpolation(.high).scaledToFit().padding(6) }
                 .accessibilityHidden(true)
             Text("存股獸").skinFont(.title(22)).foregroundStyle(skin.color(\.ink))
                 .padding(.top, 10)
@@ -155,7 +155,7 @@ struct AppLockScreen: View {
 struct LockCover: View {
     @Environment(\.skin) private var skin
     var body: some View {
-        SkinStage(size: 140) { SkinImage(.heroDollar).padding(28) }
+        SkinStage(size: 140) { Image("Mascot").resizable().interpolation(.high).scaledToFit().padding(10) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(skin.color(\.page).ignoresSafeArea())
             .accessibilityHidden(true)

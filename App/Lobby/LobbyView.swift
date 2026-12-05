@@ -107,7 +107,7 @@ struct LobbyView: View {
                     .animation(LobbyOpening.animation(skin, delay: LobbyOpening.numeralDelay), value: opened)
                     .background(alignment: .top) {
                         ZStack {
-                            SkinDecor(page: .lobby, drifts: ambient).padding(.horizontal, -20)
+                            SkinDecor(page: .lobby, drifts: ambient, soft: true).padding(.horizontal, -20)
                             // Specks rising from around the mascot.
                             AmbientParticles(enabled: ambient).frame(width: 260)
                         }
@@ -127,12 +127,12 @@ struct LobbyView: View {
                         .padding(.top, 8)
                     }
                 // What the mascot says, on a plate under the pedestal.
-                Text(greeting(game, month: YearMonth(now))).skinFont(.title(13))
-                    .foregroundStyle(skin.lightText ? skin.color(\.accent) : skin.color(\.ink))
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 16).padding(.vertical, 7)
-                    .background(Capsule().fill(skin.color(\.card)))
-                    .overlay(Capsule().strokeBorder(skin.color(\.accent), lineWidth: 1.5))
+                LobbyPlate(strong: true, seed: 23) {
+                    Text(greeting(game, month: YearMonth(now))).skinFont(.title(13))
+                        .foregroundStyle(skin.lightText ? skin.color(\.accent) : skin.color(\.ink))
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                }
                 HStack(spacing: 8) {
                     SkinTag(hero.tag)
                     if let record = hero.record { Text(record).skinFont(.mono(12)).skinForeground(\.sub) }
@@ -349,17 +349,16 @@ struct LobbyView: View {
         let fraction = CGFloat(display?.fraction ?? LobbyReplayPlayer.fraction(xp: game.xp))
         let coins = display?.coins ?? game.coins
         return HStack(spacing: 6) {
+            LobbyPlate(strong: true, seed: 11) {
             HStack(spacing: 7) {
-                ZStack {
-                    Circle().fill(skin.color(\.accent))
-                    Circle().strokeBorder(skin.onFill(skin.colors.accent).opacity(0.45), lineWidth: 1.5).padding(3)
+                LobbyMedal(size: 44) {
                     VStack(spacing: -3) {
                         Text("\(display?.level ?? level)").skinFont(.big(17)).contentTransition(.numericText())
                         Text("LV").skinFont(.mono(8))
                     }
-                    .foregroundStyle(skin.onFill(skin.colors.accent))
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .padding(.horizontal, 9)
                 }
-                .frame(width: 44, height: 44)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("等級 \(level)")
                 VStack(alignment: .leading, spacing: 5) {
@@ -383,7 +382,8 @@ struct LobbyView: View {
                                 .shadow(color: skin.color(\.accent), radius: replayer.flashing ? 6 : 0)
                                 .allowsHitTesting(false)
                         }
-                        .frame(width: 84, height: 6)
+                        // Narrower on a small screen, so the two plates on the right keep their numbers.
+                        .frame(minWidth: 40, maxWidth: 84).frame(height: 6)
                         .scaleEffect(y: replayer.flashing ? 1.6 : 1)
                         .marksSpot(in: Self.space) { spots[.bar] = $0 }
                         .accessibilityElement()
@@ -392,9 +392,10 @@ struct LobbyView: View {
                         .accessibilityIdentifier("lobby-xp")
                 }
             }
-            .padding(.trailing, 14)
-            .background(Capsule().fill(skin.color(\.card)))
-            .overlay(Capsule().strokeBorder(skin.color(\.accent), lineWidth: 1.5))
+            .padding(.leading, 2).padding(.trailing, 12)
+            }
+            // Before the gap: the bar takes its full length whenever there is room.
+            .layoutPriority(0.5)
             Spacer(minLength: 2)
             plate {
                 Artwork(name: "div-coins", size: 20)
@@ -402,12 +403,14 @@ struct LobbyView: View {
                     .contentTransition(.numericText(value: Double(coins)))
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
+            .layoutPriority(1)
             .marksSpot(in: Self.space) { spots[.coins] = $0 }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("金幣 \(game.coins)")
             Button { navigation.push(.dcaHistory) } label: {
                 plate {
-                    Artwork(name: "misc-bulb", size: 20)
+                    // The skin's own object for 定期定額 (the bulb is 通知's).
+                    SkinImage(.heroDollar).frame(width: 20, height: 20)
                     Text(hero.caption).skinFont(.mono(12)).skinForeground(\.ink)
                         .contentTransition(.numericText(value: Double(hero.value)))
                         .lineLimit(1).minimumScaleFactor(0.7)
@@ -416,16 +419,19 @@ struct LobbyView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
+            .layoutPriority(1)
             .accessibilityLabel(hero.label)
         }
+        // The bar is fixed furniture: very large text sizes stop growing here, or the plates would not fit.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
-    /// A small resource plate: a picture and a number on a rounded card.
+    /// A small resource plate: a picture and a number, in the skin's own outline.
     private func plate<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack(spacing: 4) { content() }
-            .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 6)
-            .background(Capsule().fill(skin.color(\.card)))
-            .overlay(Capsule().strokeBorder(skin.color(\.line), lineWidth: 1))
+        LobbyPlate {
+            HStack(spacing: 4) { content() }
+                .padding(.leading, 6).padding(.trailing, 8).padding(.vertical, 6)
+        }
     }
 
     // MARK: Entries
@@ -488,31 +494,20 @@ struct LobbyView: View {
     /// foot, and a red dot with a number when there is something new.
     private func roundObject(_ icon: LobbyShortcut.Icon, title: String, badge: String?, delay: Double) -> some View {
         VStack(spacing: -7) {
-            ZStack {
-                Circle().fill(skin.color(\.card))
-                Circle().strokeBorder(skin.color(\.accent), lineWidth: 2.5)
+            // The skin's own stage backdrop, small, and the skin's own tag for the name.
+            LobbyFrame(size: 52, seed: SkinSeed.of(title)) {
                 switch icon {
-                case .skin(let art): SkinImage(art).frame(width: 36, height: 36)
-                case .art(let name): Artwork(name: name, size: 30)
+                case .skin(let art): SkinImage(art).frame(width: 34, height: 34)
+                case .art(let name): Artwork(name: name, size: 28)
                 }
             }
-            .frame(width: 52, height: 52)
             .overlay(alignment: .topTrailing) {
-                if let badge {
-                    Text(badge).font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(.white)
-                        .padding(.horizontal, 4).frame(minWidth: 17, minHeight: 17)
-                        .background(Capsule().fill(Color(rgb: 0xE5484D)))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.9), lineWidth: 1))
-                        .offset(x: 4, y: -3)
-                        .accessibilityHidden(true)
-                }
+                if let badge { LobbyBadge(badge).offset(x: 4, y: -3).accessibilityHidden(true) }
             }
-            Text(title).skinFont(.title(10)).skinForeground(\.ink).lineLimit(1)
-                .padding(.horizontal, 8).padding(.vertical, 2)
-                .background(Capsule().fill(skin.color(\.page)))
-                .overlay(Capsule().strokeBorder(skin.color(\.accent), lineWidth: 1))
+            SkinTag(title).lineLimit(1).fixedSize().scaleEffect(0.86)
         }
         .frame(width: LobbyShortcut.column, height: LobbyShortcut.objectHeight)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .contentShape(Rectangle())
         .scaleEffect(opened ? 1 : 0.4)
         .opacity(opened ? 1 : 0)
@@ -523,6 +518,7 @@ struct LobbyView: View {
     private func shortcut(_ item: LobbyShortcut, unreadNotices: Int) -> some View {
         Button {
             ConfirmFeedback.confirm(skin)
+            if item == .report { reportNotice = false }
             navigation.openIn(item.parent, item.route)
         } label: {
             roundObject(item.icon, title: item.title, badge: item == .notices ? LobbyShortcut.badgeText(unreadNotices) : nil,
@@ -601,10 +597,6 @@ struct LobbyView: View {
                     Text("本月任務 \(done)/\(quests.count)")
                         .contentTransition(.numericText(value: Double(done)))
                         .accessibilityLabel("本月任務 \(finalDone)/\(quests.count)")
-                        // A banner in the main colour, as a game heads its quests.
-                        .foregroundStyle(skin.onFill(skin.colors.accent))
-                        .padding(.horizontal, 10).padding(.vertical, 3)
-                        .background(Capsule().fill(skin.color(\.accent)))
                         .scaleEffect(replayer.popping != nil ? 1.12 : 1, anchor: .leading)
                     Spacer()
                     // The reward not yet earned breathes (spec 5.1).

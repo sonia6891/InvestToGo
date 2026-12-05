@@ -70,7 +70,8 @@ final class ETFToGoUITests: XCTestCase {
     func testAllFeaturesAndSearch() {
         let app = launch(["--open", "find"])
         let search = app.textFields["fund-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 10)); capture(app,"screen-find")
+        // The screen fades in after launch: wait until it is fully there, or the picture comes out black.
+        XCTAssertTrue(search.waitForExistence(timeout: 10)); Thread.sleep(forTimeInterval: 1); capture(app,"screen-find")
         search.tap(); search.typeText("0050\n")
         XCTAssertTrue(app.staticTexts["元大台灣50"].exists)
         XCTAssertFalse(app.staticTexts["國泰永續高股息"].exists)

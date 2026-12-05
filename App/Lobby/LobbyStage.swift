@@ -7,6 +7,7 @@ struct LobbyStage: View {
     /// The mascot breathes and hops only while the lobby is idle and in front.
     var ambient = false
     @Environment(\.skin) private var skin
+    @Environment(\.motionReduced) private var reduceMotion
 
     static let height: CGFloat = 310
     static let mascot: CGFloat = 240
@@ -26,11 +27,19 @@ struct LobbyStage: View {
         0.725 + 0.275 * sin(2 * .pi * (time / (1.9 + 0.35 * Double(index)) + 0.27 * Double(index)))
     }
 
+    /// How much the stage shrinks on a narrow screen, so the mascot stays clear of the side columns.
+    static func fit(width: CGFloat) -> CGFloat {
+        min(1, max(0.7, (width - 2 * LobbyShortcut.column + 20) / mascot))
+    }
+
     var body: some View {
         let motion = SkinMotion.of(skin)
         // Alive while the lobby is idle: the rays turn slowly and the sparkles twinkle. Still otherwise.
         return TimelineView(.animation(minimumInterval: motion.frameInterval, paused: !ambient)) { timeline in
-            let time = motion.clock(timeline.date.timeIntervalSinceReferenceDate)
+            // A pause freezes the stage where it is; with Reduce Motion or under UI tests it rests and never moves.
+            let still = AmbientMotion.uiTesting || reduceMotion
+            let time = still ? 0 : motion.clock(timeline.date.timeIntervalSinceReferenceDate)
+            GeometryReader { zone in
             ZStack(alignment: .bottom) {
                 // The light ends inside the zone, so no edge of it shows.
                 RadialGradient(colors: [skin.color(\.accent).opacity(0.38), skin.color(\.accent).opacity(0)],
@@ -39,12 +48,12 @@ struct LobbyStage: View {
                 // Rays of light fanning out from behind the mascot, fading towards the edges.
                 LobbyRays().fill(skin.color(\.accent).opacity(0.1))
                     .frame(width: 340, height: Self.height)
-                    .rotationEffect(.degrees(ambient ? Self.raysAngle(time) : 0))
+                    .rotationEffect(.degrees(Self.raysAngle(time)))
                     .mask(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 40, endRadius: Self.height / 2))
                 pedestal.frame(width: 280, height: 70).padding(.bottom, 12)
                 ZStack {
                     ForEach(Self.sparkles.indices, id: \.self) { i in
-                        let glow = ambient ? Self.twinkle(i, time) : 1
+                        let glow = still ? 1 : Self.twinkle(i, time)
                         LobbySparkle().fill(skin.color(\.accent)).overlay(LobbySparkle().fill(Color.white.opacity(0.55)))
                             .frame(width: Self.sparkles[i].size, height: Self.sparkles[i].size)
                             .scaleEffect(glow)
@@ -55,7 +64,10 @@ struct LobbyStage: View {
                 .frame(width: 300, height: Self.height)
                 MascotMotion(active: ambient).frame(width: Self.mascot, height: Self.mascot).padding(.bottom, Self.footing)
             }
-            .frame(maxWidth: .infinity)
+            .frame(height: Self.height)
+            .scaleEffect(Self.fit(width: zone.size.width), anchor: .bottom)
+            .frame(width: zone.size.width, height: Self.height)
+            }
             .frame(height: Self.height)
         }
         .accessibilityHidden(true)

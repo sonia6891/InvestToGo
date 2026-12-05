@@ -381,7 +381,11 @@ struct SkinDecor: View {
     @Environment(\.skin) private var skin
     let page: DecorPage
     var drifts: Bool
-    init(page: DecorPage, drifts: Bool = false) { self.page = page; self.drifts = drifts }
+    /// Behind the mascot's stage the black-gold shards step back, so they do not fight the character.
+    var soft: Bool
+    /// How much of the black-gold shards shows when `soft`.
+    static let softRays = 0.22
+    init(page: DecorPage, drifts: Bool = false, soft: Bool = false) { self.page = page; self.drifts = drifts; self.soft = soft }
 
     var body: some View {
         Canvas { context, size in
@@ -396,9 +400,16 @@ struct SkinDecor: View {
             case .stalks: stalks(&context, frame)
             }
         }
+        .opacity(fade)
         .modifier(DecorDrift(enabled: drifts))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// The whole drawing fades at once, so shapes cut out of one another fade once.
+    private var fade: Double {
+        if soft, case .rays = skin.style.decor { return Self.softRays }
+        return 1
     }
 
     /// A slow float: ±2pt across (so the edge shapes never leave a gap) every 11 s, ±4pt up and down every 7 s, in

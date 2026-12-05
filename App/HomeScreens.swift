@@ -108,6 +108,14 @@ struct AppNotice: Identifiable {
     let text: String
     let day: String
     let route: AppRoute?
+    /// The read ids as stored: every notice still showing (`live`) stays, so a read one never turns unread again;
+    /// older ids fill what is left of `limit`.
+    static func stored(_ ids: Set<String>, live: [String], limit: Int = 300) -> String {
+        let kept = ids.intersection(live).sorted()
+        let rest = ids.subtracting(live).sorted().suffix(max(0, limit - kept.count))
+        return (kept + rest).joined(separator: ",")
+    }
+
     /// Built from the user's dividend records, official announcements for held ETFs and app news.
     @MainActor static func all(_ store: PortfolioStore) -> [AppNotice] {
         let calendar = Calendar.current, today = calendar.startOfDay(for: Date()), todayText = DataChecks.day()
@@ -162,9 +170,9 @@ struct NoticesView: View {
             Text("通知依你的配息紀錄、持有 ETF 的官方除息公告與 App 消息整理。").font(.caption).foregroundStyle(Palette.muted)
         }
         .navigationTitle("通知中心").navigationBarTitleDisplayMode(.inline)
-        .toolbar { if !unread.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("全部已讀") { readNotices = (readIDs.union(all.map(\.id))).sorted().suffix(300).joined(separator: ",") } } } }
+        .toolbar { if !unread.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("全部已讀") { readNotices = AppNotice.stored(readIDs.union(all.map(\.id)), live: all.map(\.id)) } } } }
     }
-    private func markRead(_ id: String) { var ids = readIDs; ids.insert(id); readNotices = ids.sorted().suffix(300).joined(separator: ",") }
+    @MainActor private func markRead(_ id: String) { var ids = readIDs; ids.insert(id); readNotices = AppNotice.stored(ids, live: AppNotice.all(store).map(\.id)) }
     private func row(_ notice: AppNotice, unread: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: notice.icon).font(.headline).foregroundStyle(.white).frame(width: 38, height: 38).background(notice.color, in: RoundedRectangle(cornerRadius: 12))

@@ -359,7 +359,7 @@ struct OnboardingFlow: View {
     private var loginPage: some View {
         VStack(alignment: .leading, spacing: 18) {
             heading(4, "準備好了", "已登入，持股與紀錄會自動備份到雲端")
-            SkinStage(size: 160) { SkinImage(.pocketIcon).padding(30) }
+            SkinStage(size: 160) { MascotMotion().padding(12) }
                 .accessibilityHidden(true)
                 .frame(maxWidth: .infinity)
             Button(action: { finish(confirm: true) }) { Text("開始") }

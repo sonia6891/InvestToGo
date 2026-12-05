@@ -64,6 +64,31 @@ final class LobbyShortcutTests: XCTestCase {
         XCTAssertNotEqual(LobbyStage.twinkle(0, 1), LobbyStage.twinkle(1, 1), "each on its own beat")
     }
 
+    func testBlackGoldShardsStepBackBehindTheStage() {
+        XCTAssertGreaterThan(SkinDecor.softRays, 0.1)
+        XCTAssertLessThan(SkinDecor.softRays, 0.4)
+        XCTAssertFalse(SkinDecor(page: .lobby).soft, "the skin picker keeps the full drawing")
+    }
+
+    func testTheStageShrinksOnlyOnNarrowScreens() {
+        XCTAssertEqual(LobbyStage.fit(width: 362), 1)
+        XCTAssertEqual(LobbyStage.fit(width: 390), 1)
+        XCTAssertLessThan(LobbyStage.fit(width: 280), 0.8)
+        XCTAssertGreaterThanOrEqual(LobbyStage.fit(width: 200), 0.7)
+        for width in stride(from: CGFloat(270), through: 400, by: 10) {
+            XCTAssertLessThanOrEqual(LobbyStage.mascot * LobbyStage.fit(width: width), width - 2 * LobbyShortcut.column + 20.001)
+        }
+    }
+
+    func testReadNoticesStillShowingAreNeverDropped() {
+        let old = Set((0..<400).map { "z-old-\($0)" })
+        let stored = Set(AppNotice.stored(old.union(["alert-1", "app-2026-10-16"]), live: ["alert-1", "app-2026-10-16", "new"]).split(separator: ",").map(String.init))
+        XCTAssertTrue(stored.isSuperset(of: ["alert-1", "app-2026-10-16"]))
+        XCTAssertFalse(stored.contains("new"), "unread stays unread")
+        XCTAssertEqual(stored.count, 300)
+        XCTAssertEqual(AppNotice.stored(["b", "a"], live: []), "a,b")
+    }
+
     func testBadgeTextCountsUpToNine() {
         XCTAssertNil(LobbyShortcut.badgeText(0))
         XCTAssertNil(LobbyShortcut.badgeText(-1))
