@@ -366,7 +366,8 @@ struct LobbyView: View {
                     Text(LevelTitle.of(display?.level ?? level)).skinFont(.title(12)).skinForeground(\.ink)
                         .lineLimit(1).minimumScaleFactor(0.8)
                         .accessibilityHidden(true)
-                    Capsule().fill(skin.color(\.line))
+                    // The empty track still reads on the plate (a new player's bar is all track).
+                    Capsule().fill(skin.color(\.sub).opacity(0.4))
                         .overlay(alignment: .leading) {
                             GeometryReader { geo in
                                 Capsule().fill(skin.color(\.accent))

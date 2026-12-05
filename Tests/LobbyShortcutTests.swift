@@ -49,6 +49,21 @@ final class LobbyShortcutTests: XCTestCase {
         XCTAssertFalse(LobbyRays().path(in: CGRect(x: 0, y: 0, width: 300, height: 270)).isEmpty)
     }
 
+    func testStageMotionIsGentleAndLoops() {
+        XCTAssertEqual(LobbyStage.raysAngle(0), 0)
+        XCTAssertEqual(LobbyStage.raysAngle(LobbyStage.raysTurn / 2), 180, accuracy: 0.0001)
+        XCTAssertEqual(LobbyStage.raysAngle(LobbyStage.raysTurn + 1), LobbyStage.raysAngle(1), accuracy: 0.0001)
+        for index in LobbyStage.sparkles.indices {
+            for step in 0..<400 {
+                let now = Double(step) * 0.05, glow = LobbyStage.twinkle(index, now)
+                XCTAssertGreaterThanOrEqual(glow, 0.45 - 1e-9)
+                XCTAssertLessThanOrEqual(glow, 1 + 1e-9)
+                XCTAssertEqual(glow, LobbyStage.twinkle(index, now + 0.02), accuracy: 0.05, "no jump")
+            }
+        }
+        XCTAssertNotEqual(LobbyStage.twinkle(0, 1), LobbyStage.twinkle(1, 1), "each on its own beat")
+    }
+
     func testBadgeTextCountsUpToNine() {
         XCTAssertNil(LobbyShortcut.badgeText(0))
         XCTAssertNil(LobbyShortcut.badgeText(-1))
