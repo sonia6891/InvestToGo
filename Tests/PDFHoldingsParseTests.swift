@@ -147,8 +147,32 @@ final class PDFHoldingsParseTests: XCTestCase {
         let lines = PDFHoldings.lines(file: "對帳單.pdf", characters: 1234)
         XCTAssertTrue(lines[0].contains("對帳單.pdf") && lines[0].contains("1234"))
         XCTAssertTrue(lines.contains { $0.contains("PDF 密碼") }, "Says the password is not sent")
+        XCTAssertFalse(lines.contains { $0.contains("只送前") }, "All of it is sent")
+        let cut = PDFHoldings.lines(file: "對帳單.pdf", characters: 12_345, sent: 9_990)
+        XCTAssertTrue(cut.contains("對帳單很長，只送前 9990 字；後面的內容不會讀到"))
         XCTAssertEqual(PDFHoldings.plain(1000), "1000")
         XCTAssertEqual(PDFHoldings.plain(18.5), "18.5")
+    }
+
+    func testALongStatementIsSentInWholeLinesUpToTheServersLimit() {
+        XCTAssertEqual(PDFHoldings.textLimit, 10_000, "The Edge Function's LIMITS.pdfText")
+        XCTAssertEqual(ProspectusInput.textLimit, 24_000, "The Edge Function's LIMITS.prospectusText")
+        let short = "0050 元大台灣50 1,000\n0056 元大高股息 2,000"
+        XCTAssertEqual(PDFHoldings.aiText(short).text, short)
+        XCTAssertFalse(PDFHoldings.aiText(short).clipped)
+
+        let row = "0050 元大台灣50 1,000 股"
+        let long = Array(repeating: row, count: 1_000).joined(separator: "\n")
+        let sent = PDFHoldings.aiText(long)
+        XCTAssertTrue(sent.clipped)
+        XCTAssertLessThanOrEqual(sent.text.utf16.count, PDFHoldings.textLimit)
+        XCTAssertGreaterThan(sent.text.utf16.count, PDFHoldings.textLimit - row.utf16.count - 1, "As many lines as fit")
+        XCTAssertTrue(sent.text.components(separatedBy: "\n").allSatisfy { $0 == row }, "No line is cut in half")
+
+        // One line longer than the limit is cut to it, between characters.
+        let one = PDFHoldings.aiText(String(repeating: "😀", count: 6_000))
+        XCTAssertEqual(one.text, String(repeating: "😀", count: 5_000))
+        XCTAssertTrue(one.clipped)
     }
 
     // MARK: - The PDF text
@@ -162,6 +186,10 @@ final class PDFHoldingsParseTests: XCTestCase {
         XCTAssertEqual(PDFText.clip(pages: ["abcdefghij"], limit: 4, pageCount: 1),
                        PDFText.Extract(text: "abcd", pages: 1, readPages: 1, clipped: true), "A first page too long is cut")
         XCTAssertEqual(PDFText.clip(pages: [], limit: 10, pageCount: 2).text, "")
+        // Counted in UTF-16 units, as the Edge Function counts: an emoji is two.
+        XCTAssertEqual(PDFText.clip(pages: ["😀😀", "說"], limit: 5, pageCount: 2),
+                       PDFText.Extract(text: "😀😀", pages: 2, readPages: 1, clipped: true))
+        XCTAssertEqual(PDFText.clip(pages: ["😀😀😀"], limit: 5, pageCount: 1).text, "😀😀", "Never half a character")
     }
 
     func testAFileThatIsNoPDFIsRefused() {

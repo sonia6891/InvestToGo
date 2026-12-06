@@ -11,6 +11,10 @@
 //   * the JWS signature over "header.payload" with the leaf's P-256 key (WebCrypto, raw r‖s);
 //   * only then the payload: bundleId, productId, environment, expiresDate in the future, no revocationDate.
 // X.509 parsing uses @peculiar/x509 1.12.3 (npm). Nothing here logs or stores the JWS.
+//
+// The subscription comes back as HMAC-SHA256(rules.subscriptionKey, "<environment>:<originalTransactionId>"), keyed
+// with the secret the SQL holds too (etftogo.ai_key in 20261210_etftogo_ai_usage.sql), so the name SQL stores for a
+// subscription cannot be worked out from a transaction id by anyone without the key.
 
 import * as x509 from "npm:@peculiar/x509@1.12.3";
 
@@ -31,6 +35,8 @@ export interface EntitlementRules {
   rootSha256: string;
   /** Milliseconds since 1970; the subscription must expire after this. */
   now: number;
+  /** The 256-bit key the subscription's name is made with: 64 lowercase hex characters (secret ETFTOGO_AI_KEY). */
+  subscriptionKey: string;
 }
 
 export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
@@ -48,9 +54,22 @@ export async function sha256(text: string): Promise<string> {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 }
 
+/** A key the way ETFTOGO_AI_KEY and etftogo.ai_key hold it: 32 bytes as 64 lowercase hex characters. */
+export const isKey = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+
+/** Lowercase hex HMAC-SHA256 of `text` (UTF-8) under the key `keyHex` (hex); the same as pgcrypto's
+ *  encode(hmac(convert_to(text, 'UTF8'), decode(keyHex, 'hex'), 'sha256'), 'hex'). */
+export async function hmacHex(keyHex: string, text: string): Promise<string> {
+  if (!/^(?:[0-9a-f]{2})+$/.test(keyHex)) throw new Error("bad key");
+  const raw = new Uint8Array(keyHex.length / 2);
+  for (let i = 0; i < raw.length; i++) raw[i] = parseInt(keyHex.slice(2 * i, 2 * i + 2), 16);
+  const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text)));
+}
+
 /**
- * The SHA-256 of "<environment>:<originalTransactionId>" when `jws` is a live subscription to `rules.productId`,
- * otherwise null. Never throws.
+ * The HMAC-SHA256 under `rules.subscriptionKey` of "<environment>:<originalTransactionId>" when `jws` is a live
+ * subscription to `rules.productId`, otherwise null. Never throws.
  */
 export async function verifyEntitlement(jws: unknown, rules: EntitlementRules): Promise<string | null> {
   if (typeof jws !== "string" || jws.length < 10 || jws.length > 20_000) return null;
@@ -90,7 +109,8 @@ export async function verifyEntitlement(jws: unknown, rules: EntitlementRules): 
     if (payload.revocationDate !== undefined && payload.revocationDate !== null) return null;
     const original = payload.originalTransactionId;
     if (typeof original !== "string" || original.length === 0 || original.length > 64) return null;
-    return await sha256(`${environment}:${original}`);
+    if (!isKey(rules.subscriptionKey)) return null;
+    return await hmacHex(rules.subscriptionKey, `${environment}:${original}`);
   } catch {
     return null;
   }

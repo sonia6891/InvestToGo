@@ -1,6 +1,11 @@
 name: Build and inspect native ETF UI
 on:
   workflow_dispatch:
+    inputs:
+      asc_subscription:
+        description: 同時在蘋果後台建立會員人工智慧訂閱方案
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -30,8 +35,13 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/asc"
-          "$RUNNER_TEMP/asc/bin/pip" install --quiet cryptography
+          # Pillow as in the asc-subscription job: the review picture's alpha channel is flattened with it, and
+          # test_asc_app.py fails (instead of skipping that check) when CI has no Pillow.
+          "$RUNNER_TEMP/asc/bin/pip" install --quiet cryptography pillow==12.3.0
           "$RUNNER_TEMP/asc/bin/python" -m unittest discover -s Scripts -p 'test_asc_signing.py' -v
+      - name: Test the 會員＋AI subscription script
+        # No network: App Store Connect is a fake in the test (Scripts/asc_app.py subscription, job asc-subscription).
+        run: '"$RUNNER_TEMP/asc/bin/python" -m unittest discover -s Scripts -p ''test_asc_app.py'' -v'
       - name: Test the 圖鑑 facts script
         run: python3 -m unittest discover -s Scripts -p 'test_build_dex_facts.py' -v
       - name: The harvest art is reproducible
@@ -462,6 +472,21 @@ jobs:
               fi
             done
           done
+          # App Review's picture of 會員＋AI (PRODUCTION_CHECKLIST.md §I step 5): the 會員 page with that plan chosen, at
+          # its Taiwan price (`--demo-ai-plan`). Not a store page, so not named store-*: `screens.py collect` and the
+          # App Store pages leave it out; the asc-subscription job uploads it.
+          OUT="build/store/review-member-ai.png"
+          xcrun simctl terminate "$DEVICE" tw.sonia.etftogo.uireview || true
+          xcrun simctl launch "$DEVICE" tw.sonia.etftogo.uireview --ui-testing --reset --quiet-toasts --skip-onboarding --demo-store --demo-ai-plan --open memberAI || echo "::warning::launch failed for review-member-ai"
+          sleep 6
+          xcrun simctl io "$DEVICE" screenshot "$OUT" || echo "::warning::screenshot failed for review-member-ai"
+          for RETRY in 1 2; do
+            if ! build/venv/bin/python Scripts/screens.py check "$OUT" > /dev/null; then
+              echo "::warning::review-member-ai was missing or blank; retry $RETRY"
+              sleep 4
+              xcrun simctl io "$DEVICE" screenshot "$OUT" || true
+            fi
+          done
           xcrun simctl terminate "$DEVICE" tw.sonia.etftogo.uireview || true
           # store-backtest and store-overlap: a UI test drives each screen and waits for real data (回測 up to eight
           # minutes, 重疊成分 up to three). The runner writes each picture into build/store itself; without its data a
@@ -529,3 +554,75 @@ jobs:
             build/Tests.xcresult/
             ETFToGo.xcodeproj/
             App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+  # 會員＋AI in App Store Connect (PRODUCTION_CHECKLIST.md §I step 5), only when the run is started with asc_subscription
+  # ticked: Scripts/asc_app.py subscription adds what is missing beside 口袋會員. Nothing is deleted or submitted for
+  # review; in the subscriptions already there only the group level changes, to put 會員＋AI above 口袋會員. Same API
+  # key as the TestFlight workflow (Admin role). Only after `core` passed, so a broken asc_app.py never writes.
+  # The review screenshot is review-member-ai.png from the simulator job's store screens (the 會員 page with 會員＋AI
+  # chosen at NT$390, `--demo-ai-plan`), uploaded only if it is there, not blank and an App Store size: once attached a
+  # screenshot can only be replaced in App Store Connect. Without it the rest is still created and the job ends red,
+  # listing what is left (the screenshot among it).
+  asc-subscription:
+    needs: [core, simulator]
+    if: ${{ !cancelled() && inputs.asc_subscription && needs.core.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      ETF_BUNDLE_ID: ${{ vars.ETF_BUNDLE_ID }}
+      ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require the App Store Connect API key and Bundle ID
+        env:
+          APPLE_ASC_KEY_P8: ${{ secrets.APPLE_ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in ETF_BUNDLE_ID ASC_KEY_ID ASC_ISSUER_ID APPLE_ASC_KEY_P8; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing $name"; missing=1; fi
+          done
+          [[ "$missing" == 0 ]]
+          # The UI-review build's id has no App Store app.
+          [[ "$ETF_BUNDLE_ID" != "tw.sonia.etftogo.uireview" ]] || { echo "::error::ETF_BUNDLE_ID is the UI-review id"; exit 1; }
+      - name: Prepare the API key
+        env:
+          ASC_KEY_P8: ${{ secrets.APPLE_ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/etf-signing"
+          python3 - <<'PY'
+          import os, pathlib, re
+          body = re.sub(r"-----[A-Z ]+-----|\s", "", os.environ["ASC_KEY_P8"].strip())
+          pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(body[i:i + 64] for i in range(0, len(body), 64)) + "\n-----END PRIVATE KEY-----\n"
+          (pathlib.Path(os.environ["RUNNER_TEMP"]) / "etf-signing" / "AuthKey.p8").write_text(pem)
+          PY
+          python3 -m venv "$RUNNER_TEMP/asc-venv"
+          # cryptography for the token (as in the TestFlight workflow); Pillow would take a picture's alpha channel off.
+          "$RUNNER_TEMP/asc-venv/bin/pip" install --quiet cryptography pillow==12.3.0
+      - name: Fetch App Review's picture of 會員＋AI
+        # The simulator job may have failed before taking it; then the subscription is created without a picture.
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ETFToGo-store-screens
+          path: build/store
+      - name: Create 會員＋AI in App Store Connect
+        run: |
+          set -euo pipefail
+          PY="$RUNNER_TEMP/asc-venv/bin/python"
+          PIC=build/store/review-member-ai.png
+          ARGS=()
+          # Only a real picture of the right size: a blank frame or a wrong size is left out, never attached.
+          if [[ -f "$PIC" ]] && "$PY" Scripts/screens.py check "$PIC" > /dev/null              && "$PY" -c 'import sys; sys.path.insert(0, "Scripts"); import asc_app; asc_app.review_png(sys.argv[1])' "$PIC"; then
+            ARGS=("$PIC")
+          else
+            echo "::warning::沒有可用的會員＋AI 審查截圖（$PIC），這次先不上傳。"
+          fi
+          "$PY" Scripts/asc_app.py subscription "${ARGS[@]}"
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/etf-signing"

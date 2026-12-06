@@ -114,7 +114,7 @@ import Speech
 
     private func heard(_ text: String?, done: Bool, session: Int) {
         guard session == self.session else { return }
-        if let text, !text.isEmpty { transcript = String(text.prefix(VoiceEntry.transcriptLimit)) }
+        if let text, !text.isEmpty { transcript = AIText.prefix(text, utf16: VoiceEntry.transcriptLimit) }
         if done {
             if state == .listening { stopAudio(); state = .idle }
             task = nil

@@ -189,8 +189,9 @@ enum TDCCStatement {
 enum PDFHoldings {
     /// What the rules read from the file (a statement is a few pages; more is not a statement).
     static let readLimit = 200_000
-    /// What the AI reading is sent at most (the Edge Function cuts the rest).
-    static let textLimit = 30_000
+    /// What the AI reading is sent at most, in UTF-16 units: the Edge Function's LIMITS.pdfText, which keeps it all.
+    /// A statement's few pages fit; a longer text is cut at a line (`aiText`) and the screen says so.
+    static let textLimit = 10_000
 
     /// The rules' rows, from the plain page text or, when that finds nothing, the line-by-line text.
     static func found(_ texts: [String], in listing: ScreenshotImport.Listing) -> [ScreenshotImport.Row] {
@@ -243,10 +244,28 @@ enum PDFHoldings {
     }
 
     /// 「會送出的資料」 for the AI reading.
-    static func lines(file: String, characters: Int) -> [String] {
-        ["從「\(file)」讀出的文字，共 \(characters) 字（只有文字，不傳檔案本身）",
-         "送出是為了找出 ETF 代號與股數，交給你逐筆確認",
-         "不會送出：檔案、PDF 密碼、你的帳號名稱與 e-mail"]
+    static func lines(file: String, characters: Int, sent: Int? = nil) -> [String] {
+        var lines = ["從「\(file)」讀出的文字，共 \(characters) 字（只有文字，不傳檔案本身）"]
+        if let sent, sent < characters { lines.append("對帳單很長，只送前 \(sent) 字；後面的內容不會讀到") }
+        lines.append("送出是為了找出 ETF 代號與股數，交給你逐筆確認")
+        lines.append("不會送出：檔案、PDF 密碼、你的帳號名稱與 e-mail")
+        return lines
+    }
+
+    /// The text the AI reading is sent: whole lines from the start while they fit `textLimit`, so no row of the
+    /// statement is cut in half (a first line longer than that is cut to it); `clipped` when some stays on the phone.
+    static func aiText(_ text: String) -> (text: String, clipped: Bool) {
+        guard text.utf16.count > textLimit else { return (text, false) }
+        var kept: [Substring] = []
+        var total = 0
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let extra = line.utf16.count + (kept.isEmpty ? 0 : 1)
+            if total + extra > textLimit { break }
+            kept.append(line)
+            total += extra
+        }
+        let sent = kept.isEmpty ? AIText.prefix(text, utf16: textLimit) : kept.joined(separator: "\n")
+        return (sent, true)
     }
 
     static func plain(_ value: Double) -> String {

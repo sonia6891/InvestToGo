@@ -4,6 +4,51 @@ import Foundation
 // spells the same shapes next to each kind). Keys are camelCase on both sides. Every output decodes leniently: a
 // field the server leaves out (an older or newer function) becomes empty instead of failing the whole answer.
 
+// MARK: - How much is sent
+
+/// Lengths as the Edge Function counts them: UTF-16 code units, as JavaScript does (a Chinese character is one, an
+/// emoji two). Each request's limits there (`LIMITS` in Backend/supabase/functions/etftogo-ai/plans.ts) keep it far
+/// from the size the model bills at five times the price; the app sends no more than they keep, so the server never
+/// cuts what the screen listed under 「會送出的資料」.
+enum AIText {
+    /// The longest start of `text` that is at most `limit` UTF-16 units, cut between characters.
+    static func prefix(_ text: String, utf16 limit: Int) -> String {
+        guard text.utf16.count > limit else { return text }
+        var kept = ""
+        var length = 0
+        for character in text {
+            let size = String(character).utf16.count
+            if length + size > limit { break }
+            kept.append(character)
+            length += size
+        }
+        return kept
+    }
+
+    /// The length of a value's JSON in UTF-16 units; `Int.max` when it cannot be written. JSONEncoder writes `/` as
+    /// `\/`, so this is never shorter than the server's own JSON.stringify of the same object, except where JavaScript
+    /// writes out a number Swift gives an exponent (under 0.0001, or 10^16 and over): the send limits leave room for that.
+    static func jsonLength<Value: Encodable>(_ value: Value) -> Int {
+        guard let data = try? JSONEncoder().encode(value) else { return .max }
+        return String(decoding: data, as: UTF8.self).utf16.count
+    }
+
+    /// The most of `count` items that can be kept with `length(kept)` at most `limit`, when keeping more never makes
+    /// it shorter; 0 when even none fits.
+    static func most(of count: Int, within limit: Int, length: (Int) -> Int) -> Int {
+        var low = 0
+        var high = count
+        while low < high {
+            let middle = (low + high + 1) / 2
+            if length(middle) <= limit { low = middle } else { high = middle - 1 }
+        }
+        return low
+    }
+
+    /// The line 「會送出的資料」 shows when `fitted` left funds out.
+    static func leftOutLine(_ count: Int) -> String { "另有 \(count) 檔占比較小的持股沒有送出（資料太長）" }
+}
+
 // MARK: - Output decoding helpers
 
 private extension KeyedDecodingContainer {
@@ -63,6 +108,8 @@ struct AIPocketContext: Codable, Equatable {
     /// The same by month; empty without amounts.
     var dividendsByMonth: [Month]
     var amountsIncluded: Bool
+    /// The smallest funds `fitted` left out to keep the request within its limit; nil (and not sent) when none was.
+    var fundsLeftOut: Int? = nil
 
     /// One code's lots added together.
     private struct Group {
@@ -136,6 +183,7 @@ struct AIPocketContext: Codable, Equatable {
             if let value = fund.value { line += "，市值約 NT$\(money(value))" } else if let cost = fund.cost { line += "，成本 NT$\(money(cost))" }
             return line
         }
+        if let left = fundsLeftOut, left > 0 { out.append(AIText.leftOutLine(left)) }
         if !series.isEmpty {
             out.append("類型占比：" + series.map { "\($0.series) \(AIFormat.percent($0.weight))" }.joined(separator: "、"))
         }
@@ -144,6 +192,25 @@ struct AIPocketContext: Codable, Equatable {
         out.append(dividendLine)
         out.append(weightBasis == "value" ? "占比用市值計算" : "占比用成本計算（有的持股還沒有價格）")
         return out
+    }
+
+    /// The most the app sends of the pocket, as JSON: the server's 5,000 (LIMITS.askPocket), less room for the
+    /// numbers JavaScript may spell longer.
+    static let sendLimit = 4_800
+
+    /// The pocket as it is sent: whole when it fits `limit`; otherwise the smallest funds (the list runs largest first)
+    /// are left out and counted in `fundsLeftOut`. The series and dividend lines still cover every fund.
+    func fitted(limit: Int = AIPocketContext.sendLimit) -> AIPocketContext {
+        guard AIText.jsonLength(self) > limit else { return self }
+        return keeping(AIText.most(of: funds.count, within: limit) { AIText.jsonLength(keeping($0)) })
+    }
+
+    private func keeping(_ count: Int) -> AIPocketContext {
+        var copy = self
+        copy.funds = Array(funds.prefix(count))
+        let left = (fundsLeftOut ?? 0) + funds.count - copy.funds.count
+        copy.fundsLeftOut = left > 0 ? left : nil
+        return copy
     }
 }
 
@@ -202,6 +269,9 @@ struct AICheckupFacts: Codable, Equatable {
     var weightedFeePercent: Double?
     var feeKnownWeight: Double
     var payMonths: [MonthCount]
+    /// The smallest funds left out of `funds` to keep the request within its limit (`fitted`); nil (and not sent)
+    /// when none was. `series`, the fee figures and `payMonths` still cover them.
+    var fundsLeftOut: Int? = nil
 
     static func make(pocket: AIPocketContext, fee: (String) -> Double?, components: (String) -> ComponentSnapshot?,
                      distributions: (String) -> [OfficialDistribution], now: Date) -> AICheckupFacts {
@@ -241,7 +311,8 @@ struct AICheckupFacts: Codable, Equatable {
             overlaps: Array(pairs.prefix(10)),
             weightedFeePercent: weighted.map { ($0 * 1000).rounded() / 1000 },
             feeKnownWeight: (knownWeight * 1000).rounded() / 1000,
-            payMonths: counts.keys.sorted().map { MonthCount(month: $0, funds: counts[$0] ?? 0) })
+            payMonths: counts.keys.sorted().map { MonthCount(month: $0, funds: counts[$0] ?? 0) },
+            fundsLeftOut: pocket.fundsLeftOut)
     }
 
     /// 「2026-10-21」 → 10.
@@ -259,6 +330,7 @@ struct AICheckupFacts: Codable, Equatable {
             if !fund.payMonths.isEmpty { line += "，除息月份 " + fund.payMonths.map { "\($0) 月" }.joined(separator: "、") }
             return line
         }
+        if let left = fundsLeftOut, left > 0 { out.append(AIText.leftOutLine(left)) }
         for pair in overlaps.prefix(5) {
             out.append("\(pair.a) × \(pair.b)：共同持股 \(pair.sharedStocks) 檔，重疊權重約 \(AIFormat.decimal(pair.sharedWeightPercent))%")
         }
@@ -266,6 +338,27 @@ struct AICheckupFacts: Codable, Equatable {
             out.append("有公布費用的部分（占 \(AIFormat.percent(feeKnownWeight))）加權費用率約 \(AIFormat.decimal(fee))%")
         }
         return out
+    }
+
+    /// The most the app sends of the facts, as JSON: the server's 8,000 (LIMITS.checkupFacts), less room for the
+    /// numbers JavaScript may spell longer.
+    static let sendLimit = 7_800
+
+    /// The facts as they are sent: whole when they fit `limit`; otherwise the smallest funds (the list runs largest
+    /// first) are left out with the overlaps that name them, and counted in `fundsLeftOut`.
+    func fitted(limit: Int = AICheckupFacts.sendLimit) -> AICheckupFacts {
+        guard AIText.jsonLength(self) > limit else { return self }
+        return keeping(AIText.most(of: funds.count, within: limit) { AIText.jsonLength(keeping($0)) })
+    }
+
+    private func keeping(_ count: Int) -> AICheckupFacts {
+        var copy = self
+        copy.funds = Array(funds.prefix(count))
+        let kept = Set(copy.funds.map(\.code))
+        copy.overlaps = overlaps.filter { kept.contains($0.a) && kept.contains($0.b) }
+        let left = (fundsLeftOut ?? 0) + funds.count - copy.funds.count
+        copy.fundsLeftOut = left > 0 ? left : nil
+        return copy
     }
 }
 
@@ -422,7 +515,8 @@ struct AINarrative: Decodable, Equatable {
 struct AIProspectusInput: Codable, Equatable {
     var code: String
     var name: String
-    /// The prospectus text the person chose, at most 60,000 characters (the server cuts the rest).
+    /// The prospectus text the person chose, at most 24,000 UTF-16 units (`ProspectusInput.textLimit`, the server's
+    /// LIMITS.prospectusText).
     var text: String
 }
 
@@ -466,7 +560,8 @@ struct AIProspectusSummary: Decodable, Equatable {
 
 struct AIHoldingsTextInput: Codable, Equatable {
     enum Source: String, Codable { case pdf, screenshot }
-    /// Text read on the phone (PDFKit or Vision), at most 30,000 characters. The file or image never leaves it.
+    /// Text read on the phone (PDFKit or Vision), at most 10,000 UTF-16 units (`PDFHoldings.textLimit`, the server's
+    /// LIMITS.pdfText). The file or image never leaves it.
     var text: String
     var source: Source
 }
@@ -507,7 +602,8 @@ struct AIVoiceInput: Codable, Equatable {
         var code: String
         var name: String
     }
-    /// What the Speech framework heard on the phone, at most 500 characters. The audio never leaves it.
+    /// What the Speech framework heard on the phone, at most 300 UTF-16 units (`VoiceEntry.transcriptLimit`, the
+    /// server's LIMITS.voiceTranscript). The audio never leaves it.
     var transcript: String
     /// 「2026-12-06」, Taiwan time, so 「昨天」 can become a date.
     var today: String

@@ -244,58 +244,136 @@ git push
 
 ## I. 會員＋AI（問口袋、組合體檢、配息白話解讀、口袋戰報）
 
-App 端在 `App/AI/`；伺服器是 `Backend/supabase/functions/etftogo-ai/`（`index.ts` + `entitlement.ts`）與 `Backend/supabase/20261210_etftogo_ai_usage.sql`。**每一步都要使用者同意後才做。** App 只在 App Store 回傳 `tw.sonia.etftogo.member.ai.monthly` 這個商品時才顯示會員＋AI 方案與各個入口，所以這一節沒做完之前送審，畫面上不會出現 AI。
+App 端在 `App/AI/`；伺服器是 `Backend/supabase/functions/etftogo-ai/`（`index.ts` + `entitlement.ts` + `plans.ts`）與 `Backend/supabase/20261210_etftogo_ai_usage.sql`。**每一步都要使用者同意後才做。** App 只在 App Store 回傳 `tw.sonia.etftogo.member.ai.monthly` 這個商品時才顯示會員＋AI 方案與各個入口，所以這一節沒做完之前送審，畫面上不會出現 AI。
 
-1. **SQL**（第 1、2 步之後；可以重複套用）：`Backend/supabase/20261210_etftogo_ai_usage.sql`（`etftogo.ai_usage`、`ai_tickets`、`ai_subscribers`，`etftogo_ai_take`／`etftogo_ai_give_back`／`etftogo_ai_usage`，並改寫 `etftogo_delete_account` 讓刪帳號也刪 AI 用量）。
+1. **SQL**（第 1、2 步之後；可以重複套用）：`Backend/supabase/20261210_etftogo_ai_usage.sql`（`etftogo.ai_key`、`ai_usage`、`ai_tickets`、`ai_subscribers`、`ai_subscription_usage`，`etftogo_ai_take`／`etftogo_ai_give_back`／`etftogo_ai_usage`，並改寫 `etftogo_delete_account` 讓刪帳號也刪 AI 用量）。
    - Dashboard › SQL Editor 貼上 › Run；或 `psql "$env:SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -1 -f supabase/20261210_etftogo_ai_usage.sql`；或 Claude 的 `apply_migration`，name `etftogo_ai_usage`。
-   - 三個 SQL 檔裡的 `etftogo_delete_account` 都會刪 AI 用量（第 1、2 步的版本在 AI 資料表存在時才刪），所以之後再套一次第 1 或第 2 步的檔案也沒關係。
+   - 第一次套用時會在 `etftogo.ai_key` 產生一把隨機金鑰（256 位元），之後再套用不會換。下一步（I-2）要把它設成 Edge Function 的 secret `ETFTOGO_AI_KEY`。伺服器用這把金鑰做兩件事：
+     - 把訂閱記成「金鑰＋App Store 交易編號」的 HMAC，沒有金鑰就算不出來。
+     - 每次扣次數都附上簽名，SQL 驗過才扣。所以沒有人能繞過 Edge Function 直接呼叫 `etftogo_ai_take`，去用掉或卡住別人的訂閱，或塞進假的訂閱。
+   - **不要中途換金鑰**：換了等於每份訂閱都換了名字，當月次數和 3 個帳號的名額都會重算。只有外洩時才換，而且 `etftogo.ai_key` 和 secret 要一起換。
+   - 三個 SQL 檔裡的 `etftogo_delete_account` 都會刪這個帳號的 AI 用量（`ai_usage`、`ai_tickets`、`ai_subscribers`；第 1、2 步的版本在 AI 資料表存在時才刪），所以之後再套一次第 1 或第 2 步的檔案也沒關係。
+   - 三個版本都**刻意不刪** `etftogo.ai_subscription_usage`。它只記每份訂閱每月每類用了幾次，用的是上面金鑰算出的雜湊：不存原始編號、沒有帳號 id、不連到 `auth.users`。留著它，刪帳號再重新登入也拿不回這個月已經用掉的次數。
    - 確認：
      ```sql
-     select to_regclass('etftogo.ai_usage'), to_regclass('etftogo.ai_tickets'), to_regclass('etftogo.ai_subscribers');
-     select p.proname,
+     select to_regclass('etftogo.ai_key'), to_regclass('etftogo.ai_usage'), to_regclass('etftogo.ai_tickets'),
+            to_regclass('etftogo.ai_subscribers'), to_regclass('etftogo.ai_subscription_usage');   -- 五個都不是 null
+     select count(*) = 1 and bool_and(length(key) = 64) from etftogo.ai_key;   -- true（只看這個，不要把 key 印出來）
+     select p.oid::regprocedure,
             has_function_privilege('anon', p.oid, 'execute')          as anon,       -- 全部 false
             has_function_privilege('authenticated', p.oid, 'execute') as signed_in   -- 全部 true
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public' and p.proname like 'etftogo\_ai\_%' order by 1;  -- etftogo_ai_give_back, etftogo_ai_take, etftogo_ai_usage
-     select has_function_privilege('authenticated', 'etftogo.ai_cap(text)', 'execute');   -- false
-     select pg_get_functiondef('public.etftogo_delete_account()'::regprocedure) like '%ai_usage%';   -- true
+     where n.nspname = 'public' and p.proname like 'etftogo\_ai\_%' order by 1;
+       -- 只有 etftogo_ai_give_back(uuid,boolean)、etftogo_ai_take(text,text,text)、etftogo_ai_usage() 三列
+     select has_function_privilege('authenticated', 'etftogo.ai_cap(text)', 'execute'),
+            has_function_privilege('authenticated', 'etftogo.ai_proof(uuid,text)', 'execute');   -- false, false
+     select pg_get_functiondef('public.etftogo_delete_account()'::regprocedure) like '%ai_usage%';                     -- true
+     select pg_get_functiondef('public.etftogo_delete_account()'::regprocedure) not like '%ai_subscription_usage%';   -- true（刻意不刪）
+     select c.relname,
+            c.relrowsecurity                                       as rls,        -- 兩列都 true
+            has_table_privilege('anon', c.oid, 'select')          as anon,       -- false
+            has_table_privilege('authenticated', c.oid, 'select') as signed_in,  -- false
+            (select count(*) from pg_policies p
+             where p.schemaname = 'etftogo' and p.tablename = c.relname) as policies   -- 0
+     from pg_class c where c.oid in ('etftogo.ai_key'::regclass, 'etftogo.ai_subscription_usage'::regclass);
      ```
-   - 每月上限（`etftogo.ai_cap`）：問口袋 200、組合體檢 20、配息白話解讀 60、口袋戰報 20、公開說明書 30、對帳單／截圖匯入 20、語音記帳 150。要改就改 SQL 檔裡的數字再套一次。
-2. **Anthropic 金鑰**（secret）：
+   - 每月上限（`etftogo.ai_cap`）：問口袋 200、組合體檢 20、配息白話解讀 60、口袋戰報 20、公開說明書 30、對帳單／截圖匯入 20、語音記帳 150。
+     - **每個帳號和每份訂閱都是這個數字**。同一份訂閱的帳號（最多 3 個）共用這一份次數；帳號和訂閱兩邊都還有次數，這次才算得下去。
+     - 刪帳號再重新登入：帳號自己的次數從 0 算，但訂閱的次數不會，所以拿不到更多。
+     - 訂閱先用完時，App 顯示「這個月的次數用完了（每月 N 次），下個月 1 號會重新計算。」
+     - 「本月已用 X／N 次」顯示帳號和它這個月用過的訂閱兩者中較多的那個。唯一例外：剛刪帳號重新登入、還沒用過任何一次時，會先顯示帳號自己的 0，用過（或被擋）一次後就正確。
+     - 要改上限，就改 SQL 檔裡 `etftogo.ai_cap` 的數字再套一次。
+   - 失敗退回：
+     - Anthropic 直接回錯誤（過載 529、限流 429、伺服器錯誤 5xx、我們的金鑰或額度問題等），這種請求不收費：一律退回，不算進下面的 5 次。
+     - 模型有回答、照收費，但答案不能用（被截斷讀不出來、格式不對、模型不回答、空白），或連線中斷／逾時（可能已經收費）：每類每月最多退 5 次。帳號算一份，訂閱算一份，同一份訂閱的帳號共用訂閱那 5 次。之後再失敗就照算。
+     - 兩種情況 App 都只顯示「AI 暫時沒有回應，請稍後再試。」，不說有沒有扣次數。
+   - 成本上限：假設每次都送到各類最大、回覆用滿 max_tokens、一個中文字算 3 個 token，一份訂閱一個月最多約 US$2.4（上限次數再加 5 次收費的失敗）：
+     - 問口袋約 US$0.99、語音記帳 0.49、說明書重點 0.41、對帳單 0.18、配息解讀 0.13、體檢 0.12、戰報 0.07。
+     - 每一次請求都在 10 萬 token 以下，不會整筆被收 5 倍。
+     - 方案收入約 US$8–10（NT$390 扣稅與 Apple 抽成後）。
+   - 已知限制（還沒處理）：
+     - Apple 退款後，如果有人事先存下退款前的訂閱交易資料（JWS）、自己呼叫函式，在原本的到期日前仍能使用，最多一個月的上限。要堵住，得把 App Store 訂閱通知（H 組的 store-notifications）裡的退款／撤銷記下來，讓 `etftogo_ai_take` 拒絕。
+     - 正式上線後要設 `ETFTOGO_AI_SANDBOX=off`（第 2 步），否則 TestFlight 的免費沙盒訂閱也能用 AI。
+   - 只留這個月和上個月：`ai_usage`、`ai_subscribers`、`ai_subscription_usage` 更早的列，在下一次有人使用時刪掉；`ai_tickets` 一天後刪。
+2. **金鑰**（secret）：
    ```powershell
    supabase secrets list --project-ref bpovoxjdqdwhhlfwgpep
    ```
+   - **`ETFTOGO_AI_KEY`（必要）**：第 1 步之後，把 `etftogo.ai_key` 裡的金鑰設成這個 secret。由使用者自己做，不要把金鑰貼進對話給 Claude：
+     ```powershell
+     $k = (psql "$env:SUPABASE_DB_URL" -tA -c "select key from etftogo.ai_key").Trim()
+     $f = Join-Path $env:TEMP "etftogo-ai-key.env"
+     Set-Content -Encoding ascii -Path $f -Value "ETFTOGO_AI_KEY=$k"
+     supabase secrets set --project-ref bpovoxjdqdwhhlfwgpep --env-file $f
+     Remove-Item $f; Remove-Variable k
+     ```
+     - 也可以用 Dashboard：SQL Editor 執行 `select key from etftogo.ai_key;`，複製那 64 個字，貼到 Edge Functions › Secrets 新增 `ETFTOGO_AI_KEY`。
+     - 沒設，或格式不對（不是 64 個小寫十六進位字）：每個請求都回「AI 服務還沒開放」，不扣任何次數。
+     - 設了但跟資料庫裡的不同：扣次數那一步會被拒絕，一樣回「AI 服務還沒開放」、不扣次數。重新複製一次就好。
    - 想讓存股獸的 AI 費用跟別的 App 分開：在 console.anthropic.com 建一把新金鑰，設成 `ETFTOGO_ANTHROPIC_API_KEY`（函式先讀它，沒有才讀共用的 `ANTHROPIC_API_KEY`）。建議在 Anthropic Console 幫這把金鑰設每月花費上限。
    - 設定方式同第 4 步：寫進版本庫外面的 env 檔，`supabase secrets set --project-ref bpovoxjdqdwhhlfwgpep --env-file <檔案>`，用完刪掉。
-   - 選用：`ETFTOGO_AI_SANDBOX=off`（正式上線後不再接受沙盒／TestFlight 的訂閱；預設接受，方便 TestFlight 驗收）、`ETFTOGO_AI_MODEL`（換模型用，預設 `claude-haiku-5-5`）、`ETFTOGO_AI_BUNDLE_ID`（預設 `com.sonia.etftogo`）。
-3. **部署**（`verify_jwt` 開著，不用 service role；整個資料夾一起上傳，`index.ts` 會 import `entitlement.ts`）：
+   - 選用：
+     - `ETFTOGO_AI_SANDBOX=off`：正式上線後**要設**，不再接受沙盒／TestFlight 的訂閱。預設接受，方便 TestFlight 驗收。
+     - `ETFTOGO_AI_MODEL`：換模型用，預設 `claude-haiku-5-5`。
+     - `ETFTOGO_AI_BUNDLE_ID`：預設 `com.sonia.etftogo`。
+3. **部署**（`verify_jwt` 開著，不用 service role；整個資料夾一起上傳，`index.ts` 會 import `entitlement.ts` 和 `plans.ts`）：
    ```powershell
    cd D:\Projects\ETFToGo\Backend
    supabase functions deploy etftogo-ai --project-ref bpovoxjdqdwhhlfwgpep
    ```
-   或 Claude 的 `deploy_edge_function`（`verify_jwt: true`，entrypoint `index.ts`，files 要有 `index.ts` 和 `entitlement.ts`；`entitlement_test.ts` 不用上傳）。
-   - 本機先驗（不會連線，不會花錢）：`deno check index.ts`、`deno test entitlement_test.ts`（在 `functions/etftogo-ai` 裡）。
+   或 Claude 的 `deploy_edge_function`：`verify_jwt: true`，entrypoint `index.ts`，files 要有 `index.ts`、`entitlement.ts`、`plans.ts`；`entitlement_test.ts`、`plans_test.ts`、`index_test.ts` 不用上傳。
+   - 本機先驗（不會連線，不會花錢）：在 `functions/etftogo-ai` 裡跑 `deno check index.ts` 和 `deno test --allow-env entitlement_test.ts plans_test.ts index_test.ts`。
+     - `plans_test.ts` 會把每一類請求都做到最大，確認送給模型的全部文字（系統提示、資料、對話、回答格式）：說明書重點不超過 28,000 字，其他每類不超過 12,000 字。以一個字最多約 3 個 token 算，都在 10 萬 token 以下。
+     - `index_test.ts` 確認哪些失敗算「沒收費」（Anthropic 回了錯誤狀態碼的才算）。
+     - `entitlement_test.ts` 確認訂閱名稱是用金鑰算的 HMAC。
+   - 每類送出的上限在 `plans.ts` 的 `LIMITS`（字數照 JavaScript 的字串長度算：中文一字算 1，emoji 算 2）：
+     - 問口袋：口袋摘要 5,000 字；最近 11 則對話，每個問題 500 字、每則回答 1,200 字、合計 6,000 字，超過先丟最舊的。
+     - 組合體檢 8,000 字；口袋戰報 4,000 字；說明書重點 24,000 字；對帳單／截圖 10,000 字。
+     - 語音記帳：一句 300 字，最多 50 檔。
+     - 長文字超過就截斷。口袋摘要、體檢資料、戰報這類 JSON 超過就拒絕；App 送之前會先拿掉占比最小的持股，並在「會送出的資料」寫出拿掉幾檔。
+     - App 端用一樣的數字（`AskPocket`、`AIPocketContext.sendLimit`、`AICheckupFacts.sendLimit`、`ProspectusInput.textLimit`、`PDFHoldings.textLimit`、`VoiceEntry.transcriptLimit`），要改就兩邊一起改。
    - 確認（不會寫入、不會呼叫模型）：
      ```powershell
      $u = "https://bpovoxjdqdwhhlfwgpep.supabase.co/functions/v1/etftogo-ai"
      curl.exe -s -o NUL -w "%{http_code}`n" -X GET  $u -H "apikey: $ANON" -H "Authorization: Bearer $ANON"   # 405
-     curl.exe -s -w "`n%{http_code}`n" -X POST $u -H "apikey: $ANON" -H "Authorization: Bearer $ANON" -H "Content-Type: application/json" -d '{\"kind\":\"usage\"}'   # 401 not_signed_in
+     curl.exe -s -w "`n%{http_code}`n" -X POST $u -H "apikey: $ANON" -H "Authorization: Bearer $ANON" -H "Content-Type: application/json" -d '{\"kind\":\"usage\"}'   # 401 not_signed_in（兩個 secret 都設好時；少一個會是 503 ai_not_configured）
      curl.exe -s -o NUL -w "%{http_code}`n" -X POST $u -H "apikey: $ANON"    # 401（閘道擋掉）
      ```
    - Dashboard › Edge Functions › etftogo-ai › Details 的「Enforce JWT verification」要是開的。
-4. **Advisors**（Security 與 Performance 都跑）。預期、刻意的：`etftogo.ai_tickets`、`etftogo.ai_subscribers`「RLS enabled, no policy」（只有 security definer 函式碰得到）。其他新警告貼給 Claude。
+4. **Advisors**（Security 與 Performance 都跑）。預期、刻意的：`etftogo.ai_key`、`etftogo.ai_tickets`、`etftogo.ai_subscribers`、`etftogo.ai_subscription_usage` 顯示「RLS enabled, no policy」（只有 security definer 函式碰得到）。其他新警告貼給 Claude。
 5. **App Store Connect › 訂閱**：在口袋會員的同一個訂閱群組裡新增自動續訂訂閱
    - 產品 ID `tw.sonia.etftogo.member.ai.monthly`，參考名稱「會員＋AI 月費」，期間 1 個月，價格 NT$390／月（設計文件 2026-11-11 決議 18；年費 NT$2,990 這版還沒做）。
    - 群組裡的等級排在口袋會員**之上**（升級立即生效、降級在下一期）。
    - 本地化（繁體中文）：顯示名稱「會員＋AI」，描述「口袋會員全部，再加上 AI 助手：問口袋、組合體檢、配息白話解讀、口袋戰報。」
-   - 審查資訊：截圖用 `--ui-testing --demo-ai --open member` 拍會員頁（會員＋AI 方案卡）；審查備註補一句「AI 回覆由 Anthropic 的模型產生，只在使用者按送出時傳送畫面上列出的資料，內容僅供參考，不構成投資建議」。
+   - 審查資訊：截圖要拍會員頁上的**會員＋AI 方案卡**（App Store Connect 說截圖要清楚顯示賣的項目，上傳後只能換、不能刪）。CI 的 App Store 截圖步驟會另外拍一張 `build/store/review-member-ai.png`（`--demo-store --demo-ai-plan --open memberAI`：會員頁選好會員＋AI、價格 NT$390／月），放在 `ETFToGo-store-screens` 裡；`store-member.png` 只有免費和口袋會員（NT$120），不能拿來用。審查備註補一句「AI 回覆由 Anthropic 的模型產生，只在使用者按送出時傳送畫面上列出的資料，內容僅供參考，不構成投資建議」。
    - 送審時跟 App 版本一起送（第一個訂閱項目要隨版本審核）。
-6. **官網隱私權政策**：`D:\Projects\investtogo-site\privacy\index.html` 已加上「九、AI 助手（會員＋AI）」（後面各節順延到十三）。跟第 7 步一起提交推上去。
-7. **實機驗收**（TestFlight 沙盒帳號訂閱會員＋AI）：問口袋問一題、組合體檢一次（成就「體檢完成」解鎖）、配息頁的「白話解讀」、口袋月報的「口袋戰報」；每個畫面底下都有「內容僅供參考，不構成投資建議」；沒訂閱的帳號看到鎖住的卡片；登出時看到「請先登入」。用 `select kind, used from etftogo.ai_usage where user_id = '<測試帳號 id>'` 確認次數有記、失敗的那次有退回。
+   - **也可以讓 CI 建**：手動執行 GitHub Actions 的「Build and inspect native ETF UI」（native-ui）時勾選 `asc_subscription`（同時在蘋果後台建立會員人工智慧訂閱方案），工作 `asc-subscription`（`core` 的測試通過後、等模擬器那個工作拍完截圖才跑）會跑 `Scripts/asc_app.py subscription`，照上面建好會員＋AI：產品、等級、上架地區、價格、各語言的本地化（描述用 Apple 上限 45 字內、列出七項 AI 工具的版本）和審查備註。它不刪任何東西、**不會送審**（送審仍跟 App 版本一起）；已經有的訂閱只改群組等級（把會員＋AI 排到口袋會員上面），會員＋AI 已有的上架地區只會補、不會少。審查截圖用上一點的 `review-member-ai.png`，只有檔案在、不是空白畫面、尺寸是 App Store 收的 iPhone 尺寸時才上傳（上傳後只能在 App Store Connect 換）；拍不到時其他照建，截圖改成自己在 App Store Connect › 會員＋AI › 審查資訊上傳。還有沒做完的事，這個工作就會是紅的，並在警告裡一項一項列出來。
+6. **官網隱私權政策**：`D:\Projects\investtogo-site\privacy\index.html` 已加上「九、AI 助手（會員＋AI）」（後面各節順延到十三），並已在本機改成這一版的做法（還沒提交）：
+   - 「四、登出與刪除帳號」：刪除的是這個帳號的 AI 使用次數，以及訂閱驗證時記下的這個帳號；訂閱本身的每月使用次數不含帳號識別碼，照第九節保留到期滿。
+   - 「九、AI 助手」：
+     - 問口袋最多最近 11 則、說明書約 2 萬 4 千字、對帳單 1 萬字、語音 300 字。
+     - 訂閱的雜湊用只有伺服器知道的金鑰算。
+     - 同一份訂閱的帳號共用每月次數；訂閱的次數刪帳號時不刪；只保留當月與上個月。
+   - 跟第 7 步一起提交推上去，推之前把頁首「生效日期」改成上線那天。會員＋AI 開賣前，官網上必須已經是這一版：舊版寫「刪帳號會刪 AI 使用次數」，跟保留訂閱次數的做法不符。
+7. **實機驗收**（TestFlight 沙盒帳號訂閱會員＋AI）：
+   - 問口袋問一題、組合體檢一次（成就「體檢完成」解鎖）、配息頁的「白話解讀」、口袋月報的「口袋戰報」。
+   - 每個畫面底下都有「內容僅供參考，不構成投資建議」；畫面上的「本月已用 X／N 次」有跟著加。
+   - 沒訂閱的帳號看到鎖住的卡片；登出時看到「請先登入」。
+   - 每個 AI 請求都回「AI 服務還沒開放」時，先查第 2 步的 `ETFTOGO_AI_KEY` 是否跟 `etftogo.ai_key` 相同。
+   - 確認次數有記：
+   ```sql
+   select kind, used, returned from etftogo.ai_usage
+   where user_id = '<測試帳號 id>' and month = etftogo.ai_month(0);
+   select s.kind, s.used, s.returned
+   from etftogo.ai_subscription_usage s
+   join etftogo.ai_subscribers m on m.subscription = s.subscription and m.month = s.month
+   where m.user_id = '<測試帳號 id>' and s.month = etftogo.ai_month(0);   -- 這個帳號用的訂閱，數字跟著記
+   ```
+   - 遇到失敗時：Anthropic 回錯誤的那次，`used` 減 1、`returned` 不變；模型有回答但不能用的那次，`used` 減 1、`returned` 加 1。
 8. **撤回**（還沒有人用之前）：先再套一次第 2 步的檔案（這個檔的 `etftogo_delete_account` 直接刪 AI 資料表，表一拿掉刪帳號就會出錯；第 2 步的版本會跳過不存在的表），再執行：
    ```sql
-   drop function if exists public.etftogo_ai_take(text, text), public.etftogo_ai_give_back(uuid), public.etftogo_ai_usage();
-   drop function if exists etftogo.ai_cap(text), etftogo.ai_month(integer);
-   drop table if exists etftogo.ai_tickets, etftogo.ai_subscribers, etftogo.ai_usage;
+   drop function if exists public.etftogo_ai_take(text, text, text), public.etftogo_ai_give_back(uuid, boolean), public.etftogo_ai_usage();
+   drop function if exists etftogo.ai_proof(uuid, text), etftogo.ai_cap(text), etftogo.ai_month(integer);
+   drop table if exists etftogo.ai_tickets, etftogo.ai_subscribers, etftogo.ai_subscription_usage, etftogo.ai_usage, etftogo.ai_key;
    ```
-   然後 `supabase functions delete etftogo-ai --project-ref bpovoxjdqdwhhlfwgpep`；ASC 把該訂閱項目下架。
+   然後 `supabase secrets unset ETFTOGO_AI_KEY --project-ref bpovoxjdqdwhhlfwgpep`、`supabase functions delete etftogo-ai --project-ref bpovoxjdqdwhhlfwgpep`；ASC 把該訂閱項目下架。

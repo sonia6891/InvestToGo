@@ -103,6 +103,11 @@ final class AIClientTests: XCTestCase {
         func error(_ status: Int, _ body: String) -> AIError { AIError.from(status: status, body: Data(body.utf8)) }
         XCTAssertEqual(error(402, #"{"error":"member_required","message":"…"}"#), .notMember)
         XCTAssertEqual(error(429, #"{"error":"limit","month":"2026-12","used":20,"cap":20}"#), .limitReached(cap: 20))
+        // The subscription's count (one cap shared by its accounts, the same number as an account's) ran out.
+        XCTAssertEqual(error(429, #"{"error":"limit","month":"2026-12","used":20,"cap":20,"scope":"subscription"}"#),
+                       .limitReached(cap: 20))
+        // A body without figures still reads as the limit, in the general words.
+        XCTAssertEqual(error(429, #"{"error":"limit","month":"2026-12"}"#), .limitReached(cap: nil))
         XCTAssertEqual(error(403, #"{"error":"shared"}"#), .shared)
         XCTAssertEqual(error(401, #"{"error":"not_signed_in"}"#), .notSignedIn)
         XCTAssertEqual(error(422, #"{"error":"refused"}"#), .refused)
@@ -235,6 +240,7 @@ final class AIClientTests: XCTestCase {
         let funds = try XCTUnwrap(sent["funds"] as? [[String: Any]])
         XCTAssertEqual(funds.count, 2)
         for fund in funds { XCTAssertNil(fund["cost"]); XCTAssertNil(fund["value"]) }
+        XCTAssertNil(sent["fundsLeftOut"], "Nothing was left out, so no count is sent")
     }
 
     func testAFundWithoutAPriceWeighsTheWholePocketByCost() {
@@ -301,9 +307,112 @@ final class AIClientTests: XCTestCase {
         let turns = (0..<13).map { AIChatMessage(role: $0.isMultiple(of: 2) ? .user : .assistant, content: "\($0)") }
         let sent = AskPocket.history(turns)
         XCTAssertEqual(sent.first?.role, .user)
-        XCTAssertEqual(sent.count, 11, "The last 12, less the answer they would start with")
+        XCTAssertEqual(sent.count, 11, "The last 11, which start with a question")
+        XCTAssertEqual(sent.first?.content, "2")
         XCTAssertEqual(sent.last?.content, "12")
         XCTAssertEqual(AskPocket.history(Array(turns.prefix(3))).count, 3)
+        // Two questions in a row (the first went unanswered): the last 11 start with an answer, which is left out.
+        let roles: [AIChatMessage.Role] = [.user, .assistant, .user, .user, .assistant, .user,
+                                           .assistant, .user, .assistant, .user, .assistant, .user]
+        let unanswered = roles.enumerated().map { AIChatMessage(role: $0.element, content: "\($0.offset)") }
+        XCTAssertEqual(AskPocket.history(unanswered).map(\.content), (2..<12).map { "\($0)" })
+    }
+
+    /// The same numbers and steps as `conversation` in Backend/supabase/functions/etftogo-ai/plans.ts (plans_test.ts
+    /// checks the server side with the same cases), so the server never cuts what the phone sent.
+    func testTheConversationIsCutAsTheServerCutsIt() {
+        XCTAssertEqual([AskPocket.questionLimit, AskPocket.turnLimit, AskPocket.replyLimit, AskPocket.conversationLimit],
+                       [500, 11, 1_200, 6_000])
+        func turn(_ role: AIChatMessage.Role, _ text: String) -> AIChatMessage { AIChatMessage(role: role, content: text) }
+
+        // Long turns: each cut, then the oldest dropped until all fit 6,000, a question first.
+        let long = (0..<11).map { i in
+            i.isMultiple(of: 2) ? turn(.user, String(repeating: "問", count: 5_000)) : turn(.assistant, String(repeating: "答", count: 5_000))
+        }
+        let kept = AskPocket.history(long)
+        let total = kept.reduce(0) { $0 + $1.content.utf16.count }
+        XCTAssertLessThanOrEqual(total, AskPocket.conversationLimit)
+        XCTAssertEqual(kept.first?.role, .user)
+        XCTAssertEqual(kept.last?.content, String(repeating: "問", count: AskPocket.questionLimit))
+        XCTAssertTrue(kept.allSatisfy { $0.content.utf16.count <= ($0.role == .user ? AskPocket.questionLimit : AskPocket.replyLimit) })
+        // 6 × 500 + 5 × 1,200 = 9,000: the two oldest questions and answers go, 5,600 are left.
+        XCTAssertEqual(kept.count, 7)
+        XCTAssertEqual(total, 4 * 500 + 3 * 1_200)
+
+        // The largest conversation the phone keeps goes whole.
+        let largest = (0..<7).map { i in
+            i.isMultiple(of: 2) ? turn(.user, String(repeating: "問", count: 500)) : turn(.assistant, String(repeating: "答", count: 1_200))
+        }
+        XCTAssertEqual(AskPocket.history(largest).map(\.content), largest.map(\.content))
+
+        // Counted in UTF-16 units as JavaScript counts: an emoji is two, and is never cut in half.
+        let emoji = AskPocket.history([turn(.user, String(repeating: "😀", count: 400))])
+        XCTAssertEqual(emoji.first?.content, String(repeating: "😀", count: 250))
+        XCTAssertEqual(emoji.first?.content.utf16.count, 500)
+    }
+
+    func testTextIsCutBetweenCharactersInUTF16Units() {
+        XCTAssertEqual(AIText.prefix("說明書", utf16: 2), "說明")
+        XCTAssertEqual(AIText.prefix("說明書", utf16: 10), "說明書")
+        XCTAssertEqual(AIText.prefix("a😀b", utf16: 2), "a", "A character the cut would split is left out whole")
+        XCTAssertEqual(AIText.prefix("a😀b", utf16: 3), "a😀")
+        XCTAssertEqual(AIText.prefix("👍🏽x", utf16: 3), "", "One character of four units")
+        XCTAssertEqual(AIText.jsonLength(AIPocketContext.Slice(series: "市值型", weight: 0.5)),
+                       #"{"series":"市值型","weight":0.5}"#.utf16.count)
+    }
+
+    func testABigPocketLeavesOutItsSmallestFunds() throws {
+        let funds = (0..<100).map { i in
+            AIPocketContext.Fund(code: String(format: "%05d", i), name: "測試用的一檔很長很長的 ETF 名稱 \(i)", series: "市值型",
+                                 shares: 1_000, cost: 100_000, value: 120_000, weight: Double(100 - i) / 5_050)
+        }
+        let whole = AIPocketContext(asOf: "2026-12-06", weightBasis: "value", funds: funds, series: [.init(series: "市值型", weight: 1)],
+                                    dividendCount12Months: 3, dividends12Months: 1_200,
+                                    dividendsByMonth: [.init(month: "2026-11", amount: 1_200)], amountsIncluded: true)
+        XCTAssertGreaterThan(AIText.jsonLength(whole), 5_000)
+        let sent = whole.fitted()
+        XCTAssertLessThanOrEqual(AIText.jsonLength(sent), AIPocketContext.sendLimit)
+        XCTAssertLessThan(AIPocketContext.sendLimit, 5_000, "Within the server's LIMITS.askPocket, with room to spare")
+        XCTAssertGreaterThan(sent.funds.count, 10)
+        XCTAssertEqual(sent.funds, Array(funds.prefix(sent.funds.count)), "The largest are kept")
+        XCTAssertEqual(sent.fundsLeftOut, funds.count - sent.funds.count)
+        XCTAssertEqual(sent.series, whole.series)
+        XCTAssertEqual(sent.dividends12Months, 1_200)
+        // As many as fit: one more would not.
+        var more = sent
+        more.funds = Array(funds.prefix(sent.funds.count + 1))
+        more.fundsLeftOut = funds.count - more.funds.count
+        XCTAssertGreaterThan(AIText.jsonLength(more), AIPocketContext.sendLimit)
+        // The screen and the model are both told.
+        XCTAssertTrue(sent.lines.contains("另有 \(funds.count - sent.funds.count) 檔占比較小的持股沒有送出（資料太長）"))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: try JSONEncoder().encode(sent)) as? [String: Any])
+        XCTAssertEqual(json["fundsLeftOut"] as? Int, funds.count - sent.funds.count)
+
+        // A pocket that fits is sent as it is, with no count.
+        let small = pocket(amounts: true)
+        XCTAssertEqual(small.fitted(), small)
+        XCTAssertNil(small.fundsLeftOut)
+        XCTAssertFalse(small.lines.joined().contains("另有"))
+    }
+
+    func testBigCheckupFactsLeaveOutTheSmallestFundsAndTheirOverlaps() {
+        let funds = (0..<150).map { i in
+            AICheckupFacts.Fund(code: String(format: "%05d", i), name: "測試用的一檔很長很長的 ETF 名稱 \(i)", series: "高股息",
+                                weight: 0.006, annualFeePercent: 0.3, payMonths: [1, 4, 7, 10])
+        }
+        let whole = AICheckupFacts(weightBasis: "cost", funds: funds, series: [.init(series: "高股息", weight: 1)],
+                                   overlaps: [.init(a: "00000", b: "00001", sharedStocks: 3, sharedWeightPercent: 1),
+                                              .init(a: "00000", b: "00149", sharedStocks: 2, sharedWeightPercent: 0.5)],
+                                   weightedFeePercent: 0.3, feeKnownWeight: 1,
+                                   payMonths: [1, 4, 7, 10].map { AICheckupFacts.MonthCount(month: $0, funds: 150) })
+        let sent = whole.fitted()
+        XCTAssertLessThanOrEqual(AIText.jsonLength(sent), AICheckupFacts.sendLimit)
+        XCTAssertLessThan(AICheckupFacts.sendLimit, 8_000, "Within the server's LIMITS.checkupFacts")
+        XCTAssertEqual(sent.funds, Array(funds.prefix(sent.funds.count)))
+        XCTAssertEqual(sent.fundsLeftOut, funds.count - sent.funds.count)
+        XCTAssertEqual(sent.overlaps, [whole.overlaps[0]], "An overlap naming a fund left out goes too")
+        XCTAssertEqual(sent.payMonths, whole.payMonths, "The months still count every fund")
+        XCTAssertTrue(sent.lines.contains("另有 \(funds.count - sent.funds.count) 檔占比較小的持股沒有送出（資料太長）"))
     }
 
     // MARK: The tools and the demo

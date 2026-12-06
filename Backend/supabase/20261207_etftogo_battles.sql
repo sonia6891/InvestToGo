@@ -684,7 +684,9 @@ $$;
 -- they sent or accepted, and their code tries. A battle the other player already replayed stays on that player's
 -- phone (it is their record); the server copy goes. The auth.users row is still NOT deleted: the login accounts of
 -- this project are shared with the studio's other apps (see the cloud-sync file). Same signature, rights and 28000
--- check as before.
+-- check as before. etftogo.ai_subscription_usage (20261210_etftogo_ai_usage.sql) is deliberately NOT deleted, here as
+-- in the other two versions: it holds no account id, and keeping it is what stops a deleted and re-made account from
+-- starting the month's AI uses over.
 create or replace function public.etftogo_delete_account()
 returns void
 language plpgsql

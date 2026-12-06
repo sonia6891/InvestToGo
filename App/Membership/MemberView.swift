@@ -20,11 +20,15 @@ enum PlanPrice {
     /// The price the App Store screenshots show for 口袋會員 where StoreKit has no product to ask (the CI simulator): the
     /// one set for Taiwan in App Store Connect. Only `--demo-store` ever shows it.
     static let demoStore = "NT$120 / 月"
+    /// 會員＋AI's price in the same pictures (`--demo-ai-plan`): the one set for Taiwan in App Store Connect
+    /// (PRODUCTION_CHECKLIST.md §I step 5).
+    static let demoStoreAI = "NT$390 / 月"
     /// `product` is the App Store's own price and period, nil until it has answered. Without one a real launch shows
-    /// 「…」 while asking and 「—」 after; `--demo-store` shows the screenshots' price instead.
-    static func text(product: String?, loading: Bool, demoStore: Bool) -> String {
+    /// 「…」 while asking and 「—」 after; `--demo-store` shows the screenshots' price (`demoPrice`, the plan's own)
+    /// instead.
+    static func text(product: String?, loading: Bool, demoStore: Bool, demoPrice: String = Self.demoStore) -> String {
         if let product { return product }
-        if demoStore { return Self.demoStore }
+        if demoStore { return demoPrice }
         return loading ? "…" : "—"
     }
 }
@@ -63,8 +67,15 @@ enum PlanPrice {
     var hasAI: Bool { isAIMember || demoAI }
     /// The App Store has 會員＋AI's product (and so its price) for this storefront.
     var aiOnSale: Bool { products[MembershipProducts.aiMonthly] != nil }
+    /// `--ui-testing --demo-store --demo-ai-plan`: the 會員＋AI plan card shows at its screenshot price although
+    /// StoreKit has no product in the CI simulator: the picture App Review asks for on the subscription
+    /// (Scripts/asc_app.py `subscription`). Never on a real launch.
+    var demoAIPlan = MembershipStore.demoAIPlan(from: ProcessInfo.processInfo.arguments)
+    nonisolated static func demoAIPlan(from args: [String]) -> Bool {
+        DemoArguments.has("--demo-ai-plan", in: args) && DemoArguments.has("--demo-store", in: args)
+    }
     /// The 會員＋AI plan card is on the 會員 page: on sale, or already held (to show 「目前方案」).
-    var showsAIPlan: Bool { aiOnSale || isAIMember }
+    var showsAIPlan: Bool { aiOnSale || isAIMember || demoAIPlan }
     /// The ways into the AI tools (工具箱, 會員, a fund's 配息 page, 口袋月報) are shown: they lead to a tool or to a plan
     /// that can be bought, never to a dead end.
     var showsAITools: Bool { aiOnSale || hasAI }
@@ -440,7 +451,8 @@ struct MemberView: View {
     }
     private var buyDisabled: Bool {
         guard let id = chosen.product else { return true }
-        return ownsPlan || membership.products[id] == nil
+        // The store pictures show the button as a buyer sees it; tapping it there does nothing (no product to buy).
+        return ownsPlan || (membership.products[id] == nil && !Self.demoStore)
     }
 
     /// 會員＋AI 工具: each tool with its pitch; one with a screen opens it (to its lock card for a non-subscriber), and
@@ -616,7 +628,8 @@ struct MemberView: View {
         Group {
             if let id = item.product {
                 let known = membership.products[id].map { "\($0.displayPrice) / \(Self.period($0))" }
-                let text = Text(PlanPrice.text(product: known, loading: membership.loading, demoStore: Self.demoStore))
+                let text = Text(PlanPrice.text(product: known, loading: membership.loading, demoStore: Self.demoStore,
+                                               demoPrice: item == .ai ? PlanPrice.demoStoreAI : PlanPrice.demoStore))
                 // The two placeholders are read out as what they mean.
                 if known != nil || Self.demoStore { text } else { text.accessibilityLabel(membership.loading ? "價格讀取中" : "價格暫時無法取得") }
             } else {

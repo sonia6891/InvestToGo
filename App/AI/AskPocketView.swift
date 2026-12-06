@@ -15,11 +15,27 @@ struct AskPocketView: View {
 
 /// The rules of a 問口袋 request, kept out of the view so tests can read them.
 enum AskPocket {
-    /// The longest question the box takes.
+    /// The longest question the box takes, in UTF-16 units as the server counts (LIMITS.askQuestion).
     static let questionLimit = 500
-    /// The turns sent: the last 12, starting with one of the person's (the server refuses a reply as the first turn).
+    /// The most turns sent (LIMITS.askTurns).
+    static let turnLimit = 11
+    /// An earlier answer sent back is cut to this (LIMITS.askReply; the server never returns a longer one).
+    static let replyLimit = 1_200
+    /// All the turns sent together (LIMITS.askConversation).
+    static let conversationLimit = 6_000
+
+    /// The turns sent, the same way the server keeps them (`conversation` in Backend/supabase/functions/etftogo-ai/
+    /// plans.ts), so it never cuts what was sent: the last 11, each cut to its limit, the oldest dropped while all of
+    /// them pass 6,000, and none kept before the person's first question.
     static func history(_ messages: [AIChatMessage]) -> [AIChatMessage] {
-        var recent = Array(messages.suffix(12))
+        var recent = messages.suffix(turnLimit).map { message -> AIChatMessage in
+            var message = message
+            let limit = message.role == .user ? questionLimit : replyLimit
+            message.content = AIText.prefix(message.content, utf16: limit).trimmingCharacters(in: .whitespacesAndNewlines)
+            return message
+        }.filter { !$0.content.isEmpty }
+        var total = recent.reduce(0) { $0 + $1.content.utf16.count }
+        while total > conversationLimit, !recent.isEmpty { total -= recent.removeFirst().content.utf16.count }
         while recent.first?.role == .assistant { recent.removeFirst() }
         return recent
     }
@@ -38,9 +54,11 @@ private struct AskPocketChat: View {
     @State private var usage: AIUsageCount?
     @FocusState private var typing: Bool
 
+    /// As it is sent: within the server's limit, the smallest funds counted rather than listed when there are many.
     private var pocket: AIPocketContext {
         AIPocketContext.make(holdings: store.data.holdings.filter { store.isETF($0.symbol) }, dividends: store.data.dividends,
                              fund: { store.fund(for: $0) }, value: { store.marketValue(of: $0) }, amounts: amounts, now: Date())
+            .fitted()
     }
 
     var body: some View {
@@ -86,7 +104,8 @@ private struct AskPocketChat: View {
     }
 
     private func send() {
-        let question = String(draft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(AskPocket.questionLimit))
+        let question = AIText.prefix(draft.trimmingCharacters(in: .whitespacesAndNewlines), utf16: AskPocket.questionLimit)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !working else { return }
         messages.append(AIChatMessage(role: .user, content: question))
         draft = ""

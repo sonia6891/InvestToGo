@@ -21,7 +21,8 @@ private struct CheckupContent: View {
     @State private var failure: AIError?
     @State private var usage: AIUsageCount?
 
-    /// Shares only (no dollar amount), the bundled fee table, the saved holdings lists and the exchanges' notices.
+    /// Shares only (no dollar amount), the bundled fee table, the saved holdings lists and the exchanges' notices; within
+    /// the server's limit, the smallest funds counted rather than listed when there are many.
     private var facts: AICheckupFacts {
         let now = Date()
         let pocket = AIPocketContext.make(holdings: store.data.holdings.filter { store.isETF($0.symbol) }, dividends: [],
@@ -30,6 +31,7 @@ private struct CheckupContent: View {
         return AICheckupFacts.make(pocket: pocket, fee: { AnnualFeeCatalog.bundled?.records[$0]?.total },
                                    components: { store.data.components?[$0] },
                                    distributions: { store.official.list($0) }, now: now)
+            .fitted()
     }
 
     var body: some View {

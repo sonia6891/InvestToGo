@@ -5,6 +5,7 @@ import plistlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 _temp = tempfile.mkdtemp()
 os.environ["RUNNER_TEMP"] = _temp
@@ -12,6 +13,46 @@ os.environ["GITHUB_ENV"] = str(pathlib.Path(_temp) / "github_env")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import asc_signing  # noqa: E402
+
+REAL_CALL = asc_signing.call  # setUp replaces it with a fake for every other test
+
+
+class CallTests(unittest.TestCase):
+    """The real call(), with the network replaced: what it asks for and how it reads the answer."""
+
+    def answer(self, body):
+        sent = []
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self):
+                return body
+
+        def urlopen(request, timeout):
+            sent.append(request)
+            return Response()
+        with mock.patch.object(asc_signing, "token", lambda: "t"), mock.patch.object(asc_signing.urllib.request, "urlopen", urlopen):
+            try:
+                return REAL_CALL("GET", "subscriptionPricePoints/P1/equalizations?limit=8000"), sent
+            except asc_signing.ApiError as error:
+                return error, sent
+
+    def test_it_asks_for_json(self):
+        result, sent = self.answer(b'{"data": []}')
+        self.assertEqual(result, {"data": []})
+        # Two of the price endpoints are documented as text/csv too.
+        self.assertEqual(sent[0].get_header("Accept"), "application/json")
+
+    def test_an_answer_that_is_not_json_is_an_api_error_naming_the_path(self):
+        result, _ = self.answer(b"territory,customerPrice\nUSA,12.99\n")
+        self.assertIsInstance(result, asc_signing.ApiError)
+        self.assertIn("subscriptionPricePoints/P1/equalizations", str(result))
+        self.assertIn("territory,customerPrice", str(result))
 
 
 class SigningTests(unittest.TestCase):
@@ -35,6 +76,15 @@ class SigningTests(unittest.TestCase):
         o = asc_signing.export_options("tw.x.app", "TEAM1", "P-app", "P-widget")
         self.assertEqual(o["provisioningProfiles"], {"tw.x.app": "P-app", "tw.x.app.widget": "P-widget"})
         self.assertEqual((o["signingStyle"], o["teamID"], o["method"]), ("manual", "TEAM1", "app-store-connect"))
+
+    def test_whole_addresses_are_used_as_they_are(self):
+        # /v2/ resources and a long list's `links.next` come as whole addresses; the token never leaves Apple's API host.
+        self.assertEqual(asc_signing.url("apps?limit=1"), "https://api.appstoreconnect.apple.com/v1/apps?limit=1")
+        for whole in ("https://api.appstoreconnect.apple.com/v2/subscriptionLocalizations",
+                      "https://api.appstoreconnect.apple.com/v1/subscriptionPricePoints/P1/equalizations?cursor=Mg"):
+            self.assertEqual(asc_signing.url(whole), whole)
+        with self.assertRaises(asc_signing.ApiError):
+            asc_signing.url("https://example.com/v1/apps")
 
     def test_missing_widget_bundle_names_it(self):
         self.answers["bundleIds?limit=200&filter[identifier]=tw.x.app.widget"] = {"data": []}

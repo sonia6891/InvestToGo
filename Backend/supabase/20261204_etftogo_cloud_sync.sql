@@ -85,7 +85,9 @@ $$;
 -- requires it; it needs the Apple key).
 -- 20261207_etftogo_battles.sql replaces this function with one that also deletes the nickname and the battles. The
 -- same deletes are here too, run only when those tables exist, so running this file again after that one never
--- brings back a delete that leaves them behind.
+-- brings back a delete that leaves them behind. etftogo.ai_subscription_usage (20261210_etftogo_ai_usage.sql) is
+-- deliberately NOT deleted, here as in the other two versions: it holds no account id, and keeping it is what stops a
+-- deleted and re-made account from starting the month's AI uses over.
 create or replace function public.etftogo_delete_account()
 returns void
 language plpgsql

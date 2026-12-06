@@ -28,7 +28,9 @@ enum AIError: Error, Equatable, LocalizedError {
     case refused
     case tooLarge
     case badRequest
-    /// Anything else: the model or the server failed (a use that failed is given back on the server).
+    /// Anything else: the model or the server failed. The server always gives the use back when Anthropic answered
+    /// with an error (nothing billed), but a useless answer the model was billed for only up to 5 times a month per
+    /// kind; after that it counts, so the words never promise it was free.
     case failed
 
     var errorDescription: String? {

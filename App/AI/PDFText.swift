@@ -3,7 +3,8 @@ import PDFKit
 
 /// The text of a PDF the person picked, read on this phone with PDFKit. Only text ever leaves the screen that reads
 /// it; the file itself is never uploaded or kept. Pages are read in order and cut at a page boundary once `limit`
-/// characters are reached, so a screen can say how much of a long prospectus was read.
+/// is reached, so a screen can say how much of a long prospectus was read. Lengths are UTF-16 units, as the Edge
+/// Function counts them (`AIText`), so a limit equal to the server's means the server keeps every character read.
 enum PDFText {
     /// What was read.
     struct Extract: Equatable {
@@ -31,7 +32,7 @@ enum PDFText {
     /// Bigger files are not opened: a prospectus or a statement is a few MB.
     static let fileLimit = 50_000_000
 
-    /// Reads up to `maxPages` pages, stopping once `limit` characters are in. `byLine` reads each page line by line
+    /// Reads up to `maxPages` pages, stopping once `limit` UTF-16 units are in. `byLine` reads each page line by line
     /// (PDFKit's line selections), which keeps a table's cells of one row together on layouts where the plain page
     /// text puts each column on its own lines. The password unlocks an encrypted file and is not kept.
     /// Synchronous and not tied to the main actor: screens run it off the main thread.
@@ -48,7 +49,7 @@ enum PDFText {
             guard let page = document.page(at: index) else { pages.append(""); continue }
             let text = tidy(byLine ? lines(of: page) : (page.string ?? ""))
             pages.append(text)
-            total += text.count
+            total += text.utf16.count
             if total >= limit { break }
         }
         let result = clip(pages: pages, limit: limit, pageCount: count)
@@ -70,10 +71,10 @@ enum PDFText {
         var total = 0
         var cut = false
         for page in pages {
-            let extra = page.isEmpty ? 0 : page.count + (pieces.isEmpty ? 0 : 1)
+            let extra = page.isEmpty ? 0 : page.utf16.count + (pieces.isEmpty ? 0 : 1)
             if total + extra > limit {
                 if pieces.isEmpty {
-                    pieces.append(String(page.prefix(limit)))
+                    pieces.append(AIText.prefix(page, utf16: limit))
                     read += 1
                 }
                 cut = true

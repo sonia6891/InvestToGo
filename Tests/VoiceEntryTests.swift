@@ -153,7 +153,12 @@ final class VoiceEntryTests: XCTestCase {
         XCTAssertFalse(input.funds.contains { $0.code.isEmpty })
 
         let long = VoiceEntry.input(transcript: String(repeating: "買", count: 600), held: [], now: now)
+        XCTAssertEqual(VoiceEntry.transcriptLimit, 300, "The Edge Function's LIMITS.voiceTranscript")
         XCTAssertEqual(long.transcript.count, VoiceEntry.transcriptLimit)
+        let emoji = VoiceEntry.input(transcript: String(repeating: "😀", count: 200), held: [], now: now)
+        XCTAssertEqual(emoji.transcript.utf16.count, VoiceEntry.transcriptLimit, "Counted as JavaScript counts")
+        let named = VoiceEntry.input(transcript: "買", held: [(code: "0050", name: String(repeating: "名", count: 60))], now: now)
+        XCTAssertEqual(named.funds.first?.name.count, VoiceEntry.nameLimit, "A name is cut as the server cuts it")
         let lines = VoiceEntry.lines(long)
         XCTAssertTrue(lines.contains { $0.contains("2026-12-06") })
         XCTAssertTrue(lines.contains { $0.contains("錄音") }, "Says the audio is not sent")

@@ -4,7 +4,7 @@
 
 import * as x509 from "npm:@peculiar/x509@1.12.3";
 
-import { type EntitlementRules, hex, INTERMEDIATE_MARKER, LEAF_MARKER, sha256, verifyEntitlement } from "./entitlement.ts";
+import { type EntitlementRules, hex, hmacHex, INTERMEDIATE_MARKER, LEAF_MARKER, verifyEntitlement } from "./entitlement.ts";
 
 const EC = { name: "ECDSA", namedCurve: "P-256" } as const;
 const SIGN = { name: "ECDSA", hash: "SHA-256" } as const;
@@ -91,9 +91,13 @@ async function rules(chain: Chain, extra: Partial<EntitlementRules> = {}): Promi
     allowSandbox: true,
     rootSha256: hex(await chain.root.getThumbprint("SHA-256")),
     now: NOW,
+    subscriptionKey: KEY,
     ...extra,
   };
 }
+
+/** Any 64-hex key: what ETFTOGO_AI_KEY and etftogo.ai_key hold. */
+const KEY = "0123456789abcdef".repeat(4);
 
 function assertEquals(actual: unknown, expected: unknown, label: string) {
   if (actual !== expected) throw new Error(`${label}: expected ${expected}, got ${actual}`);
@@ -102,7 +106,21 @@ function assertEquals(actual: unknown, expected: unknown, label: string) {
 Deno.test("a live subscription signed by the pinned chain is accepted", async () => {
   const chain = await makeChain();
   const result = await verifyEntitlement(await makeJws(chain, payload()), await rules(chain));
-  assertEquals(result, await sha256("Sandbox:2000000123456789"), "hash");
+  assertEquals(result, await hmacHex(KEY, "Sandbox:2000000123456789"), "keyed hash");
+  // Another key names the same subscription differently: without the key, a transaction id gives nothing away.
+  const other = await verifyEntitlement(await makeJws(chain, payload()), await rules(chain, { subscriptionKey: "f".repeat(64) }));
+  if (other === null || other === result) throw new Error(`another key: ${other}`);
+});
+
+Deno.test("hmacHex is HMAC-SHA256 (RFC 4231 test case 2), and a bad key refuses the subscription", async () => {
+  // Key "Jefe", data "what do ya want for nothing?".
+  assertEquals(await hmacHex("4a656665", "what do ya want for nothing?"),
+    "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", "RFC 4231 #2");
+  const chain = await makeChain();
+  for (const key of ["", "ABCDEF".repeat(10) + "abcd", "00".repeat(31)]) {
+    assertEquals(await verifyEntitlement(await makeJws(chain, payload()), await rules(chain, { subscriptionKey: key })), null,
+      `key ${JSON.stringify(key)}`);
+  }
 });
 
 Deno.test("anything that is not exactly that is refused", async () => {

@@ -1,9 +1,11 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 說明書重點 (會員＋AI): the person picks a prospectus PDF, the phone reads its text (PDFKit, at most 60,000
-/// characters, whole pages), shows what will be sent, and the model sorts it under fixed headings: 投資目標, 追蹤指數,
-/// 費用, 配息政策, 主要風險. The answer says it comes from the file the person chose; nothing of their pocket is sent.
+/// 說明書重點 (會員＋AI): the person picks a prospectus PDF, the phone reads its text (PDFKit, whole pages from the
+/// first, at most 24,000 UTF-16 units: the front of a prospectus holds the fund overview with its fees, distribution
+/// policy and risks), shows what will be sent and how many pages that is, and the model sorts it under fixed headings:
+/// 投資目標, 追蹤指數, 費用, 配息政策, 主要風險. The answer says it comes from the file the person chose; nothing of
+/// their pocket is sent.
 struct ProspectusSummaryView: View {
     var body: some View {
         Page {
@@ -163,8 +165,9 @@ private struct ProspectusContent: View {
 
 /// What the prospectus request holds and how the screen describes it.
 enum ProspectusInput {
-    /// Read and sent at most; the Edge Function reads no more.
-    static let textLimit = 60_000
+    /// Read and sent at most, in UTF-16 units: the Edge Function's LIMITS.prospectusText, which keeps the whole request
+    /// within 28,000 characters (far from the size the model bills at five times the price). It keeps all of it.
+    static let textLimit = 24_000
     /// Fewer characters than this is no prospectus text (the Edge Function refuses it too).
     static let minimum = 50
 

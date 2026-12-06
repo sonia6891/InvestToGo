@@ -39,8 +39,8 @@ struct HoldingsPDFImportView: View {
                 PDFPasswordCard(password: $password, failed: wrongPassword, unlock: unlock, cancel: cancelPassword)
             }
             if unread && drafts.isEmpty {
-                PDFAIFallback(file: fileName, characters: min(text.count, PDFHoldings.textLimit), working: working,
-                              failure: failure, usage: usage, send: askAI)
+                PDFAIFallback(file: fileName, characters: text.count, sent: PDFHoldings.aiText(text).text.count,
+                              working: working, failure: failure, usage: usage, send: askAI)
             }
             if unread || !drafts.isEmpty {
                 PDFDraftList(drafts: $drafts, check: check)
@@ -128,7 +128,7 @@ struct HoldingsPDFImportView: View {
         guard !working, !text.isEmpty else { return }
         working = true
         failure = nil
-        let input = AIHoldingsTextInput(text: String(text.prefix(PDFHoldings.textLimit)), source: .pdf)
+        let input = AIHoldingsTextInput(text: PDFHoldings.aiText(text).text, source: .pdf)
         let client = AIClient.docs
         Task {
             do {
@@ -206,7 +206,9 @@ private struct PDFImportSource: View {
 private struct PDFAIFallback: View {
     @ObservedObject private var membership = MembershipStore.shared
     let file: String
+    /// The text read, and how much of it is sent (less when it is longer than `PDFHoldings.textLimit`).
     let characters: Int
+    let sent: Int
     let working: Bool
     let failure: AIError?
     let usage: AIUsageCount?
@@ -221,7 +223,7 @@ private struct PDFAIFallback: View {
                     .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("請 AI 幫忙讀"), stretch: true))
                     .disabled(working)
                     .accessibilityIdentifier("pdf-import-ai")
-                AISendPreview(lines: PDFHoldings.lines(file: file, characters: characters))
+                AISendPreview(lines: PDFHoldings.lines(file: file, characters: characters, sent: sent))
                 AIUsageLine(usage: usage, kind: .pdfHoldings)
             }
         } else if membership.aiOnSale {

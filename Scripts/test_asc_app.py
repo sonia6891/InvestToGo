@@ -1,0 +1,739 @@
+"""Unit tests for `asc_app.py subscription`: no network. `call` and `send_part` are replaced by a small in-memory App
+Store Connect (FakeASC) that answers the paths the script uses the way the API does, pages included."""
+import base64
+import contextlib
+import hashlib
+import io
+import json
+import os
+import pathlib
+import struct
+import sys
+import tempfile
+import types
+import unittest
+import urllib.error
+import urllib.parse
+import zlib
+from unittest import mock
+
+_temp = tempfile.mkdtemp()
+os.environ["RUNNER_TEMP"] = _temp
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+try:
+    import asc_signing  # noqa: F401  (needs `cryptography`; asc_app only takes ApiError and call from it)
+    _stub = False
+except ImportError:
+    # Without the ASC packages: a stand-in with the two names asc_app imports, removed again right after, so a later
+    # `import asc_signing` (test_asc_signing.py) still gets the real module or its real ImportError.
+    _module = types.ModuleType("asc_signing")
+    _module.ApiError = type("ApiError", (Exception,), {})
+    _module.call = lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("network call in a unit test"))
+    sys.modules["asc_signing"] = _module
+    _stub = True
+import asc_app  # noqa: E402
+if _stub:
+    del sys.modules["asc_signing"]
+
+BASE = "https://api.appstoreconnect.apple.com/"
+SUBMISSIONS = ("reviewSubmissions", "reviewSubmissionItems", "subscriptionSubmissions", "subscriptionGroupSubmissions")
+
+
+def png(width=1206, height=2622, colour=2):
+    """A plain PNG built with zlib alone (colour type 2 is RGB, 6 is RGBA)."""
+    channels = {2: 3, 6: 4}[colour]
+    row = b"\x00" + b"\x20" * (width * channels)
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, colour, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(row * height)) + chunk(b"IEND", b""))
+
+
+def point_id(subscription, territory, price):
+    return base64.b64encode(json.dumps({"s": subscription, "t": territory, "p": price}).encode()).decode().rstrip("=")
+
+
+def decode(point):
+    return json.loads(base64.b64decode(point + "=" * (-len(point) % 4)))
+
+
+class FakeASC:
+    """口袋會員 in group G1 of app A1, available in `territories`, with a zh-Hant (and optionally en-US) localization.
+    Levels are plain numbers (`shifting=True`: setting one moves the others down, the other way Apple might do it).
+    `plan_api=False` is an App Store Connect without plan availabilities (口袋會員 then has the deprecated kind)."""
+
+    def __init__(self, *, pocket=True, territories=("TWN", "USA", "JPN", "HKG", "SGP"), taiwan_prices=("360", "390.0", "420"),
+                 pocket_locales=("zh-Hant",), page_size=2, shifting=False, refuse_full_width=False, refuse_prices=False,
+                 refuse_price_in=None, no_equalization=(), adjusted=None, no_adjusted=False, plan_api=True,
+                 pocket_new=True, refuse_plan=None, plan_appears=False, v2_localizations=None, refuse_upload=False):
+        self.calls, self.uploads, self.page_size = [], {}, page_size
+        self.shifting, self.refuse_full_width, self.refuse_prices = shifting, refuse_full_width, refuse_prices
+        self.refuse_price_in, self.no_equalization = dict(refuse_price_in or {}), tuple(no_equalization)
+        self.adjusted, self.no_adjusted = dict(adjusted or {}), no_adjusted
+        self.plan_api, self.refuse_plan, self.plan_appears = plan_api, refuse_plan, plan_appears
+        self.v2_localizations, self.refuse_upload = v2_localizations, refuse_upload
+        self.territories, self.taiwan_prices = list(territories), list(taiwan_prices)
+        self.groups = {"G1": "口袋會員"}
+        self.subs, self.plans, self.old, self.prices, self.versions, self.locs, self.shots = {}, {}, {}, {}, {}, {}, {}
+        self.next_id = 0
+        if pocket:
+            self.subs["P1"] = {"group": "G1", "attributes": {"productId": asc_app.POCKET_PRODUCT, "name": "口袋會員 月費",
+                               "state": "READY_TO_SUBMIT", "groupLevel": 1, "subscriptionPeriod": "ONE_MONTH",
+                               "familySharable": False, "reviewNote": "口袋會員的備註"}}
+            if plan_api:
+                self.plans["PA1"] = {"sub": "P1", "planType": "UPFRONT", "new": pocket_new, "territories": list(territories)}
+            else:
+                self.old["OA1"] = {"sub": "P1", "new": pocket_new, "territories": list(territories)}
+            self.versions["PV1"] = {"sub": "P1", "state": "APPROVED"}
+            names = {"zh-Hant": "口袋會員", "en-US": "Pocket Member", "ja": "ポケット会員"}
+            for locale in pocket_locales:
+                self.locs[self.new("PL")] = {"version": "PV1", "locale": locale, "name": names.get(locale, "Pocket"), "description": "x"}
+
+    def new(self, prefix):
+        self.next_id += 1
+        return f"{prefix}{self.next_id}"
+
+    def error(self, method, route, code):
+        return asc_app.ApiError(f"App Store Connect {method} {route}: HTTP {code}. ")
+
+    def page(self, items, route, query):
+        start = int(query.get("cursor", "0"))
+        answer = {"data": items[start:start + self.page_size]}
+        if start + self.page_size < len(items):
+            rest = urllib.parse.urlencode({**query, "cursor": start + self.page_size}, safe="[],")
+            answer["links"] = {"next": f"{BASE}{route}?{rest}"}
+        return answer
+
+    def sub_json(self, sid):
+        return {"type": "subscriptions", "id": sid, "attributes": dict(self.subs[sid]["attributes"])}
+
+    def loc_json(self, lid):
+        loc = self.locs[lid]
+        return {"type": "subscriptionLocalizations", "id": lid,
+                "attributes": {"locale": loc["locale"], "name": loc["name"], "description": loc["description"]}}
+
+    def owner(self, loc):
+        """The subscription a localization belongs to, through its version or (v1) directly."""
+        return loc.get("sub") or self.versions[loc["version"]]["sub"]
+
+    def available(self, sid):
+        """The territories a subscription is available in, whichever kind of availability it has."""
+        return [t for v in [*self.plans.values(), *self.old.values()] if v["sub"] == sid for t in v["territories"]]
+
+    def equalized(self, sid, adjusted):
+        # JPN's row comes without the relationship; FRA is outside 口袋會員's territories.
+        return [{"type": "subscriptionPricePoints",
+                 "id": point_id(sid, t, self.adjusted.get(t, "eq") if adjusted else "eq"),
+                 **({} if t == "JPN" else {"relationships": {"territory": {"data": {"type": "territories", "id": t}}}})}
+                for t in self.territories + ["FRA"] if t != "TWN" and t not in self.no_equalization]
+
+    def set_level(self, sid, level):
+        if self.shifting:
+            for other, value in self.subs.items():
+                level_now = value["attributes"].get("groupLevel")
+                if other != sid and value["group"] == self.subs[sid]["group"] and level_now is not None and level_now >= level:
+                    value["attributes"]["groupLevel"] = level_now + 1
+        self.subs[sid]["attributes"]["groupLevel"] = level
+
+    def __call__(self, method, path, body=None):
+        whole = path if path.startswith("https://") else BASE + "v1/" + path
+        assert whole.startswith(BASE), whole
+        route, _, raw = whole[len(BASE):].partition("?")
+        query = dict(urllib.parse.parse_qsl(raw))
+        self.calls.append((method, route, query, body))
+        parts = route.split("/")
+        data = (body or {}).get("data")
+        attrs = (data.get("attributes") or {}) if isinstance(data, dict) else {}
+        rel = (data.get("relationships") or {}) if isinstance(data, dict) else {}
+        target = lambda name: rel[name]["data"]["id"]  # noqa: E731
+        match (method, parts):
+            case ("GET", ["v1", "apps"]):
+                assert query["filter[bundleId]"] == "com.sonia.etftogo"
+                return {"data": [{"type": "apps", "id": "A1", "attributes": {"bundleId": "com.sonia.etftogo", "name": "存股獸"}}]}
+            case ("GET", ["v1", "apps", "A1", "subscriptionGroups"]):
+                return self.page([{"type": "subscriptionGroups", "id": g, "attributes": {"referenceName": n}}
+                                  for g, n in self.groups.items()], route, query)
+            case ("GET", ["v1", "subscriptionGroups", gid, "subscriptions"]):
+                return self.page([self.sub_json(s) for s, v in self.subs.items() if v["group"] == gid], route, query)
+            case ("GET", ["v1", "subscriptionGroups", gid, "subscriptionGroupLocalizations"]):
+                return {"data": [{"type": "subscriptionGroupLocalizations", "id": "GL1", "attributes": {"locale": "zh-Hant"}}]}
+            case ("POST", ["v1", "subscriptions"]):
+                if any(s["attributes"]["productId"] == attrs["productId"] for s in self.subs.values()):
+                    raise self.error(method, route, 409)
+                sid = self.new("S")
+                levels = [s["attributes"]["groupLevel"] for s in self.subs.values() if s["group"] == target("group")]
+                self.subs[sid] = {"group": target("group"), "attributes": {**attrs, "state": "MISSING_METADATA",
+                                                                           "groupLevel": max(levels, default=0) + 1}}
+                return {"data": self.sub_json(sid)}
+            case ("GET", ["v1", "subscriptions", sid]):
+                return {"data": self.sub_json(sid)}
+            case ("PATCH", ["v1", "subscriptions", sid]):
+                for key, value in attrs.items():
+                    if key == "groupLevel":
+                        self.set_level(sid, value)
+                    else:
+                        self.subs[sid]["attributes"][key] = value
+                return {"data": self.sub_json(sid)}
+            case ("GET", ["v1", "subscriptions", sid, "planAvailabilities"]):
+                if not self.plan_api:
+                    raise self.error(method, route, 404)
+                return {"data": [{"type": "subscriptionPlanAvailabilities", "id": p,
+                                  "attributes": {"planType": v["planType"], "availableInNewTerritories": v["new"]}}
+                                 for p, v in self.plans.items() if v["sub"] == sid]}
+            case ("GET", ["v1", "subscriptions", sid, "subscriptionAvailability"]):
+                found = next(({"type": "subscriptionAvailabilities", "id": a, "attributes": {"availableInNewTerritories": v["new"]}}
+                              for a, v in self.old.items() if v["sub"] == sid), None)
+                return {"data": found}
+            case ("GET", ["v1", "subscriptionPlanAvailabilities", pid, "availableTerritories"]):
+                return self.page([{"type": "territories", "id": t} for t in self.plans[pid]["territories"]], route, query)
+            case ("GET", ["v1", "subscriptionAvailabilities", aid, "availableTerritories"]):
+                return self.page([{"type": "territories", "id": t} for t in self.old[aid]["territories"]], route, query)
+            case ("POST", ["v1", "subscriptionPlanAvailabilities"]):
+                if not self.plan_api:
+                    raise self.error(method, route, 404)
+                if self.refuse_plan:
+                    raise self.error(method, route, self.refuse_plan)
+                sid = target("subscription")
+                assert isinstance(attrs["availableInNewTerritories"], bool)
+                territories = [t["id"] for t in rel["availableTerritories"]["data"]]
+                if self.plan_appears:  # made meanwhile (another run, or by hand), with one territory
+                    self.plans[self.new("PA")] = {"sub": sid, "planType": "UPFRONT", "new": False, "territories": territories[:1]}
+                if any(v["sub"] == sid for v in self.plans.values()):
+                    raise self.error(method, route, 409)
+                self.plans[self.new("PA")] = {"sub": sid, "planType": attrs["planType"], "new": attrs["availableInNewTerritories"],
+                                              "territories": territories}
+                return {"data": {"type": "subscriptionPlanAvailabilities", "id": "x"}}
+            case ("PATCH", ["v1", "subscriptionPlanAvailabilities", pid, "relationships", "availableTerritories"]):
+                self.plans[pid]["territories"] = [t["id"] for t in data]
+                return {}
+            case ("POST", ["v1", "subscriptionAvailabilities"]):
+                sid = target("subscription")
+                assert isinstance(attrs.get("availableInNewTerritories"), bool), "required on the deprecated request"
+                assert not any(v["sub"] == sid for v in self.old.values())
+                self.old[self.new("OA")] = {"sub": sid, "new": attrs["availableInNewTerritories"],
+                                            "territories": [t["id"] for t in rel["availableTerritories"]["data"]]}
+                return {"data": {"type": "subscriptionAvailabilities", "id": "x"}}
+            case ("GET", ["v1", "subscriptions", sid, "prices"]):
+                rows = [{"type": "subscriptionPrices", "id": p,
+                         "relationships": {"territory": {"data": {"type": "territories", "id": v["territory"]}}}}
+                        for p, v in self.prices.items() if v["sub"] == sid
+                        and v["territory"] == query.get("filter[territory]", v["territory"])]
+                return self.page(rows, route, query)
+            case ("GET", ["v1", "subscriptions", sid, "pricePoints"]):
+                assert query["filter[territory]"] == "TWN", "the territory filter on every price point request"
+                return {"data": [{"type": "subscriptionPricePoints", "id": point_id(sid, "TWN", price),
+                                  "attributes": {"customerPrice": price}} for price in self.taiwan_prices]}
+            case ("GET", ["v1", "subscriptionPricePoints", pid, "equalizations"]):
+                return self.page(self.equalized(decode(pid)["s"], adjusted=False), route, query)
+            case ("GET", ["v1", "subscriptionPricePoints", pid, "adjustedEqualizations"]):
+                if self.no_adjusted:
+                    raise self.error(method, route, 404)
+                assert (query["filter[planType]"], query["filter[upfrontPricePointId]"]) == ("UPFRONT", pid)
+                return self.page(self.equalized(decode(pid)["s"], adjusted=True), route, query)
+            case ("POST", ["v1", "subscriptionPrices"]):
+                sid, point = target("subscription"), target("subscriptionPricePoint")
+                territory = decode(point)["t"]
+                assert target("territory") == territory and attrs["planType"] == "UPFRONT"
+                assert territory in self.available(sid), "UNSUPPORTED_TERRITORY"
+                if territory in self.refuse_price_in:
+                    raise self.error(method, route, self.refuse_price_in[territory])
+                if self.refuse_prices or any(v["sub"] == sid and v["territory"] == territory for v in self.prices.values()):
+                    raise self.error(method, route, 409)
+                self.prices[self.new("PR")] = {"sub": sid, "territory": territory, "point": point}
+                return {"data": {"type": "subscriptionPrices", "id": "x"}}
+            case ("GET", ["v1", "subscriptions", sid, "versions"]):
+                return self.page([{"type": "subscriptionVersions", "id": v, "attributes": {"state": d["state"]}}
+                                  for v, d in self.versions.items() if d["sub"] == sid], route, query)
+            case ("POST", ["v1", "subscriptionVersions"]):
+                vid = self.new("V")
+                self.versions[vid] = {"sub": target("subscription"), "state": "PREPARE_FOR_SUBMISSION"}
+                return {"data": {"type": "subscriptionVersions", "id": vid, "attributes": {"state": "PREPARE_FOR_SUBMISSION"}}}
+            case ("GET", ["v1", "subscriptionVersions", vid, "localizations"]):
+                return self.page([self.loc_json(l) for l, v in self.locs.items() if v.get("version") == vid], route, query)
+            case ("GET", ["v1", "subscriptions", sid, "subscriptionLocalizations"]):
+                return self.page([self.loc_json(l) for l in self.locs if self.owner(self.locs[l]) == sid], route, query)
+            case ("POST", [api, "subscriptionLocalizations"]):
+                # v2 on a version; v1 (deprecated) on the subscription itself. Apple's checks are the same for both.
+                if api == "v2" and self.v2_localizations:
+                    raise self.error(method, route, self.v2_localizations)
+                owner = {"version": target("version")} if api == "v2" else {"sub": target("subscription")}
+                if self.refuse_full_width and "＋" in attrs["name"]:
+                    raise self.error(method, route, 409)
+                assert len(attrs["description"]) <= 45 and 2 <= len(attrs["name"]) <= 30
+                sid = owner.get("sub") or self.versions[owner["version"]]["sub"]
+                if any(self.owner(v) == sid and v["locale"] == attrs["locale"] for v in self.locs.values()):
+                    raise self.error(method, route, 409)
+                self.locs[self.new("L")] = {**owner, **attrs}
+                return {"data": {"type": "subscriptionLocalizations", "id": "x"}}
+            case ("PATCH", [_, "subscriptionLocalizations", lid]):
+                self.locs[lid].update(attrs)
+                return {"data": self.loc_json(lid)}
+            case ("GET", ["v1", "subscriptions", sid, "appStoreReviewScreenshot"]):
+                shot = next((s for s in self.shots.values() if s["sub"] == sid), None)
+                return {"data": shot and self.shot_json(shot)}
+            case ("POST", ["v1", "subscriptionAppStoreReviewScreenshots"]):
+                shot_id, size = self.new("SS"), attrs["fileSize"]
+                half = size // 2
+                self.shots[shot_id] = {"id": shot_id, "sub": target("subscription"), "fileName": attrs["fileName"],
+                                       "fileSize": size, "state": "AWAITING_UPLOAD", "polls": 0}
+                operations = [{"method": "PUT", "url": f"https://store.example/{shot_id}/{i}", "offset": offset, "length": length,
+                               "requestHeaders": [{"name": "Content-Type", "value": "image/png"}]}
+                              for i, (offset, length) in enumerate(((0, half), (half, size - half)))]
+                return {"data": {**self.shot_json(self.shots[shot_id]), "attributes": {"uploadOperations": operations}}}
+            case ("PATCH", ["v1", "subscriptionAppStoreReviewScreenshots", shot_id]):
+                shot = self.shots[shot_id]
+                received = b"".join(self.uploads.get(f"https://store.example/{shot_id}/{i}", b"") for i in (0, 1))
+                assert attrs["uploaded"] is True and len(received) == shot["fileSize"]
+                assert attrs["sourceFileChecksum"] == hashlib.md5(received).hexdigest()
+                shot["state"] = "UPLOAD_COMPLETE"
+                return {"data": self.shot_json(shot)}
+            case ("GET", ["v1", "subscriptionAppStoreReviewScreenshots", shot_id]):
+                shot = self.shots[shot_id]
+                shot["polls"] += 1
+                if shot["state"] == "UPLOAD_COMPLETE" and shot["polls"] > 1:
+                    shot["state"] = "COMPLETE"
+                return {"data": self.shot_json(shot)}
+        raise AssertionError(f"unexpected call: {method} {route}")
+
+    def shot_json(self, shot):
+        return {"type": "subscriptionAppStoreReviewScreenshots", "id": shot["id"],
+                "attributes": {"fileName": shot["fileName"], "fileSize": shot["fileSize"],
+                               "assetDeliveryState": {"state": shot["state"]}}}
+
+    def send_part(self, operation, data):
+        self.calls.append(("UPLOAD", operation["url"], {}, None))
+        assert {h["name"]: h["value"] for h in operation["requestHeaders"]} == {"Content-Type": "image/png"}
+        if self.refuse_upload:
+            raise asc_app.ApiError("上傳審查截圖失敗：HTTP Error 500")
+        self.uploads[operation["url"]] = data[operation["offset"]:operation["offset"] + operation["length"]]
+
+    def writes(self, since=0):
+        return [(m, r) for m, r, _, _ in self.calls[since:] if m != "GET"]
+
+    def ai(self):
+        return next((sid for sid, s in self.subs.items() if s["attributes"]["productId"] == asc_app.AI_PRODUCT), None)
+
+    def ai_prices(self):
+        return {v["territory"]: v["point"] for v in self.prices.values() if v["sub"] == self.ai()}
+
+    def ai_locales(self):
+        return {v["locale"]: (v["name"], v["description"]) for v in self.locs.values() if self.owner(v) == self.ai()}
+
+    def ai_plan(self):
+        return next(v for v in self.plans.values() if v["sub"] == self.ai())
+
+
+class SubscriptionTests(unittest.TestCase):
+    def setUp(self):
+        folder = pathlib.Path(tempfile.mkdtemp())
+        self.picture = folder / "store-member-ai.png"
+        self.picture.write_bytes(png())
+        os.environ["ETF_BUNDLE_ID"] = "com.sonia.etftogo"
+        self.addCleanup(os.environ.pop, "ETF_BUNDLE_ID", None)
+        sleep = mock.patch.object(asc_app.time, "sleep", lambda seconds: None)
+        sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def run_subscription(self, fake, picture=True):
+        """(what it printed, the ApiError it ended with or None). `picture`: True for the test's picture, None for
+        none (as the CI job runs it), else a path."""
+        output, ended = io.StringIO(), None
+        path = str(self.picture) if picture is True else (str(picture) if picture else None)
+        with mock.patch.object(asc_app, "call", fake), mock.patch.object(asc_app, "send_part", fake.send_part), \
+                contextlib.redirect_stdout(output):
+            try:
+                asc_app.subscription(path)
+            except asc_app.ApiError as error:
+                ended = error
+        return output.getvalue(), ended
+
+    def run_with(self, fake, picture=True):
+        out, ended = self.run_subscription(fake, picture)
+        self.assertIsNone(ended, out)
+        return out
+
+    def fails_with(self, fake, picture=True):
+        """The message of a run that stopped on an error (not one that finished with work left)."""
+        out, ended = self.run_subscription(fake, picture)
+        self.assertIsNotNone(ended, out)
+        self.assertNotIsInstance(ended, asc_app.Unfinished, out)
+        return str(ended)
+
+    def unfinished(self, fake, picture=True):
+        """What a run printed that did all it could and ended with work left for the owner (exit 1 in CI)."""
+        out, ended = self.run_subscription(fake, picture)
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        return out
+
+    def assert_never_submits_or_deletes(self, fake):
+        for method, route, _, _ in fake.calls:
+            self.assertNotEqual(method, "DELETE", route)
+            self.assertFalse(any(s in route for s in SUBMISSIONS), route)
+
+    def test_a_fresh_group_gets_everything(self):
+        fake = FakeASC(pocket_locales=("zh-Hant", "en-US"))
+        out = self.run_with(fake)
+        ai = fake.ai()
+        attrs = fake.subs[ai]["attributes"]
+        self.assertEqual(fake.subs[ai]["group"], "G1")
+        self.assertEqual((attrs["name"], attrs["subscriptionPeriod"], attrs["familySharable"], attrs["reviewNote"]),
+                         ("會員＋AI 月費", "ONE_MONTH", False, asc_app.AI_REVIEW_NOTE))
+        self.assertLess(attrs["groupLevel"], fake.subs["P1"]["attributes"]["groupLevel"])
+        # Availability copied from 口袋會員 (all pages of its territories), then the prices.
+        plan = fake.ai_plan()
+        self.assertEqual((plan["planType"], plan["new"], plan["territories"]), ("UPFRONT", True, fake.territories))
+        prices = fake.ai_prices()
+        self.assertEqual(prices["TWN"], point_id(ai, "TWN", "390.0"))
+        # Every territory is priced, JPN read from the point's id; nothing outside 口袋會員's territories (FRA) is.
+        self.assertEqual(set(prices), set(fake.territories))
+        self.assertEqual(prices["USA"], point_id(ai, "USA", "eq"))
+        locs = fake.ai_locales()
+        self.assertEqual(locs["zh-Hant"], asc_app.AI_TEXTS["zh-Hant"])
+        self.assertEqual(locs["en-US"], ("Member + AI", "Everything in Pocket Member, plus 7 AI tools"))
+        self.assertIn("（v2，加在版本裡）", out)
+        shot = next(s for s in fake.shots.values() if s["sub"] == ai)
+        self.assertEqual((shot["fileName"], shot["state"]), ("store-member-ai.png", "COMPLETE"))
+        self.assert_never_submits_or_deletes(fake)
+        self.assertIn("沒有送審", out)
+        self.assertIn("會員＋AI 現在的狀態", out)
+        self.assertIn("都做好了", out)
+
+    def test_without_a_picture_nothing_is_uploaded_and_the_run_ends_unfinished(self):
+        # The CI job passes no picture: the App Store screens' store-member.png shows only 口袋會員.
+        fake = FakeASC()
+        out = self.unfinished(fake, picture=None)
+        self.assertEqual(fake.shots, {})
+        self.assertFalse(any("ReviewScreenshots" in r for _, r in fake.writes()))
+        self.assertIn("::warning::還沒完成：審查截圖", out)
+        self.assertIn("store-member.png", out)
+        # Everything else is done.
+        self.assertEqual(set(fake.ai_prices()), set(fake.territories))
+        self.assertIn("zh-Hant", fake.ai_locales())
+        # Once the owner has uploaded one in App Store Connect, a run without a picture is green and writes nothing.
+        fake.shots["SS99"] = {"id": "SS99", "sub": fake.ai(), "fileName": "mine.png", "fileSize": 1, "state": "COMPLETE", "polls": 0}
+        before = len(fake.calls)
+        self.run_with(fake, picture=None)
+        self.assertEqual(fake.writes(before), [])
+
+    def test_a_second_run_changes_nothing(self):
+        fake = FakeASC(pocket_locales=("zh-Hant", "en-US"))
+        self.run_with(fake)
+        before = len(fake.calls)
+        snapshot = json.dumps([fake.subs, fake.plans, fake.prices, fake.versions, fake.locs], sort_keys=True)
+        out = self.run_with(fake)
+        self.assertEqual(fake.writes(before), [])
+        self.assertEqual(json.dumps([fake.subs, fake.plans, fake.prices, fake.versions, fake.locs], sort_keys=True), snapshot)
+        self.assertIn("已經有了", out)
+        self.assert_never_submits_or_deletes(fake)
+
+    def test_a_rerun_after_a_failed_upload_still_fails(self):
+        fake = FakeASC(refuse_upload=True)
+        self.assertIn("上傳審查截圖失敗", self.fails_with(fake))
+        fake.refuse_upload = False
+        before = len(fake.calls)
+        out = self.unfinished(fake)
+        # The half-made screenshot is left (never deleted) and named, with what the owner can do about it.
+        self.assertIn("AWAITING_UPLOAD", out)
+        self.assertIn("換一張", out)
+        self.assertNotIn("刪掉", out)
+        self.assertFalse(any("ReviewScreenshots" in r or "store.example" in r for _, r in fake.writes(before)))
+        self.assert_never_submits_or_deletes(fake)
+
+    def test_without_the_pocket_product_it_stops_before_creating_anything(self):
+        fake = FakeASC(pocket=False)
+        message = self.fails_with(fake)
+        self.assertIn(asc_app.POCKET_PRODUCT, message)
+        self.assertIn("群組", message)
+        self.assertEqual(fake.writes(), [])
+
+    def test_the_ai_product_in_another_group_stops_it(self):
+        fake = FakeASC()
+        fake.groups["G2"] = "別的群組"
+        fake.subs["S9"] = {"group": "G2", "attributes": {"productId": asc_app.AI_PRODUCT, "groupLevel": 1}}
+        self.assertIn("別的群組", self.fails_with(fake))
+        self.assertEqual(fake.writes(), [])
+
+    def test_without_a_390_point_it_fails_and_names_the_nearest(self):
+        fake = FakeASC(taiwan_prices=("360", "380.0", "400", "1990"))
+        message = self.fails_with(fake)
+        self.assertIn("NT$390", message)
+        self.assertIn("NT$380", message)
+        self.assertIn("NT$400", message)
+        self.assertFalse(any(r == "v1/subscriptionPrices" for _, r in fake.writes()))
+
+    def test_a_refused_price_is_not_taken_for_one_already_there(self):
+        # 409 is let pass only when the territory really has a price; any other 409 is left for the owner.
+        fake = FakeASC(refuse_prices=True)
+        out = self.unfinished(fake)
+        self.assertEqual(fake.ai_prices(), {})
+        self.assertEqual(sum(1 for m, r in fake.writes() if r == "v1/subscriptionPrices"), len(fake.territories))
+        self.assertIn("手動訂價：TWN、USA、JPN、HKG、SGP", out)
+        self.assertNotIn("已經有一個排定的價格", out)
+
+    def test_one_refused_territory_does_not_stop_the_rest(self):
+        fake = FakeASC(territories=("USA", "TWN", "JPN", "HKG", "SGP"), refuse_price_in={"USA": 422})
+        out = self.unfinished(fake)
+        posted = [decode(b["data"]["relationships"]["subscriptionPricePoint"]["data"]["id"])["t"]
+                  for m, r, _, b in fake.calls if (m, r) == ("POST", "v1/subscriptionPrices")]
+        self.assertEqual(posted, ["TWN", "USA", "JPN", "HKG", "SGP"])  # Taiwan first, whatever 口袋會員's order
+        self.assertEqual(set(fake.ai_prices()), {"TWN", "JPN", "HKG", "SGP"})
+        self.assertIn("::warning::價格：USA 沒有設成", out)
+        self.assertIn("手動訂價：USA", out)
+        # The steps after the prices still ran.
+        self.assertIn("zh-Hant", fake.ai_locales())
+        self.assertEqual([s["state"] for s in fake.shots.values()], ["COMPLETE"])
+        # A rerun tries only the territory still without a price, and is still not green.
+        before = len(fake.calls)
+        self.unfinished(fake)
+        self.assertEqual([r for m, r in fake.writes(before)], ["v1/subscriptionPrices"])
+
+    def test_a_refused_key_stops_the_prices(self):
+        fake = FakeASC(refuse_price_in={"TWN": 403})
+        self.assertIn("HTTP 403", self.fails_with(fake))
+        self.assertEqual(sum(1 for m, r in fake.writes() if r == "v1/subscriptionPrices"), 1)
+
+    def test_adjusted_equalizations_are_preferred_and_the_plain_ones_are_the_fallback(self):
+        fake = FakeASC(adjusted={"HKG": "adj"})
+        out = self.run_with(fake)
+        ai = fake.ai()
+        self.assertEqual(fake.ai_prices()["HKG"], point_id(ai, "HKG", "adj"))
+        self.assertEqual(fake.ai_prices()["USA"], point_id(ai, "USA", "eq"))
+        self.assertIn("調整後的等值價：HKG", out)
+        fake = FakeASC(adjusted={"HKG": "adj"}, no_adjusted=True)
+        out = self.run_with(fake)
+        self.assertEqual(fake.ai_prices()["HKG"], point_id(fake.ai(), "HKG", "eq"))
+        self.assertIn("讀不到調整後的等值價", out)
+
+    def test_a_territory_without_an_equalized_point_is_left_for_the_owner(self):
+        fake = FakeASC(no_equalization=("SGP",))
+        out = self.unfinished(fake)
+        self.assertEqual(set(fake.ai_prices()), {"TWN", "USA", "JPN", "HKG"})
+        self.assertIn("手動訂價：SGP", out)
+
+    def test_a_partial_availability_is_completed_only_by_adding(self):
+        fake = FakeASC()
+        fake.subs["S50"] = {"group": "G1", "attributes": {"productId": asc_app.AI_PRODUCT, "groupLevel": 2,
+                                                          "reviewNote": "已有", "state": "MISSING_METADATA"}}
+        fake.plans["PA50"] = {"sub": "S50", "planType": "UPFRONT", "new": False, "territories": ["JPN", "FRA"]}
+        out = self.run_with(fake)
+        patches = [b for m, r, _, b in fake.calls if m == "PATCH" and r.endswith("/relationships/availableTerritories")]
+        self.assertEqual(patches, [{"data": [{"type": "territories", "id": t} for t in ("JPN", "FRA", "TWN", "USA", "HKG", "SGP")]}])
+        self.assertEqual(fake.plans["PA50"]["new"], False)  # nothing else about its availability changes
+        self.assertEqual(set(fake.ai_prices()), {"JPN", "FRA", "TWN", "USA", "HKG", "SGP"})
+        self.assertIn("補上口袋會員有、它沒有的 4 個", out)
+        self.assertNotIn(("POST", "v1/subscriptionPlanAvailabilities"), fake.writes())
+
+    def test_an_availability_with_no_territories_is_filled(self):
+        fake = FakeASC()
+        fake.subs["S50"] = {"group": "G1", "attributes": {"productId": asc_app.AI_PRODUCT, "groupLevel": 2,
+                                                          "reviewNote": "已有", "state": "MISSING_METADATA"}}
+        fake.plans["PA50"] = {"sub": "S50", "planType": "UPFRONT", "new": True, "territories": []}
+        self.run_with(fake)
+        self.assertEqual(fake.plans["PA50"]["territories"], fake.territories)
+        self.assertEqual(set(fake.ai_prices()), set(fake.territories))
+
+    def test_an_availability_that_appears_meanwhile_is_completed_not_made_twice(self):
+        fake = FakeASC(plan_appears=True)
+        out = self.run_with(fake)
+        self.assertEqual(sum(1 for v in fake.plans.values() if v["sub"] == fake.ai()), 1)
+        self.assertEqual(fake.ai_plan()["territories"], fake.territories)
+        self.assertNotIn(("POST", "v1/subscriptionAvailabilities"), fake.writes())
+        self.assertIn("改成補齊它", out)
+
+    def test_a_refused_plan_availability_is_not_retried_the_deprecated_way(self):
+        for code in (409, 422):
+            with self.subTest(code=code):
+                fake = FakeASC(refuse_plan=code)
+                self.assertIn(f"HTTP {code}", self.fails_with(fake))
+                self.assertNotIn(("POST", "v1/subscriptionAvailabilities"), fake.writes())
+                self.assertEqual(fake.ai_prices(), {})
+
+    def test_without_plan_availabilities_the_deprecated_way_gets_a_boolean(self):
+        fake = FakeASC(plan_api=False, pocket_new=None)
+        out = self.run_with(fake)
+        old = next(v for v in fake.old.values() if v["sub"] == fake.ai())
+        self.assertEqual((old["new"], old["territories"]), (False, fake.territories))
+        self.assertEqual(set(fake.ai_prices()), set(fake.territories))
+        self.assertIn("改用舊的方式", out)
+
+    def test_an_existing_localization_is_not_rewritten_and_an_empty_one_is_filled(self):
+        fake = FakeASC(pocket_locales=("zh-Hant", "en-US"))
+        fake.subs["S50"] = {"group": "G1", "attributes": {"productId": asc_app.AI_PRODUCT, "name": "自訂", "groupLevel": 2,
+                                                          "state": "MISSING_METADATA", "subscriptionPeriod": "ONE_MONTH",
+                                                          "familySharable": False, "reviewNote": ""}}
+        fake.versions["V51"] = {"sub": "S50", "state": "PREPARE_FOR_SUBMISSION"}
+        fake.locs["L52"] = {"version": "V51", "locale": "zh-Hant", "name": "我自己的名字", "description": "我自己寫的描述"}
+        fake.locs["L53"] = {"version": "V51", "locale": "en-US", "name": "Mine", "description": ""}
+        self.run_with(fake)
+        self.assertEqual((fake.locs["L52"]["name"], fake.locs["L52"]["description"]), ("我自己的名字", "我自己寫的描述"))
+        self.assertEqual((fake.locs["L53"]["name"], fake.locs["L53"]["description"]),
+                         ("Mine", "Everything in Pocket Member, plus 7 AI tools"))
+        patches = [(r, b["data"]["attributes"]) for m, r, _, b in fake.calls if m == "PATCH" and "Localizations" in r]
+        self.assertEqual(patches, [("v2/subscriptionLocalizations/L53", {"description": "Everything in Pocket Member, plus 7 AI tools"})])
+        # The existing subscription is reused (not created again), and only its empty review note is filled in.
+        self.assertNotIn(("POST", "v1/subscriptions"), fake.writes())
+        self.assertNotIn(("POST", "v1/subscriptionVersions"), fake.writes())
+        self.assertEqual(fake.subs["S50"]["attributes"]["reviewNote"], asc_app.AI_REVIEW_NOTE)
+        self.assertEqual(fake.subs["S50"]["attributes"]["name"], "自訂")
+
+    def test_a_v2_refusal_is_not_retried_on_the_subscription(self):
+        # A 409 from the version is about the data: a v1 localization beside the version would miss the review draft.
+        fake = FakeASC(v2_localizations=409, pocket_locales=("zh-Hant", "en-US"))
+        self.assertIn("HTTP 409", self.fails_with(fake))
+        self.assertNotIn(("POST", "v1/subscriptionLocalizations"), fake.writes())
+        self.assertEqual(fake.ai_locales(), {})
+
+    def test_without_v2_localizations_v1_is_used_and_said(self):
+        fake = FakeASC(v2_localizations=404)
+        out = self.run_with(fake)
+        self.assertIn(("POST", "v1/subscriptionLocalizations"), fake.writes())
+        self.assertEqual(fake.ai_locales()["zh-Hant"], asc_app.AI_TEXTS["zh-Hant"])
+        self.assertIn("（v1 舊方式，加在訂閱本身）", out)
+
+    def test_levels_put_ai_above_pocket_whichever_way_apple_numbers_them(self):
+        for shifting in (False, True):
+            with self.subTest(shifting=shifting):
+                fake = FakeASC(shifting=shifting)
+                fake.subs["P2"] = {"group": "G1", "attributes": {"productId": "tw.sonia.etftogo.member.pocket.yearly",
+                                                                 "groupLevel": 1, "name": "口袋會員 年費"}}
+                out = self.run_with(fake)
+                level = {sid: s["attributes"]["groupLevel"] for sid, s in fake.subs.items()}
+                ai = fake.ai()
+                self.assertEqual(level[ai], 1)
+                self.assertLess(level[ai], level["P1"])
+                # 口袋會員's yearly plan keeps sharing 口袋會員's level.
+                self.assertEqual(level["P1"], level["P2"])
+                self.assertNotIn("先後順序變了", out)
+                # Nothing but groupLevel is sent for 口袋會員.
+                for method, route, _, body in fake.calls:
+                    if method == "PATCH" and route in ("v1/subscriptions/P1", "v1/subscriptions/P2"):
+                        self.assertEqual(set(body["data"]["attributes"]), {"groupLevel"})
+
+    def test_levels_already_in_order_are_left_alone(self):
+        fake = FakeASC()
+        fake.subs["P1"]["attributes"]["groupLevel"] = 2
+        fake.subs["S50"] = {"group": "G1", "attributes": {"productId": asc_app.AI_PRODUCT, "groupLevel": 1,
+                                                          "reviewNote": "已有", "state": "MISSING_METADATA"}}
+        out = self.run_with(fake)
+        self.assertFalse(any(m == "PATCH" and r.startswith("v1/subscriptions/") for m, r in fake.writes()))
+        self.assertIn("不用改", out)
+
+    def test_the_screenshot_is_reserved_uploaded_in_parts_then_committed_with_its_md5(self):
+        fake = FakeASC()
+        self.run_with(fake)
+        sequence = [(m, r) for m, r, _, _ in fake.calls if "ReviewScreenshot" in r or m == "UPLOAD"]
+        shot_id = next(iter(fake.shots))
+        self.assertEqual(sequence[:5], [("GET", f"v1/subscriptions/{fake.ai()}/appStoreReviewScreenshot"),
+                                        ("POST", "v1/subscriptionAppStoreReviewScreenshots"),
+                                        ("UPLOAD", f"https://store.example/{shot_id}/0"),
+                                        ("UPLOAD", f"https://store.example/{shot_id}/1"),
+                                        ("PATCH", f"v1/subscriptionAppStoreReviewScreenshots/{shot_id}")])
+        self.assertTrue(all(step == ("GET", f"v1/subscriptionAppStoreReviewScreenshots/{shot_id}") for step in sequence[5:]))
+        data = self.picture.read_bytes()
+        reserve = next(b for m, r, _, b in fake.calls if (m, r) == ("POST", "v1/subscriptionAppStoreReviewScreenshots"))
+        self.assertEqual(reserve["data"]["attributes"], {"fileName": "store-member-ai.png", "fileSize": len(data)})
+        commit = next(b for m, r, _, b in fake.calls if m == "PATCH" and "ReviewScreenshots/" in r)
+        self.assertEqual(commit["data"]["attributes"], {"uploaded": True, "sourceFileChecksum": hashlib.md5(data).hexdigest()})
+        self.assertEqual(b"".join(fake.uploads[f"https://store.example/{shot_id}/{i}"] for i in (0, 1)), data)
+
+    def test_an_attached_screenshot_is_left_alone(self):
+        fake = FakeASC()
+        self.run_with(fake)
+        before = len(fake.calls)
+        other = self.picture.with_name("other.png")
+        other.write_bytes(png(1320, 2868))
+        self.run_with(fake, other)
+        self.assertFalse(any(m in ("POST", "PATCH", "UPLOAD") and ("Screenshot" in r or "store.example" in r)
+                             for m, r, _, _ in fake.calls[before:]))
+
+    def test_a_refused_full_width_plus_is_retried_with_an_ascii_one(self):
+        fake = FakeASC(refuse_full_width=True)
+        out = self.run_with(fake)
+        names = [v["name"] for v in fake.locs.values() if fake.owner(v) == fake.ai()]
+        self.assertEqual(names, ["會員+AI"])
+        self.assertIn("半形", out)
+        self.assertNotIn(("POST", "v1/subscriptionLocalizations"), fake.writes())
+
+    def test_a_screenshot_of_the_wrong_size_stops_it_before_any_call(self):
+        fake = FakeASC()
+        small = self.picture.with_name("small.png")
+        small.write_bytes(png(1000, 2000))
+        self.assertIn("1000×2000", self.fails_with(fake, small))
+        self.assertEqual(fake.calls, [])
+
+    def test_a_screenshot_with_alpha_is_flattened_or_refused_without_pillow(self):
+        rgba = self.picture.with_name("rgba.png")
+        rgba.write_bytes(png(colour=6))
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            # CI installs Pillow (native-ui.yml, core job): there the flattening itself must be tested, not skipped.
+            self.assertFalse(os.environ.get("CI"), "Pillow is missing in CI, so the flattening is not tested")
+            with self.assertRaises(asc_app.ApiError) as caught:
+                asc_app.review_png(str(rgba))
+            self.assertIn("Pillow", str(caught.exception))
+            return
+        flat = asc_app.review_png(str(rgba))
+        self.assertEqual(flat[25], 2)  # colour type 2: RGB, no alpha
+        self.assertFalse(asc_app.png_has_alpha(flat))
+        self.assertEqual(struct.unpack(">II", flat[16:24]), (1206, 2622))
+
+    def test_every_wording_fits_apples_limits(self):
+        for locale, (name, description) in asc_app.AI_TEXTS.items():
+            asc_app.check_texts(locale, name, description)
+        for language, (name, wordings, fallback) in asc_app.AI_TEMPLATES.items():
+            self.assertIsNotNone(asc_app.texts_for(language, "A pocket plan name far too long to fit in forty-five"))
+            asc_app.check_texts(language, *asc_app.texts_for(language, None))
+        # The seven tools are all named in Traditional Chinese.
+        for tool in ("問口袋", "組合體檢", "配息", "口袋戰報", "說明書重點", "集保", "語音記帳"):
+            self.assertIn(tool, asc_app.AI_TEXTS["zh-Hant"][1])
+        self.assertLessEqual(len(asc_app.AI_REVIEW_NOTE), 4000)
+        self.assertIsNone(asc_app.texts_for("ko", "포켓"))
+        with self.assertRaises(asc_app.ApiError):
+            asc_app.check_texts("zh-Hant", "會員＋AI", "字" * 46)
+
+    def test_a_language_without_a_wording_is_reported_not_guessed(self):
+        fake = FakeASC(pocket_locales=("zh-Hant", "ko"))
+        out = self.unfinished(fake)
+        self.assertEqual(set(fake.ai_locales()), {"zh-Hant"})
+        self.assertIn("::warning::還沒完成：ko", out)
+
+    def test_point_ids_carry_their_territory(self):
+        self.assertEqual(asc_app.point_territory(point_id("S1", "USA", "10")), "USA")
+        self.assertIsNone(asc_app.point_territory("not base64 json"))
+        self.assertEqual(asc_app.status(asc_app.ApiError("App Store Connect POST x: HTTP 409. ")), 409)
+
+
+class MainTests(unittest.TestCase):
+    def main(self, argv, effect=None):
+        output = io.StringIO()
+        with mock.patch.object(asc_app, "subscription", side_effect=effect) as run, contextlib.redirect_stdout(output):
+            code = asc_app.main(argv)
+        return code, output.getvalue(), run
+
+    def test_the_picture_is_optional(self):
+        code, _, run = self.main(["asc_app.py", "subscription"])
+        self.assertEqual(code, 0)
+        run.assert_called_once_with(None)
+        self.main(["asc_app.py", "subscription", "x.png"])[2].assert_called_once_with("x.png")
+
+    def test_work_left_and_lost_connections_end_with_exit_1_and_a_readable_error(self):
+        for effect, words in ((asc_app.Unfinished("會員＋AI 還有 1 項要處理"), "還有 1 項"),
+                              (urllib.error.URLError(TimeoutError("timed out")), "連不上 App Store Connect"),
+                              (TimeoutError("The read operation timed out"), "連不上 App Store Connect"),
+                              (ConnectionResetError(104, "reset"), "連不上 App Store Connect")):
+            with self.subTest(effect=type(effect).__name__):
+                code, out, _ = self.main(["asc_app.py", "subscription"], effect)
+                self.assertEqual(code, 1)
+                self.assertIn("::error::", out)
+                self.assertIn(words, out)
+
+    def test_an_unknown_command_prints_the_usage(self):
+        with self.assertRaises(SystemExit) as caught:
+            asc_app.main(["asc_app.py", "nonsense"])
+        self.assertIn("subscription [review.png]", str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

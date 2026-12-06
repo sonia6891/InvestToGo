@@ -126,20 +126,24 @@ struct VoiceDraft: Equatable {
 
 /// The request and what the screen says about it.
 enum VoiceEntry {
-    /// The Edge Function reads no more.
-    static let transcriptLimit = 500
+    /// The Edge Function's limits (LIMITS.voiceTranscript and voiceFunds in its plans.ts), in UTF-16 units: one
+    /// spoken entry is a sentence, and the server keeps all of what is sent.
+    static let transcriptLimit = 300
     static let fundLimit = 50
+    /// A fund's name is cut to this, as the server cuts it.
+    static let nameLimit = 40
 
-    /// The words (at most 500 characters), today's date in Taiwan, and the person's own funds by code and name (at
+    /// The words (at most 300 UTF-16 units), today's date in Taiwan, and the person's own funds by code and name (at
     /// most 50, each once) so a spoken name can be matched to a code.
     static func input(transcript: String, held: [(code: String, name: String)], now: Date) -> AIVoiceInput {
         var seen = Set<String>()
         var funds: [AIVoiceInput.FundRef] = []
         for fund in held where !fund.code.isEmpty && seen.insert(fund.code).inserted {
-            funds.append(AIVoiceInput.FundRef(code: fund.code, name: fund.name))
+            funds.append(AIVoiceInput.FundRef(code: fund.code, name: AIText.prefix(fund.name, utf16: nameLimit)))
             if funds.count == fundLimit { break }
         }
-        let words = String(transcript.trimmingCharacters(in: .whitespacesAndNewlines).prefix(transcriptLimit))
+        let words = AIText.prefix(transcript.trimmingCharacters(in: .whitespacesAndNewlines), utf16: transcriptLimit)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         return AIVoiceInput(transcript: words, today: DataChecks.day(now), funds: funds)
     }
 

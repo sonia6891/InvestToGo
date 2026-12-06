@@ -164,6 +164,17 @@ final class StoreDemoTests: XCTestCase {
         XCTAssertEqual(PlanPrice.text(product: "NT$150 / 月", loading: false, demoStore: false), "NT$150 / 月")
         XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: false), "—", "A real launch never shows a made-up price")
         XCTAssertEqual(PlanPrice.text(product: nil, loading: true, demoStore: false), "…")
+        XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: true, demoPrice: PlanPrice.demoStoreAI), "NT$390 / 月",
+                       "會員＋AI's own price in the store pictures")
+        XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: false, demoPrice: PlanPrice.demoStoreAI), "—")
+    }
+
+    /// App Review's picture of 會員＋AI (`--demo-ai-plan`) exists only in the store pictures' state.
+    func testTheAIPlanPictureNeedsTheStoreState() {
+        XCTAssertTrue(MembershipStore.demoAIPlan(from: ["--ui-testing", "--demo-store", "--demo-ai-plan"]))
+        XCTAssertFalse(MembershipStore.demoAIPlan(from: ["--ui-testing", "--demo-ai-plan"]), "Only with --demo-store")
+        XCTAssertFalse(MembershipStore.demoAIPlan(from: ["--demo-store", "--demo-ai-plan"]), "Never without --ui-testing")
+        XCTAssertFalse(MembershipStore.demoAIPlan(from: ["--ui-testing", "--demo-store"]))
     }
 
     /// The detail line breaks only after a 「・」, into lines of about the same length.

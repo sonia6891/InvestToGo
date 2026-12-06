@@ -16,6 +16,8 @@ import Foundation
 ///   cards collected, so 對戰紀錄 has a replay (`--open battleReplay`).
 /// - `--demo-store`: the App Store screenshots' state. `--demo-member`, `--demo-pocket` and `--demo-active` in one, and
 ///   on top of them someone a year in (`seedStoreGame`, `seedStore`).
+/// - `--demo-ai-plan`: with `--demo-store`, the 會員 page also lists 會員＋AI at its screenshot price
+///   (`MembershipStore.demoAIPlan`); `--open memberAI` opens it with that plan chosen, for App Review's picture.
 ///
 /// Read elsewhere: `--skin <id>` (SkinStore), `--open <feature>` (the root view), `--open <screen>` (a screen with what
 /// is under it in the app, `AppRoute.launchStack`: e.g. `coinShop`, `comparison`, `valueAnalysis`, `fundValue`,
