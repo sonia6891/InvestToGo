@@ -16,7 +16,8 @@
 
 ### 尚未完成（依序，指令在 `Backend/supabase/PRODUCTION_CHECKLIST.md`）
 
-1. 正式 Supabase：套用雲端同步 SQL、對戰 SQL，跑 advisors。
+1. 正式 Supabase：~~套用雲端同步 SQL~~（2026-12-07 已套用，使用者在 TestFlight 登入後看到「找不到 etftogo_sync_get」才決定先套；套用前 `etftogo` 不存在、pgcrypto 在 `extensions`；套用後三個函式都在、`anon` 呼叫被拒〔42501〕、資料表開 RLS 且沒有直接權限；advisors 對 etftogo 只有預期中的兩類：RLS 沒有 policy〔本來就只走函式〕、登入者可執行 SECURITY DEFINER 函式〔每個只看 auth.uid()〕）。還要套對戰 SQL，再跑一次 advisors。
+   - Google 登入設定（第 5 項的 Google 部分）2026-12-07 也已完成，見 `Backend/supabase/PRODUCTION_CHECKLIST.md` §5。
 2. 部署 `etftogo-delete-account` 與 `etftogo-battle`（verify_jwt 開），設定 `APPLE_*` secrets。
 3. Supabase 登入設定：Apple、Google、`etftogo://auth-callback`；Google 同意畫面改名存股獸。
 4. App Store Connect：名稱存股獸、副標題「ETF 圖鑑卡牌」、描述與關鍵字、App 隱私標籤（加姓名、遊戲內容）、新截圖、審查備註。
