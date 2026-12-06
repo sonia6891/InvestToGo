@@ -1,4 +1,5 @@
-// Which failed calls count toward the 5 billed give-backs a month (index.ts's billed()). No network, no model:
+// Which failed calls count toward the 5 billed give-backs a month (index.ts's billed()), and which Anthropic key the
+// function uses (anthropicKey()). No network, no model:
 //   deno test --allow-env index_test.ts
 // Not deployed (only index.ts, entitlement.ts and plans.ts are).
 
@@ -6,7 +7,7 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.8.0";
 
 // index.ts starts serving when it is imported; take that call away first, so only its functions load.
 (Deno as unknown as { serve: unknown }).serve = () => undefined;
-const { billed } = await import("./index.ts");
+const { anthropicKey, billed } = await import("./index.ts");
 
 function assertEquals(actual: unknown, expected: unknown, label: string) {
   if (actual !== expected) throw new Error(`${label}: expected ${expected}, got ${actual}`);
@@ -29,4 +30,13 @@ Deno.test("anything else may have been billed: it counts toward the 5", () => {
     ["anything thrown that is not an Error", "x"],
   ];
   for (const [label, error] of cases) assertEquals(billed(error), true, label);
+});
+
+Deno.test("only this app's own key is used, never a shared ANTHROPIC_API_KEY", () => {
+  const env = (vars: Record<string, string>) => ({ get: (name: string) => vars[name] });
+  assertEquals(anthropicKey(env({ ETFTOGO_ANTHROPIC_API_KEY: "own" })), "own", "own key");
+  assertEquals(anthropicKey(env({ ETFTOGO_ANTHROPIC_API_KEY: "own", ANTHROPIC_API_KEY: "shared" })), "own", "both set");
+  assertEquals(anthropicKey(env({ ANTHROPIC_API_KEY: "shared" })), null, "only the shared key");
+  assertEquals(anthropicKey(env({ ETFTOGO_ANTHROPIC_API_KEY: "  " })), null, "blank");
+  assertEquals(anthropicKey(env({})), null, "none");
 });

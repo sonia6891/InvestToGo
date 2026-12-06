@@ -14,7 +14,7 @@
 // the model bills the whole request at 5 times the price.
 //
 // Order of checks, so a use is only counted when the model is actually asked:
-//   method → token present → body size and JSON → kind → ANTHROPIC_API_KEY and ETFTOGO_AI_KEY set → who is asking
+//   method → token present → body size and JSON → kind → ETFTOGO_ANTHROPIC_API_KEY and ETFTOGO_AI_KEY set → who is asking
 //   (/auth/v1/user) → App Store entitlement (entitlement.ts) → input shape and size → take one use (SQL, as the user,
 //   signed with ETFTOGO_AI_KEY; counted against the account and against the subscription, which share one cap) → ask
 //   the model → on a failure ask SQL to give the use back. When Anthropic answered with an error status (overloaded,
@@ -42,8 +42,9 @@
 // Uses are counted in SQL (Backend/supabase/20261210_etftogo_ai_usage.sql) by calling public.etftogo_ai_* AS THE
 // USER with the user's own token. The service role is never used.
 //
-// Secrets: ANTHROPIC_API_KEY and ETFTOGO_AI_KEY (both required; without either, every call answers 503 before
-// counting anything).
+// Secrets: ETFTOGO_ANTHROPIC_API_KEY (this app's own Anthropic key, from a workspace of its own with a monthly spend
+// limit; a shared ANTHROPIC_API_KEY is deliberately ignored) and ETFTOGO_AI_KEY. Both are required; without either,
+// every call answers 503 before counting anything.
 // Optional: ETFTOGO_AI_BUNDLE_ID (default com.sonia.etftogo), ETFTOGO_AI_SANDBOX=off to refuse sandbox purchases
 // (on by default because App Review and TestFlight buy in the sandbox).
 // SUPABASE_URL and SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEYS) come from the platform.
@@ -117,11 +118,20 @@ function publicKey(): string {
   return keys.default ?? Object.values(keys)[0] ?? "";
 }
 
+/**
+ * This app's own Anthropic key, or null. Only ETFTOGO_ANTHROPIC_API_KEY: the Supabase project is shared with other
+ * apps, and the owner decided (2026-12-07) that 存股獸 bills to a workspace of its own with its own monthly spend limit.
+ * A shared ANTHROPIC_API_KEY in the project is never used, so forgetting this secret means 「AI 服務還沒開放」 (nothing
+ * counted, nothing billed), not a bill on another app's key.
+ */
+export function anthropicKey(env: { get(name: string): string | undefined } = Deno.env): string | null {
+  const key = (env.get("ETFTOGO_ANTHROPIC_API_KEY") ?? "").trim();
+  return key || null;
+}
+
 let anthropic: Anthropic | null = null;
 function claude(): Anthropic | null {
-  // The Supabase project is shared with other apps: ETFTOGO_ANTHROPIC_API_KEY keeps this app's AI bill on its own key,
-  // and wins over a shared ANTHROPIC_API_KEY.
-  const key = Deno.env.get("ETFTOGO_ANTHROPIC_API_KEY") || Deno.env.get("ANTHROPIC_API_KEY");
+  const key = anthropicKey();
   if (!key) return null;
   return (anthropic ??= new Anthropic({ apiKey: key }));
 }

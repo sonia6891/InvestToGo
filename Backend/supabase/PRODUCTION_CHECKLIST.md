@@ -310,7 +310,13 @@ App 端在 `App/AI/`；伺服器是 `Backend/supabase/functions/etftogo-ai/`（`
      - 也可以用 Dashboard：SQL Editor 執行 `select key from etftogo.ai_key;`，複製那 64 個字，貼到 Edge Functions › Secrets 新增 `ETFTOGO_AI_KEY`。
      - 沒設，或格式不對（不是 64 個小寫十六進位字）：每個請求都回「AI 服務還沒開放」，不扣任何次數。
      - 設了但跟資料庫裡的不同：扣次數那一步會被拒絕，一樣回「AI 服務還沒開放」、不扣次數。重新複製一次就好。
-   - 想讓存股獸的 AI 費用跟別的 App 分開：在 console.anthropic.com 建一把新金鑰，設成 `ETFTOGO_ANTHROPIC_API_KEY`（函式先讀它，沒有才讀共用的 `ANTHROPIC_API_KEY`）。建議在 Anthropic Console 幫這把金鑰設每月花費上限。
+   - **`ETFTOGO_ANTHROPIC_API_KEY`（必要）**：存股獸自己的 Anthropic 金鑰。使用者 2026-12-07 決定另外開一把、不跟其他 App（包括喵的又上班）共用。函式**只讀這個名字**：專案裡共用的 `ANTHROPIC_API_KEY` 刻意不用，沒設這個就是「AI 服務還沒開放」，不扣次數、不花錢（`index_test.ts` 檢查這件事）。
+     - 由使用者自己在 Claude 開發者平台（platform.claude.com，要組織管理員）做：
+       1. Settings › Workspaces › Create workspace，名稱「存股獸」。
+       2. 這個工作區的 Spend limits › Monthly limit › Change limit：測試期 US$10，上線後 US$50。花費上限是設在工作區上，不是單一把金鑰；只能比組織上限低；預設工作區不能設，所以一定要新開工作區。
+       3. Settings › API keys，Workspace 選「存股獸」› Create key，取名 `etftogo-supabase`。金鑰只完整顯示一次，先複製。
+       4. 馬上貼到 Supabase Dashboard › 專案 product-workstation › Edge Functions › Secrets，新增 `ETFTOGO_ANTHROPIC_API_KEY`。不要貼進對話給 Claude，也不要存進版本庫。函式還沒部署前先設也沒關係。
+     - 用量和花費：platform.claude.com 的 Usage、Cost 頁，選「存股獸」工作區。上限一到，Anthropic 回錯誤、那次不收錢；App 顯示「AI 暫時沒有回應，請稍後再試。」，次數退回（不算進每類 5 次）。
    - 設定方式同第 4 步：寫進版本庫外面的 env 檔，`supabase secrets set --project-ref bpovoxjdqdwhhlfwgpep --env-file <檔案>`，用完刪掉。
    - 選用：
      - `ETFTOGO_AI_SANDBOX=off`：正式上線後**要設**，不再接受沙盒／TestFlight 的訂閱。預設接受，方便 TestFlight 驗收。
