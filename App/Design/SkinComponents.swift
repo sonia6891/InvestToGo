@@ -5,7 +5,8 @@ import SwiftUI
 // four-skin canvas (black-gold / pixel / stitch / sketch).
 //
 // Chips, the search field and cards have no kind of their own in skins.json: they follow `style.button`, the
-// family they are drawn with on the canvas.
+// family they are drawn with on the canvas. The form controls (segments, fields, switches, bars, rows, sections)
+// are in SkinControls.swift.
 
 // MARK: - Buttons
 
@@ -20,10 +21,19 @@ struct SkinButtonChrome<Label: View>: View {
     var horizontal: CGFloat?
     /// Seed of the hand-drawn outline.
     var seed: UInt64
+    /// Spreads the button over the full width it is offered (a form's main action), label centred.
+    var stretch: Bool
     let label: Label
 
-    init(primary: Bool, pressed: Bool = false, horizontal: CGFloat? = nil, seed: UInt64 = 1, @ViewBuilder label: () -> Label) {
-        self.primary = primary; self.pressed = pressed; self.horizontal = horizontal; self.seed = seed; self.label = label()
+    init(primary: Bool, pressed: Bool = false, horizontal: CGFloat? = nil, seed: UInt64 = 1, stretch: Bool = false,
+         @ViewBuilder label: () -> Label) {
+        self.primary = primary; self.pressed = pressed; self.horizontal = horizontal; self.seed = seed; self.stretch = stretch
+        self.label = label()
+    }
+
+    /// The label, spread over the full width when `stretch`, so the chrome behind it is too.
+    @ViewBuilder private func spread<V: View>(_ view: V) -> some View {
+        if stretch { view.frame(maxWidth: .infinity) } else { view }
     }
 
     var body: some View {
@@ -43,18 +53,18 @@ struct SkinButtonChrome<Label: View>: View {
         case .hex:
             // Primary: solid ink hexagon, dark text. Secondary: outline; fills with ink while pressed.
             let filled = primary || pressed
-            label.skinFont(.title(primary ? 16 : 15)).tracking(primary ? 2 : 1.5)
+            spread(label).skinFont(.title(primary ? 16 : 15)).tracking(primary ? 2 : 1.5)
                 .foregroundStyle(filled ? skin.color(\.page) : skin.color(\.ink))
                 .padding(.horizontal, horizontal ?? (primary ? 46 : 32)).padding(.vertical, primary ? 13 : 11)
                 .background(HexagonShape().fill(filled ? skin.color(\.ink) : skin.color(\.page)))
                 .overlay(HexagonShape().strokeBorder(skin.color(\.ink), lineWidth: 2))
         case .pixelBlock:
             // Primary: accent block, 2pt white frame, 4pt hard shadow, "▶" lead. Secondary: cyan outline block.
-            HStack(spacing: 8) {
+            spread(HStack(spacing: 8) {
                 // U+FE0E keeps the triangle a text glyph instead of the play-button emoji.
                 if primary { Text("\u{25B6}\u{FE0E}").accessibilityHidden(true) }
                 label
-            }
+            })
             .skinFont(.title(primary ? 18 : 16))
             .foregroundStyle(primary ? skin.color(\.ink) : skin.extra(1, or: \.accent))
             .padding(.horizontal, horizontal ?? (primary ? 30 : 24)).padding(.vertical, primary ? 11 : 9)
@@ -64,14 +74,14 @@ struct SkinButtonChrome<Label: View>: View {
         case .paperStitch:
             // Primary: accent paper, cream seam. Secondary: cream paper, navy seam and text.
             let navy = skin.extra(0, or: \.ink)
-            label.skinFont(.title(primary ? 16 : 15)).tracking(primary ? 2 : 1)
+            spread(label).skinFont(.title(primary ? 16 : 15)).tracking(primary ? 2 : 1)
                 .foregroundStyle(primary ? skin.color(\.card) : navy)
                 .padding(.horizontal, horizontal ?? (primary ? 40 : 26)).padding(.vertical, primary ? 13 : 10)
                 .background(RoundedRectangle(cornerRadius: 10).fill(primary ? skin.color(\.accent) : skin.color(\.card)).paperShadow())
                 .overlay(StitchSeam(color: primary ? skin.color(\.card) : navy, cornerRadius: 10, inset: 6, lineWidth: 2))
         case .sketchBox:
             // A wobbly ink box; the primary one is coloured in with the highlighter yellow.
-            label.skinFont(.title(primary ? 17 : 15))
+            spread(label).skinFont(.title(primary ? 17 : 15))
                 .foregroundStyle(skin.color(\.ink))
                 .padding(.horizontal, horizontal ?? (primary ? 40 : 26)).padding(.vertical, primary ? 12 : 9)
                 .background(SketchBoxShape(seed: seed, overshoot: false).fill(primary ? skin.color(\.accent) : (pressed ? skin.color(\.line) : Color.clear)))
@@ -85,8 +95,12 @@ struct SkinButtonStyle: ButtonStyle {
     var primary = true
     var horizontal: CGFloat? = nil
     var seed: UInt64 = 1
+    /// Full width, for a form's main action.
+    var stretch = false
     func makeBody(configuration: Configuration) -> some View {
-        SkinButtonChrome(primary: primary, pressed: configuration.isPressed, horizontal: horizontal, seed: seed) { configuration.label }
+        SkinButtonChrome(primary: primary, pressed: configuration.isPressed, horizontal: horizontal, seed: seed, stretch: stretch) {
+            configuration.label
+        }
     }
 }
 
@@ -330,18 +344,48 @@ struct SkinCheck: View {
 
 /// The hero object's backdrop: white disc in a gold ring (black-gold), cyan stepped frame (pixel), cream paper disc
 /// with a red seam (stitch), nothing (sketch: the doodle stands on bare paper). `size` is the backdrop's diameter.
+/// `locked` draws the same shape without its colour (an achievement not earned yet): a card disc with a hairline
+/// (black-gold), an empty stepped frame (pixel), paper with a faded seam (stitch), a faint pencil ring (sketch).
 struct SkinStage<Content: View>: View {
     @Environment(\.skin) private var skin
     let size: CGFloat
+    let locked: Bool
     let content: Content
-    init(size: CGFloat, @ViewBuilder content: () -> Content) { self.size = size; self.content = content() }
+    init(size: CGFloat, locked: Bool = false, @ViewBuilder content: () -> Content) {
+        self.size = size; self.locked = locked; self.content = content()
+    }
 
     var body: some View {
         ZStack {
-            backdrop.accessibilityHidden(true)
+            Group {
+                if locked { lockedBackdrop } else { backdrop }
+            }
+            .accessibilityHidden(true)
             content
         }
         .frame(width: size, height: size)
+    }
+
+    @ViewBuilder private var lockedBackdrop: some View {
+        switch skin.style.stage {
+        case .discRing:
+            Circle().fill(skin.color(\.card))
+                .overlay(Circle().strokeBorder(skin.color(\.line), lineWidth: 2))
+        case .pixelFrame:
+            ZStack {
+                SteppedFrameShape(step: max(4, size / 18)).fill(skin.color(\.card))
+                SteppedFrameShape(step: max(4, size / 18)).stroke(skin.color(\.dim), lineWidth: 2)
+            }
+        case .paperDisc:
+            ZStack {
+                Circle().fill(skin.color(\.card)).paperShadow(x: 2, y: 3)
+                StitchSeam(color: skin.color(\.dim), cornerRadius: 0, inset: max(4, size / 14), lineWidth: 1.5, circle: true)
+            }
+        case .none:
+            SketchCircleShape(seed: 41)
+                .stroke(skin.color(\.dim), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [6, 5]))
+                .padding(size * 0.06)
+        }
     }
 
     @ViewBuilder private var backdrop: some View {
@@ -588,21 +632,127 @@ struct SkinCard<Content: View>: View {
     init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     var body: some View {
-        let inner = content
+        content
             .foregroundStyle(skin.color(\.ink))
             .padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .skinCardSurface()
+    }
+}
+
+/// The card surface itself, behind content that brings its own padding: what `SkinCard` draws, for the legacy `Card`
+/// (any padding) and other card-shaped pieces.
+struct SkinCardSurface: ViewModifier {
+    @Environment(\.skin) private var skin
+    @ViewBuilder func body(content: Content) -> some View {
         switch skin.style.button {
         case .hex:
-            inner.background(RoundedRectangle(cornerRadius: 22).fill(skin.color(\.card)))
+            content.background(RoundedRectangle(cornerRadius: 22).fill(skin.color(\.card)))
         case .pixelBlock:
-            inner.background(Rectangle().fill(skin.color(\.card)).hardShadow(skin.extra(2, or: \.line)))
+            content.background(Rectangle().fill(skin.color(\.card)).hardShadow(skin.extra(2, or: \.line)))
         case .paperStitch:
-            inner.padding(4)
+            content.padding(4)
                 .background(RoundedRectangle(cornerRadius: 16).fill(skin.color(\.card)).paperShadow())
-                .overlay(StitchSeam(color: skin.color(\.dim), cornerRadius: 16, inset: 6, lineWidth: 1.5))
+                .overlay(StitchSeam(color: skin.color(\.dim), cornerRadius: 16, inset: 6, lineWidth: 1.5).allowsHitTesting(false))
         case .sketchBox:
-            inner.background(RoundedRectangle(cornerRadius: 22).fill(skin.color(\.card)))
+            content.background(RoundedRectangle(cornerRadius: 22).fill(skin.color(\.card)))
+        }
+    }
+}
+
+extension View {
+    /// The current skin's card surface behind this view (see `SkinCardSurface`).
+    func skinCardSurface() -> some View { modifier(SkinCardSurface()) }
+}
+
+// MARK: - Slots
+
+/// A collectible's frame (a dex slot, a card's back), in the shapes `DexCardView` gives the card itself: a rounded
+/// card with a rim (black-gold), a square block with a hard shadow (pixel), paper with a seam (stitch, harvest), a
+/// wobbly ink box (sketch). An empty slot is only a dashed outline in the dim colour, so a gap reads as a gap in
+/// every skin. `fill` defaults to the card colour, `rim` to the accent (the ink in sketch, where the pen draws).
+struct SkinSlotFrame: ViewModifier {
+    @Environment(\.skin) private var skin
+    private let filled: Bool
+    private let fill: Color?
+    private let rim: Color?
+    private let cornerRadius: CGFloat
+    private let lineWidth: CGFloat
+    private let seed: UInt64
+
+    init(filled: Bool, fill: Color? = nil, rim: Color? = nil, cornerRadius: CGFloat = 12, lineWidth: CGFloat = 2, seed: UInt64 = 1) {
+        self.filled = filled; self.fill = fill; self.rim = rim
+        self.cornerRadius = cornerRadius; self.lineWidth = lineWidth; self.seed = seed
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .background(back.accessibilityHidden(true))
+            .overlay(edge.allowsHitTesting(false).accessibilityHidden(true))
+    }
+
+    private var paper: Color { fill ?? skin.color(\.card) }
+    private var edgeColor: Color {
+        if !filled { return skin.color(\.dim) }
+        return rim ?? (skin.style.button == .sketchBox ? skin.color(\.ink) : skin.color(\.accent))
+    }
+    private var dash: [CGFloat] { filled ? [] : [5, 4] }
+
+    @ViewBuilder private var back: some View {
+        if filled {
+            switch skin.style.button {
+            case .hex:
+                RoundedRectangle(cornerRadius: cornerRadius).fill(paper)
+            case .pixelBlock:
+                Rectangle().fill(paper).hardShadow(skin.extra(2, or: \.line))
+            case .paperStitch:
+                RoundedRectangle(cornerRadius: cornerRadius).fill(paper).paperShadow()
+            case .sketchBox:
+                SketchBoxShape(seed: seed, wobble: 1.6, overshoot: false).fill(paper)
+            }
+        } else {
+            Color.clear
+        }
+    }
+
+    @ViewBuilder private var edge: some View {
+        switch skin.style.button {
+        case .hex:
+            RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(edgeColor, style: StrokeStyle(lineWidth: lineWidth, dash: dash))
+        case .pixelBlock:
+            Rectangle().strokeBorder(edgeColor, style: StrokeStyle(lineWidth: lineWidth, dash: dash))
+        case .paperStitch:
+            if filled {
+                ZStack {
+                    RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(edgeColor, lineWidth: lineWidth)
+                    StitchSeam(color: skin.color(\.dim), cornerRadius: cornerRadius, inset: 5, lineWidth: 1.2)
+                }
+            } else {
+                StitchSeam(color: edgeColor, cornerRadius: cornerRadius, inset: 1, lineWidth: 1.5)
+            }
+        case .sketchBox:
+            SketchBoxShape(seed: seed, wobble: 1.6)
+                .stroke(edgeColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round, dash: dash))
+        }
+    }
+}
+
+extension View {
+    /// A dex slot or card frame in the current skin (see `SkinSlotFrame`).
+    func skinSlotFrame(filled: Bool, fill: Color? = nil, rim: Color? = nil, cornerRadius: CGFloat = 12,
+                       lineWidth: CGFloat = 2, seed: UInt64 = 1) -> some View {
+        modifier(SkinSlotFrame(filled: filled, fill: fill, rim: rim, cornerRadius: cornerRadius, lineWidth: lineWidth, seed: seed))
+    }
+}
+
+extension Skin {
+    /// The outline of this skin's cards and slots, to clip what sits inside one (a character's picture, a card's
+    /// decoration): rounded (black-gold, stitch, harvest), square (pixel), the wobbly box (sketch).
+    func cardShape(cornerRadius: CGFloat = 12, seed: UInt64 = 1) -> AnyShape {
+        switch style.button {
+        case .hex, .paperStitch: return AnyShape(RoundedRectangle(cornerRadius: cornerRadius))
+        case .pixelBlock: return AnyShape(Rectangle())
+        case .sketchBox: return AnyShape(SketchBoxShape(seed: seed, wobble: 1.6, overshoot: false))
         }
     }
 }

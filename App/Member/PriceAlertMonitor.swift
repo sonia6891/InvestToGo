@@ -50,19 +50,33 @@ extension PortfolioStore {
     }
 }
 
-/// The app's notification delegate. A 到價提醒 and a 扣款日提醒 show as a banner while the app is open (the check on
-/// returning to the app is the one that runs most often, and iOS shows nothing for a notification that arrives in
-/// the foreground unless the app says to); every other notification stays as it was: not shown over the open app.
-/// Tapping a reminder that asks for 記一筆 (`route` = `quickDCA`) asks the lobby to open it.
+/// The app's notification delegate. The app's own reminders (到價提醒, 扣款日提醒, 配息入帳提醒 and 除息提醒) show as a
+/// banner while the app is open (iOS shows nothing for a notification that arrives in the foreground unless the app
+/// says to); any other notification is not shown over the open app.
+/// Tapping a reminder that asks for 記一筆 (`route` = `quickDCA`) asks the lobby to open it; a tapped 到價提醒
+/// (`route` = `priceAlerts`) opens its list (PRICE-ALERT-TAP); a tapped 除息提醒 (`route` = `dividendCalendar`) opens
+/// 配息行事曆.
 final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationRouter()
 
+    /// The prefixes of the app's own reminders; "dividend-" is `DividendReminders`' (配息入帳提醒).
+    static let ownPrefixes = [PriceAlertMonitor.notificationPrefix, DCAReminderPlan.prefix, "dividend-", ExDividendReminders.prefix]
+
     static func presentation(for identifier: String) -> UNNotificationPresentationOptions {
-        identifier.hasPrefix(PriceAlertMonitor.notificationPrefix) || identifier.hasPrefix(DCAReminderPlan.prefix) ? [.banner, .list, .sound] : []
+        ownPrefixes.contains { identifier.hasPrefix($0) } ? [.banner, .list, .sound] : []
     }
 
     static func wantsQuickDCA(_ userInfo: [AnyHashable: Any]) -> Bool {
         userInfo["route"] as? String == "quickDCA"
+    }
+
+    /// The screen a tapped notification asks for, other than 記一筆 (which the lobby opens itself); nil for none.
+    static func route(_ userInfo: [AnyHashable: Any]) -> AppRoute? {
+        switch userInfo["route"] as? String {
+        case "priceAlerts": return .priceAlerts
+        case "dividendCalendar": return .dividendCalendar
+        default: return nil
+        }
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
@@ -77,8 +91,16 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
             Task { @MainActor in OpeningLaunch.shared.notificationOpened() }
         }
-        if Self.wantsQuickDCA(response.notification.request.content.userInfo) {
-            Task { @MainActor in AppRouter.shared.quickDCARequested = true }
+        let userInfo = response.notification.request.content.userInfo
+        if Self.wantsQuickDCA(userInfo) {
+            // From a reminder: dropped once the month is on record (QUICKDCA-FOLLOWUPS M1, `QuickDCARoute.skipsLogged`).
+            Task { @MainActor in
+                AppRouter.shared.quickDCAFromReminder = true
+                AppRouter.shared.quickDCARequested = true
+            }
+        } else if let route = Self.route(userInfo) {
+            // Opened by the root view once it exists (past the lock and the sign-in), like a battle link.
+            Task { @MainActor in AppRouter.shared.requestedRoute = route }
         }
         completionHandler()
     }
@@ -224,12 +246,17 @@ enum PriceAlertMonitor {
         return membership.has(.priceAlerts)
     }
 
+    /// What a 到價提醒 carries for its tap: the screen, and the code (for a later move to the fund itself).
+    static func userInfo(for alert: PriceAlert) -> [String: String] { ["route": "priceAlerts", "symbol": alert.symbol] }
+
     /// 「0050 已到 205.5，你設定的是高於 200。」 Posted at once; it also stays in the phone's notification centre.
     static func post(_ alert: PriceAlert, price: Double) async {
         let content = UNMutableNotificationContent()
         content.title = "到價提醒"
         content.body = AlertEngine.message(alert, price: price)
         content.sound = .default
+        // A tap opens 到價提醒 (`NotificationRouter.route`).
+        content.userInfo = userInfo(for: alert)
         let request = UNNotificationRequest(identifier: notificationPrefix + alert.id.uuidString, content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)
     }

@@ -162,6 +162,60 @@ final class ETFToGoUITests: XCTestCase {
         }
     }
 
+    /// The skin kit's form controls (toggles, fields, date rows, segments) in each skin, for the CI screenshots.
+    func testSkinControlsSheet() {
+        for id in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
+            let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--reset", "--skip-onboarding", "--skin", id, "--open", "skinControls"]; app.launch()
+            let page = app.descendants(matching: .any)["skincontrols-root"]
+            XCTAssertTrue(page.waitForExistence(timeout: 10) || app.descendants(matching: .any)["skinkit-root"].waitForExistence(timeout: 2),
+                          "\(id): the form controls page opens")
+            sleep(1)
+            capture(app, "skincontrols-\(id)")
+            app.terminate()
+        }
+    }
+
+    /// LOBBY-BAR-TITLE in every skin: each round object beside the mascot, and the 設定 plate, opens its own screen on
+    /// its own; the bar names that screen (never 「找 ETF」 or 「工具」), and 「‹ 大廳」 comes straight back.
+    func testLobbyObjectsNameTheirScreensInEverySkin() {
+        let objects = [("lobby-side-dex", "圖鑑"), ("lobby-side-battle", "對戰"), ("lobby-side-reminders", "提醒中心"),
+                       ("lobby-side-notices", "通知中心"), ("lobby-side-report", "口袋月報"), ("lobby-side-member", "會員"),
+                       ("lobby-settings", "設定")]
+        for id in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
+            let app = launch(["--demo-streak", "3", "--quiet-toasts", "--skin", id])
+            XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "\(id): the lobby is up")
+            for (entry, title) in objects {
+                let button = app.buttons[entry]
+                let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)
+                XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "\(id): \(entry) can be tapped")
+                button.tap()
+                waitForLabel(app.staticTexts["bar-title"], title)
+                if entry == "lobby-side-dex" { capture(app, "lobby-dex-\(id)") }
+                app.buttons["bar-lobby"].tap()
+                XCTAssertTrue(app.buttons["bar-lobby"].waitForNonExistence(timeout: 5), "\(id) \(entry): 「‹ 大廳」 returns to the lobby")
+            }
+            sleep(1); capture(app, "lobby-objects-\(id)")
+            app.terminate()
+        }
+    }
+
+    /// LOBBY-PLATES: the level medal and the coins explain themselves in a sheet, and 完成 closes it.
+    func testLobbyPlatesExplainThemselves() {
+        let app = launch(["--demo-streak", "3", "--demo-xp", "160", "--quiet-toasts"])
+        for (plate, sheet) in [("lobby-level", "lobby-level-sheet"), ("lobby-coins", "lobby-coins-sheet")] {
+            let button = app.buttons[plate]
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)
+            XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "\(plate) can be tapped")
+            button.tap()
+            let done = app.buttons["lobby-info-done"]
+            XCTAssertTrue(done.waitForExistence(timeout: 5), "\(plate) opens its explanation")
+            XCTAssertTrue(app.descendants(matching: .any)[sheet].exists || app.staticTexts[plate == "lobby-level" ? "怎麼得到經驗" : "怎麼得到金幣"].exists)
+            capture(app, sheet)
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 5), "完成 closes it")
+        }
+    }
+
     /// The 連續定投 widget's tiles in the app (the unsigned build may have no App Group container): running, broken and newbie.
     func testWidgetPreviewStates() {
         let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--reset", "--skip-onboarding", "--open", "widgetPreview"]; app.launch()
@@ -875,7 +929,8 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Apple'")).firstMatch.exists, "Signed in with Apple")
         XCTAssertTrue(app.buttons["account-delete"].exists, "刪除帳號 is on the page")
         sleep(1); capture(app, "account")
-        app.buttons["account-sign-out"].tap()
+        // 登出 now sits below the backup, data and subscription sections.
+        reveal(app, app.buttons["account-sign-out"])
         let keep = app.buttons["保留資料並登出"]
         XCTAssertTrue(keep.waitForExistence(timeout: 5), "登出 asks whether to keep the records")
         keep.tap()
@@ -937,23 +992,25 @@ final class ETFToGoUITests: XCTestCase {
         let locked = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'achievement-' AND value MATCHES %@", "^[0-9]+ / [0-9]+$"))
         XCTAssertGreaterThan(locked.count, 0, "A locked achievement shows its progress as numbers")
-        // No feature counts 體檢完成 or 口袋年報 yet: they are not on the wall, and nothing on it says 「即將推出」
-        // (App Review, guideline 2.1). 除息季限定外觀主題 is on it. The count is out of the thirteen that can be reached.
-        XCTAssertTrue(app.staticTexts["achievements-count"].label.hasSuffix(" / 13"), app.staticTexts["achievements-count"].label)
+        // Nothing on the wall says 「即將推出」 (App Review, guideline 2.1); 口袋年報 and 體檢完成 (組合體檢 is in the app)
+        // are on it, and so is 除息季限定外觀主題. The count is out of the nineteen that can be reached
+        // (11 habits, 4 series, 4 battle).
+        XCTAssertTrue(app.staticTexts["achievements-count"].label.hasSuffix(" / 19"), app.staticTexts["achievements-count"].label)
         let milestone = app.descendants(matching: .any)["achievement-dividendMilestone"]
         if !milestone.exists { app.swipeUp() }
         XCTAssertTrue(milestone.waitForExistence(timeout: 5))
-        for hidden in ["checkupDone", "yearReport"] {
-            XCTAssertFalse(app.descendants(matching: .any)["achievement-\(hidden)"].exists, "\(hidden) is not shown")
-        }
         let season = app.descendants(matching: .any)["achievement-exDividendSkin"]
         XCTAssertTrue(season.exists, "除息季限定外觀主題 is on the wall")
         XCTAssertEqual(season.value as? String, "0 / 1")
         XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "value == %@ OR label CONTAINS %@", "即將推出", "即將推出")).count, 0)
         sleep(1); capture(app, "achievements")
-        // The four 系列收齊 badges close the wall.
-        let last = app.descendants(matching: .any)["achievement-dexSeriesTheme"]
-        for _ in 0..<4 where !last.exists { app.swipeUp() }
+        // 體檢完成 sits just above 除息季限定外觀主題 in the habits; the grid is lazy, so look one screen up if needed.
+        let checkup = app.descendants(matching: .any)["achievement-checkupDone"]
+        if !checkup.exists { app.swipeDown() }
+        XCTAssertTrue(checkup.waitForExistence(timeout: 5), "體檢完成 is on the wall")
+        // The 對戰 group closes the wall (Achievements.all order), after the four 系列收齊 badges.
+        let last = app.descendants(matching: .any)["achievement-battleWins10"]
+        for _ in 0..<6 where !last.exists { app.swipeUp() }
         XCTAssertTrue(last.waitForExistence(timeout: 5), "The last one on the wall is in view, so the whole wall has been drawn")
     }
 
@@ -1452,8 +1509,8 @@ final class ETFToGoUITests: XCTestCase {
         paywall.terminate()
 
         let backup = launch(["--open", "backup"])
-        XCTAssertTrue(backup.navigationBars["備份與券商資料"].waitForExistence(timeout: 10), "備份 opens")
-        XCTAssertTrue(backup.staticTexts["券商對帳匯入"].exists, "What works is still there")
+        XCTAssertTrue(backup.navigationBars["備份與雲端"].waitForExistence(timeout: 10), "備份 opens")
+        XCTAssertTrue(backup.staticTexts["復原副本"].exists, "What works is still there")
         XCTAssertFalse(backup.staticTexts["券商連結設定"].exists, "Broker linking is not built: its section is not shown")
         XCTAssertFalse(backup.descendants(matching: .any)["backup-broker-link"].exists)
         XCTAssertEqual(backup.descendants(matching: .any).matching(soon).count, 0)
@@ -1470,6 +1527,27 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(sources.buttons["連結帳戶"].exists)
         XCTAssertEqual(sources.descendants(matching: .any).matching(soon).count, 0)
         sleep(1); capture(sources, "sources-no-external")
+    }
+    /// 工具箱's 金幣商店 tile opens the shop (two taps from the lobby: 工具, then the tile), and 會員's 價值分析 opens
+    /// its page to choose a fund (`--open valueAnalysis`).
+    func testCoinShopTileAndValueAnalysisOpen() {
+        let app = launch(["--open", "tools"])
+        let tile = app.buttons["tool-coin-shop"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 10), "工具箱 has 金幣商店")
+        reveal(app, tile)
+        XCTAssertTrue(app.descendants(matching: .any)["shop-balance"].waitForExistence(timeout: 5), "金幣商店 opens with the balance")
+        sleep(1); capture(app, "coin-shop")
+        app.terminate()
+
+        let value = launch(["--open", "valueAnalysis"])
+        XCTAssertTrue(value.buttons["value-pick-other"].waitForExistence(timeout: 10), "價值分析 offers the whole ETF list")
+        value.terminate()
+    }
+    /// 持有明細's 「查看全部」 opens the holding's 配息紀錄 through the shared route (`--open holdingDividends`).
+    func testHoldingDividendsOpens() {
+        let app = launch(["--demo-held", "--open", "holdingDividends"])
+        XCTAssertTrue(app.navigationBars["配息紀錄"].waitForExistence(timeout: 10), "配息紀錄 opens over 持有明細")
+        XCTAssertTrue(app.buttons["holding-dividends-add"].waitForExistence(timeout: 5), "The demo holding is found, with a way to add a record")
     }
     /// 工具 → ETF 組合試算 → 設定試算: on 試算設定.
     private func openComboSettings(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {

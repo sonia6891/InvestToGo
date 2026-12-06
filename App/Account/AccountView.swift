@@ -1,62 +1,32 @@
+import StoreKit
 import SwiftUI
 
-/// 設定 › 帳號與雲端備份 (§3): how this phone is signed in, when it last synced, 立即同步, 登出, 刪除帳號與雲端資料.
+/// 設定 › 帳號與雲端備份 (§3): how this phone is signed in, when it last synced, 立即同步, 管理訂閱, 登出, 刪除帳號與雲端資料.
+/// Built from the skin kit's sections and rows, so it wears every skin like the rest of the app (SKIN-MEMBER).
 struct AccountView: View {
     @EnvironmentObject private var store: PortfolioStore
     @ObservedObject private var account = AccountStore.shared
     @ObservedObject private var sync = CloudSync.shared
+    @ObservedObject private var membership = MembershipStore.shared
+    @Environment(\.skin) private var skin
     @State private var signingOut = false
     @State private var deleting = false
-    @State private var deleteClears = false
     @State private var working = false
+    /// The App Store's 管理訂閱 sheet is up (MANAGE-SUB).
+    @State private var managing = false
     @State private var message: String?
 
     var body: some View {
         Page {
-            Card {
-                Text("帳號").font(.headline).foregroundStyle(Palette.ink)
-                LabeledContent("登入方式", value: account.session?.providerName ?? "—").padding(.top, 8)
-                LabeledContent("信箱", value: account.session?.email ?? "（未提供）").padding(.top, 4)
-                if account.session?.email?.hasSuffix("privaterelay.appleid.com") == true {
-                    Text("這是 Apple 的「隱藏我的電子郵件」轉寄信箱。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 4)
-                }
+            if let session = account.session {
+                accountSection(session)
+                backupSection
+            } else {
+                signInSection
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("account-card")
-            Card {
-                Text("雲端備份").font(.headline).foregroundStyle(Palette.ink)
-                HStack(spacing: 8) {
-                    Image(systemName: statusIcon).foregroundStyle(statusColor)
-                    Text(statusText).font(.subheadline).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.top, 8)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("account-sync-status")
-                if let last = sync.lastSynced {
-                    Text("上次同步：\(last.formatted(date: .numeric, time: .shortened))").font(.caption).foregroundStyle(Palette.muted).padding(.top, 4)
-                }
-                Button(sync.status == .syncing ? "同步中…" : "立即同步") { Task { await sync.sync(check: true) } }
-                    .buttonStyle(.bordered).disabled(sync.status == .syncing || account.phase != .ready).padding(.top, 8)
-                    .accessibilityIdentifier("account-sync-now")
-            }
-            Card {
-                Text("會同步的資料").font(.headline).foregroundStyle(Palette.ink)
-                Text("持股、交易與配息紀錄、收藏與比較清單、到價提醒、記一筆預設、遊戲進度與圖鑑、試算與目標設定、外觀主題、提醒設定。每次修改後幾秒內自動上傳；換手機登入同一個帳號就會回來。")
-                    .font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6)
-                Text("不會同步的資料").font(.headline).foregroundStyle(Palette.ink).padding(.top, 10)
-                Text("富果金鑰、App 上鎖密碼與 Face ID 只存在這支手機；會員資格由 Apple 管理，換手機用「恢復購買」；報價與走勢會自動重新下載。")
-                    .font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6)
-            }
-            if let message { Text(message).font(.footnote).foregroundStyle(Palette.red) }
-            Button("登出") { signingOut = true }
-                .buttonStyle(.bordered).frame(maxWidth: .infinity).disabled(working)
-                .accessibilityIdentifier("account-sign-out")
-            Button("刪除帳號與雲端資料", role: .destructive) { deleting = true }
-                .font(.subheadline).frame(maxWidth: .infinity).disabled(working)
-                .accessibilityIdentifier("account-delete")
-            if working { ProgressView().frame(maxWidth: .infinity) }
-            Text("刪除後，雲端上這個帳號的 存股獸資料會全部刪除且無法復原；用 Apple 登入的帳號會同時撤銷對 存股獸的授權。")
-                .font(.caption).foregroundStyle(Palette.muted)
+            dataSection
+            subscriptionSection
+            if account.session != nil { leaving }
         }
         .navigationTitle("帳號與雲端備份").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("登出後，這支手機上的資料要保留還是清除？", isPresented: $signingOut, titleVisibility: .visible) {
@@ -71,8 +41,119 @@ struct AccountView: View {
             Button("刪除，但保留這支手機的資料") { Task { await delete(clearPhone: false) } }
             Button("取消", role: .cancel) { }
         } message: {
-            Text("雲端上的資料會全部刪除且無法復原。用 Apple 登入的帳號，接著會請你再用 Apple 確認一次。")
+            Text("雲端上的資料會全部刪除且無法復原。用 Apple 登入過的帳號，接著會請你再用 Apple 確認一次。")
         }
+        .manageSubscriptionsSheet(isPresented: $managing)
+        .onChange(of: managing) { _, open in
+            // A cancellation or a change of plan made in Apple's sheet shows as soon as it closes.
+            if !open { Task { await membership.refreshMembership() } }
+        }
+    }
+
+    // MARK: Sections
+
+    private func accountSection(_ session: AuthSession) -> some View {
+        let relay = session.email?.hasSuffix("privaterelay.appleid.com") == true
+        return SkinSection("帳號", footer: relay ? "這是 Apple 的「隱藏我的電子郵件」轉寄信箱。" : nil) {
+            SkinFormRow("登入方式") { value(session.providerName) }
+            SkinDivider(seed: 2)
+            SkinFormRow("信箱") { value(session.email ?? "（未提供）") }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("account-card")
+    }
+
+    /// After 「先不登入」 (SIGNIN-FALLBACK): no account on this phone, and a way to sign in.
+    private var signInSection: some View {
+        SkinSection("帳號", footer: "登入後，持股與紀錄會備份到雲端，換手機也不會不見。") {
+            SkinFormRow("目前沒有登入", subtitle: "資料只存在這支手機") {
+                SkinButton("登入") { account.askToSignIn() }
+                    .accessibilityIdentifier("account-sign-in")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("account-card")
+    }
+
+    private var backupSection: some View {
+        SkinSection("雲端備份") {
+            HStack(spacing: 8) {
+                Image(systemName: statusIcon).foregroundStyle(statusColor).accessibilityHidden(true)
+                Text(statusText).skinFont(.body(15)).foregroundStyle(skin.color(\.ink)).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("account-sync-status")
+            if let last = sync.lastSynced {
+                Text("上次同步：\(last.formatted(date: .numeric, time: .shortened))")
+                    .skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
+            }
+            Button { Task { await sync.sync(check: true) } } label: { Text(sync.status == .syncing ? "同步中…" : "立即同步") }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: 4))
+                .disabled(sync.status == .syncing || account.phase != .ready)
+                .padding(.vertical, 8)
+                .accessibilityIdentifier("account-sync-now")
+        }
+    }
+
+    private var dataSection: some View {
+        SkinSection("同步的範圍") {
+            note("會同步的資料", "持股、交易與配息紀錄、收藏與比較清單、到價提醒、記一筆預設、遊戲進度與圖鑑、試算與目標設定、外觀主題、提醒設定。每次修改後幾秒內自動上傳；換手機登入同一個帳號就會回來。")
+            SkinDivider(seed: 5)
+            note("不會同步的資料", "富果金鑰、App 上鎖密碼與 Face ID 只存在這支手機；會員資格由 Apple 管理，換手機用「恢復購買」；報價與走勢會自動重新下載。")
+        }
+    }
+
+    /// MANAGE-SUB: Apple's own subscription page, where 口袋會員 is cancelled or changed.
+    private var subscriptionSection: some View {
+        SkinSection("會員訂閱") {
+            SkinFormRow("口袋會員", subtitle: membership.isMember ? "訂閱中・可在這裡取消或更改" : "取消或更改訂閱") {
+                Button { managing = true } label: { Text("管理訂閱") }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: 6))
+                    .accessibilityIdentifier("account-manage-subscription")
+            }
+        }
+    }
+
+    /// 登出 and 刪除帳號, with what deleting does.
+    private var leaving: some View {
+        VStack(spacing: 10) {
+            if let message {
+                Text(message).skinFont(.body(13)).foregroundStyle(skin.color(\.up)).fixedSize(horizontal: false, vertical: true)
+            }
+            Button { signingOut = true } label: { Text("登出") }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: 8, stretch: true))
+                .disabled(working)
+                .accessibilityIdentifier("account-sign-out")
+            Button(role: .destructive) { deleting = true } label: {
+                Text("刪除帳號與雲端資料").skinFont(.title(14)).foregroundStyle(skin.color(\.up))
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(working)
+            .accessibilityIdentifier("account-delete")
+            if working { ProgressView().tint(skin.color(\.ink)).frame(maxWidth: .infinity) }
+            Text("刪除後，雲端上這個帳號的存股獸資料會全部刪除且無法復原；用 Apple 登入過的帳號會同時撤銷對存股獸的授權。")
+                .skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: Pieces
+
+    private func value(_ text: String) -> some View {
+        Text(text).skinFont(.body(14)).foregroundStyle(skin.color(\.sub))
+            .multilineTextAlignment(.trailing).lineLimit(2).minimumScaleFactor(0.8)
+    }
+
+    private func note(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).skinFont(.title(15)).foregroundStyle(skin.color(\.ink))
+            Text(text).skinFont(.body(13)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func delete(clearPhone: Bool) async {
@@ -87,6 +168,8 @@ struct AccountView: View {
             message = "帳號沒有刪除：\(error.localizedDescription)"
         }
     }
+
+    // MARK: Sync status
 
     private var statusText: String {
         switch sync.status {
@@ -106,11 +189,12 @@ struct AccountView: View {
         }
     }
 
+    /// The skin's own red and green (its 漲 and 跌 colours, Taiwan's way round) and its accent for waiting.
     private var statusColor: Color {
         switch sync.status {
-        case .failed: return Palette.red
-        case .waiting: return Palette.orange
-        default: return sync.pending ? Palette.orange : Palette.green
+        case .failed: return skin.color(\.up)
+        case .waiting: return skin.color(\.accent)
+        default: return sync.pending ? skin.color(\.accent) : skin.color(\.down)
         }
     }
 }

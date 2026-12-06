@@ -98,16 +98,6 @@ extension PortfolioStore {
         let values = data.holdings.map { marketValue(of: $0) }
         return PortfolioSummary(data, marketValue: data.holdings.isEmpty || values.contains { $0 == nil } ? nil : values.reduce(0) { $0 + ($1 ?? 0) })
     }
-    /// Live index quotes with the viewer's key: IX0001 (加權) and IX0043 (櫃買); without one, the latest closes.
-    func refreshIndices() async {
-        guard let key = try? SecureKey.read(), !key.isEmpty else { await refreshDaily(manual: true); return }
-        for (name, symbol) in [("taiex", "IX0001"), ("tpex", "IX0043")] {
-            do {
-                let bytes = try await PublicHTTP.get(URL(string: "https://api.fugle.tw/marketdata/v1.0/stock/intraday/quote/\(symbol)")!, key: key)
-                indices[name] = try Fugle.decode(bytes, expectedSymbol: symbol)
-            } catch {
-                if let failure = error as? StoreError, case .http(let code) = failure, code == 401 || code == 429 { message = failure.localizedDescription; return }
-            }
-        }
-    }
+    // The live index quotes (IX0001 加權, IX0043 櫃買) are no longer fetched: no screen shows them, and each request
+    // drew on the viewer's Fugle allowance. `indices` keeps the closes the open data brings for free.
 }

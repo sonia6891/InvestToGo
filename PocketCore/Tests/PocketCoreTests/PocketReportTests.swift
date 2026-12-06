@@ -203,4 +203,51 @@ final class PocketReportTests: XCTestCase {
         p.game = game
         XCTAssertTrue(PocketReport.noticeDue(now: now, seen: "", isMember: true, portfolio: p))
     }
+
+    // MARK: 費用比較 (FEE-SAVINGS)
+
+    /// The estimate: each held fund compared, against the lowest-fee other one, when that one costs more a year.
+    func testFeeSavingsEstimate() {
+        let fees = ["0050": 0.43, "00878": 0.30, "0056": 0.75]
+        // 00878 held, worth 1,000,000: the cheapest other is 0050 at 0.43%, 0.13 points more → about 1,300 a year.
+        let found = FeeSavings.estimate(compared: ["0050", "00878", "0056"], held: ["00878": 1_000_000, "0056": 500_000], fees: fees, day: "2026-11-12")
+        XCTAssertEqual(found, [FeeSaving(day: "2026-11-12", symbol: "00878", against: "0050", amount: 1_300)],
+                       "0056 is held too, but 0050 costs less than it: nothing is saved there")
+        XCTAssertEqual(FeeSavings.estimate(compared: ["00878"], held: ["00878": 1_000_000], fees: fees, day: "2026-11-12"), [], "one fund compares with nothing")
+        XCTAssertEqual(FeeSavings.estimate(compared: ["00878", "9999"], held: ["00878": 1_000_000], fees: fees, day: "2026-11-12"), [], "no published rate, no estimate")
+        XCTAssertEqual(FeeSavings.estimate(compared: ["0050", "00878"], held: [:], fees: fees, day: "2026-11-12"), [], "nothing held, nothing saved")
+        XCTAssertEqual(FeeSavings.estimate(compared: ["0050", "00878"], held: ["00878": .nan], fees: fees, day: "2026-11-12"), [])
+    }
+
+    /// A later estimate on the same day replaces the earlier one; the newest are kept.
+    func testFeeSavingsAreKeptOnePerFundPerDay() {
+        let first = FeeSaving(day: "2026-11-12", symbol: "00878", against: "0050", amount: 1_300)
+        let again = FeeSaving(day: "2026-11-12", symbol: "00878", against: "0056", amount: 900)
+        let next = FeeSaving(day: "2026-11-13", symbol: "00878", against: "0050", amount: 1_400)
+        XCTAssertEqual(FeeSavings.adding([again], to: [first]), [again])
+        XCTAssertEqual(FeeSavings.adding([next], to: [first]), [first, next])
+        let many = (1...200).map { FeeSaving(day: String(format: "2026-%02d-%02d", ($0 - 1) / 28 + 1, ($0 - 1) % 28 + 1), symbol: "00878", against: "0050", amount: $0) }
+        let kept = FeeSavings.adding([], to: many)
+        XCTAssertEqual(kept.count, FeeSavings.limit)
+        XCTAssertEqual(kept.last?.amount, 200, "the newest stay")
+        XCTAssertEqual(FeeSavings.decode(FeeSavings.encode(kept)), kept)
+        XCTAssertEqual(FeeSavings.decode(Data("not json".utf8)), [])
+        XCTAssertEqual(FeeSavings.decode(nil), [])
+    }
+
+    /// On the card: each fund's latest estimate in the period, added up, only with the amounts shown.
+    func testFeeSavingsOnTheCard() {
+        let list = [FeeSaving(day: "2026-10-03", symbol: "00878", against: "0050", amount: 1_000),
+                    FeeSaving(day: "2026-10-20", symbol: "00878", against: "0050", amount: 1_200),
+                    FeeSaving(day: "2026-10-21", symbol: "0050", against: "0056", amount: 300),
+                    FeeSaving(day: "2026-11-02", symbol: "00878", against: "0050", amount: 5_000)]
+        let october = ReportPeriod.month(month(2026, 10))
+        XCTAssertEqual(FeeSavings.total(list, in: october, now: now), 1_500)
+        XCTAssertEqual(FeeSavings.total(list, in: .year(2026), now: now), 5_300)
+        XCTAssertNil(FeeSavings.total(list, in: .month(month(2026, 9)), now: now))
+        XCTAssertEqual(PocketReport.make(october, portfolio: Portfolio(), now: now, feeSavings: list).feeSavings, 1_500)
+        XCTAssertNil(PocketReport.make(october, portfolio: Portfolio(), now: now, showDividends: false, feeSavings: list).feeSavings,
+                     "hidden with the amounts")
+        XCTAssertNil(PocketReport.make(october, portfolio: Portfolio(), now: now).feeSavings)
+    }
 }

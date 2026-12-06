@@ -1,0 +1,587 @@
+import Foundation
+
+// The JSON the app and the Edge Function `etftogo-ai` exchange (Backend/supabase/functions/etftogo-ai/index.ts
+// spells the same shapes next to each kind). Keys are camelCase on both sides. Every output decodes leniently: a
+// field the server leaves out (an older or newer function) becomes empty instead of failing the whole answer.
+
+// MARK: - Output decoding helpers
+
+private extension KeyedDecodingContainer {
+    func text(_ key: Key) -> String { ((try? decodeIfPresent(String.self, forKey: key)) ?? nil) ?? "" }
+    func number(_ key: Key) -> Double { ((try? decodeIfPresent(Double.self, forKey: key)) ?? nil) ?? 0 }
+    func texts(_ key: Key) -> [String] { ((try? decodeIfPresent([String].self, forKey: key)) ?? nil) ?? [] }
+    func list<T: Decodable>(_ key: Key, of type: T.Type) -> [T] { ((try? decodeIfPresent([T].self, forKey: key)) ?? nil) ?? [] }
+}
+
+// MARK: - ask (問口袋)
+
+/// One line of a 問口袋 conversation. Only `role` and `content` go to the server.
+struct AIChatMessage: Codable, Equatable, Identifiable {
+    enum Role: String, Codable { case user, assistant }
+    var id = UUID()
+    var role: Role
+    var content: String
+    enum CodingKeys: String, CodingKey { case role, content }
+}
+
+/// What 問口袋 sends about the pocket: exactly what the screen lists under 「會送出的資料」 before the person sends.
+/// Without amounts (`amountsIncluded` false) no dollar figure is in it, only codes, names, shares and shares of the
+/// whole.
+struct AIPocketContext: Codable, Equatable {
+    struct Fund: Codable, Equatable {
+        var code: String
+        var name: String
+        /// 市值型、高股息、債券 or 主題 (`DexSeries`).
+        var series: String
+        var shares: Double
+        /// NT$, whole dollars; nil without amounts.
+        var cost: Double?
+        /// NT$ at the latest price, whole dollars; nil without amounts or without a price.
+        var value: Double?
+        /// Share of the pocket, 0–1, on `weightBasis`.
+        var weight: Double
+    }
+    struct Slice: Codable, Equatable {
+        var series: String
+        var weight: Double
+    }
+    struct Month: Codable, Equatable {
+        /// 「2026-11」
+        var month: String
+        var amount: Double
+    }
+    /// 「2026-12-06」, Taiwan time.
+    var asOf: String
+    /// "value" when every fund has a price, else "cost".
+    var weightBasis: String
+    var funds: [Fund]
+    var series: [Slice]
+    /// Paid dividend records in the 12 months up to `asOf`.
+    var dividendCount12Months: Int
+    /// Their sum in NT$; nil without amounts.
+    var dividends12Months: Double?
+    /// The same by month; empty without amounts.
+    var dividendsByMonth: [Month]
+    var amountsIncluded: Bool
+
+    /// One code's lots added together.
+    private struct Group {
+        var code: String
+        var name: String
+        var series: String
+        var shares: Double
+        var cost: Double
+        var value: Double
+        /// Every lot of the code has a price.
+        var priced: Bool
+    }
+
+    /// The pocket as 問口袋 and 組合體檢 send it. Lots of one code (two brokers, 現股 and 融資) are added together.
+    /// `value` is a lot's worth at the latest price (nil without one); `fund` names its code and series.
+    static func make(holdings: [Holding], dividends: [Dividend], fund: (Holding) -> CatalogFund,
+                     value: (Holding) -> Double?, amounts: Bool, now: Date) -> AIPocketContext {
+        var groups: [Group] = []
+        var index: [String: Int] = [:]
+        for holding in holdings {
+            let worth = value(holding)
+            if let at = index[holding.symbol] {
+                groups[at].shares += holding.shares
+                groups[at].cost += holding.cost
+                groups[at].value += worth ?? 0
+                groups[at].priced = groups[at].priced && worth != nil
+            } else {
+                let info = fund(holding)
+                index[holding.symbol] = groups.count
+                groups.append(Group(code: holding.symbol, name: info.name, series: DexSeries.of(info).rawValue,
+                                    shares: holding.shares, cost: holding.cost, value: worth ?? 0, priced: worth != nil))
+            }
+        }
+        let valueTotal = groups.reduce(0.0) { $0 + $1.value }
+        let byValue = !groups.isEmpty && groups.allSatisfy { $0.priced } && valueTotal > 0
+        let total = byValue ? valueTotal : groups.reduce(0.0) { $0 + $1.cost }
+        var funds: [Fund] = groups.map { group -> Fund in
+            let part: Double = total > 0 ? (byValue ? group.value : group.cost) / total : 0
+            return Fund(code: group.code, name: group.name, series: group.series, shares: group.shares,
+                        cost: amounts ? group.cost.rounded() : nil,
+                        value: amounts && group.priced ? group.value.rounded() : nil,
+                        weight: (part * 1000).rounded() / 1000)
+        }
+        funds.sort { $0.weight == $1.weight ? $0.code < $1.code : $0.weight > $1.weight }
+
+        var slices: [String: Double] = [:]
+        for fund in funds { slices[fund.series, default: 0] += fund.weight }
+        let series = slices.map { Slice(series: $0.key, weight: ($0.value * 1000).rounded() / 1000) }
+            .sorted { $0.weight == $1.weight ? $0.series < $1.series : $0.weight > $1.weight }
+
+        let yearAgo = GameRules.taipei.date(byAdding: .year, value: -1, to: now) ?? now
+        let paid = dividends.filter { $0.status == .paid && $0.date > yearAgo && $0.date <= now }
+        var months: [String: Double] = [:]
+        for dividend in paid { months[YearMonth(dividend.date).key, default: 0] += dividend.amount }
+        let paidTotal = paid.reduce(0.0) { $0 + $1.amount }
+        return AIPocketContext(
+            asOf: DataChecks.day(now),
+            weightBasis: byValue ? "value" : "cost",
+            funds: funds,
+            series: series,
+            dividendCount12Months: paid.count,
+            dividends12Months: amounts ? paidTotal.rounded() : nil,
+            dividendsByMonth: amounts ? months.keys.sorted().map { Month(month: $0, amount: (months[$0] ?? 0).rounded()) } : [],
+            amountsIncluded: amounts)
+    }
+
+    /// The lines 「會送出的資料」 shows: one per fund, the series, the dividends. Nothing is sent that is not here.
+    var lines: [String] {
+        var out = funds.map { fund -> String in
+            var line = "\(fund.code) \(fund.name)（\(fund.series)）\(AIFormat.shares(fund.shares)) 股，占 \(AIFormat.percent(fund.weight))"
+            if let value = fund.value { line += "，市值約 NT$\(money(value))" } else if let cost = fund.cost { line += "，成本 NT$\(money(cost))" }
+            return line
+        }
+        if !series.isEmpty {
+            out.append("類型占比：" + series.map { "\($0.series) \(AIFormat.percent($0.weight))" }.joined(separator: "、"))
+        }
+        var dividendLine = "近 12 個月入帳配息 \(dividendCount12Months) 筆"
+        if let sum = dividends12Months { dividendLine += "，共 NT$\(money(sum))" }
+        out.append(dividendLine)
+        out.append(weightBasis == "value" ? "占比用市值計算" : "占比用成本計算（有的持股還沒有價格）")
+        return out
+    }
+}
+
+/// The catalogue's fund: inside `AIPocketContext` and `AICheckupFacts` the name `Fund` is their own row.
+typealias CatalogFund = Fund
+
+/// The reply to 問口袋.
+struct AIAskReply: Decodable, Equatable {
+    var reply: String
+    init(reply: String) { self.reply = reply }
+    enum CodingKeys: String, CodingKey { case reply }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        reply = c.text(.reply)
+    }
+}
+
+struct AIAskInput: Encodable {
+    var messages: [AIChatMessage]
+    var pocket: AIPocketContext
+}
+
+// MARK: - checkup (組合體檢)
+
+/// The figures 組合體檢 works out on the phone and sends: shares of the pocket, the published fee rates, how much the
+/// held funds' published holdings overlap, and the months each fund went ex-dividend in the past year. No dollar
+/// amount, no score.
+struct AICheckupFacts: Codable, Equatable {
+    struct Fund: Codable, Equatable {
+        var code: String
+        var name: String
+        var series: String
+        /// 0–1.
+        var weight: Double
+        /// The last full year's total expense ratio in percent (投信投顧公會), nil when not published.
+        var annualFeePercent: Double?
+        /// Months (1–12) with an ex-dividend date in the past year, from the exchanges' notices.
+        var payMonths: [Int]
+    }
+    struct Pair: Codable, Equatable {
+        var a: String
+        var b: String
+        var sharedStocks: Int
+        /// Σ min(weight in a, weight in b) over the shared stocks, in percent (as 持股透視 shows it).
+        var sharedWeightPercent: Double
+    }
+    struct MonthCount: Codable, Equatable {
+        var month: Int
+        var funds: Int
+    }
+    var weightBasis: String
+    var funds: [Fund]
+    var series: [AIPocketContext.Slice]
+    var overlaps: [Pair]
+    /// Weighted over the funds whose fee is published; `feeKnownWeight` says how much of the pocket that is.
+    var weightedFeePercent: Double?
+    var feeKnownWeight: Double
+    var payMonths: [MonthCount]
+
+    static func make(pocket: AIPocketContext, fee: (String) -> Double?, components: (String) -> ComponentSnapshot?,
+                     distributions: (String) -> [OfficialDistribution], now: Date) -> AICheckupFacts {
+        let today = DataChecks.day(now)
+        let yearAgo = DataChecks.day(GameRules.taipei.date(byAdding: .year, value: -1, to: now) ?? now)
+        let funds = pocket.funds.map { fund -> Fund in
+            let months = Set(distributions(fund.code).filter { $0.ex > yearAgo && $0.ex <= today }.compactMap(Self.month))
+            return Fund(code: fund.code, name: fund.name, series: fund.series, weight: fund.weight,
+                        annualFeePercent: fee(fund.code), payMonths: months.sorted())
+        }
+
+        var pairs: [Pair] = []
+        for i in funds.indices {
+            for j in funds.indices where j > i {
+                guard let a = components(funds[i].code), let b = components(funds[j].code) else { continue }
+                let shared = ResearchMath.overlap(a, b)
+                guard !shared.isEmpty else { continue }
+                let weight = shared.reduce(0.0) { $0 + min($1.left, $1.right) }
+                pairs.append(Pair(a: funds[i].code, b: funds[j].code, sharedStocks: shared.count,
+                                  sharedWeightPercent: (weight * 10).rounded() / 10))
+            }
+        }
+        pairs.sort { $0.sharedWeightPercent > $1.sharedWeightPercent }
+
+        let known = funds.filter { $0.annualFeePercent != nil }
+        // Spelled out step by step: one ternary around a generic reduce is slow for the type checker.
+        let knownWeight = known.reduce(0.0) { $0 + $1.weight }
+        let feeSum = known.reduce(0.0) { $0 + $1.weight * ($1.annualFeePercent ?? 0) }
+        let weighted: Double? = knownWeight > 0 ? feeSum / knownWeight : nil
+
+        var counts: [Int: Int] = [:]
+        for fund in funds { for month in fund.payMonths { counts[month, default: 0] += 1 } }
+        return AICheckupFacts(
+            weightBasis: pocket.weightBasis,
+            funds: funds,
+            series: pocket.series,
+            overlaps: Array(pairs.prefix(10)),
+            weightedFeePercent: weighted.map { ($0 * 1000).rounded() / 1000 },
+            feeKnownWeight: (knownWeight * 1000).rounded() / 1000,
+            payMonths: counts.keys.sorted().map { MonthCount(month: $0, funds: counts[$0] ?? 0) })
+    }
+
+    /// 「2026-10-21」 → 10.
+    private static func month(_ day: OfficialDistribution) -> Int? {
+        let parts = day.ex.split(separator: "-")
+        guard parts.count == 3, let month = Int(parts[1]), (1...12).contains(month) else { return nil }
+        return month
+    }
+
+    /// The lines 「會送出的資料」 shows.
+    var lines: [String] {
+        var out = funds.map { fund -> String in
+            var line = "\(fund.code) \(fund.name)（\(fund.series)）占 \(AIFormat.percent(fund.weight))"
+            if let fee = fund.annualFeePercent { line += "，年度總費用率 \(AIFormat.decimal(fee))%" }
+            if !fund.payMonths.isEmpty { line += "，除息月份 " + fund.payMonths.map { "\($0) 月" }.joined(separator: "、") }
+            return line
+        }
+        for pair in overlaps.prefix(5) {
+            out.append("\(pair.a) × \(pair.b)：共同持股 \(pair.sharedStocks) 檔，重疊權重約 \(AIFormat.decimal(pair.sharedWeightPercent))%")
+        }
+        if let fee = weightedFeePercent {
+            out.append("有公布費用的部分（占 \(AIFormat.percent(feeKnownWeight))）加權費用率約 \(AIFormat.decimal(fee))%")
+        }
+        return out
+    }
+}
+
+/// 組合體檢's answer: observations by topic, never a score or a ranking.
+struct AICheckupResult: Decodable, Equatable {
+    enum Topic: String {
+        case concentration, overlap, fees, dividendTiming, other
+        var title: String {
+            switch self {
+            case .concentration: return "集中度"
+            case .overlap: return "成分重疊"
+            case .fees: return "費用"
+            case .dividendTiming: return "配息時間"
+            case .other: return "其他"
+            }
+        }
+    }
+    struct Observation: Decodable, Equatable, Hashable {
+        var topic: String
+        var title: String
+        var body: String
+        var kind: Topic { Topic(rawValue: topic) ?? .other }
+        init(topic: String, title: String, body: String) { self.topic = topic; self.title = title; self.body = body }
+        enum CodingKeys: String, CodingKey { case topic, title, body }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            topic = c.text(.topic); title = c.text(.title); body = c.text(.body)
+        }
+    }
+    var summary: String
+    var observations: [Observation]
+    init(summary: String, observations: [Observation]) { self.summary = summary; self.observations = observations }
+    enum CodingKeys: String, CodingKey { case summary, observations }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        summary = c.text(.summary)
+        observations = c.list(.observations, of: Observation.self)
+    }
+}
+
+struct AICheckupInput: Encodable {
+    var facts: AICheckupFacts
+}
+
+// MARK: - explain_dividend (配息公告白話解讀)
+
+/// A fund's official distribution notices as 白話解讀 sends them: newest first, at most 8.
+struct AIDividendInput: Codable, Equatable {
+    struct Notice: Codable, Equatable {
+        var exDate: String
+        /// "" when not announced yet.
+        var payDate: String
+        /// Cash per unit; 0 when not announced yet.
+        var perShare: Double
+    }
+    var code: String
+    var name: String
+    /// 「季配」…, "" when not known.
+    var frequency: String
+    var announcements: [Notice]
+
+    /// Nil when the fund has no notice to explain.
+    static func make(code: String, name: String, frequency: String?, list: [OfficialDistribution]) -> AIDividendInput? {
+        let notices = list.sorted { $0.ex > $1.ex }.prefix(8).map { Notice(exDate: $0.ex, payDate: $0.pay, perShare: $0.amount ?? 0) }
+        guard !notices.isEmpty else { return nil }
+        return AIDividendInput(code: code, name: name, frequency: frequency ?? "", announcements: Array(notices))
+    }
+
+    var lines: [String] {
+        var out = ["\(code) \(name)" + (frequency.isEmpty ? "" : "（\(frequency)）")]
+        out += announcements.map { notice -> String in
+            var line = "除息 \(notice.exDate)"
+            if !notice.payDate.isEmpty { line += "、發放 \(notice.payDate)" }
+            line += notice.perShare > 0 ? "，每股 \(AIFormat.decimal(notice.perShare)) 元" : "，金額未公告"
+            return line
+        }
+        return out
+    }
+}
+
+struct AIDividendExplanation: Decodable, Equatable {
+    struct Term: Decodable, Equatable, Hashable {
+        var term: String
+        var meaning: String
+        init(term: String, meaning: String) { self.term = term; self.meaning = meaning }
+        enum CodingKeys: String, CodingKey { case term, meaning }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            term = c.text(.term); meaning = c.text(.meaning)
+        }
+    }
+    var headline: String
+    var points: [String]
+    var terms: [Term]
+    init(headline: String, points: [String], terms: [Term]) { self.headline = headline; self.points = points; self.terms = terms }
+    enum CodingKeys: String, CodingKey { case headline, points, terms }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        headline = c.text(.headline); points = c.texts(.points); terms = c.list(.terms, of: Term.self)
+    }
+}
+
+// MARK: - narrative (口袋戰報)
+
+/// A month's 口袋月報 card as 口袋戰報 sends it: what the person did, never what the pocket is worth.
+struct AINarrativeInput: Codable, Equatable {
+    struct Card: Codable, Equatable {
+        /// NT$ received; nil when 顯示領息金額 is off.
+        var dividends: Double?
+        var dcaMonths: Int
+        var reconciles: Int
+        var newDexCards: Int
+        var level: Int
+        var xpEarned: Int?
+        var feeSavings: Int?
+        var notes: [String]
+    }
+    var period: String
+    var card: Card
+
+    static func make(_ report: ReportCard, showDividends: Bool) -> AINarrativeInput {
+        AINarrativeInput(period: report.title, card: Card(
+            dividends: showDividends ? report.dividends.rounded() : nil,
+            dcaMonths: report.dcaMonths, reconciles: report.reconciles, newDexCards: report.newDexCards,
+            // 費用比較 is never sent: it sets the held funds against another one, and the story must not.
+            level: report.level, xpEarned: report.xpEarned, feeSavings: nil,
+            notes: report.notes))
+    }
+
+    var lines: [String] {
+        var out = [period]
+        if let dividends = card.dividends { out.append("領息 NT$\(money(dividends))") }
+        out.append("定期定額 \(card.dcaMonths) 個月・對帳 \(card.reconciles) 次・新圖鑑卡 \(card.newDexCards) 張")
+        out.append("等級 Lv.\(card.level)" + (card.xpEarned.map { "，這段時間獲得 \($0) 經驗" } ?? ""))
+        if let saving = card.feeSavings { out.append("費用比較估計一年少付約 NT$\(money(Double(saving)))") }
+        out += card.notes
+        return out
+    }
+}
+
+struct AINarrative: Decodable, Equatable {
+    var title: String
+    var story: String
+    init(title: String, story: String) { self.title = title; self.story = story }
+    enum CodingKeys: String, CodingKey { case title, story }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = c.text(.title); story = c.text(.story)
+    }
+}
+
+// MARK: - prospectus (說明書重點, screen by package I2)
+
+struct AIProspectusInput: Codable, Equatable {
+    var code: String
+    var name: String
+    /// The prospectus text the person chose, at most 60,000 characters (the server cuts the rest).
+    var text: String
+}
+
+struct AIProspectusSummary: Decodable, Equatable {
+    struct Section: Decodable, Equatable, Hashable {
+        var title: String
+        var body: String
+        init(title: String, body: String) { self.title = title; self.body = body }
+        enum CodingKeys: String, CodingKey { case title, body }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            title = c.text(.title); body = c.text(.body)
+        }
+    }
+    struct Fee: Decodable, Equatable, Hashable {
+        var item: String
+        var value: String
+        init(item: String, value: String) { self.item = item; self.value = value }
+        enum CodingKeys: String, CodingKey { case item, value }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            item = c.text(.item); value = c.text(.value)
+        }
+    }
+    var summary: String
+    var sections: [Section]
+    var fees: [Fee]
+    var risks: [String]
+    init(summary: String, sections: [Section], fees: [Fee], risks: [String]) {
+        self.summary = summary; self.sections = sections; self.fees = fees; self.risks = risks
+    }
+    enum CodingKeys: String, CodingKey { case summary, sections, fees, risks }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        summary = c.text(.summary); sections = c.list(.sections, of: Section.self)
+        fees = c.list(.fees, of: Fee.self); risks = c.texts(.risks)
+    }
+}
+
+// MARK: - pdf_holdings (截圖／PDF 匯入, screen by package I2)
+
+struct AIHoldingsTextInput: Codable, Equatable {
+    enum Source: String, Codable { case pdf, screenshot }
+    /// Text read on the phone (PDFKit or Vision), at most 30,000 characters. The file or image never leaves it.
+    var text: String
+    var source: Source
+}
+
+struct AIHoldingLots: Decodable, Equatable {
+    struct Lot: Decodable, Equatable, Hashable {
+        var code: String
+        var name: String
+        var shares: Double
+        /// 0 when the text has no cost.
+        var unitCost: Double
+        /// 「2026-11-02」, or "" when the text has no date.
+        var date: String
+        init(code: String, name: String, shares: Double, unitCost: Double, date: String) {
+            self.code = code; self.name = name; self.shares = shares; self.unitCost = unitCost; self.date = date
+        }
+        enum CodingKeys: String, CodingKey { case code, name, shares, unitCost, date }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            code = c.text(.code); name = c.text(.name); shares = c.number(.shares)
+            unitCost = c.number(.unitCost); date = c.text(.date)
+        }
+    }
+    var lots: [Lot]
+    var notes: [String]
+    init(lots: [Lot], notes: [String]) { self.lots = lots; self.notes = notes }
+    enum CodingKeys: String, CodingKey { case lots, notes }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        lots = c.list(.lots, of: Lot.self); notes = c.texts(.notes)
+    }
+}
+
+// MARK: - voice_entry (語音記帳, screen by package I2)
+
+struct AIVoiceInput: Codable, Equatable {
+    struct FundRef: Codable, Equatable {
+        var code: String
+        var name: String
+    }
+    /// What the Speech framework heard on the phone, at most 500 characters. The audio never leaves it.
+    var transcript: String
+    /// 「2026-12-06」, Taiwan time, so 「昨天」 can become a date.
+    var today: String
+    /// The person's own funds (at most 50), to match a spoken name to a code.
+    var funds: [FundRef]
+}
+
+struct AIVoiceEntry: Decodable, Equatable {
+    enum Action: String { case buy, sell, dividend, unknown }
+    /// "buy" | "sell" | "dividend" | "unknown"
+    var action: String
+    /// "" when not matched.
+    var code: String
+    var name: String
+    /// 0 when not said.
+    var shares: Double
+    var price: Double
+    var amount: Double
+    /// 「2026-12-05」, or "" when not said.
+    var date: String
+    /// What to check before saving, or "".
+    var note: String
+    var kind: Action { Action(rawValue: action) ?? .unknown }
+    init(action: String, code: String, name: String, shares: Double, price: Double, amount: Double, date: String, note: String) {
+        self.action = action; self.code = code; self.name = name; self.shares = shares
+        self.price = price; self.amount = amount; self.date = date; self.note = note
+    }
+    enum CodingKeys: String, CodingKey { case action, code, name, shares, price, amount, date, note }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        action = c.text(.action); code = c.text(.code); name = c.text(.name); shares = c.number(.shares)
+        price = c.number(.price); amount = c.number(.amount); date = c.text(.date); note = c.text(.note)
+    }
+}
+
+// MARK: - Usage
+
+/// One kind's count this month.
+struct AIUsageCount: Codable, Equatable {
+    var month: String
+    var used: Int
+    var cap: Int
+    var left: Int { max(0, cap - used) }
+}
+
+/// Every kind's count this month (`AIClient.usage()`).
+struct AIUsage: Decodable, Equatable {
+    struct Count: Decodable, Equatable {
+        var used: Int
+        var cap: Int
+    }
+    var month: String
+    var kinds: [String: Count]
+    init(month: String, kinds: [String: Count]) { self.month = month; self.kinds = kinds }
+    enum CodingKeys: String, CodingKey { case month, kinds }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        month = c.text(.month)
+        kinds = ((try? c.decodeIfPresent([String: Count].self, forKey: .kinds)) ?? nil) ?? [:]
+    }
+    func count(_ kind: AIKind) -> AIUsageCount? {
+        kinds[kind.rawValue].map { AIUsageCount(month: month, used: $0.used, cap: $0.cap) }
+    }
+}
+
+// MARK: - Formatting
+
+enum AIFormat {
+    /// 0.423 → 「42%」.
+    static func percent(_ share: Double) -> String { "\(Int((share * 100).rounded()))%" }
+    /// 1000 → 「1,000」, 12.5 → 「12.5」.
+    static func shares(_ value: Double) -> String {
+        value == value.rounded() ? money(value) : decimal(value)
+    }
+    /// Up to 3 decimals, no trailing zeros.
+    static func decimal(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...3))) }
+}

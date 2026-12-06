@@ -87,6 +87,60 @@ final class PocketReportViewTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: ReportSettings.seenMonthKey))
     }
 
+    // MARK: Fee savings (FEE-SAVINGS)
+
+    @MainActor private func feeStore() -> PortfolioStore {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("fees-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return PortfolioStore(url: directory.appendingPathComponent("p.json"))
+    }
+
+    private func feeDefaults() throws -> UserDefaults {
+        let suite = "fees-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return defaults
+    }
+
+    /// Nothing is noted until the person has picked the funds to compare themselves: the padded defaults are not a
+    /// comparison they made.
+    @MainActor func testFeeSavingsWaitForAPickedComparison() throws {
+        let store = feeStore()
+        let defaults = try feeDefaults()
+        try store.save(Holding(symbol: "0050", name: "元大台灣50", shares: 1000, unitCost: 50, broker: "", strategy: .saving))
+        FeeSavingsLog.record(store: store, now: now, defaults: defaults)
+        XCTAssertNil(defaults.data(forKey: FeeSavings.key))
+    }
+
+    /// A held fund compared with a higher-fee one is noted at what it is worth, once per fund and day.
+    @MainActor func testFeeSavingsNoteTheComparedHeldFund() throws {
+        guard let fees = AnnualFeeCatalog.bundled?.records, let low = fees["0050"]?.total, let high = fees["00878"]?.total, low < high else {
+            throw XCTSkip("The bundled fee rates for 0050 and 00878 are needed")
+        }
+        let store = feeStore()
+        let defaults = try feeDefaults()
+        try store.save(Holding(symbol: "0050", name: "元大台灣50", shares: 1000, unitCost: 50, broker: "", strategy: .saving))
+        var next = store.data
+        next.comparison = ["0050", "00878"]
+        next.quotes["0050"] = Quote(symbol: "0050", price: 60, changePercent: nil, date: "2026-11-13", fetchedAt: now, currency: "TWD")
+        try store.commit(next)
+        guard let quote = store.quote("0050"), quote.isTWD, quote.price > 0 else { throw XCTSkip("No price in dollars for 0050") }
+        let expected = FeeSavings.estimate(compared: ["0050", "00878"], held: ["0050": 1000 * quote.price],
+                                           fees: ["0050": low, "00878": high], day: GameState.day(now))
+        XCTAssertEqual(expected.map(\.symbol), ["0050"])
+        XCTAssertEqual(expected.map(\.against), ["00878"])
+
+        FeeSavingsLog.record(store: store, now: now, defaults: defaults)
+        XCTAssertEqual(FeeSavings.decode(defaults.data(forKey: FeeSavings.key)), expected)
+        FeeSavingsLog.record(store: store, now: now, defaults: defaults)
+        XCTAssertEqual(FeeSavings.decode(defaults.data(forKey: FeeSavings.key)), expected, "The same day is noted once")
+    }
+
+    /// The row says it is an estimate.
+    @MainActor func testFeeSavingsRowIsLabelledAnEstimate() {
+        XCTAssertTrue(ReportCardView.feeLabel.contains("估算"))
+    }
+
     // MARK: Pixels
 
     /// The colour of the picture's bottom-left pixel, as 0xRRGGBB.

@@ -1,7 +1,8 @@
 import SwiftUI
 
 // The outlines the skin components are drawn with (spec 3.3, 7.1): black-gold's hexagon, pixel's stepped frame,
-// and the sketch skin's wobbly box and circle. Stitch uses rounded rectangles with a dashed seam.
+// and the sketch skin's wobbly box, circle and line. Stitch uses rounded rectangles with a dashed seam, and its
+// cross-stitch.
 
 /// A deterministic random sequence (SplitMix64), so a hand-drawn outline is the same on every draw.
 struct SeededRandom {
@@ -132,6 +133,47 @@ struct SketchCircleShape: InsettableShape {
         return p
     }
     func inset(by amount: CGFloat) -> SketchCircleShape { var s = self; s.insetAmount += amount; return s }
+}
+
+/// A hand-drawn horizontal stroke along the rect's middle: ends that wander a little and a slight bow, from a fixed
+/// seed, so the same divider or underline is drawn the same way every time.
+struct SketchLineShape: Shape {
+    var seed: UInt64 = 1
+    /// How far (pt) the ends and the bow may wander from the middle.
+    var wobble: CGFloat = 1.5
+    func path(in rect: CGRect) -> Path {
+        guard rect.width > 0 else { return Path() }
+        var rng = SeededRandom(seed: seed)
+        let w = min(wobble, max(rect.height / 2, 0.5))
+        let start = CGPoint(x: rect.minX, y: rect.midY + rng.signed() * w)
+        let end = CGPoint(x: rect.maxX, y: rect.midY + rng.signed() * w)
+        let c1 = CGPoint(x: rect.minX + rect.width / 3, y: rect.midY + rng.signed() * w * 1.5)
+        let c2 = CGPoint(x: rect.minX + rect.width * 2 / 3, y: rect.midY + rng.signed() * w * 1.5)
+        var p = Path()
+        p.move(to: start)
+        p.addCurve(to: end, control1: c1, control2: c2)
+        return p
+    }
+}
+
+/// A straight line across the rect's middle, for dashed seams and dividers.
+struct HorizontalLineShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return p
+    }
+}
+
+/// The stitch skin's cross-stitch: an "×" from corner to corner, as sewn in the lobby's corners.
+struct CrossStitchShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY)); p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.move(to: CGPoint(x: rect.maxX, y: rect.minY)); p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        return p
+    }
 }
 
 /// The check mark of the solid check circles, in a 24×24 design box scaled to the rect.

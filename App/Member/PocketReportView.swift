@@ -14,6 +14,32 @@ enum ReportSettings {
     }
 }
 
+/// FEE-SAVINGS: what 三檔比較 notes for 口袋月報. Each time the comparison opens with funds the person picked, the held
+/// ones among them are set against the lowest-fee other fund compared (`FeeSavings.estimate`), at what they are worth
+/// then, and the estimates are kept under `FeeSavings.key` (a synced setting). Nothing is noted for funds not held,
+/// without a price in dollars, or without a published fee rate.
+enum FeeSavingsLog {
+    @MainActor static func record(store: PortfolioStore, now: Date = Date(), defaults: UserDefaults = .standard) {
+        let saved = store.data.comparison
+        guard ComparisonDefaults.picked(saved) else { return }
+        let compared = ComparisonDefaults.symbols(saved)
+        var held: [String: Double] = [:]
+        for holding in store.data.holdings where compared.contains(holding.symbol) {
+            guard let quote = store.quote(holding.symbol), quote.isTWD, quote.price.isFinite, quote.price > 0 else { continue }
+            held[holding.symbol, default: 0] += holding.shares * quote.price
+        }
+        guard !held.isEmpty else { return }
+        var fees: [String: Double] = [:]
+        for code in compared {
+            if let fee = AnnualFeeCatalog.bundled?.records[code]?.total { fees[code] = fee }
+        }
+        let found = FeeSavings.estimate(compared: compared, held: held, fees: fees, day: GameState.day(now))
+        guard !found.isEmpty else { return }
+        let kept = FeeSavings.adding(found, to: FeeSavings.decode(defaults.data(forKey: FeeSavings.key)))
+        if let data = FeeSavings.encode(kept) { defaults.set(data, forKey: FeeSavings.key) }
+    }
+}
+
 /// Which report the screen shows.
 enum ReportTab: String, CaseIterable, Identifiable {
     case month = "月報", year = "年報", yearToDate = "今年到目前"
@@ -34,11 +60,15 @@ enum ReportTab: String, CaseIterable, Identifiable {
 struct PocketReportView: View {
     @EnvironmentObject private var store: PortfolioStore
     @Environment(\.skin) private var skin
+    /// For 口袋戰報 (會員＋AI) under a 月報, listed only when it leads to the tool or to a plan on sale.
+    @ObservedObject private var membership = MembershipStore.shared
     @State private var tab = ReportTab.month
     /// The month and the year on screen; they start at the last ones that have ended.
     @State private var month: YearMonth
     @State private var year: Int
     @AppStorage(ReportSettings.showDividendsKey) private var showDividends = true
+    /// The 三檔比較 estimates (`FeeSavingsLog`), read for the card's 費用比較 line.
+    @AppStorage(FeeSavings.key) private var feeSavingsData: Data?
     /// The picture 「分享」 hands over, with what it was drawn from: it is only offered while that is still what the
     /// screen shows, so a card that has just changed (領息金額 switched off, say) is never shared as it was before.
     @State private var shared: (drawn: Drawn, image: Image)?
@@ -66,40 +96,50 @@ struct PocketReportView: View {
 
     var body: some View {
         Page {
+            ToolPageHeader(code: "REPORT", title: "口袋月報／年報", subtitle: "這段時間領了多少息、做到哪些習慣")
             MemberLock(.report) { report } preview: { preview }
             Text("只整理你記下的領息與習慣，不含市值與損益。圖片在手機上產生，不會上傳。")
-                .font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                .skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("report-note")
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("口袋月報／年報").font(.headline).foregroundStyle(Palette.ink); Text("這段時間領了多少息、做到哪些習慣").font(.caption2).foregroundStyle(Palette.muted) } } }
+        .navigationTitle("口袋月報／年報").navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: Member
 
     @ViewBuilder private var report: some View {
-        let card = PocketReport.make(period, portfolio: store.data, now: now, showDividends: showDividends)
+        let card = PocketReport.make(period, portfolio: store.data, now: now, showDividends: showDividends,
+                                     feeSavings: FeeSavings.decode(feeSavingsData))
         let drawn = Drawn(card: card, heading: tab.heading, isMonth: tab == .month, showDividends: showDividends, skin: skin.id)
-        Picker("報告", selection: $tab) {
-            ForEach(ReportTab.allCases) { Text($0.rawValue).tag($0) }
-        }
-        .pickerStyle(.segmented).accessibilityIdentifier("report-tabs")
+        // Each tab is a button named by its words (「月報」), as the system's segments were.
+        SkinSegmented(ReportTab.allCases, selection: $tab, look: .tabs)
         if tab != .yearToDate { stepper }
         ReportCardView(card: card, heading: drawn.heading, isMonth: drawn.isMonth, showDividends: showDividends)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("report-card")
-        Card {
+            // A member opening a past year's 年報 counts toward 口袋年報 (once per year: `recordYearReport`).
+            .task(id: tab == .year ? year : nil) {
+                guard tab == .year, year < YearMonth(now).year else { return }
+                try? store.updateGame { _ = $0.recordYearReport(year: year) }
+            }
+        SkinSection {
             Toggle("顯示領息金額", isOn: $showDividends)
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).tint(Palette.blue)
+                .toggleStyle(.skin)
                 .accessibilityIdentifier("report-show-dividends")
-            Text("關掉後，畫面上的卡片和分享的圖片都不會出現領息金額與筆數。").font(.caption).foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-            share(drawn).padding(.top, 12)
+            Text("關掉後，畫面上的卡片和分享的圖片都不會出現領息金額與筆數。").skinFont(.body(11)).foregroundStyle(skin.color(\.sub))
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+            share(drawn).padding(.vertical, 12)
         }
         // Drawn again whenever what the card shows changes.
         .task(id: drawn) {
             shared = Self.picture(of: drawn.card, heading: drawn.heading, isMonth: drawn.isMonth, showDividends: drawn.showDividends, skin: skin)
                 .map { (drawn: drawn, image: Image(uiImage: $0)) }
+        }
+        if tab == .month && membership.showsAITools {
+            // The same month, told back as a short story by 存股獸 (口袋戰報).
+            NavigationLink(value: AppRoute.pocketNarrative(month)) { Text("口袋戰報") }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("口袋戰報"), stretch: true))
+                .accessibilityIdentifier("report-narrative")
         }
     }
 
@@ -113,14 +153,14 @@ struct PocketReportView: View {
                 Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .disabled(!canGoBack).accessibilityLabel(tab == .month ? "上一個月" : "上一年").accessibilityIdentifier("report-previous")
-            Text(period.title(now: now)).font(.headline).monospacedDigit().foregroundStyle(Palette.ink)
+            Text(period.title(now: now)).skinFont(.title(17)).monospacedDigit().foregroundStyle(skin.color(\.ink))
                 .frame(maxWidth: .infinity).accessibilityIdentifier("report-period")
             Button { if tab == .month { month = month.next() } else { year += 1 } } label: {
                 Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .disabled(!canGoForward).accessibilityLabel(tab == .month ? "下一個月" : "下一年").accessibilityIdentifier("report-next")
         }
-        .buttonStyle(.plain).foregroundStyle(Palette.blue)
+        .buttonStyle(.plain).foregroundStyle(skin.color(\.accent))
     }
 
     @ViewBuilder private func share(_ drawn: Drawn) -> some View {
@@ -210,6 +250,10 @@ struct ReportCardView: View {
                     // The level is today's, on a past month's or year's card too: the card says so.
                     row(Self.levelLabel, "LV.\(card.level)", id: "report-level")
                     if let xp = card.xpEarned { row("獲得經驗", "+\(xp)", id: "report-xp") }
+                    // An estimate from the published fee rates, and labelled so; only on a card with the amounts.
+                    if showDividends, let saved = card.feeSavings {
+                        row(Self.feeLabel, "一年少付約 \(money(Double(saved))) 元", id: "report-fee-savings")
+                    }
                 }
                 ForEach(card.notes, id: \.self) { note in
                     Text(note).skinFont(.body(13)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
@@ -223,6 +267,8 @@ struct ReportCardView: View {
     }
 
     static let levelLabel = "目前等級"
+    /// The 費用比較 line's name: what it compares, and that it is an estimate.
+    static let feeLabel = "費用比較（估算）"
     /// The app's name as the App Store and the home screen show it (project.yml's CFBundleDisplayName).
     static let brand = "存股獸"
 

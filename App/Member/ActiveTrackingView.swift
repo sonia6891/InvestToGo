@@ -1,10 +1,11 @@
 import SwiftUI
 
 extension PortfolioStore {
-    /// The active ETFs among what is held or in the favourites, by code (主動式追蹤 follows these).
+    /// The active ETFs among what is held or in the favourites, by code (主動式追蹤 follows these). Active bond ETFs
+    /// (00980D…) are left out: they hold no stocks, so there is never a change of holdings to show.
     var trackedActiveFunds: [Fund] {
         Set(data.holdings.map(\.symbol)).union(data.favorites).sorted()
-            .filter { isETF($0) }
+            .filter { isETF($0) && !isBondFund($0) }
             .map { dexFund($0) }
             .filter(\.isActive)
     }
@@ -12,19 +13,20 @@ extension PortfolioStore {
 
 /// What changed between two days of an ETF's holdings: the two days said plainly, then 新增, 剔除 and 權重變化.
 struct HoldingChangeList: View {
+    @Environment(\.skin) private var skin
     let change: SnapshotChange
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if change.mixedSources {
                 // One line and no lists: a company's page and 富果 (or an imported file) do not list alike.
-                Text(SnapshotDiff.mixedSources).font(.subheadline).foregroundStyle(Palette.muted)
+                Text(SnapshotDiff.mixedSources).skinFont(.body(14)).foregroundStyle(skin.color(\.sub))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("holding-changes-mixed")
             } else {
-                Text(change.title).font(.subheadline.bold()).foregroundStyle(Palette.ink)
+                Text(change.title).skinFont(.title(15)).foregroundStyle(skin.color(\.ink))
                 if change.isEmpty {
-                    Text("這兩次公布的持股沒有變化。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 6)
+                    Text("這兩次公布的持股沒有變化。").skinFont(.body(12)).foregroundStyle(skin.color(\.sub)).padding(.top, 6)
                 }
             }
             if !change.added.isEmpty {
@@ -47,19 +49,23 @@ struct HoldingChangeList: View {
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text).font(.caption.bold()).foregroundStyle(Palette.blue).padding(.top, 14)
+        HStack(spacing: 6) {
+            SkinHeadingMark()
+            Text(text).skinFont(.title(13)).foregroundStyle(skin.color(\.accent))
+        }
+        .padding(.top, 14)
     }
 
     private func row(_ component: FundComponent, value: String, note: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(component.name ?? component.symbol).font(.subheadline.bold()).foregroundStyle(Palette.ink)
-                Text(component.symbol).font(.caption).foregroundStyle(Palette.muted)
+                Text(component.name ?? component.symbol).skinFont(.title(14)).foregroundStyle(skin.color(\.ink))
+                Text(component.symbol).skinFont(.mono(11)).foregroundStyle(skin.color(\.sub))
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(value).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Palette.ink)
-                Text(note).font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
+                Text(value).skinFont(.mono(14)).foregroundStyle(skin.color(\.ink))
+                Text(note).skinFont(.body(11)).monospacedDigit().foregroundStyle(skin.color(\.sub))
             }
         }
         .padding(.top, 8)
@@ -68,9 +74,13 @@ struct HoldingChangeList: View {
 }
 
 /// 主動式追蹤 (spec 5.3, 口袋會員): the active ETFs that are held or in the favourites, each with what changed between
-/// the two newest days of holdings kept on the phone.
+/// the two newest days of holdings kept on the phone. A member's list refreshes itself quietly when the screen opens
+/// (`HoldingsClient` asks each company at most once a Taipei day).
 struct ActiveTrackingView: View {
     @EnvironmentObject private var store: PortfolioStore
+    @ObservedObject private var membership = MembershipStore.shared
+    @Environment(\.lobbyNavigation) private var navigation
+    @Environment(\.skin) private var skin
     @State private var busy = false
     /// What went wrong for an ETF in the last 更新, by code.
     @State private var errors: [String: String] = [:]
@@ -78,20 +88,36 @@ struct ActiveTrackingView: View {
 
     /// The six companies whose pages `HoldingsClient` reads (`Issuer`); an active ETF from another one stays empty.
     static let supported = "目前支援元大、國泰、富邦、群益、復華、中信六家投信。"
+    /// The companies with active ETFs whose pages are not read, and the way round it (ACTIVE-ISSUERS: none of their
+    /// pages could be checked well enough to read them yet).
+    static let unsupportedNote = "統一、野村、安聯、摩根、聯博、凱基、第一金、永豐、台新、兆豐等投信暫不支援；在設定的「富果行情連線」存自己的金鑰，就能讀到它們的成分股。"
+    private static let testing = ProcessInfo.processInfo.arguments.contains("--ui-testing")
+
+    /// Whether opening the screen refreshes the list by itself: for a member, online, and never in a UI test (whose
+    /// holdings are seeded and must not be replaced by a download).
+    static func refreshesOnAppear(member: Bool, testing: Bool, offline: Bool) -> Bool { member && !testing && !offline }
 
     var body: some View {
         Page {
+            ToolPageHeader(code: "ACTIVE", title: "主動式追蹤", subtitle: "主動式 ETF 前後兩次持股的變化")
             MemberLock(.activeTracking) { tracking } preview: { preview }
             // Outside the lock: a member and someone looking at the preview both read which companies are covered.
             VStack(alignment: .leading, spacing: 4) {
                 Text(Self.supported).accessibilityIdentifier("active-tracking-supported")
+                Text(Self.unsupportedNote).fixedSize(horizontal: false, vertical: true)
                 Text("資料來自各投信官網公開的持股，更新時間依投信而定。")
                 Text("這裡只整理公開持股的變動，不是投資建議。")
             }
-            .font(.caption).foregroundStyle(Palette.muted)
+            .skinFont(.body(11)).foregroundStyle(skin.color(\.sub))
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("主動式追蹤").font(.headline).foregroundStyle(Palette.ink); Text("主動式 ETF 前後兩次持股的變化").font(.caption2).foregroundStyle(Palette.muted) } } }
+        .navigationTitle("主動式追蹤").navigationBarTitleDisplayMode(.inline)
+        .task {
+            let funds = store.trackedActiveFunds.map(\.id).filter { store.holdingsSupported($0) }
+            guard !funds.isEmpty, task == nil,
+                  Self.refreshesOnAppear(member: membership.has(.activeTracking), testing: Self.testing, offline: Connectivity.shared.offline)
+            else { return }
+            task = Task { await refresh(funds, quiet: true) }
+        }
         .onDisappear { task?.cancel(); task = nil; busy = false }
     }
 
@@ -100,17 +126,23 @@ struct ActiveTrackingView: View {
     @ViewBuilder private var tracking: some View {
         let funds = store.trackedActiveFunds
         if funds.isEmpty {
-            Card {
-                Text("你持有或收藏的 ETF 裡還沒有主動式 ETF。").font(.subheadline.bold()).foregroundStyle(Palette.ink)
-                    .accessibilityIdentifier("active-tracking-empty")
-                Text("把主動式 ETF 加進收藏或持有，就會出現在這裡。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 6)
+            SkinCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("你持有或收藏的 ETF 裡還沒有主動式 ETF。").skinFont(.title(15)).foregroundStyle(skin.color(\.ink))
+                        .accessibilityIdentifier("active-tracking-empty")
+                    Text("把主動式 ETF 加進收藏或持有，就會出現在這裡。").skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
+                    SkinButton("去找主動式 ETF", primary: false) { navigation.open(.find) }
+                        .accessibilityIdentifier("active-tracking-find")
+                }
             }
         } else {
-            Card {
-                Button(busy ? "更新中…" : "更新") { task?.cancel(); task = Task { await refresh(funds.map(\.id)) } }
-                    .buttonStyle(.borderedProminent).disabled(busy)
-                    .accessibilityIdentifier("active-tracking-refresh")
-                Text("每檔一天更新一次；變化是最新兩次持股的比較。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
+            SkinCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    SkinButton(busy ? "更新中…" : "更新") { task?.cancel(); task = Task { await refresh(funds.map(\.id), quiet: false) } }
+                        .disabled(busy)
+                        .accessibilityIdentifier("active-tracking-refresh")
+                    Text("每檔一天更新一次；變化是最新兩次持股的比較。").skinFont(.body(11)).foregroundStyle(skin.color(\.sub))
+                }
             }
             ForEach(funds) { card($0) }
         }
@@ -120,40 +152,53 @@ struct ActiveTrackingView: View {
         let history = store.componentHistory(for: fund.id)
         // Holdings saved before the history was kept are still the latest day known.
         let latest = history.first ?? store.data.components?[fund.id]
-        Card {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(fund.name).font(.headline).foregroundStyle(Palette.ink)
-                    Text(fund.id).font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
+        SkinCard {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(fund.name).skinFont(.title(16)).foregroundStyle(skin.color(\.ink))
+                        Text(fund.id).skinFont(.mono(11)).foregroundStyle(skin.color(\.sub))
+                    }
+                    Spacer(minLength: 0)
+                    if let latest {
+                        Text("最新資料 \(SnapshotDiff.shortDay(latest.date))").skinFont(.mono(11)).foregroundStyle(skin.color(\.sub))
+                    }
                 }
-                Spacer(minLength: 0)
-                if let latest {
-                    Text("最新資料 \(SnapshotDiff.shortDay(latest.date))").font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
+                if let message = errors[fund.id] {
+                    Text(message).skinFont(.body(12)).foregroundStyle(skin.color(\.up)).fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
                 }
+                cardBody(fund, history: history, hasLatest: latest != nil)
             }
-            if let message = errors[fund.id] {
-                Text(message).font(.caption).foregroundStyle(Palette.red).padding(.top, 8)
-            }
-            if let change = SnapshotDiff.latest(history) {
-                HoldingChangeList(change: change).padding(.top, 12)
-            } else if latest != nil {
-                Text("下次更新後就能看到變化").font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 12)
-            } else {
-                Text("還沒有這檔的持股資料，按「更新」取得。").font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 12)
-            }
+        }
+    }
+
+    @ViewBuilder private func cardBody(_ fund: Fund, history: [ComponentSnapshot], hasLatest: Bool) -> some View {
+        if let change = SnapshotDiff.latest(history) {
+            HoldingChangeList(change: change).padding(.top, 12)
+        } else if hasLatest {
+            Text("下次更新後就能看到變化").skinFont(.body(14)).foregroundStyle(skin.color(\.sub)).padding(.top, 12)
+        } else if errors[fund.id] == nil, !store.holdingsSupported(fund.id) {
+            // Said before anyone taps 更新: this company's page is not read.
+            Text(HoldingsClient.unsupportedMessage(fundName: fund.name)).skinFont(.body(14)).foregroundStyle(skin.color(\.sub))
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+        } else {
+            Text("還沒有這檔的持股資料，按「更新」取得。").skinFont(.body(14)).foregroundStyle(skin.color(\.sub)).padding(.top, 12)
         }
     }
 
     /// One ETF after another (`HoldingsClient` spaces the requests and asks each company once a day). An ETF that
     /// fails keeps what was saved and says why on its own card; leaving the screen stops the rest.
-    private func refresh(_ symbols: [String]) async {
-        busy = true; errors = [:]
+    /// `quiet` (the refresh on opening): a failure says nothing, the saved holdings simply stay.
+    private func refresh(_ symbols: [String], quiet: Bool) async {
+        busy = true
+        if !quiet { errors = [:] }
         for symbol in symbols {
             do {
                 try await store.refreshComponents(symbol)
             } catch {
                 if Task.isCancelled || error is CancellationError { return }
-                errors[symbol] = error.localizedDescription
+                if !quiet { errors[symbol] = error.localizedDescription }
             }
             if Task.isCancelled { return }
         }
@@ -171,16 +216,18 @@ struct ActiveTrackingView: View {
                   (component: FundComponent(symbol: "1004", name: "範例股票 D", weight: 4.6), delta: -1.2)])
 
     private var preview: some View {
-        Card {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("範例主動式 ETF").font(.headline).foregroundStyle(Palette.ink)
-                    Text("00000A").font(.caption).foregroundStyle(Palette.muted)
+        SkinCard {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("範例主動式 ETF").skinFont(.title(16)).foregroundStyle(skin.color(\.ink))
+                        Text("00000A").skinFont(.mono(11)).foregroundStyle(skin.color(\.sub))
+                    }
+                    Spacer(minLength: 0)
+                    Text("最新資料 11/13").skinFont(.mono(11)).foregroundStyle(skin.color(\.sub))
                 }
-                Spacer(minLength: 0)
-                Text("最新資料 11/13").font(.caption).foregroundStyle(Palette.muted)
+                HoldingChangeList(change: Self.sample).padding(.top, 12)
             }
-            HoldingChangeList(change: Self.sample).padding(.top, 12)
         }
     }
 }
@@ -191,6 +238,7 @@ struct HoldingChangesSection: View {
     @EnvironmentObject private var store: PortfolioStore
     @ObservedObject private var membership = MembershipStore.shared
     @Environment(\.lobbyNavigation) private var navigation
+    @Environment(\.skin) private var skin
     let symbol: String
 
     var body: some View {
@@ -200,16 +248,16 @@ struct HoldingChangesSection: View {
                 if let change = SnapshotDiff.latest(store.componentHistory(for: symbol)) {
                     HoldingChangeList(change: change).padding(.top, 12)
                 } else {
-                    Text("下次更新後就能看到變化").font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 12)
+                    Text("下次更新後就能看到變化").skinFont(.body(14)).foregroundStyle(skin.color(\.sub)).padding(.top, 12)
                 }
             } else {
                 Button { navigation.push(.member) } label: {
                     HStack(spacing: 8) {
                         MemberCrown().frame(width: 18, height: 18)
-                        Text("口袋會員可以看前後兩次持股的變化").font(.subheadline).foregroundStyle(Palette.ink)
+                        Text("口袋會員可以看前後兩次持股的變化").skinFont(.body(14)).foregroundStyle(skin.color(\.ink))
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
-                        Text("›").font(.headline).foregroundStyle(Palette.muted).accessibilityHidden(true)
+                        Text("›").skinFont(.title(17)).foregroundStyle(skin.color(\.sub)).accessibilityHidden(true)
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
                 }

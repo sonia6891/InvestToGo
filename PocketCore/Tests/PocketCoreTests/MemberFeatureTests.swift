@@ -41,10 +41,11 @@ final class MemberFeatureTests: XCTestCase {
         XCTAssertFalse(Upcoming.visible)
         let wall = Achievements.shown()
         XCTAssertFalse(wall.contains { $0.comingSoon })
-        XCTAssertEqual(wall.map(\.id), ["dividendStreak", "holdingAnniversary", "dcaPunchCard", "steadyYear", "reconcileMaster", "feeSaver", "dexCollector", "exDividendSkin", "dividendMilestone",
-                                     "dexSeriesMarketCap", "dexSeriesHighDividend", "dexSeriesBond", "dexSeriesTheme"])
+        XCTAssertEqual(wall.map(\.id), ["dividendStreak", "holdingAnniversary", "dcaPunchCard", "steadyYear", "reconcileMaster", "feeSaver", "checkupDone", "dexCollector", "exDividendSkin", "yearReport", "dividendMilestone",
+                                     "dexSeriesMarketCap", "dexSeriesHighDividend", "dexSeriesBond", "dexSeriesTheme",
+                                     "battleFirst", "battleFirstWin", "battleAllSeries", "battleWins10"])
         XCTAssertEqual(Achievements.shown(upcoming: true).count, Achievements.all.count, "Nothing was deleted")
-        XCTAssertEqual(Achievements.shown(upcoming: false).count, Achievements.all.count - 2)
+        XCTAssertEqual(Achievements.shown(upcoming: false).count, Achievements.all.count, "體檢完成 counts now: nothing is held back")
     }
 
     /// The pitch says what the screen shows (holdings added, dropped, reweighted), not a daily list of trades.

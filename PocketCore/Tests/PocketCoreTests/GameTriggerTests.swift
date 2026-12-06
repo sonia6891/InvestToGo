@@ -63,10 +63,26 @@ final class GameTriggerTests: XCTestCase {
     func testBuyThisMonthEarnsDCAAndFinishesTheQuest() {
         var g = GameState()
         g.habit = .dca
-        XCTAssertEqual(g.logBuy(on: now, now: now), [.monthlyDCA, .questDone])
-        XCTAssertEqual(g.xp, 140)
+        // A newbie's first buy: 設定第一筆定投, the month's DCA, then 本月定投一次.
+        XCTAssertEqual(g.logBuy(on: now, now: now), [.questDone, .monthlyDCA, .questDone])
+        XCTAssertEqual(g.xp, 180)
         XCTAssertTrue(g.isDone(Quests.dcaLogged, in: YearMonth(now)))
+        XCTAssertTrue(g.isDone(Quests.firstPlanSet, in: YearMonth(now)))
         XCTAssertEqual(g.logBuy(on: now, now: now), [], "A second buy the same month earns nothing")
+    }
+
+    /// QUEST-COMPLETION: 記一筆 is how most players set up their first DCA, so the newbie quest finishes there too,
+    /// once ever; a history buy (an older month) or a later buy does not finish it.
+    func testFirstBuyThisMonthFinishesTheNewbieQuestOnce() {
+        var history = GameState()
+        XCTAssertEqual(history.logBuy(on: date(2026, 3, 6), now: now), [], "A history buy pays nothing")
+        XCTAssertFalse(history.isDone(Quests.firstPlanSet, in: YearMonth(now)))
+        var g = GameState()
+        g.habit = .dividends
+        XCTAssertEqual(g.logBuy(on: now, now: now).first, .questDone)
+        XCTAssertTrue(g.questsDone[YearMonth(now).key]?.contains("firstPlanSet") ?? false)
+        XCTAssertFalse(g.isNewbie)
+        XCTAssertEqual(g.complete(.firstPlanSet, now: now), [], "Finished once ever")
     }
 
     func testBuyLastMonthEarnsDCAButNotThisMonthsQuest() {
@@ -97,9 +113,9 @@ final class GameTriggerTests: XCTestCase {
         XCTAssertEqual(YearMonth(lateNight), YearMonth(year: 2026, month: 12))
         var g = GameState()
         g.habit = .dca
-        XCTAssertEqual(g.logBuy(on: lateNight, now: lateNight), [.monthlyDCA, .questDone])
+        XCTAssertEqual(g.logBuy(on: lateNight, now: lateNight), [.questDone, .monthlyDCA, .questDone])
         XCTAssertEqual(g.dcaMonths, [YearMonth(year: 2026, month: 12)])
-        XCTAssertEqual(g.questsDone["2026-12"], ["dcaLogged"])
+        XCTAssertEqual(g.questsDone["2026-12"], ["firstPlanSet", "dcaLogged"])
         XCTAssertEqual(g.streak(now: lateNight), 1)
         // One minute before Taipei midnight is still November.
         let beforeMidnight = utc.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15, minute: 59))!
@@ -235,11 +251,43 @@ final class GameTriggerTests: XCTestCase {
 
     // MARK: Coming soon
 
-    func testAchievementsWithoutAFeatureAreComingSoonAndNeverUnlock() {
-        XCTAssertEqual(Set(Achievements.all.filter(\.comingSoon).map(\.id)), ["checkupDone", "yearReport"])
+    func testCheckupAndYearReportCountNow() {
+        // 口袋年報 (`recordYearReport`) and 組合體檢 (會員＋AI) are both in the app: nothing is waiting for a feature.
+        XCTAssertEqual(Set(Achievements.all.filter(\.comingSoon).map(\.id)), [])
         var g = GameState()
         g.count(.checkup); g.count(.exDividendSeason); g.count(.yearReport)
         let fresh = g.refreshAchievements(Portfolio(), now: now)
-        for id in ["checkupDone", "yearReport"] { XCTAssertFalse(fresh.contains(id), id) }
+        XCTAssertTrue(fresh.contains("checkupDone"))
+        XCTAssertTrue(fresh.contains("yearReport"))
+    }
+
+    // MARK: Training points from the habits (contract §A.11)
+
+    func testHabitsEarnTrainingPointsOnceEachWhateverTheAmount() {
+        var p = Portfolio()
+        let h = Holding(symbol: "00878", name: "國泰永續高股息", shares: 1000, unitCost: 20, broker: "", strategy: .income)
+        p.holdings = [h]
+        var g = GameState()
+        g.migrate(p, now: date(2026, 10, 1))
+        // 記一筆配息: 3 points for the month, once, like its experience.
+        XCTAssertEqual(g.logDividend(symbol: "00878", paid: date(2026, 11, 10), held: true, now: now), [.dividendLogged])
+        XCTAssertEqual(g.trainingLedger["train|dividend|2026-11"], 3)
+        _ = g.logDividend(symbol: "00878", paid: date(2026, 10, 10), held: true, now: now)
+        XCTAssertEqual(g.trainingLedger.filter { $0.key.hasPrefix("train|dividend|") }.count, 1)
+        // 對帳: 3 points a month, with its experience.
+        _ = g.reconcile(now: now)
+        XCTAssertEqual(g.trainingLedger["train|reconcile|2026-11"], 3)
+        _ = g.reconcile(now: date(2026, 11, 20))
+        XCTAssertEqual(g.trainingLedger.filter { $0.key.hasPrefix("train|reconcile|") }.count, 1)
+        // A history buy (an older month) records the month and pays nothing, points included.
+        _ = g.logBuy(on: date(2026, 6, 6), now: now)
+        XCTAssertNil(g.trainingLedger["train|dca|2026-06"])
+        // This month's buy: 10 points for the month, and the quest's 3.
+        XCTAssertEqual(g.logBuy(on: now, now: now), [.monthlyDCA, .questDone])
+        XCTAssertEqual(g.trainingLedger["train|dca|2026-11"], 10)
+        XCTAssertEqual(g.trainingLedger["train|quest|2026-11|dcaLogged"], 3)
+        XCTAssertEqual(g.trainingEarned, 3 + 3 + 10 + 3)
+        // The migration's backfill paid nothing either.
+        XCTAssertNil(g.trainingLedger.keys.first { $0.hasPrefix("train|dca|") && $0 != "train|dca|2026-11" })
     }
 }

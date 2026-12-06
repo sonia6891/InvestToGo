@@ -347,7 +347,7 @@ final class MemoryPasscodeVault: PasscodeVault {
 
     /// The lock screen's Face ID.
     func unlockWithBiometrics() async -> LockAuthResult {
-        let result = await biometricCheck(reason: "解鎖 存股獸")
+        let result = await biometricCheck(reason: "解鎖存股獸")
         if result == .success { unlocked() }
         return result
     }
@@ -425,7 +425,7 @@ final class MemoryPasscodeVault: PasscodeVault {
     func setFaceID(_ on: Bool) async -> String? {
         guard on else { setFlags(on: isOn, faceID: false); return nil }
         guard isOn else { return nil }
-        let result = await authenticate { await self.authenticator.biometrics(reason: "開啟後，就能用 \(self.biometry.name) 解鎖 存股獸") }
+        let result = await authenticate { await self.authenticator.biometrics(reason: "開啟後，就能用 \(self.biometry.name) 解鎖存股獸") }
         biometry = authenticator.biometry
         switch result {
         case .success: setFlags(on: true, faceID: true); return nil

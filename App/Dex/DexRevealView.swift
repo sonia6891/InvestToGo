@@ -77,7 +77,8 @@ struct DexRevealView: View {
         Group {
             if let shown {
                 DexCard(fund: fund, facts: shown.facts, among: shown.funds, art: art,
-                        held: store.data.holdings.contains { $0.symbol == fund.id })
+                        held: store.data.holdings.contains { $0.symbol == fund.id },
+                        cosmeticFrame: CardFrameLook(store.data.game ?? GameState()))
             }
         }
         .opacity(faceOpacity)
@@ -144,19 +145,9 @@ struct DexRevealView: View {
         .task { await play() }
     }
 
-    /// The back of the card: the skin's pattern, its badge and 「ETF 圖鑑」 in its title font.
+    /// The back of the card: the skin's own, or the card back worn from 金幣商店 (`DexCardBack`).
     private var back: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 20).fill(skin.color(\.card))
-            SkinDecor(page: .other).clipShape(RoundedRectangle(cornerRadius: 20))
-            VStack(spacing: 14) {
-                SkinImage(.badge).frame(width: 120, height: 120)
-                Text("ETF 圖鑑").skinFont(.title(24)).foregroundStyle(skin.color(\.ink))
-            }
-            RoundedRectangle(cornerRadius: 20).strokeBorder(skin.color(\.accent), lineWidth: 3)
-        }
-        .frame(width: 260, height: 380)
-        .accessibilityHidden(true)
+        DexCardBack(look: CardBackLook(store.data.game ?? GameState()))
     }
 
     /// The final state at once: face shown and settled, reward and buttons visible. Stops the timer's later writes.
@@ -205,4 +196,42 @@ struct DexRevealView: View {
 
     /// The face landing: the skin's own sound and haptic, once.
     private func land() { ConfirmFeedback.confirm(skin) }
+}
+
+/// The back of a dex card, in the skin's own card shapes (`skinSlotFrame`, as the face's frame in `DexCard`): the skin's
+/// pattern, or a card back bought in 金幣商店 (`CardBackArt`), with the skin's badge and 「ETF 圖鑑」 in its title font.
+/// A bought back's pattern can be busy, so the badge and the title then sit on a plate in the card's colour. Nil draws
+/// the skin's own back exactly as before the shop.
+struct DexCardBack: View {
+    var look: CardBackLook? = nil
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        let seed = SkinSeed.of("dex-back")
+        ZStack {
+            pattern.clipShape(skin.cardShape(cornerRadius: 20, seed: seed))
+            emblem
+        }
+        .frame(width: 260, height: 380)
+        .skinSlotFrame(filled: true, fill: skin.color(\.card), cornerRadius: 20, lineWidth: 3, seed: seed)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var pattern: some View {
+        if let look { CardBackArt(look: look) } else { SkinDecor(page: .other) }
+    }
+
+    @ViewBuilder private var emblem: some View {
+        let mark = VStack(spacing: 14) {
+            SkinImage(.badge).frame(width: 120, height: 120)
+            Text("ETF 圖鑑").skinFont(.title(24)).foregroundStyle(skin.color(\.ink))
+        }
+        if look == nil {
+            mark
+        } else {
+            mark
+                .padding(.horizontal, 22).padding(.vertical, 18)
+                .background(skin.cardShape(cornerRadius: 18, seed: SkinSeed.of("dex-back-plate")).fill(skin.color(\.card).opacity(0.94)))
+        }
+    }
 }

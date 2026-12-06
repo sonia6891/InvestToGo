@@ -59,7 +59,78 @@ extension AppRoute {
         case "privacy" where testing: return [.feature(.pocket), .settings, .privacy]
         // 設定 › 帳號與雲端備份.
         case "account" where testing: return [.feature(.pocket), .settings, .account]
+        // 設定 and 通知中心 as the lobby opens them (LOBBY-BAR-TITLE): on their own, the lobby one step back.
+        case "settings" where testing: return [.settings]
+        case "notices" where testing: return [.notices]
+        // 對戰 (contract 2026-12-06 §D.8): the lobby's 對戰 object opens 對戰 on its own; the screens above it.
+        case "battle" where testing: return [.battleHome]
+        case "deckBuilder" where testing: return [.battleHome, .deckBuilder(preselect: symbol, challenge: nil)]
+        case "battleReplay" where testing: return [.battleHome, .battleReplay(id: "demo-battle")]
+        case "training" where testing: return [.feature(.find), .dexCard(symbol), .cardTraining(code: symbol)]
+        case "challenge" where testing: return [.battleHome, .challenge(code: "123456")]
+        // 配息行事曆 and 交易紀錄 (screenshots and UI tests).
+        case "dividend-calendar" where testing: return [.feature(.dividends), .dividendCalendar]
+        case "trades" where testing: return [.feature(.tools), .trades]
+        // The screens added for the 2026-12 release, each as the app reaches it (UI tests and screenshots).
+        case "comparison" where testing: return [.feature(.tools), .comparison]
+        case "coinShop" where testing: return [.feature(.tools), .coinShop]
+        case "stockLookup" where testing: return [.feature(.tools), .member, .stockLookup]
+        case "industry" where testing: return [.feature(.tools), .member, .industry]
+        case "valueAnalysis" where testing: return [.feature(.tools), .member, .valueAnalysis]
+        case "fundValue" where testing: return [.feature(.find), .fundValue(symbol)]
+        case "dcaHistory" where testing: return [.dcaHistory]
+        case "tradesMonth" where testing: return [.dcaHistory, .tradesMonth(YearMonth(Date()))]
+        // 會員＋AI (with `--demo-ai` for the tools themselves; without it, their lock cards).
+        case "askPocket" where testing: return [.feature(.tools), .askPocket]
+        case "checkup" where testing: return [.feature(.tools), .checkup]
+        case "pocketNarrative" where testing: return [.feature(.tools), .pocketNarrative(YearMonth(Date()).previous())]
+        case "memberAI" where testing: return [.feature(.tools), .memberAI]
+        case "dividendExplain" where testing: return [.feature(.find), .fundDetail(symbol), .dividendExplain(symbol)]
+        case "prospectus" where testing: return [.feature(.tools), .prospectus]
+        case "voiceEntry" where testing: return [.feature(.tools), .voiceEntry]
+        case "holdingsPDF" where testing: return [.feature(.tools), .backup, .holdingsPDF]
+        // A holding's 配息紀錄, as 持有明細's 「查看全部」 opens it; with `--demo-held`, whose holding has a fixed id.
+        case "holdingDividends" where testing:
+            return [.feature(.pocket), .holdingDetail(DemoArguments.heldID), .holdingDividends(DemoArguments.heldID)]
         default: return nil
+        }
+    }
+
+    /// The bottom bar's page name for a screen the lobby opened on its own (no feature under it): the screen's own
+    /// name, so 圖鑑 never reads 「找 ETF」 and 通知 never 「工具」 (LOBBY-BAR-TITLE).
+    var barTitle: String {
+        switch self {
+        case .feature(let feature): return feature.title
+        case .dexBook: return "圖鑑"
+        case .battleHome, .deckBuilder, .battleReplay, .challenge: return "對戰"
+        case .cardTraining: return "訓練"
+        case .reminders: return "提醒中心"
+        case .notices: return "通知中心"
+        case .report: return "口袋月報"
+        case .member: return "會員"
+        case .skins: return "外觀主題"
+        case .settings: return "設定"
+        case .dcaHistory: return "定投紀錄"
+        case .account: return "帳號"
+        default: return "大廳"
+        }
+    }
+
+    /// The feature a screen asked for from outside the app (a tapped notification) opens inside, so the bottom bar
+    /// and one step back read as if the viewer had gone there by hand: 配息行事曆 lives under 配息, the rest under 工具.
+    var notificationFeature: Feature {
+        switch self {
+        case .dividendCalendar: return .dividends
+        default: return .tools
+        }
+    }
+
+    /// Form screens: the bottom bar steps aside while one is on top (`AppRouter.formsOnTop`), so leaving is the form's
+    /// own back button, never a tap that drops what was typed (FORM-DISCARD).
+    var hidesGameBar: Bool {
+        switch self {
+        case .holdingForm, .dividendForm, .tradeForm, .comboSettings: return true
+        default: return false
         }
     }
 }
@@ -73,8 +144,12 @@ struct LobbyNavigation {
     /// Pushes a screen on top of the current one.
     var push: (AppRoute) -> Void = { _ in }
     /// Straight to a screen inside a feature, with the feature's first screen under it: the bottom bar and one step
-    /// back work as if the viewer had gone there by hand (the lobby's small objects).
+    /// back work as if the viewer had gone there by hand (a tapped notification, a challenge link).
     var openIn: (Feature, AppRoute) -> Void = { _, _ in }
+    /// A screen opened from the lobby itself (its small objects, the notice card, the streak plate): it stands on the
+    /// lobby with nothing under it, the bottom bar names the screen (`AppRoute.barTitle`), and one step back is the
+    /// lobby (LOBBY-BAR-TITLE).
+    var openFromLobby: (AppRoute) -> Void = { _ in }
 }
 
 private struct LobbyNavigationKey: EnvironmentKey { static let defaultValue = LobbyNavigation() }

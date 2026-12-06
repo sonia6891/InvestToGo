@@ -8,19 +8,40 @@ final class LobbyShortcutTests: XCTestCase {
         let placed = LobbyShortcut.left + LobbyShortcut.right
         XCTAssertEqual(placed.count, LobbyShortcut.allCases.count)
         XCTAssertEqual(Set(placed), Set(LobbyShortcut.allCases))
-        XCTAssertEqual(LobbyShortcut.left.count + 1, LobbyShortcut.right.count, "成就 stands above the left column")
+        XCTAssertEqual(LobbyShortcut.left.count, LobbyShortcut.right.count, "成就 stands above the left column: four objects there, three on the right")
+        XCTAssertEqual(LobbyShortcut.left, [.dex, .battle, .reminders], "對戰 sits beside 圖鑑, where its cards come from")
     }
 
     func testColumnsFitInsideTheNumeralZone() {
-        let column = 3 * LobbyShortcut.objectHeight + 2 * LobbyShortcut.spacing + 8
+        // The left column is the tallest: 成就 and three objects.
+        let column = 4 * LobbyShortcut.objectHeight + 3 * LobbyShortcut.spacing + 8
         XCTAssertLessThanOrEqual(column, LobbyStage.height)
         XCTAssertLessThan(LobbyStage.mascot + LobbyStage.footing, LobbyStage.height, "the mascot stands inside its zone")
     }
 
-    func testTheDexOpensUnderFindAndTheRestUnderTools() {
+    func testTheDexAndBattleBelongToFindAndTheRestToTools() {
         XCTAssertEqual(LobbyShortcut.dex.route, .dexBook)
+        XCTAssertEqual(LobbyShortcut.battle.route, .battleHome)
         XCTAssertEqual(LobbyShortcut.dex.parent, .find)
-        for item in LobbyShortcut.allCases where item != .dex { XCTAssertEqual(item.parent, .tools, "\(item)") }
+        XCTAssertEqual(LobbyShortcut.battle.parent, .find)
+        for item in LobbyShortcut.allCases where item != .dex && item != .battle { XCTAssertEqual(item.parent, .tools, "\(item)") }
+    }
+
+    /// LOBBY-BAR-TITLE: each object's screen opens on its own, and the bar names that screen, never 「找 ETF」 or 「工具」.
+    func testEachObjectsScreenNamesItselfOnTheBar() {
+        let expected: [LobbyShortcut: String] = [.dex: "圖鑑", .battle: "對戰", .reminders: "提醒中心", .notices: "通知中心",
+                                                 .report: "口袋月報", .member: "會員"]
+        for item in LobbyShortcut.allCases { XCTAssertEqual(item.route.barTitle, expected[item], "\(item)") }
+        XCTAssertEqual(AppRoute.settings.barTitle, "設定")
+        XCTAssertEqual(AppRoute.skins.barTitle, "外觀主題")
+    }
+
+    func testSpokenNamesSayWhatIsNew() {
+        XCTAssertEqual(LobbyShortcut.spoken(.notices, count: 0), "通知中心")
+        XCTAssertEqual(LobbyShortcut.spoken(.notices, count: 3), "通知中心，3 則未讀")
+        XCTAssertEqual(LobbyShortcut.spoken(.battle, count: 1), "卡牌對戰，1 場新對戰")
+        XCTAssertEqual(LobbyShortcut.spoken(.dex, count: 2), "我的圖鑑，2 個新項目")
+        XCTAssertEqual(LobbyShortcut.spoken(.reminders, count: -1), "提醒中心")
     }
 
     func testTitlesAreShortAndDistinct() {

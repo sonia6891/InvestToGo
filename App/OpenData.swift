@@ -48,11 +48,9 @@ extension PortfolioStore {
         saveDaily()
         return true
     }
-    /// On every return to the app: the latest closes, and with a Fugle key the indices outside the session
-    /// (during it LiveFeed streams).
+    /// On every return to the app: the latest closes (during the session LiveFeed streams prices with a Fugle key).
     func followMarket() async {
         await ensureSideFiles()
         await refreshDaily()
-        if hasFugleKey && !TaiwanMarket.isOpen() { await refreshIndices() }
     }
 }

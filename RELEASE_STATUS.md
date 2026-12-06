@@ -1,4 +1,32 @@
-# 投資袋著走 — TestFlight 發佈紀錄
+# 存股獸 — 發佈紀錄
+
+更新日期：2026-12-06（台灣時間）。開發分支 `claude/complete-app`，基於 `main` 的 `e4a0406`（PR #14 `claude/etf-name-and-login`：改名存股獸、Apple／Google 登入與雲端同步、圖鑑卡）。只把有 CI 紀錄或使用者回報的事情寫成「已驗證」。
+
+## 1.0（存股獸）
+
+版本 `MARKETING_VERSION 1.0`，TestFlight 建置號是 `3.<testflight run 編號>`。最低 iOS 18。
+
+### 已驗證
+
+- 本機（Windows，2026-12-06）：
+  - `Backend/supabase/20261204_etftogo_cloud_sync.sql` 與 `20261207_etftogo_battles.sql` 在 PGlite 0.5.8（PostgreSQL 18.3，含 pgcrypto；正式專案的版本可能不同）上套用、重複套用、反過來的順序都成功；暱稱規則的 16 個測試向量、牌組檢查的每一個錯誤、發出／查看／應戰／列表／單場、錯誤碼次數限制、過期、刪除帳號，全部照合約。這是本機模擬，**不是正式專案**。
+  - `functions/etftogo-battle/index.ts` 與 `etftogo-delete-account/index.ts` 通過 `deno check`；對戰函式接上同一份 SQL（模擬 PostgREST 與登入）跑過 42 項檢查。
+  - `Scripts/asc_app.py subtitle` 用假的 App Store Connect 回應檢查過，沒有連線。
+- 待補：這個分支合併後的 `native-ui` 與 `testflight` run 編號與結果（CI 要花錢，由使用者決定何時跑）。
+
+### 尚未完成（依序，指令在 `Backend/supabase/PRODUCTION_CHECKLIST.md`）
+
+1. 正式 Supabase：套用雲端同步 SQL、對戰 SQL，跑 advisors。
+2. 部署 `etftogo-delete-account` 與 `etftogo-battle`（verify_jwt 開），設定 `APPLE_*` secrets。
+3. Supabase 登入設定：Apple、Google、`etftogo://auth-callback`；Google 同意畫面改名存股獸。
+4. App Store Connect：名稱存股獸、副標題「ETF 圖鑑卡牌」、描述與關鍵字、App 隱私標籤（加姓名、遊戲內容）、新截圖、審查備註。
+5. 官網 `investtogo-site`：隱私權政策、首頁、支援頁改名並寫清楚帳號、雲端、對戰與刪除（本機已改好，未推送）。
+6. TestFlight 上傳這個分支，使用者用 `TEST_GUIDE.md` 在 iPhone 上驗收：Apple 與 Google 登入、第一次同步、換手機還原、刪除帳號、恢復購買、兩個帳號對戰、分享圖片存進照片。
+7. 驗收結果寫回這一節（日期、建置號、誰在哪支手機上確認了什麼）。
+
+---
+
+以下是改名之前（投資袋著走、ETF 袋著走）的歷史紀錄，保留原文。
 
 更新日期：2026-10-29（台灣時間）。唯一持續開發來源為本 SwiftUI 工程，開發分支為 `ui/pocket-redesign`。**0.3.0 已於 2026-10-18 上傳 TestFlight 並交給內部測試；尚未確認使用者已在 iPhone 安裝這個版本。**
 

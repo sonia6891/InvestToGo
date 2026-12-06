@@ -1,6 +1,7 @@
 """App Store Connect chores with the same API key as the TestFlight upload (see asc_signing.py for the token).
 
 rename <name>: sets the app's name on every editable App Information localization.
+subtitle <text>: sets the subtitle (at most 30 characters) the same way; the 1.0 text is in marketing/listing/subtitle.txt.
 testflight [build]: waits for that build (default: the newest) to appear and finish processing, then makes sure every
 internal TestFlight group has it. A just-uploaded build takes a few minutes to show up at all, so name it.
 
@@ -23,23 +24,36 @@ def app_id() -> str:
     return apps[0]["id"]
 
 
-def rename(name: str) -> None:
+def set_app_info(field: str, value: str) -> None:
+    """Sets one App Information field (`name` or `subtitle`) on every localization App Store Connect lets change; a
+    locked one (an app version under review or live) is reported and left as it is."""
     app = app_id()
     changed = 0
     for info in call("GET", f"apps/{app}/appInfos")["data"]:
         state = info["attributes"].get("state") or info["attributes"].get("appStoreState")
         for loc in call("GET", f"appInfos/{info['id']}/appInfoLocalizations")["data"]:
-            old = loc["attributes"].get("name")
-            if old == name:
-                print(f"{loc['attributes']['locale']} ({state}): already {name}")
+            old = loc["attributes"].get(field)
+            if old == value:
+                print(f"{loc['attributes']['locale']} ({state}): {field} already {value}")
                 continue
             try:
-                call("PATCH", f"appInfoLocalizations/{loc['id']}", {"data": {"type": "appInfoLocalizations", "id": loc["id"], "attributes": {"name": name}}})
-                print(f"{loc['attributes']['locale']} ({state}): {old} -> {name}")
+                call("PATCH", f"appInfoLocalizations/{loc['id']}", {"data": {"type": "appInfoLocalizations", "id": loc["id"], "attributes": {field: value}}})
+                print(f"{loc['attributes']['locale']} ({state}): {field} {old} -> {value}")
                 changed += 1
             except ApiError as error:
-                print(f"::warning::{loc['attributes']['locale']} ({state}) not changed: {error}")
-    print(f"Renamed {changed} localization(s).")
+                print(f"::warning::{loc['attributes']['locale']} ({state}) {field} not changed: {error}")
+    print(f"Changed the {field} on {changed} localization(s).")
+
+
+def rename(name: str) -> None:
+    set_app_info("name", name)
+
+
+def subtitle(text: str) -> None:
+    # App Store Connect refuses a longer one; say so before calling it, in the words the person reads.
+    if not text.strip() or len(text) > 30:
+        raise ApiError(f"副標題要 1 到 30 個字（現在 {len(text)} 個字）。")
+    set_app_info("subtitle", text)
 
 
 def testflight(version: str = "") -> None:
@@ -105,12 +119,14 @@ if __name__ == "__main__":
     try:
         if sys.argv[1] == "rename":
             rename(sys.argv[2])
+        elif sys.argv[1] == "subtitle":
+            subtitle(sys.argv[2])
         elif sys.argv[1] == "certificates":
             certificates()
         elif sys.argv[1] == "testflight":
             testflight(sys.argv[2] if len(sys.argv) > 2 else "")
         else:
-            raise SystemExit("usage: asc_app.py rename <name> | testflight")
+            raise SystemExit("usage: asc_app.py rename <name> | subtitle <text> | testflight [build] | certificates")
     except ApiError as error:
         print(f"::error::{error}")
         sys.exit(1)

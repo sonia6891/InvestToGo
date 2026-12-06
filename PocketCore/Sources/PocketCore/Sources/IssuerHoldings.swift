@@ -23,11 +23,35 @@ enum IssuerDirectory {
         ("復華", .fhtrust), ("中信", .ctbc), ("中國信託", .ctbc),
     ]
 
+    /// Fund companies with ETFs on the list whose own holdings pages the app cannot read yet (their pages are drawn
+    /// by script, with no address the app could read and check). They are named on 主動式追蹤's cards, so the viewer
+    /// knows which company it is and that a 富果 key fills the gap. Longer names first, so 「第一金」 is not read as a
+    /// shorter one.
+    private static let unreadable: [(String, String)] = [
+        ("富蘭克林華美", "富蘭克林華美投信"), ("第一金", "第一金投信"), ("貝萊德", "貝萊德投信"), ("大華銀", "大華銀投信"),
+        ("統一", "統一投信"), ("野村", "野村投信"), ("安聯", "安聯投信"), ("台新", "台新投信"), ("摩根", "摩根投信"),
+        ("聯博", "聯博投信"), ("凱基", "凱基投信"), ("永豐", "永豐投信"), ("兆豐", "兆豐投信"), ("新光", "新光投信"),
+        ("國票", "國票投信"), ("街口", "街口投信"), ("中租", "中租投信"),
+    ]
+
     /// Active ETFs are listed as 「主動群益台灣強棒」: the 主動 in front is not part of the company's name.
-    static func issuer(forFundName name: String) -> Issuer? {
+    private static func companyPart(_ name: String) -> String {
         var trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.hasPrefix("主動") { trimmed = String(trimmed.dropFirst(2)).trimmingCharacters(in: .whitespacesAndNewlines) }
+        return trimmed
+    }
+
+    static func issuer(forFundName name: String) -> Issuer? {
+        let trimmed = companyPart(name)
         return prefixes.first { trimmed.hasPrefix($0.0) }?.1
+    }
+
+    /// The fund company's name as people say it (「統一投信」), for the six the app reads and for the others it knows
+    /// of; nil when the name does not start with a company the app knows.
+    static func companyName(forFundName name: String) -> String? {
+        if let issuer = issuer(forFundName: name) { return issuer.displayName }
+        let trimmed = companyPart(name)
+        return unreadable.first { trimmed.hasPrefix($0.0) }?.1
     }
 
     /// Said instead of holdings for a bond ETF.

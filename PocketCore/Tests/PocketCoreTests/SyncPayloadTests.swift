@@ -42,6 +42,24 @@ final class SyncPayloadTests: XCTestCase {
         XCTAssertEqual(synced.count, SyncSettings.all.count, "a key is listed twice")
     }
 
+    /// GOAL-PERSIST: every reminder switch is either synced or held back on purpose, and the goal planner's fields and
+    /// the report's fee estimates travel.
+    func testReminderAndGoalPlannerSettingsAreListed() {
+        let synced = Set(SyncSettings.all.map(\.key))
+        for key in ["dividendReminders", "onboarding.remind", "onboarding.remindEve", "onboarding.remindMinutes", "dcaReminder.showAmount"] {
+            XCTAssertTrue(synced.contains(key) || SyncSettings.neverSynced.contains(key), key)
+        }
+        for key in ["dividendReminders", "exDividendReminders", "goalPlanner.target", "goalPlanner.years", "goalPlanner.current", "goalPlanner.return", "report.feeSavings"] {
+            XCTAssertTrue(synced.contains(key), key)
+        }
+        let phone = defaults()
+        phone.set(true, forKey: "dividendReminders")
+        phone.set("5000000", forKey: "goalPlanner.target")
+        let values = SyncSettings.read(from: phone)
+        XCTAssertEqual(values["dividendReminders"], .bool(true))
+        XCTAssertEqual(values["goalPlanner.target"], .string("5000000"))
+    }
+
     func testSettingsRoundTripKeepsKinds() {
         let phone = defaults()
         phone.set("dark", forKey: "appearance")
@@ -160,5 +178,22 @@ final class SyncPayloadTests: XCTestCase {
         XCTAssertEqual(SyncState(version: 3, pending: true).step(cloudVersion: 3), .upload)
         XCTAssertEqual(SyncState(version: 3, pending: false).step(cloudVersion: 5), .download)
         XCTAssertEqual(SyncState(version: 3, pending: true).step(cloudVersion: 5), .mergeThenUpload)
+    }
+
+    // 金幣商店: what either side bought comes through the whole payload merge, paid once and never refunded.
+    func testMergeCarriesTheShop() {
+        var phoneGame = game(xp: 2000); phoneGame.coins = 2000
+        var cloudGame = phoneGame
+        phoneGame.buyCosmetic("frame.aurora", now: Date(timeIntervalSince1970: 1_790_000_000))
+        phoneGame.equipCosmetic("frame.aurora")
+        cloudGame.buyCosmetic("decor.bunting", now: Date(timeIntervalSince1970: 1_790_000_100))
+        cloudGame.equipCosmetic("decor.bunting")
+        var phoneRecords = Portfolio(); phoneRecords.game = phoneGame
+        var cloudRecords = Portfolio(); cloudRecords.game = cloudGame
+        let merged = SyncMerge.merge(phone: SyncPayload(records: phoneRecords, settings: [:]), cloud: SyncPayload(records: cloudRecords, settings: [:]))
+        XCTAssertEqual(merged.records.game.map { Set($0.cosmetics.keys) }, ["frame.aurora", "decor.bunting"])
+        XCTAssertEqual(merged.records.game?.coins, 0, "2,000 earned, 1,500 and 500 spent")
+        XCTAssertEqual(merged.records.game?.equipped(.cardFrame)?.id, "frame.aurora")
+        XCTAssertEqual(merged.records.game?.equipped(.lobbyDecor)?.id, "decor.bunting")
     }
 }

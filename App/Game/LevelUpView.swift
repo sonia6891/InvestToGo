@@ -7,14 +7,28 @@ struct LevelUpMoment: Identifiable, Equatable {
     let level: Int
     let reason: String
     let rewards: [String]
+    /// The line about a skin (the one this level opens, or the next one to come), the last of `rewards`; nil when
+    /// there is none. A 口袋會員 already wears every skin, so the screen leaves it out for them (`shown(member:)`).
+    var skinLine: String? = nil
+    /// The skin this level opens (its id): the screen offers 「去換上」.
+    var unlockedSkin: String? = nil
     var id: Int { level }
+
+    /// The rewards as this player sees them: a member does not hear about skins opening, since every one is theirs.
+    func shown(member: Bool) -> [String] {
+        guard member, let skinLine, rewards.last == skinLine else { return rewards }
+        return Array(rewards.dropLast())
+    }
 }
 
 enum LevelUp {
-    /// The reason tag under LV.n (spec 5.12): the experience event that crossed the level.
-    static func reason(_ game: GameState, now: Date) -> String {
+    /// The reason tag under LV.n (spec 5.12): the experience event that crossed the level. With the records, the
+    /// streak is the one the lobby shows (`streak(now:records:)`), so the two never disagree.
+    static func reason(_ game: GameState, now: Date, records: Portfolio? = nil) -> String {
         switch game.lastAward {
-        case .monthlyDCA?: return "連續定投 \(max(game.streak(now: now), 1)) 個月"
+        case .monthlyDCA?:
+            let streak = records.map { game.streak(now: now, records: $0) } ?? game.streak(now: now)
+            return "連續定投 \(max(streak, 1)) 個月"
         case .questDone?: return "完成本月任務"
         case .firstDexCard?: return "收進新的圖鑑卡"
         case .dividendLogged?: return "記一筆配息"
@@ -24,30 +38,50 @@ enum LevelUp {
     }
 
     /// The rewards list (spec 5.12): coins earned and achievements unlocked since the last LEVEL×UP, and the next
-    /// skin a level opens. Read from the saved game, so a celebration replayed after a relaunch lists the same.
-    static func rewards(_ game: GameState, level: Int) -> [String] {
+    /// skin a level opens. Read from the saved game, so a celebration replayed after a relaunch lists the same. A
+    /// `member` (who wears every skin already) gets no skin line.
+    static func rewards(_ game: GameState, level: Int, member: Bool = false) -> [String] {
         var list = ["金幣 +\(game.coinsSinceCelebration.formatted())"]
         for id in game.achievementsSinceCelebration { if let item = Achievements.all.first(where: { $0.id == id }) { list.append("新成就「\(item.title)」") } }
+        if !member, let line = skinLine(level: level) { list.append(line) }
+        return list
+    }
+
+    /// The skin line of the rewards: the skin `level` opens, else the next level that opens one; nil past the last.
+    static func skinLine(level: Int) -> String? {
         let levelSkins = Skins.all.compactMap { skin -> (Int, String)? in
             if case .level(let needed) = skin.unlock { return (needed, skin.name) }
             return nil
         }
         if let now = levelSkins.first(where: { $0.0 == level }) {
-            list.append("解鎖「\(now.1)」外觀主題")
-        } else if let next = levelSkins.filter({ $0.0 > level }).min(by: { $0.0 < $1.0 }) {
-            list.append("LV.\(next.0) 解鎖「\(next.1)」外觀主題，還差 \(next.0 - level) 級")
+            return "解鎖「\(now.1)」外觀主題"
         }
-        return list
+        if let next = levelSkins.filter({ $0.0 > level }).min(by: { $0.0 < $1.0 }) {
+            return "LV.\(next.0) 解鎖「\(next.1)」外觀主題，還差 \(next.0 - level) 級"
+        }
+        return nil
+    }
+
+    /// The skin that reaching `level` opens, if one does.
+    static func skinUnlocked(at level: Int) -> Skin? {
+        Skins.all.first { skin in
+            if case .level(let needed) = skin.unlock { return needed == level }
+            return false
+        }
     }
 
     /// Where the numeral starts: the last celebrated level, but never above `level - 1` and never below 1 (a save with
     /// no usable celebrated level rolls from `level - 1`).
     static func from(celebrated: Int, level: Int) -> Int { min(max(celebrated, 1), max(level - 1, 1)) }
 
-    /// Built before 收下 marks the level celebrated, so `game.celebratedLevel` is still the previous one.
-    static func moment(_ game: GameState, level: Int, now: Date) -> LevelUpMoment {
+    /// Built before 收下 marks the level celebrated, so `game.celebratedLevel` is still the previous one. `member`
+    /// (`MembershipStore.wearsMemberSkins`) leaves the skin line and 「去換上」 out; `records` makes the reason's streak
+    /// the one the lobby shows.
+    static func moment(_ game: GameState, level: Int, now: Date, member: Bool = false, records: Portfolio? = nil) -> LevelUpMoment {
         LevelUpMoment(from: from(celebrated: game.celebratedLevel, level: level), level: level,
-                      reason: reason(game, now: now), rewards: rewards(game, level: level))
+                      reason: reason(game, now: now, records: records), rewards: rewards(game, level: level, member: member),
+                      skinLine: member ? nil : skinLine(level: level),
+                      unlockedSkin: member ? nil : skinUnlocked(at: level)?.id)
     }
 }
 
@@ -82,8 +116,9 @@ struct LevelUpHeader: View {
     }
 }
 
-/// Rays behind the stage, turning slowly and faded toward the edge. Still, not absent, when motion is off.
-private struct LevelUpRays: View {
+/// Rays behind the stage, turning slowly and faded toward the edge. Still, not absent, when motion is off. Shared with
+/// the achievement unlock (`AchievementUnlockView`), the other full-screen moment.
+struct LevelUpRays: View {
     var spinning: Bool
     @Environment(\.skin) private var skin
 
@@ -113,10 +148,13 @@ private struct LevelUpRays: View {
     }
 }
 
-/// 升級 (spec 5.12), shown once over everything by the root view when experience crosses a whole level.
+/// 升級 (spec 5.12), shown once over everything by the root view when experience crosses a whole level. When the
+/// level opens a skin, 「去換上」 goes to it (`onWear`, given the skin's id; without one it is put on right here).
 struct LevelUpView: View {
     let moment: LevelUpMoment
     let onAccept: () -> Void
+    let onWear: ((String) -> Void)?
+    @ObservedObject private var membership = MembershipStore.shared
     @Environment(\.skin) private var skin
     @Environment(\.motionReduced) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
@@ -127,9 +165,10 @@ struct LevelUpView: View {
     @State private var swell = false
     @State private var shareImage: Image?
 
-    init(moment: LevelUpMoment, onAccept: @escaping () -> Void) {
+    init(moment: LevelUpMoment, onAccept: @escaping () -> Void, onWear: ((String) -> Void)? = nil) {
         self.moment = moment
         self.onAccept = onAccept
+        self.onWear = onWear
         // UI tests and screenshots open on the final state; otherwise the numeral rolls up from the last level.
         let final = AmbientMotion.uiTesting
         _shown = State(initialValue: final ? moment.level : moment.from)
@@ -144,19 +183,7 @@ struct LevelUpView: View {
                         LevelUpRays(spinning: !reduceMotion && !AmbientMotion.uiTesting)
                             .frame(width: 380, height: 380).offset(y: -80).opacity(appeared ? 1 : 0)
                     }
-                SkinCard {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("獎勵").skinFont(.mono(11)).foregroundStyle(skin.color(\.sub))
-                        ForEach(Array(moment.rewards.enumerated()), id: \.offset) { index, reward in
-                            HStack(spacing: 8) {
-                                SkinCheck(done: true, size: 18).accessibilityHidden(true)
-                                Text(reward).skinFont(.body(14)).fixedSize(horizontal: false, vertical: true)
-                            }
-                            .opacity(index < revealed ? 1 : 0)
-                            .offset(y: index < revealed || reduceMotion ? 0 : 10)
-                        }
-                    }
-                }
+                rewardsCard
             }
             .padding(.horizontal, 20).padding(.top, 36).padding(.bottom, 16)
             .frame(maxWidth: .infinity)
@@ -190,6 +217,41 @@ struct LevelUpView: View {
         .onAppear {
             withAnimation(reduceMotion ? .easeOut(duration: 0.25) : .spring(response: 0.45, dampingFraction: 0.6)) { appeared = true }
             AccessibilityNotification.Announcement("升到等級 \(moment.level)，\(moment.reason)").post()
+        }
+    }
+
+    /// The rewards, one by one; a member's list has no skin line (they wear every skin already).
+    private var rewardsCard: some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("獎勵").skinFont(.mono(11)).foregroundStyle(skin.color(\.sub))
+                ForEach(Array(moment.shown(member: membership.wearsMemberSkins).enumerated()), id: \.offset) { index, reward in
+                    HStack(spacing: 8) {
+                        SkinCheck(done: true, size: 18).accessibilityHidden(true)
+                        Text(reward).skinFont(.body(14)).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .opacity(index < revealed ? 1 : 0)
+                    .offset(y: index < revealed || reduceMotion ? 0 : 10)
+                }
+            }
+        }
+    }
+
+    /// The skin this level opened, while it is still to be put on (not for a member, who wears every skin already).
+    private var skinToWear: String? {
+        guard let id = moment.unlockedSkin, !membership.wearsMemberSkins, id != skin.id else { return nil }
+        return id
+    }
+
+    /// 「去換上」: to 外觀主題 with the skin in the middle. Without a way there it is put on at once (its own sound and
+    /// haptic, as 「換上這套」), and the moment closes.
+    private func wear(_ id: String) {
+        if let onWear {
+            onWear(id)
+        } else {
+            ConfirmFeedback.confirm(Skins.named(id))
+            SkinStore.shared.select(id)
+            onAccept()
         }
     }
 
@@ -241,6 +303,11 @@ struct LevelUpView: View {
     @ViewBuilder private var actions: some View {
         SkinButton("收下", action: onAccept)
             .accessibilityIdentifier("levelup-accept")
+        if let id = skinToWear {
+            SkinButton("去換上", primary: false) { wear(id) }
+                .accessibilityLabel("去換上「\(Skins.named(id).name)」外觀主題")
+                .accessibilityIdentifier("levelup-wear")
+        }
         if let shareImage {
             ShareLink(item: shareImage, preview: SharePreview("升到 LV.\(moment.level)", image: shareImage)) {
                 Text("分享這一刻")

@@ -51,8 +51,32 @@ struct HoldingsFailure: Error, CustomNSError, LocalizedError, Equatable {
 actor HoldingsClient {
     static let shared = HoldingsClient()
 
-    /// Thrown when the fund is not from one of the six companies and no 富果 key is saved.
+    /// Thrown when the fund is not from one of the six companies and no 富果 key is saved (`unsupportedMessage` adds
+    /// the company's name, when known, and the way around it).
     static let unsupported = "這家投信暫不支援"
+
+    /// 「統一投信暫不支援；在設定的「富果行情連線」存自己的金鑰，就能讀到它的成分股。」: which company, and that a 富果 key
+    /// fills the gap (ACTIVE-ISSUERS). A name that names no known company gets the plain message with the same hint.
+    static func unsupportedMessage(fundName: String) -> String {
+        let hint = "；在設定的「富果行情連線」存自己的金鑰，就能讀到它的成分股。"
+        guard let company = IssuerDirectory.companyName(forFundName: fundName) else { return unsupported + hint }
+        return "\(company)暫不支援" + hint
+    }
+
+    /// The bundled ETF list by code, for `isSupported(symbol:)` when no name is given.
+    private static let bundledByCode: [String: Fund] = Dictionary((CatalogSnapshot.bundled()?.funds ?? []).map { ($0.id, $0) },
+                                                                    uniquingKeysWith: { first, _ in first })
+
+    /// Whether this ETF's holdings can be read from its fund company's own page, with no 富果 key: a stock ETF from one
+    /// of the six companies. `fundName` and `fundType` default to the bundled ETF list's; an ETF missing from it is
+    /// not supported. A bond ETF is not (it has no stock holdings). With a 富果 key saved any ETF may still be read.
+    static func isSupported(symbol: String, fundName: String? = nil, fundType: String? = nil) -> Bool {
+        guard DataChecks.code(symbol) else { return false }
+        let listed = bundledByCode[symbol]
+        guard let name = fundName ?? listed?.name else { return false }
+        if IssuerDirectory.isBondFund(symbol: symbol, fundType: fundType ?? listed?.fundType) { return false }
+        return IssuerDirectory.issuer(forFundName: name) != nil
+    }
     /// Thrown when the company's page could not be read (and 富果 could not step in).
     static let unavailable = "暫時取不到，稍後再試"
 
@@ -131,7 +155,7 @@ actor HoldingsClient {
             // 富果's own messages (金鑰無效, 方案沒有權限…) say more than 暫時取不到, so they pass through.
             snapshot = try await fugle(symbol)
         } else {
-            throw AppDataError(Self.unsupported)
+            throw AppDataError(Self.unsupportedMessage(fundName: fundName))
         }
         guard snapshot.symbol == symbol else { throw AppDataError(Self.unavailable) }
         defaults.removeObject(forKey: Self.failedKey(symbol))
@@ -357,6 +381,12 @@ extension PortfolioStore {
     /// A bond ETF: it has no stock holdings, so it is neither asked for nor counted as one still to fetch.
     func isBondFund(_ symbol: String) -> Bool {
         IssuerDirectory.isBondFund(symbol: symbol, fundType: funds.first { $0.id == symbol }?.fundType)
+    }
+
+    /// `HoldingsClient.isSupported` with this store's own ETF list: the name and type the app has for `symbol` now.
+    func holdingsSupported(_ symbol: String) -> Bool {
+        let fund = funds.first { $0.id == symbol }
+        return HoldingsClient.isSupported(symbol: symbol, fundName: name(for: symbol), fundType: fund?.fundType)
     }
 
     /// The held ETFs whose holdings 持股透視 can still fetch: none saved yet, and not a bond ETF.

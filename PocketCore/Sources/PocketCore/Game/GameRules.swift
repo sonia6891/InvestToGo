@@ -6,6 +6,8 @@ enum XPEvent: String, Hashable, Codable { case monthlyDCA, questDone, firstDexCa
 enum CounterKey: String {
     case monthlyDCA, questDone, firstDexCard, dividendLogged, reconciled
     case feeCompared, checkup, exDividendSeason, yearReport
+    /// Battles recorded, and battles won (contract §A.15): JSON keys "battlePlayed" and "battleWon".
+    case battlePlayed, battleWon
 }
 
 extension XPEvent {
@@ -65,12 +67,33 @@ enum GameRules {
 extension GameState {
     /// Consecutive recorded months ending this month, or last month when this month's debit hasn't happened yet
     /// (a missing current month is not a break). Neither recorded -> 0.
-    func streak(now: Date) -> Int {
+    func streak(now: Date) -> Int { Self.streak(months: dcaMonths, now: now) }
+
+    /// `streak(now:)` over the months as the records stand (`standingMonths`): what the lobby, 定投紀錄 and the widget
+    /// show, so deleting this month's only buy takes the month off the streak as it takes the tick off the quest.
+    func streak(now: Date, records: Portfolio) -> Int {
+        Self.streak(months: standingMonths(records: records, now: now), now: now)
+    }
+
+    /// The run of `months` ending this month, or last month when this month is not in it yet. None -> 0.
+    static func streak(months: Set<YearMonth>, now: Date) -> Int {
         let this = YearMonth(now)
-        var m = dcaMonths.contains(this) ? this : this.previous()
+        var m = months.contains(this) ? this : this.previous()
         var n = 0
-        while dcaMonths.contains(m) { n += 1; m = m.previous() }
+        while months.contains(m) { n += 1; m = m.previous() }
         return n
+    }
+
+    /// The DCA months that still stand (ruling §10.4: ticks, the widget and reminders follow the current records):
+    /// every recorded month, except the current Taipei month while no buy dated in it is left in the trade log (its
+    /// only buy was deleted). Only what is shown changes: `dcaMonths`, the experience and `longestStreak` stay, so
+    /// adding the buy again earns nothing twice. Earlier months are history and stay as recorded.
+    func standingMonths(records: Portfolio, now: Date) -> Set<YearMonth> {
+        let current = YearMonth(now)
+        guard dcaMonths.contains(current), !records.hasBuy(in: current) else { return dcaMonths }
+        var months = dcaMonths
+        months.remove(current)
+        return months
     }
 
     /// One monthly DCA per calendar month; a repeat in the same month earns nothing. The experience is earned
@@ -78,6 +101,8 @@ extension GameState {
     mutating func recordDCA(on date: Date, now: Date? = nil) -> [XPEvent] {
         guard insertMonth(YearMonth(date)) else { return [] }
         award(.monthlyDCA, at: now ?? date)
+        // The month's training points, for the debit's month and whatever its amount (§A.11).
+        earnTraining(Training.key(.dca, YearMonth(date).key), Training.Source.dca.points)
         return [.monthlyDCA]
     }
 
@@ -109,8 +134,13 @@ extension GameState {
         return level > celebratedLevel ? level : nil
     }
 
-    /// Coins earned since the last LEVEL×UP was accepted.
-    var coinsSinceCelebration: Int { max(0, coins - celebratedCoins) }
+    /// Coins earned since the last LEVEL×UP was accepted. A damaged save whose numbers are too far apart to subtract
+    /// reads as the most there can be (or none), rather than crashing.
+    var coinsSinceCelebration: Int {
+        let (difference, overflow) = coins.subtractingReportingOverflow(celebratedCoins)
+        if overflow { return celebratedCoins < 0 ? Int.max : 0 }
+        return max(0, difference)
+    }
 
     /// Records that LEVEL×UP for `level` was accepted (the level never goes back down), with the coins and
     /// achievements it showed.

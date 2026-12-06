@@ -30,6 +30,17 @@ final class SkinArtTests: XCTestCase {
         XCTAssertEqual(extraNames(Skins.named("harvest")).count, 11)
     }
 
+    /// The coin drop's tally (`CoinDropStyle.tallyStroke`) draws "tally_1"…"tally_5": every skin that plays it has them.
+    func testTallySkinsCarryTheirStrokes() {
+        let tallying = Skins.all.filter { CoinDropStyle($0) == .tallyStroke }
+        XCTAssertEqual(tallying.map(\.id), ["sketch"])
+        for skin in tallying {
+            for n in 1...5 {
+                XCTAssertNotNil(UIImage(named: skin.art.image(named: "tally_\(n)")), "\(skin.id) has no tally_\(n)")
+            }
+        }
+    }
+
     func testFontsAreRegistered() {
         for skin in Skins.all {
             for name in [skin.fonts.big, skin.fonts.title, skin.fonts.body, skin.fonts.mono] {

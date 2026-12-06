@@ -1,23 +1,25 @@
 import SwiftUI
 
 /// The round objects on both sides of the lobby's stage, beside 成就 (使用者 2026-12-05: 圖鑑 and the tools were buried
-/// under 找 ETF and 工具; nobody found them). Each opens its screen straight from the lobby. 月報 is 口袋會員's; its own
-/// screen says so to everyone else, as it does when opened from 工具.
+/// under 找 ETF and 工具; nobody found them). Each opens its screen straight from the lobby, on its own with the lobby one
+/// step back (`LobbyNavigation.openFromLobby`). 月報 is 口袋會員's; its own screen says so to everyone else, as it does
+/// when opened from 工具. 對戰 (spec 5.3「入口：大廳加一個「對戰」入口」) joined the left column on 2026-12-06.
 enum LobbyShortcut: String, CaseIterable, Hashable {
-    case dex, reminders, notices, report, member
+    case dex, battle, reminders, notices, report, member
 
-    /// Top to bottom. 成就 stands above the left column, so both sides show three.
-    static let left: [LobbyShortcut] = [.dex, .reminders]
+    /// Top to bottom. 成就 stands above the left column, so the left shows four and the right three.
+    static let left: [LobbyShortcut] = [.dex, .battle, .reminders]
     static let right: [LobbyShortcut] = [.notices, .report, .member]
     /// The width each side column takes from the stage's zone.
     static let column: CGFloat = 58
-    /// One object with its name plate, and the gap to the next.
+    /// One object with its name plate, and the gap to the next: four of them still stand inside the stage's height.
     static let objectHeight: CGFloat = 70
-    static let spacing: CGFloat = 12
+    static let spacing: CGFloat = 6
 
     var title: String {
         switch self {
         case .dex: return "圖鑑"
+        case .battle: return "對戰"
         case .reminders: return "提醒"
         case .notices: return "通知"
         case .report: return "月報"
@@ -29,7 +31,8 @@ enum LobbyShortcut: String, CaseIterable, Hashable {
     var label: String {
         switch self {
         case .dex: return "我的圖鑑"
-        case .reminders: return "除息提醒"
+        case .battle: return "卡牌對戰"
+        case .reminders: return "提醒中心"
         case .notices: return "通知中心"
         case .report: return "口袋月報"
         case .member: return "會員・外觀主題"
@@ -37,10 +40,12 @@ enum LobbyShortcut: String, CaseIterable, Hashable {
     }
 
     /// The picture inside its round frame: the skin's own object where the skin has one, or the app's plain artwork
-    /// (the bulb, the calendar).
+    /// (the bulb, the calendar). 對戰 takes the skin's target (`goal`): the contract's 「tool-compare」 art now draws the
+    /// skin's 找 picture, the same as 通知's bulb.
     var icon: Icon {
         switch self {
         case .dex: return .skin(.badge)
+        case .battle: return .skin(.goal)
         case .reminders: return .skin(.reminder)
         case .notices: return .art("misc-bulb")
         case .report: return .art("div-calendar")
@@ -55,10 +60,21 @@ enum LobbyShortcut: String, CaseIterable, Hashable {
     var route: AppRoute {
         switch self {
         case .dex: return .dexBook
+        case .battle: return .battleHome
         case .reminders: return .reminders
         case .notices: return .notices
         case .report: return .report
         case .member: return .member
+        }
+    }
+
+    /// What VoiceOver hears: the name, and how many new things wait (unread notices, battles not looked at yet).
+    static func spoken(_ item: LobbyShortcut, count: Int) -> String {
+        guard count > 0 else { return item.label }
+        switch item {
+        case .notices: return "\(item.label)，\(count) 則未讀"
+        case .battle: return "\(item.label)，\(count) 場新對戰"
+        case .dex, .reminders, .report, .member: return "\(item.label)，\(count) 個新項目"
         }
     }
 
@@ -67,8 +83,8 @@ enum LobbyShortcut: String, CaseIterable, Hashable {
         count <= 0 ? nil : (count > 9 ? "9+" : "\(count)")
     }
 
-    /// The feature whose screen lies under it, so 「‹ 大廳」 and one step back both work.
-    var parent: Feature { self == .dex ? .find : .tools }
+    /// The feature it belongs to (圖鑑 and 對戰 to 找 ETF, the rest to 工具): where its screen is also reached by hand.
+    var parent: Feature { self == .dex || self == .battle ? .find : .tools }
 
     /// When 成就, the first of the round objects, pops in during the opening: after the four big ones.
     static let firstDelay = 0.24

@@ -54,11 +54,19 @@ private func scenarioLabel(_ c: ComboSettings, _ scenario: ComboScenario) -> Str
 }
 private let etfColors: [Color] = [Palette.blue, Color(red: 0.37, green: 0.64, blue: 1), Palette.teal, Palette.purple, Color(red: 0.22, green: 0.76, blue: 0.45)]
 
+/// ETF 組合試算. Opened for one fund (`.comboAdding`, a 詳情's 「用 X 試算定期定額」) it is that fund's own 定期定額試算
+/// instead: the fund alone, and the simulated mix saved here is left as it was.
 struct ComboView: View {
-    @EnvironmentObject var store: PortfolioStore
-    /// An ETF to put into the simulated mix when the screen opens (from a detail page's 加入試算).
+    /// The fund a 詳情 page asked to work out on its own.
     var addSymbol: String? = nil
-    @State private var added = false
+    var body: some View {
+        if let addSymbol { CalculatorView(symbol: addSymbol) } else { ComboMixView() }
+    }
+}
+
+/// 我的持有 or the simulated mix, what each holds, and the way to 設定試算.
+private struct ComboMixView: View {
+    @EnvironmentObject var store: PortfolioStore
     @AppStorage("hideAmounts") private var hidden = false
     @State private var editing: ComboItem?
     @State private var adding = false
@@ -66,42 +74,56 @@ struct ComboView: View {
         let c = store.combo, etfs = store.comboLines(c)
         let start = store.comboStart(c)
         Page {
-            SegmentBar(items: ["我的持有", "模擬組合"], selection: Binding(get: { c.source }, set: { value in var next = c; next.source = value; store.saveCombo(next) }), pill: true, filled: true)
+            ToolPageHeader(code: "COMBO", title: "ETF 組合試算", subtitle: "ETF 組合一起試算 3、5、10 年")
+            SkinSegmented(["我的持有", "模擬組合"], selection: Binding(get: { c.source }, set: { value in var next = c; next.source = value; store.saveCombo(next) }), look: .filled)
             heroCard(c)
             if c.source == 0 && store.data.holdings.isEmpty {
-                Card { ContentUnavailableView("還沒有持有", systemImage: "bag", description: Text("先新增持有，或切換到「模擬組合」自己加入 ETF。")) }
+                SkinCard {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("還沒有持有").skinFont(.title(15)).skinForeground(\.ink)
+                        Text("先新增持有，或切換到「模擬組合」自己加入 ETF。").skinFont(.body(13)).skinForeground(\.sub)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
-            group(title: "ETF", icon: "chart.bar.fill", tint: Palette.blue, lines: etfs, total: start, colors: etfColors)
-            HStack {
-                Text("試算總資產").font(.headline)
-                Spacer()
-                Text(shown(money(start), hidden: hidden)).font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
-            }
-            .foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 14)
-            .background(Palette.hero, in: RoundedRectangle(cornerRadius: 20))
-            Label("試算不修改實際持有，只用於模擬計算", systemImage: "info.circle").font(.caption.bold()).foregroundStyle(Palette.pink)
-                .frame(maxWidth: .infinity).padding(10).background(Palette.pink.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-            NavigationLink(value: AppRoute.comboSettings) { PrimaryButtonLabel(title: "設定試算", icon: "arrow.right") }.buttonStyle(.plain).accessibilityIdentifier("combo-settings")
+            group(lines: etfs, total: start, source: c.source)
+            totalCard(start)
+            Text("試算不修改實際持有，只用於模擬計算").skinFont(.body(12)).skinForeground(\.sub).frame(maxWidth: .infinity)
+            NavigationLink(value: AppRoute.comboSettings) { Text("設定試算") }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: 81, stretch: true))
+                .accessibilityIdentifier("combo-settings")
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("組合試算").font(.headline).foregroundStyle(Palette.ink); Text("ETF 組合一起試算").font(.caption2).foregroundStyle(Palette.muted) } } }
-        .onAppear { if let addSymbol, !added { added = true; add(addSymbol) } }
+        .navigationTitle("ETF 組合試算").navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { item in ComboItemSheet(existing: item).silencesScrollTop() }
         .sheet(isPresented: $adding) { ComboItemSheet(existing: nil).silencesScrollTop() }
     }
     private func heroCard(_ c: ComboSettings) -> some View {
         let at = c.snapshotAt ?? Date()
-        return Card(padding: 16) {
-            HStack(spacing: 12) {
-                Artwork(name: "tool-compound", size: 92)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("ETF 組合一起試算").font(.headline).foregroundStyle(Palette.ink)
-                    Text("結合你的持有標的，輕鬆預估未來資產變化").font(.caption).foregroundStyle(Palette.muted)
-                    Button { importHoldings(c) } label: { Label("帶入目前持有", systemImage: "square.and.arrow.up").font(.caption.bold()).padding(.horizontal, 12).padding(.vertical, 8).overlay(Capsule().stroke(Palette.blue, lineWidth: 1.2)) }
-                        .buttonStyle(.plain).foregroundStyle(Palette.blue)
+        return SkinCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    SkinImage(.calc).frame(width: 80, height: 80).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("ETF 組合一起試算").skinFont(.title(16)).skinForeground(\.ink)
+                        Text("結合你的持有標的，預估未來資產變化").skinFont(.body(12)).skinForeground(\.sub)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("帶入目前持有") { importHoldings(c) }
+                            .buttonStyle(SkinButtonStyle(primary: false, horizontal: 14, seed: 82))
+                    }
                 }
+                Text("估值快照：\(ymdText(at)) \(at.formatted(date: .omitted, time: .shortened))").skinFont(.mono(11)).skinForeground(\.sub)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            Text("估值快照：\(ymdText(at)) \(at.formatted(date: .omitted, time: .shortened))").font(.caption2).foregroundStyle(Palette.muted).frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 8)
+        }
+    }
+    private func totalCard(_ start: Double) -> some View {
+        SkinCard {
+            HStack(alignment: .firstTextBaseline) {
+                Text("試算總資產").skinFont(.title(16)).skinForeground(\.ink)
+                Spacer()
+                Text(shown(money(start), hidden: hidden)).skinFont(.big(28)).skinForeground(\.ink).monospacedDigit()
+                    .minimumScaleFactor(0.6).lineLimit(1)
+            }
         }
     }
     private func importHoldings(_ c: ComboSettings) {
@@ -111,51 +133,51 @@ struct ComboView: View {
         store.saveCombo(next)
         store.message = store.data.holdings.isEmpty ? "還沒有持有可以帶入。" : "已帶入目前持有與市值。"
     }
-    private func group(title: String, icon: String, tint: Color, lines: [ComboLine], total: Double, colors: [Color]) -> some View {
-        let c = store.combo
-        return Card(padding: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: icon).foregroundStyle(tint)
-                Text(title).font(.headline).foregroundStyle(Palette.ink)
-                Text("(\(lines.count) 檔)").font(.caption).foregroundStyle(Palette.muted)
-                Spacer()
-                Text(shown(money(total), hidden: hidden)).font(.title3.bold()).monospacedDigit().foregroundStyle(Palette.ink)
+    private func group(lines: [ComboLine], total: Double, source: Int) -> some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Text("ETF").skinFont(.title(16)).skinForeground(\.ink)
+                    Text("(\(lines.count) 檔)").skinFont(.body(12)).skinForeground(\.sub)
+                    Spacer()
+                    Text(shown(money(total), hidden: hidden)).skinFont(.title(18)).monospacedDigit().skinForeground(\.ink)
+                }
+                .padding(.bottom, 4)
+                ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                    SkinDivider(seed: UInt64(index + 1))
+                    lineRow(line, color: etfColors[index % etfColors.count], source: source)
+                }
+                Button("＋ 新增 ETF") { addTapped() }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: 83, stretch: true))
+                    .padding(.top, 10)
             }
-            ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
-                Divider().padding(.vertical, 6)
-                lineRow(line, color: colors[index % colors.count], source: c.source)
-            }
-            Button {
-                if c.source == 0 { store.saveCombo(store.comboWithSimulation(c)); store.message = "已切換到模擬組合，可以自由增減，不影響實際持有。" }
-                adding = true
-            } label: {
-                Label("新增 ETF", systemImage: "plus").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 10).background(Palette.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-            }.buttonStyle(.plain).foregroundStyle(Palette.blue).padding(.top, 8)
         }
+    }
+    private func addTapped() {
+        let c = store.combo
+        if c.source == 0 { store.saveCombo(store.comboWithSimulation(c)); store.message = "已切換到模擬組合，可以自由增減，不影響實際持有。" }
+        adding = true
     }
     private func lineRow(_ line: ComboLine, color: Color, source: Int) -> some View {
         HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 5).fill(color).frame(width: 18, height: 18)
+            RoundedRectangle(cornerRadius: 4).fill(color).frame(width: 14, height: 14).accessibilityHidden(true)
             Button { if source == 1 { editing = ComboItem(symbol: line.symbol, amount: line.amount) } } label: {
                 HStack(spacing: 8) {
-                    Text(line.symbol).font(.subheadline.bold()).monospacedDigit()
-                    Text(store.name(for: line.symbol)).font(.subheadline).lineLimit(1)
+                    Text(line.symbol).skinFont(.title(14)).monospacedDigit()
+                    Text(store.name(for: line.symbol)).skinFont(.body(13)).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(shown(money(line.amount), hidden: false)).font(.subheadline.bold()).monospacedDigit()
-                }.foregroundStyle(Palette.ink).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-            Button { remove(line.symbol) } label: { Image(systemName: "xmark").font(.caption).foregroundStyle(Palette.muted).frame(width: 26, height: 30) }.buttonStyle(.plain).accessibilityLabel("從試算移除 \(line.symbol)")
-            SymbolLink(symbol: line.symbol) { Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.muted).frame(width: 20, height: 30) }
+                    Text(shown(money(line.amount), hidden: false)).skinFont(.title(14)).monospacedDigit()
+                }
+                .skinForeground(\.ink).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button { remove(line.symbol) } label: {
+                Image(systemName: "xmark").font(.caption).skinForeground(\.sub).frame(width: 30, height: 44)
+            }
+            .buttonStyle(.plain).accessibilityLabel("從試算移除 \(line.symbol)")
+            SymbolLink(symbol: line.symbol) { Text("›").skinFont(.title(18)).skinForeground(\.sub).frame(width: 20, height: 44) }
         }
-    }
-    private func add(_ symbol: String) {
-        var next = store.comboWithSimulation(store.combo)
-        if !next.simulated.contains(where: { $0.symbol == symbol }) {
-            let price = store.quote(symbol)?.price ?? 0
-            let shares: Double = price > 500 ? 10 : 1000
-            next.simulated.append(ComboItem(symbol: symbol, amount: price > 0 ? (price * shares).rounded() : 10000))
-        }
-        store.saveCombo(next)
+        .frame(minHeight: 44)
     }
     private func remove(_ symbol: String) {
         var next = store.combo
@@ -166,24 +188,29 @@ struct ComboView: View {
 struct ComboItemSheet: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.skin) private var skin
     let existing: ComboItem?
     @State private var symbol = ""
     @State private var amount = ""
     @State private var error: String?
     var body: some View {
         NavigationStack {
-            Form {
-                if let existing {
-                    Text("\(existing.symbol) \(store.name(for: existing.symbol))").font(.headline)
-                } else {
-                    TextField("ETF 代號，例如 0050", text: $symbol).textInputAutocapitalization(.characters).autocorrectionDisabled().accessibilityIdentifier("combo-symbol")
-                    let code = symbol.trimmingCharacters(in: .whitespaces).uppercased()
-                    if !code.isEmpty { Text(store.name(for: code) == code ? "清單沒有這個代號" : store.name(for: code)).font(.caption).foregroundStyle(Palette.muted) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    codeField
+                    SkinSection {
+                        SkinFormRow("試算金額") { SkinField("試算金額", text: $amount, unit: "元", keyboard: .decimalPad, identifier: "combo-amount") }
+                    }
+                    if let error { Text(error).skinFont(.body(12)).foregroundStyle(Palette.red) }
+                    if let existing {
+                        Button("從模擬組合移除", role: .destructive) { var next = store.combo; next.simulated.removeAll { $0.symbol == existing.symbol }; store.saveCombo(next); dismiss() }
+                            .buttonStyle(SkinButtonStyle(primary: false, seed: 84, stretch: true))
+                    }
                 }
-                HStack { TextField("試算金額", text: $amount).keyboardType(.decimalPad).accessibilityIdentifier("combo-amount"); Text("元").foregroundStyle(Palette.muted) }
-                if let error { Text(error).font(.caption).foregroundStyle(Palette.red) }
-                if let existing { Button("從模擬組合移除", role: .destructive) { var next = store.combo; next.simulated.removeAll { $0.symbol == existing.symbol }; store.saveCombo(next); dismiss() } }
+                .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 24)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .background(skin.color(\.page).ignoresSafeArea())
             .navigationTitle(existing != nil ? "調整試算金額" : "新增 ETF").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -192,6 +219,20 @@ struct ComboItemSheet: View {
             .onAppear { if let existing { amount = String(Int(existing.amount.rounded())) } }
         }
         .presentationDetents([.medium])
+    }
+    @ViewBuilder private var codeField: some View {
+        if let existing {
+            Text("\(existing.symbol) \(store.name(for: existing.symbol))").skinFont(.title(18)).skinForeground(\.ink)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                SkinField("ETF 代號，例如 0050", text: $symbol, identifier: "combo-symbol")
+                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                let code = symbol.trimmingCharacters(in: .whitespaces).uppercased()
+                if !code.isEmpty {
+                    Text(store.name(for: code) == code ? "清單沒有這個代號" : store.name(for: code)).skinFont(.body(12)).skinForeground(\.sub)
+                }
+            }
+        }
     }
     private func save() {
         let code = existing?.symbol ?? symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -236,8 +277,31 @@ private struct ScenarioName: View {
     var body: some View {
         HStack(spacing: 3) {
             if crowned { MemberCrown().frame(width: 13, height: 13) }
-            Text(item.rawValue).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            Text(item.rawValue).skinFont(.title(14)).lineLimit(1).minimumScaleFactor(0.7)
         }
+    }
+}
+/// A scenario choice in the skin's button shape: the chosen one filled. The crown and the value 口袋會員專屬 mark a
+/// choice that is the member's.
+private struct ScenarioChip: View {
+    let item: ComboScenario
+    let rate: String?
+    let on: Bool
+    let crowned: Bool
+    /// UI tests find 試算設定's choices by it; 試算結果's chips are found by their names.
+    var identifier: String? = nil
+    let action: () -> Void
+    var body: some View {
+        let button = Button(action: action) {
+            VStack(spacing: 2) {
+                ScenarioName(item: item, crowned: crowned)
+                if let rate { Text(rate).skinFont(.mono(11)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6) }
+            }
+        }
+        .buttonStyle(SkinButtonStyle(primary: on, horizontal: 4, seed: SkinSeed.of(item.rawValue), stretch: true))
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityValue(crowned ? ComboGate.memberOnly : "")
+        if let identifier { button.accessibilityIdentifier(identifier) } else { button }
     }
 }
 struct ComboSettingsView: View {
@@ -255,38 +319,69 @@ struct ComboSettingsView: View {
     @State private var showResult = false
     @ObservedObject private var membership = MembershipStore.shared
     var body: some View {
-        let c = store.combo, start = store.comboStart(c)
         Page {
-            Card(padding: 14) {
-                NumberedHeading(number: 1, title: "基本設定")
-                FieldRow(title: "目前資產（估值快照）", bar: true) { HStack { Spacer(); Text(money(start)).font(.headline).monospacedDigit() } }.padding(.top, 6)
-                FieldRow(title: "每月投資金額", bar: true) { UnitField(placeholder: "10,000", text: $monthly, unit: "元", identifier: "combo-monthly") }
-            }
-            Card(padding: 14) {
-                NumberedHeading(number: 2, title: "投資條件")
-                FieldRow(title: "每月投入時間", bar: true) { Picker("每月投入時間", selection: $startOfMonth) { Text("月底").tag(false); Text("月初").tag(true) }.pickerStyle(.segmented) }.padding(.top, 6)
-                FieldRow(title: "試算年數", bar: true) { Picker("試算年數", selection: $years) { Text("3年").tag(3); Text("5年").tag(5); Text("10年").tag(10) }.pickerStyle(.segmented) }
-            }
-            Card(padding: 14) {
-                HStack { NumberedHeading(number: 3, title: "報酬與其他假設"); Spacer(); Text("預設值，可調整").font(.caption2).foregroundStyle(Palette.muted) }
-                FieldRow(title: "ETF 年總報酬", bar: true) { UnitField(placeholder: "5", text: $etfReturn, unit: "%", identifier: "combo-etf-return") }.padding(.top, 6)
-                Toggle(isOn: $reinvest) { Text("股息再投入").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink) }.padding(.vertical, 6)
-                if !reinvest {
-                    FieldRow(title: "ETF 現金殖利率", bar: true) { UnitField(placeholder: "4", text: $etfYield, unit: "%") }
-                    Text("預設依持有 ETF 近一年配息，沒有資料時 4%。股息每月提出為現金，不再複利。").font(.caption2).foregroundStyle(Palette.muted)
-                }
-                FieldRow(title: "費用與稅務假設", bar: true) { Picker("費用與稅務假設", selection: $buyFee) { Text("本例未計費稅").tag(false); Text("計入買進手續費").tag(true) }.pickerStyle(.menu) }
-            }
-            Card(padding: 14) {
-                HStack { NumberedHeading(number: 4, title: "情境設定"); Spacer(); Text("情境假設，非機率區間").font(.caption2).foregroundStyle(Palette.muted) }
-                HStack(spacing: 8) { ForEach([ComboScenario.conservative, .base, .optimistic]) { item in scenarioButton(item, current: draft) } }.padding(.top, 10)
-            }
-            if let error { Text(error).font(.caption).foregroundStyle(Palette.red) }
-            Button { run() } label: { PrimaryButtonLabel(title: "開始試算", icon: "arrow.right") }.buttonStyle(PressableStyle()).accessibilityIdentifier("combo-run")
+            ToolPageHeader(code: "SETTINGS", title: "試算設定", subtitle: "填好假設，按「開始試算」")
+            basics
+            conditions
+            assumptions
+            scenarios
+            if let error { Text(error).skinFont(.body(12)).foregroundStyle(Palette.red) }
+            Button("開始試算") { run() }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: 85, stretch: true))
+                .accessibilityIdentifier("combo-run")
         }
         .navigationTitle("試算設定").navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
         .navigationDestination(isPresented: $showResult) { ComboResultView(fromSettings: true).gameBarSpace().silencesScrollTop() }
+    }
+    private var basics: some View {
+        SkinSection("1 基本設定") {
+            ToolValueRow("目前資產（估值快照）", value: money(store.comboStart(store.combo)))
+            SkinDivider(seed: 1)
+            SkinFormRow("每月投資金額") { SkinField("10,000", text: $monthly, unit: "元", keyboard: .numberPad, identifier: "combo-monthly") }
+        }
+    }
+    private var conditions: some View {
+        SkinSection("2 投資條件") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("每月投入時間").skinFont(.body(15)).skinForeground(\.ink)
+                SkinSegmented([false, true], selection: $startOfMonth, look: .plain, title: { $0 ? "月初" : "月底" })
+            }
+            .padding(.vertical, 8)
+            SkinDivider(seed: 2)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("試算年數").skinFont(.body(15)).skinForeground(\.ink)
+                SkinSegmented([3, 5, 10], selection: $years, look: .plain, title: { "\($0)年" })
+            }
+            .padding(.vertical, 8)
+        }
+    }
+    private var assumptions: some View {
+        SkinSection("3 報酬與其他假設", subtitle: "預設值，可調整") {
+            // A minus sign is allowed: a negative return is a scenario too.
+            SkinFormRow("ETF 年總報酬") { SkinField("5", text: $etfReturn, unit: "%", keyboard: .numbersAndPunctuation, identifier: "combo-etf-return") }
+            SkinDivider(seed: 3)
+            Toggle("股息再投入", isOn: $reinvest).toggleStyle(.skin)
+            if !reinvest {
+                SkinFormRow("ETF 現金殖利率", subtitle: "預設依持有 ETF 近一年配息，沒有資料時 4%。股息每月提出為現金，不再複利。") {
+                    SkinField("4", text: $etfYield, unit: "%", keyboard: .decimalPad, identifier: "combo-etf-yield")
+                }
+            }
+            SkinDivider(seed: 4)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("費用與稅務假設").skinFont(.body(15)).skinForeground(\.ink)
+                SkinSegmented([false, true], selection: $buyFee, look: .plain, title: { $0 ? "計入買進手續費" : "本例未計費稅" })
+            }
+            .padding(.vertical, 8)
+        }
+    }
+    private var scenarios: some View {
+        SkinSection("4 情境設定", subtitle: "情境假設，非機率區間") {
+            HStack(spacing: 8) {
+                ForEach([ComboScenario.conservative, .base, .optimistic]) { item in scenarioButton(item, current: draft) }
+            }
+            .padding(.vertical, 10)
+        }
     }
     private var draft: ComboSettings {
         var c = store.combo
@@ -303,21 +398,10 @@ struct ComboSettingsView: View {
         scenario = ComboGate.preselected(saved: c.scenario, member: membership.has(.scenarios))
     }
     private func scenarioButton(_ item: ComboScenario, current: ComboSettings) -> some View {
-        let on = scenario == item
         // 保守 and 樂觀 are the member's: a non-member may pick one, and the crown says what 開始試算 will then show.
         let crowned = ComboGate.crowned(item, member: membership.has(.scenarios))
-        return Button { scenario = item } label: {
-            VStack(spacing: 2) {
-                ScenarioName(item: item, crowned: crowned)
-                Text(scenarioLabel(current, item)).font(.caption2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-            }
-                .frame(maxWidth: .infinity).padding(.vertical, 9)
-                .foregroundStyle(on && item == .base ? Color.white : item.color)
-                .background(on && item == .base ? AnyShapeStyle(Palette.hero) : AnyShapeStyle(item.color.opacity(0.1)), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(on && item != .base ? item.color : Color.clear, lineWidth: 1.5))
-        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-            .accessibilityValue(crowned ? ComboGate.memberOnly : "")
-            .accessibilityIdentifier("combo-scenario-\(String(describing: item))")
+        return ScenarioChip(item: item, rate: scenarioLabel(current, item), on: scenario == item, crowned: crowned,
+                            identifier: "combo-scenario-\(String(describing: item))") { scenario = item }
     }
     private func run() {
         error = nil
@@ -332,11 +416,14 @@ struct ComboSettingsView: View {
         next.monthly = m; next.stockPercent = 0; next.etfReturn = re
         next.startOfMonth = startOfMonth; next.years = years; next.reinvest = reinvest; next.buyFee = buyFee; next.scenario = scenario
         store.saveCombo(next)
+        // A first simulation run is a plan too: it finishes the newbie quest 設定第一筆定投 (once ever).
+        try? store.updateGame { _ = $0.complete(.firstPlanSet, now: Date()) }
         showResult = true
     }
 }
 struct ComboResultView: View {
     @EnvironmentObject var store: PortfolioStore
+    @Environment(\.skin) private var skin
     /// Opened from the settings page (調整假設 goes back) rather than straight from the home page.
     var fromSettings = false
     @Environment(\.dismiss) private var dismiss
@@ -346,6 +433,7 @@ struct ComboResultView: View {
         let c = store.combo
         let current = scenario ?? ComboGate.opening(saved: c.scenario, member: membership.has(.scenarios), fromSettings: fromSettings)
         Page {
+            ToolPageHeader(code: "RESULT", title: "試算結果")
             if membership.has(.scenarios) || current == .base { figures(c, current) }
             else { MemberLock(.scenarios) { figures(c, current) } preview: { VStack(spacing: 14) { figures(c, .base) } } }
             switcher(c, current)
@@ -358,57 +446,70 @@ struct ComboResultView: View {
     @ViewBuilder private func figures(_ c: ComboSettings, _ current: ComboScenario) -> some View {
         let start = store.comboStart(c)
         let rows = [3, 5, 10].map { years in (years, ComboMath.project(stockStart: 0, etfStart: start, settings: c, stockShare: 0, years: years, scenario: current)) }
+        SkinCard {
             Text(current == .stress ? "壓力測試・第 1 年 −30%，之後 \(scenarioLabel(c, .base))" : "\(current.rawValue)情境・假設年總報酬 \(scenarioLabel(c, current))")
-                .font(.headline).foregroundStyle(Palette.deepBlue).frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                .background(LinearGradient(colors: [Palette.blue.opacity(0.14), Palette.card], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 16))
-            Card(padding: 16) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("目前資產").font(.headline).foregroundStyle(Palette.ink)
-                        Text("（估值快照）").font(.caption).foregroundStyle(Palette.muted)
-                        Text(money(start)).font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(Palette.ink).minimumScaleFactor(0.6).lineLimit(1)
-                    }
-                    Spacer()
-                    Artwork(name: "div-coins", size: 96)
+                .skinFont(.title(16)).skinForeground(\.ink).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        SkinCard {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("目前資產").skinFont(.title(16)).skinForeground(\.ink)
+                    Text("（估值快照）").skinFont(.body(12)).skinForeground(\.sub)
+                    Text(money(start)).skinFont(.big(30)).monospacedDigit().skinForeground(\.ink).minimumScaleFactor(0.6).lineLimit(1)
                 }
+                Spacer()
+                SkinImage(.dividends).frame(width: 84, height: 84).accessibilityHidden(true)
             }
-            Card(padding: 10) {
+        }
+        SkinCard {
+            VStack(spacing: 4) {
                 resultHeader(c)
                 ForEach(rows, id: \.0) { years, result in resultRow(years: years, invested: result.invested, end: result.end, selected: years == c.years) }
             }
+        }
     }
     @ViewBuilder private func switcher(_ c: ComboSettings, _ current: ComboScenario) -> some View {
-            HStack { Text("情境切換").font(.headline).foregroundStyle(Palette.ink); Spacer(); Label("可為負報酬，不保證獲利", systemImage: "info.circle").font(.caption2).foregroundStyle(Palette.muted) }
-            HStack(spacing: 8) { ForEach(ComboScenario.allCases) { item in scenarioChip(item, current: current, settings: c) } }
+        HStack {
+            Text("情境切換").skinFont(.title(16)).skinForeground(\.ink)
+            Spacer()
+            Text("可為負報酬，不保證獲利").skinFont(.body(11)).skinForeground(\.sub)
+        }
+        HStack(spacing: 6) {
+            ForEach(ComboScenario.allCases) { item in
+                ScenarioChip(item: item, rate: item == .stress ? nil : scenarioLabel(c, item), on: item == current,
+                             crowned: ComboGate.crowned(item, member: membership.has(.scenarios))) { scenario = item }
+            }
+        }
     }
     @ViewBuilder private func methodology(_ c: ComboSettings) -> some View {
-            Card(padding: 14) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "doc.text").font(.title3).foregroundStyle(Palette.blue).frame(width: 40, height: 40).background(Palette.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("試算方法").font(.headline).foregroundStyle(Palette.ink)
-                        bullet("逐月複利，\(c.startOfMonth ? "月初" : "月底")投入，全數投入 ETF")
-                        bullet(c.reinvest ? "總報酬包含股息，不重複加計" : "股息不再投入：依殖利率每月提出為現金，計入期末資產")
-                        bullet(c.buyFee ? "每月投入扣除買進手續費 0.1425%；未計證交稅與股利所得稅" : "本例未計手續費、證交稅與股利所得稅")
-                        bullet("保守＝基準 −7 個百分點，樂觀＝基準 +3 個百分點；壓力測試＝第 1 年 −30% 後回到基準")
-                    }
-                    Spacer(minLength: 0)
-                }
+        SkinCard {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("試算方法").skinFont(.title(16)).skinForeground(\.ink)
+                bullet("逐月複利，\(c.startOfMonth ? "月初" : "月底")投入，全數投入 ETF")
+                bullet(c.reinvest ? "總報酬包含股息，不重複加計" : "股息不再投入：依殖利率每月提出為現金，計入期末資產")
+                bullet(c.buyFee ? "每月投入扣除買進手續費 0.1425%；未計證交稅與股利所得稅" : "本例未計手續費、證交稅與股利所得稅")
+                bullet("保守＝基準 −7 個百分點，樂觀＝基準 +3 個百分點；壓力測試＝第 1 年 −30% 後回到基準")
                 Group {
-                    if fromSettings { Button("調整假設") { dismiss() } }
-                    else { NavigationLink(value: AppRoute.comboSettings) { Text("調整假設") }.buttonStyle(.plain).foregroundStyle(Palette.blue) }
-                }.font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 10).overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.blue, lineWidth: 1.2)).padding(.top, 10)
+                    if fromSettings {
+                        Button("調整假設") { dismiss() }
+                    } else {
+                        NavigationLink(value: AppRoute.comboSettings) { Text("調整假設") }
+                    }
+                }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: 86, stretch: true))
+                .padding(.top, 8)
             }
-            Text("這是依你設定的假設計算的情境，不是預測或保證；實際報酬可能為負。").font(.caption).foregroundStyle(Palette.muted)
+        }
+        Text("這是依你設定的假設計算的情境，不是預測或保證；實際報酬可能為負。").skinFont(.body(11)).skinForeground(\.sub)
+            .fixedSize(horizontal: false, vertical: true)
     }
     private func resultHeader(_ c: ComboSettings) -> some View {
         HStack {
             Text("試算期間").frame(maxWidth: .infinity)
-            VStack(spacing: 1) { Text("新增投入金額"); Text("（每月 \(money(c.monthly))）").font(.caption2).foregroundStyle(Palette.muted) }.frame(maxWidth: .infinity)
-            VStack(spacing: 1) { Text("期末資產"); Text("（含原資產與新增投入）").font(.caption2).foregroundStyle(Palette.muted) }.frame(maxWidth: .infinity)
+            VStack(spacing: 1) { Text("新增投入金額"); Text("（每月 \(money(c.monthly))）").skinFont(.body(10)).skinForeground(\.sub) }.frame(maxWidth: .infinity)
+            VStack(spacing: 1) { Text("期末資產"); Text("（含原資產與新增投入）").skinFont(.body(10)).skinForeground(\.sub) }.frame(maxWidth: .infinity)
         }
-        .font(.caption.bold()).foregroundStyle(Palette.ink).padding(.vertical, 8)
-        .background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 12))
+        .skinFont(.title(12)).skinForeground(\.ink).multilineTextAlignment(.center).padding(.vertical, 8)
     }
     private func resultRow(years: Int, invested: Double, end: Double, selected: Bool) -> some View {
         HStack {
@@ -416,28 +517,14 @@ struct ComboResultView: View {
             Text(money(invested)).frame(maxWidth: .infinity)
             Text(money(end)).frame(maxWidth: .infinity)
         }
-        .font(selected ? Font.headline : Font.subheadline.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-        .foregroundStyle(selected ? Color.white : Palette.ink)
+        .skinFont(.title(selected ? 16 : 14)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+        .foregroundStyle(selected ? skin.onFill(skin.colors.accent) : skin.color(\.ink))
         .padding(.vertical, 11)
-        .background(selected ? AnyShapeStyle(Palette.hero) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 14))
+        .background(RoundedRectangle(cornerRadius: 10).fill(selected ? skin.color(\.accent) : Color.clear))
         .accessibilityElement(children: .combine)
     }
-    private func scenarioChip(_ item: ComboScenario, current: ComboScenario, settings: ComboSettings) -> some View {
-        let on = item == current
-        let crowned = ComboGate.crowned(item, member: membership.has(.scenarios))
-        return Button { scenario = item } label: {
-            VStack(spacing: 2) {
-                ScenarioName(item: item, crowned: crowned)
-                if item != .stress { Text(scenarioLabel(settings, item)).font(.caption2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6) }
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 9)
-            .foregroundStyle(on && item == .base ? Color.white : item.color)
-            .background(on && item == .base ? AnyShapeStyle(Palette.hero) : AnyShapeStyle(item.color.opacity(0.1)), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on && item != .base ? item.color : Color.clear, lineWidth: 1.5))
-        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-            .accessibilityValue(crowned ? ComboGate.memberOnly : "")
-    }
     private func bullet(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) { Text("•"); Text(text).fixedSize(horizontal: false, vertical: true) }.font(.caption).foregroundStyle(Palette.ink)
+        HStack(alignment: .firstTextBaseline, spacing: 6) { Text("•"); Text(text).fixedSize(horizontal: false, vertical: true) }
+            .skinFont(.body(12)).skinForeground(\.ink)
     }
 }

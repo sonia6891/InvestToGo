@@ -28,12 +28,68 @@ enum DexSeries: String, CaseIterable {
         return broadMarketWords.contains { name.contains($0) } && !sliceWords.contains { name.contains($0) }
     }
 
-    /// The bundled catalogue's codes per series: what 收齊 a series means for its achievement. Empty when the
-    /// catalogue is not bundled (the widget).
-    static let bundledCodes: [DexSeries: Set<String>] = {
-        let funds = CatalogSnapshot.bundled()?.funds ?? []
-        return Dictionary(grouping: funds, by: { DexSeries.of($0) }).mapValues { Set($0.map(\.id)) }
+    /// The bundled catalogue's funds, one per code. Empty when the catalogue is not bundled (the widget).
+    static let bundledFunds: [Fund] = {
+        var seen = Set<String>()
+        return (CatalogSnapshot.bundled()?.funds ?? []).filter { seen.insert($0.id).inserted }
     }()
+
+    /// The bundled catalogue's codes per series: the series achievements' fixed `goal`, shown until the live
+    /// catalogue is handed over (`useListing`). Empty when the catalogue is not bundled (the widget).
+    static let bundledCodes: [DexSeries: Set<String>] = {
+        Dictionary(grouping: DexSeries.bundledFunds, by: { DexSeries.of($0) }).mapValues { Set($0.map(\.id)) }
+    }()
+
+    /// The bundled catalogue's series by code: where a collected card that the live catalogue no longer lists sits.
+    static let bundledSeries: [String: DexSeries] = DexSeries.codes(DexSeries.bundledFunds)
+
+    /// Series by code for `funds`; a code listed twice keeps its first entry.
+    static func codes(_ funds: [Fund]) -> [String: DexSeries] {
+        var out: [String: DexSeries] = [:]
+        for fund in funds where out[fund.id] == nil { out[fund.id] = DexSeries.of(fund) }
+        return out
+    }
+
+    // One definition of what a series holds, shared by the dex book and the series achievements (DEX-SERIES-GOAL):
+    // the funds listed now, plus every collected card the listing has dropped (the book keeps it, marked 已下市).
+    // Counting the bundled catalogue instead made a delisted fund an impossible goal, and a new listing a slot that
+    // never counted. The listing is the live catalogue the app shows, handed over with `useListing`; until then, and
+    // where there is none (tests, the widget), the bundled one.
+    private static let listingLock = NSLock()
+    private static var liveListing: [String: DexSeries]? = nil
+
+    /// The series of every fund listed now.
+    static var listing: [String: DexSeries] {
+        listingLock.lock()
+        defer { listingLock.unlock() }
+        return liveListing ?? DexSeries.bundledSeries
+    }
+
+    /// The codes listed now.
+    static var listedCodes: Set<String> { Set(listing.keys) }
+
+    /// The app hands over the catalogue its dex book shows, at launch and whenever the catalogue is replaced. An
+    /// empty list is ignored: a catalogue that failed to load must not empty every series.
+    static func useListing(_ funds: [Fund]) {
+        guard !funds.isEmpty else { return }
+        let next = codes(funds)
+        listingLock.lock()
+        liveListing = next
+        listingLock.unlock()
+    }
+
+    /// The codes of series `s`: those `funds` lists, plus collected codes it no longer lists, placed by the bundled
+    /// catalogue's series (a card neither the listing nor the bundled catalogue knows has no series to sit in).
+    static func members(_ s: DexSeries, funds: [Fund], collected: [String: Date]) -> Set<String> {
+        members(s, listing: codes(funds), collected: collected)
+    }
+
+    /// The same from a listing of series by code (`DexSeries.listing` for the current one).
+    static func members(_ s: DexSeries, listing: [String: DexSeries], collected: [String: Date]) -> Set<String> {
+        var out = Set(listing.filter { $0.value == s }.keys)
+        for code in collected.keys where listing[code] == nil && DexSeries.bundledSeries[code] == s { out.insert(code) }
+        return out
+    }
 }
 
 /// The 規模, 殖利率 and 波動 facts of every ETF from one day's official open data (Scripts/build_dex_facts.py), so each
@@ -141,15 +197,29 @@ extension GameState {
         let month = YearMonth(now)
         let earlier = collected.values.filter { YearMonth($0) == month }.count
         collected[symbol] = now
+        // The week's new-card training points, paid even when the month's card experience is used up (§A.11).
+        earnTraining(Training.key(.newcard, Training.weekKey(now)), Training.Source.newcard.points)
         guard earlier < GameRules.dexXPPerMonth else { return [] }
         award(.firstDexCard, at: now)
         return [.firstDexCard]
     }
 
-    /// Funds of series `s` in `funds` vs how many of them are collected.
+    /// Series `s` as the book `funds` shows it: its members (listed, plus collected cards no longer listed) and how
+    /// many of them are collected. The same membership the series achievement counts.
     func seriesProgress(_ s: DexSeries, funds: [Fund]) -> (got: Int, total: Int) {
-        let inSeries = funds.filter { DexSeries.of($0) == s }
-        return (inSeries.filter { collected[$0.id] != nil }.count, inSeries.count)
+        let members = DexSeries.members(s, funds: funds, collected: collected)
+        return (members.filter { collected[$0] != nil }.count, members.count)
+    }
+
+    /// The codes series `s` holds for this player now: listed in the current catalogue, plus collected cards it no
+    /// longer lists. The series achievement's goal.
+    func seriesMembers(_ s: DexSeries) -> Set<String> {
+        DexSeries.members(s, listing: DexSeries.listing, collected: collected)
+    }
+
+    /// Members of series `s` collected: the series achievement's progress, always reachable.
+    func seriesCollected(_ s: DexSeries) -> Int {
+        seriesMembers(s).filter { collected[$0] != nil }.count
     }
 
     /// Cards of the bundled catalogue's series `s` collected (the series achievements count these).

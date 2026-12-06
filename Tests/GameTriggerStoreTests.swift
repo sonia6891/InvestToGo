@@ -22,11 +22,11 @@ final class GameTriggerStoreTests: XCTestCase {
         XCTAssertEqual(game(s).dcaMonths, [YearMonth(Date())])
         XCTAssertFalse(game(s).isNewbie, "The lobby leaves the newbie state")
         XCTAssertTrue(game(s).isDone(Quests.dcaLogged, in: YearMonth(Date())), "本月定投一次 is ticked")
-        XCTAssertEqual(game(s).xp, 140, "+100 DCA, +40 quest")
+        XCTAssertEqual(game(s).xp, 180, "+100 DCA, +40 本月定投一次, +40 設定第一筆定投 (the newbie's first buy)")
         XCTAssertEqual(store().data.game?.dcaMonths.count, 1, "Saved with the holding")
         h.shares = 2000
         try s.save(h, logBuy: true)
-        XCTAssertEqual(game(s).xp, 140, "Editing a holding earns nothing")
+        XCTAssertEqual(game(s).xp, 180, "Editing a holding earns nothing")
     }
 
     @MainActor func testHoldingSavedWithoutLogBuyEarnsNothing() throws {
@@ -178,10 +178,10 @@ final class GameTriggerStoreTests: XCTestCase {
         XCTAssertEqual(skins.skin.id, "stitch")
     }
 
-    @MainActor func testOnlyThePocketPlanIsSold() {
-        XCTAssertEqual(MembershipProducts.sold, [MembershipProducts.pocketMonthly])
+    @MainActor func testBothPaidPlansAreSold() {
+        XCTAssertEqual(MembershipProducts.sold, [MembershipProducts.pocketMonthly, MembershipProducts.aiMonthly])
         XCTAssertTrue(MembershipProducts.all.contains(MembershipProducts.aiMonthly), "An AI purchase already held still counts")
-        XCTAssertTrue(MemberView.Plan.ai.comingSoon)
+        XCTAssertFalse(MemberView.Plan.ai.comingSoon, "會員＋AI is on sale: its tools are in the app")
         XCTAssertNil(MemberView.Plan.allCases.first { $0.detail.contains("無限") || $0.detail.contains("1 個") }, "No unenforced limits or absent features")
         XCTAssertEqual(MemberView.privacy.absoluteString, "https://investtogo.pocketjoystudio.com/privacy/")
     }

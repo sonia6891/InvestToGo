@@ -180,6 +180,7 @@ enum BacktestForm {
 /// 回測 (spec 5.6, 口袋會員): 1–3 ETFs bought every month from N years ago, on real past prices.
 struct BacktestView: View {
     @EnvironmentObject private var store: PortfolioStore
+    @Environment(\.skin) private var skin
     @StateObject private var model = BacktestModel()
     /// The last inputs. Codes and their percentages are comma-separated lists of the same length.
     @AppStorage(BacktestSettings.symbolsKey) private var savedSymbols = "0050"
@@ -238,16 +239,16 @@ struct BacktestView: View {
 
     var body: some View {
         Page {
+            ToolPageHeader(code: "BACKTEST", title: "回測", subtitle: "如果幾年前就開始每月投入")
             MemberLock(.backtest) { form } preview: { preview }
             VStack(alignment: .leading, spacing: 4) {
                 Text("過去績效不代表未來。")
                 Text("情境試算，不是預測或保證。")
                 Text("每月第一個交易日以收盤價買入，不含手續費與稅。")
             }
-            .font(.caption).foregroundStyle(Palette.muted)
+            .skinFont(.body(11)).foregroundStyle(skin.color(\.sub))
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("回測").font(.headline).foregroundStyle(Palette.ink); Text("如果幾年前就開始每月投入").font(.caption2).foregroundStyle(Palette.muted) } } }
+        .navigationTitle("回測").navigationBarTitleDisplayMode(.inline)
         .onAppear { if years != span { years = span } }
         .onDisappear { model.cancel() }
         // Works out the wait from what is already on the phone; again when the codes or span change or a run ends.
@@ -261,96 +262,115 @@ struct BacktestView: View {
     // MARK: Form
 
     @ViewBuilder private var form: some View {
-        Card {
-            Text("回測標的（1–3 檔，比例合計 100%）").font(.caption).foregroundStyle(Palette.muted)
+        SkinSection("回測標的", subtitle: "1–3 檔，比例合計 100%") {
             ForEach(Array(symbols.enumerated()), id: \.element) { i, code in
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(code).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Palette.ink)
-                        Text(store.name(for: code)).font(.caption).foregroundStyle(Palette.muted).lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    UnitField(placeholder: "比例", text: weight(i), unit: "%", identifier: "backtest-weight-\(code)")
-                        .frame(width: 84)
-                        .padding(.horizontal, 10).padding(.vertical, 10)
-                        .background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 12))
-                    if symbols.count > 1 {
-                        Button { setSymbols(symbols.filter { $0 != code }) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.muted) }
-                            .buttonStyle(.plain).frame(minWidth: 44, minHeight: 44).accessibilityLabel("移除 \(code)")
-                    }
-                }
-                .padding(.top, 10)
+                if i > 0 { SkinDivider(seed: UInt64(i)) }
+                legRow(i, code)
             }
-            if symbols.count < 3 {
-                if !candidates.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(candidates, id: \.self) { code in
-                                Button { add(code) } label: {
-                                    Text("＋ \(code)").font(.caption.bold()).monospacedDigit().foregroundStyle(Palette.blue)
-                                        .padding(.horizontal, 10).padding(.vertical, 8)
-                                        .background(Palette.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                                }
-                                .buttonStyle(.plain).accessibilityLabel("加入 \(code)")
-                            }
-                        }
-                    }
-                    .padding(.top, 12)
-                }
-                HStack(spacing: 10) {
-                    TextField("輸入代號，例如 0056", text: $codeText)
-                        .textInputAutocapitalization(.characters).autocorrectionDisabled().monospacedDigit()
-                        .padding(.horizontal, 10).padding(.vertical, 10)
-                        .background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityIdentifier("backtest-code")
-                    Button("加入") { add(codeText) }.buttonStyle(.bordered).accessibilityIdentifier("backtest-add")
-                }
-                .padding(.top, 12)
+            if symbols.count < 3 { adder }
+            if let formError {
+                Text(formError).skinFont(.body(12)).foregroundStyle(skin.color(\.up)).padding(.vertical, 6)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            if let formError { Text(formError).font(.caption).foregroundStyle(Palette.red).padding(.top, 6) }
         }
-        Card {
-            FieldRow(title: "每月投入", bar: true) { UnitField(placeholder: "每月", text: $monthlyText, unit: "元", identifier: "backtest-monthly") }
-            Text("起始").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).padding(.top, 10)
-            Picker("起始", selection: $years) {
-                ForEach(Self.spans, id: \.self) { Text("\($0) 年前").tag($0) }
+        SkinSection("怎麼買") {
+            SkinFormRow("每月投入") {
+                SkinField("每月", text: $monthlyText, unit: "元", keyboard: .decimalPad, identifier: "backtest-monthly").frame(maxWidth: 180)
             }
-            .pickerStyle(.segmented).padding(.top, 6).accessibilityIdentifier("backtest-years")
-            if let estimateLine {
-                Text(estimateLine).font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 6).accessibilityIdentifier("backtest-estimate")
-            }
-            Toggle("配息再投入", isOn: $reinvest).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).padding(.top, 12)
-            Text(reinvest ? "配息在除息日以收盤價買回。" : "配息領現金，計入期末市值。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 2)
-        }
-        if model.running {
-            Card {
-                ProgressView(value: model.progress)
-                Text("下載歷史資料 \(Int(model.progress * 100))%").font(.subheadline.bold()).monospacedDigit().foregroundStyle(Palette.ink).padding(.top, 10)
+            SkinDivider(seed: 7)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("起始").skinFont(.body(15)).foregroundStyle(skin.color(\.ink))
+                // Each span is found by its words (「5 年前」), as the system's segments were.
+                SkinSegmented(Self.spans, selection: $years, look: .plain, title: { "\($0) 年前" })
                 if let estimateLine {
-                    Text(estimateLine).font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                    Text(estimateLine).skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("backtest-estimate")
                 }
-                if !model.fromFugle {
-                    Text("年數越長、檔數越多就越久：每個月份要向交易所要一次資料，每次間隔 2 秒；下載過的月份會留在手機裡。")
-                        .font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
-                }
-                Button("取消") { model.cancel() }.buttonStyle(.bordered).padding(.top, 10).accessibilityIdentifier("backtest-cancel")
             }
-        } else {
+            .padding(.vertical, 8)
+            SkinDivider(seed: 8)
+            Toggle("配息再投入", isOn: $reinvest).toggleStyle(.skin)
+            Text(reinvest ? "配息在除息日以收盤價買回。" : "配息領現金，計入期末市值。")
+                .skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).padding(.bottom, 6)
+        }
+        if model.running { progressCard } else {
             Button { start() } label: { PrimaryButtonLabel(title: "開始回測", icon: "clock.arrow.circlepath") }
                 .buttonStyle(.plain).disabled(input == nil).opacity(input == nil ? 0.5 : 1)
                 .accessibilityIdentifier("backtest-run")
             if input == nil {
-                Text("請選 1–3 檔，比例合計 100%，並輸入每月投入金額。").font(.caption).foregroundStyle(Palette.red)
+                Text("請選 1–3 檔，比例合計 100%，並輸入每月投入金額。").skinFont(.body(12)).foregroundStyle(skin.color(\.up))
             }
         }
         if let error = model.error { LoadFailed(message: error, retry: { start() }, lastUpdated: nil) }
         if let notFound = model.notFound {
-            Card { Text(notFound).font(.subheadline).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
+            SkinCard { Text(notFound).skinFont(.body(14)).foregroundStyle(skin.color(\.up)).fixedSize(horizontal: false, vertical: true) }
         }
         if let result = model.result { resultCard(result) }
-        Text(sourceLine).font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+        Text(sourceLine).skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("backtest-source")
+    }
+
+    /// One picked code: its name, its percentage, and 移除 while there is more than one.
+    private func legRow(_ i: Int, _ code: String) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(code).skinFont(.mono(15)).foregroundStyle(skin.color(\.ink))
+                Text(store.name(for: code)).skinFont(.body(12)).foregroundStyle(skin.color(\.sub)).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            SkinField("比例", text: weight(i), unit: "%", keyboard: .decimalPad, identifier: "backtest-weight-\(code)")
+                .frame(width: 110)
+            if symbols.count > 1 {
+                Button { setSymbols(symbols.filter { $0 != code }) } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(skin.color(\.sub))
+                }
+                .buttonStyle(.plain).frame(minWidth: 44, minHeight: 44).accessibilityLabel("移除 \(code)")
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    /// Adding a code: the person's own ETFs as chips, or one typed in.
+    @ViewBuilder private var adder: some View {
+        if !candidates.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(candidates, id: \.self) { code in
+                        SkinChip("＋ \(code)", selected: false) { add(code) }.accessibilityLabel("加入 \(code)")
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .padding(.top, 8)
+        }
+        HStack(spacing: 10) {
+            SkinField("輸入代號，例如 0056", text: $codeText, identifier: "backtest-code")
+                .textInputAutocapitalization(.characters).autocorrectionDisabled()
+            Button { add(codeText) } label: { Text("加入") }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: 5))
+                .accessibilityIdentifier("backtest-add")
+        }
+        .padding(.vertical, 8)
+    }
+
+    private var progressCard: some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 6) {
+                SkinBar(value: model.progress, label: "下載進度")
+                Text("下載歷史資料 \(Int(model.progress * 100))%").skinFont(.title(14)).monospacedDigit().foregroundStyle(skin.color(\.ink))
+                if let estimateLine {
+                    Text(estimateLine).skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
+                }
+                if !model.fromFugle {
+                    Text("年數越長、檔數越多就越久：每個月份要向交易所要一次資料，每次間隔 2 秒；下載過的月份會留在手機裡。")
+                        .skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
+                }
+                Button { model.cancel() } label: { Text("取消") }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: 6))
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("backtest-cancel")
+            }
+        }
     }
 
     private var sourceLine: String {
@@ -410,34 +430,36 @@ struct BacktestView: View {
 
     @ViewBuilder private func resultCard(_ result: BacktestResult) -> some View {
         let notes = result.notes + (model.fromFugle ? ["富果還原價已把配息算進價格，結果等同配息再投入"] : [])
-        Card {
-            if result.invested <= 0 || result.curve.isEmpty {
-                Text("沒有取得可用的歷史資料，這次沒有結果。").font(.subheadline).foregroundStyle(Palette.muted)
-            } else {
-                Text("期末市值").font(.caption).foregroundStyle(Palette.muted)
-                Text("\(money(result.endValue)) 元").font(.title.bold()).monospacedDigit().foregroundStyle(Palette.ink)
-                    .minimumScaleFactor(0.6).lineLimit(1).accessibilityIdentifier("backtest-end-value")
-                if let first = result.curve.first, let last = result.curve.last {
-                    Text("\(first.month.key) 到 \(last.month.key)").font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
+        SkinCard {
+            VStack(alignment: .leading, spacing: 0) {
+                if result.invested <= 0 || result.curve.isEmpty {
+                    Text("沒有取得可用的歷史資料，這次沒有結果。").skinFont(.body(14)).foregroundStyle(skin.color(\.sub))
+                } else {
+                    Text("期末市值").skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
+                    Text("\(money(result.endValue)) 元").skinFont(.big(32)).foregroundStyle(skin.color(\.ink))
+                        .minimumScaleFactor(0.6).lineLimit(1).accessibilityIdentifier("backtest-end-value")
+                    if let first = result.curve.first, let last = result.curve.last {
+                        Text("\(first.month.key) 到 \(last.month.key)").skinFont(.mono(11)).foregroundStyle(skin.color(\.sub))
+                    }
+                    row("投入總額", "\(money(result.invested)) 元")
+                    row("累計領息", model.fromFugle ? "已含在還原價" : "\(money(result.dividends)) 元")
+                    if let xirr = result.xirr { row("年化報酬", percentText(xirr * 100)) } else { row("年化報酬", "年化報酬不適用") }
+                    row("最大回落", "\(decimal(result.maxDrawdown * 100))%")
+                    chart(result)
+                    Text("實線：市值　虛線：投入總額").skinFont(.body(10)).foregroundStyle(skin.color(\.sub)).padding(.top, 4)
                 }
-                row("投入總額", "\(money(result.invested)) 元")
-                row("累計領息", model.fromFugle ? "已含在還原價" : "\(money(result.dividends)) 元")
-                if let xirr = result.xirr { row("年化報酬", percentText(xirr * 100)) } else { row("年化報酬", "年化報酬不適用") }
-                row("最大回落", "\(decimal(result.maxDrawdown * 100))%")
-                chart(result)
-                Text("實線：市值　虛線：投入總額").font(.caption2).foregroundStyle(Palette.muted).padding(.top, 4)
-            }
-            ForEach(notes, id: \.self) { note in
-                Text("・\(note)").font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                ForEach(notes, id: \.self) { note in
+                    Text("・\(note)").skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                }
             }
         }
     }
 
     private func row(_ title: String, _ value: String) -> some View {
         HStack {
-            Text(title).font(.subheadline).foregroundStyle(Palette.muted)
+            Text(title).skinFont(.body(14)).foregroundStyle(skin.color(\.sub))
             Spacer()
-            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.ink)
+            Text(value).skinFont(.mono(14)).foregroundStyle(skin.color(\.ink))
         }
         .padding(.top, 10)
     }
@@ -448,13 +470,14 @@ struct BacktestView: View {
             let date = GameRules.taipei.date(from: DateComponents(year: point.month.year, month: point.month.month, day: 1)) ?? Date()
             points.append(CurvePoint(id: i, date: date, invested: point.invested, value: point.value))
         }
+        let accent = skin.color(\.accent)
         return Chart(points) { point in
             AreaMark(x: .value("月份", point.date), y: .value("市值", point.value))
-                .foregroundStyle(LinearGradient(colors: [Palette.blue.opacity(0.25), Palette.blue.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                .foregroundStyle(LinearGradient(colors: [accent.opacity(0.25), accent.opacity(0.02)], startPoint: .top, endPoint: .bottom))
             LineMark(x: .value("月份", point.date), y: .value("金額", point.value), series: .value("系列", "市值"))
-                .foregroundStyle(Palette.blue)
+                .foregroundStyle(accent)
             LineMark(x: .value("月份", point.date), y: .value("金額", point.invested), series: .value("系列", "投入總額"))
-                .foregroundStyle(Palette.muted)
+                .foregroundStyle(skin.color(\.sub))
                 .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
         }
         .frame(height: 160).padding(.top, 12)
@@ -464,11 +487,13 @@ struct BacktestView: View {
     // MARK: Locked preview
 
     private var preview: some View {
-        Card {
-            Text("期末市值").font(.caption).foregroundStyle(Palette.muted)
-            Text("812,340 元").font(.title.bold()).foregroundStyle(Palette.ink)
-            ForEach([("投入總額", "600,000 元"), ("累計領息", "41,280 元"), ("年化報酬", "+11.8%"), ("最大回落", "23.4%")], id: \.0) { item in
-                row(item.0, item.1)
+        SkinCard {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("期末市值").skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
+                Text("812,340 元").skinFont(.big(32)).foregroundStyle(skin.color(\.ink))
+                ForEach([("投入總額", "600,000 元"), ("累計領息", "41,280 元"), ("年化報酬", "+11.8%"), ("最大回落", "23.4%")], id: \.0) { item in
+                    row(item.0, item.1)
+                }
             }
         }
     }

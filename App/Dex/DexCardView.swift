@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// ETF 圖鑑卡 (spec 5.6): the collectible card (`DexCard`); under it the series' collection progress, 「PK 比一比」 and 「加入口袋」.
+/// ETF 圖鑑卡 (spec 5.6): the collectible card (`DexCard`); under it the series' collection progress, 「PK 比一比」 and 「加入口袋」,
+/// and for a collected card 「拿去對戰」 and 「訓練」.
 /// Swiping left or right (or the ‹ › buttons) moves through the collected cards; with Reduce Motion cards fade.
 struct DexCardView: View {
     let symbol: String
@@ -26,7 +27,8 @@ struct DexCardView: View {
             ZStack {
                 if let ranking {
                     DexCard(fund: fund, facts: ranking.facts, among: ranking.funds,
-                            held: store.data.holdings.contains { $0.symbol == fund.id })
+                            held: store.data.holdings.contains { $0.symbol == fund.id },
+                            cosmeticFrame: CardFrameLook(store.data.game ?? GameState()))
                         .id(current)
                         .transition(transition)
                 }
@@ -57,6 +59,8 @@ struct DexCardView: View {
                     .buttonStyle(SkinButtonStyle(primary: true, horizontal: 24, seed: SkinSeed.of("加入口袋")))
             }
             .frame(maxWidth: .infinity)
+            // 「拿去對戰」 and 「訓練」, for a collected card only (contract 2026-12-06 §C.5).
+            DexBattleButtons(code: current)
             Text(Self.footnote(DexSnapshot.bundled))
                 .skinFont(.body(11)).skinForeground(\.sub)
                 .accessibilityIdentifier("dex-footnote")
@@ -112,6 +116,8 @@ struct DexCardView: View {
 /// on a dark plate at its foot; five block bars in the series' colour; the 特技 box; the collection line. Each series
 /// has its own colour, like a card game's element. The rim and body follow the skin's own card (rounded, pixel block,
 /// stitched paper, hand-drawn sheet). A fund the user holds is a foil card: a gold rim and a light that sweeps the picture.
+/// A frame bought in 金幣商店 (`cosmeticFrame`) is a band outside that rim (`CardFrameMat`): the rim, gold or the
+/// series' colour, and the foil light stay as they are, so a frame never hides that a fund is held.
 struct DexCard: View {
     let fund: Fund
     let facts: DexFacts
@@ -120,6 +126,8 @@ struct DexCard: View {
     var art: CGFloat = 200
     /// The user holds this fund.
     var held = false
+    /// The card frame worn from 金幣商店; nil for the plain card.
+    var cosmeticFrame: CardFrameLook? = nil
     @Environment(\.skin) private var skin
 
     var body: some View {
@@ -149,7 +157,8 @@ struct DexCard: View {
         }
         .foregroundStyle(text)
         .padding(12)
-        framed(content, hue: hue)
+        // The bought frame goes outside the rim; the sketch band follows the card's own wobble (the same seed).
+        framed(content, hue: hue).cardFrame(cosmeticFrame, seed: SkinSeed.of(fund.id))
     }
 
     // MARK: Parts

@@ -27,6 +27,10 @@ enum DCAReminderPlan {
     /// Ids of the old repeating reminders, removed when the one-shot schedule takes over.
     static let legacyIDs = ["dca-reminder", "dca-reminder-eve"]
 
+    /// One month's two reminders (the debit day and the day before), e.g. for "2026-12". Once the month is logged
+    /// both are taken out of the notification centre too, so an old one cannot be tapped into a second buy.
+    static func ids(month: String) -> [String] { ["\(prefix)-\(month)", "\(prefix)-eve-\(month)"] }
+
     static func requests(_ inputs: DCAReminderInputs, now: Date, calendar: Calendar = GameRules.taipei) -> [DCAReminderRequest] {
         let current = YearMonth(now, calendar: calendar)
         // A debit day past the month's end (e.g. 31 in February) falls on its last day.
@@ -42,7 +46,10 @@ enum DCAReminderPlan {
 
         let known = inputs.amount != nil && inputs.symbol != nil
         let amount = inputs.amount.map(QuickDCA.amountText) ?? ""
+        // Only the debit day's reminder opens 記一筆: the one the day before would open it dated a day early
+        // (QUICKDCA-FOLLOWUPS M2), so its tap just opens the app.
         let route = ["route": "quickDCA"]
+        let eveInfo: [String: String] = [:]
         let dayTitle: String, dayBody: String, eveTitle = "定期定額提醒", eveBody: String
         if known && inputs.showAmount {
             dayTitle = "今天扣款日"
@@ -66,7 +73,7 @@ enum DCAReminderPlan {
                     out.append(DCAReminderRequest(id: "\(prefix)-\(month.key)", fire: fire, title: dayTitle, body: dayBody, userInfo: route))
                 }
                 if inputs.dayBefore, let eve = calendar.date(byAdding: .day, value: -1, to: fire), eve > now {
-                    out.append(DCAReminderRequest(id: "\(prefix)-eve-\(month.key)", fire: eve, title: eveTitle, body: eveBody, userInfo: route))
+                    out.append(DCAReminderRequest(id: "\(prefix)-eve-\(month.key)", fire: eve, title: eveTitle, body: eveBody, userInfo: eveInfo))
                 }
             }
             month = month.next()

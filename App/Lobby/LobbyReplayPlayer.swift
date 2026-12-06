@@ -53,6 +53,9 @@ struct LobbyReplayPlan: Equatable {
     var fillsToLevelUp: Bool
     /// When the replay is over (LEVEL×UP, if any, starts here).
     var total: Double
+    /// When 「+N 訓練點」 floats (battle training earned elsewhere, contract §D.4): with 「+N XP」 when the bar moves,
+    /// on its own after the coins otherwise; nil when no training point was earned.
+    var trainingAt: Double? = nil
 
     static let ticksAtMost = 0.6, tickGapAtMost = 0.22
     static let flight = 0.5, coinSettle = 0.12
@@ -69,12 +72,15 @@ struct LobbyReplayPlan: Equatable {
         var coinsAt: Double?
         if replay.coinsTo > replay.coinsFrom { coinsAt = t; t += flight + coinSettle }
         var barAt: Double?
+        var trainingAt: Double?
+        if replay.trainingGained > 0, !(replay.xpTo > replay.xpFrom || replay.crossesLevel) { trainingAt = t; t += float }
         if replay.xpTo > replay.xpFrom || replay.crossesLevel {
             barAt = t
-            t += replay.crossesLevel ? bar + flash : max(bar, replay.xpTo > replay.xpFrom ? float : 0)
+            if replay.trainingGained > 0 { trainingAt = t }
+            t += replay.crossesLevel ? bar + flash : max(bar, float)
         }
         return LobbyReplayPlan(lead: lead, ticks: ticks, tickGap: gap, coinsAt: coinsAt, barAt: barAt,
-                               fillsToLevelUp: replay.crossesLevel, total: t)
+                               fillsToLevelUp: replay.crossesLevel, total: t, trainingAt: trainingAt)
     }
 }
 
@@ -102,6 +108,8 @@ struct XPFloat: Equatable {
     /// The coins have been flying since then.
     @Published private(set) var flight: Date?
     @Published private(set) var xpFloat: XPFloat?
+    /// 「+N 訓練點」 floating under 「+N XP」 (the amount is training points, not experience).
+    @Published private(set) var trainingFloat: XPFloat?
     /// The quest whose tick is popping.
     @Published private(set) var popping: String?
     /// Plays each quest's confetti once per change.
@@ -142,7 +150,7 @@ struct XPFloat: Equatable {
     func cancel() {
         task?.cancel(); task = nil
         awaitingCover = false; coverShown = false
-        guard playing || display != nil || flight != nil || xpFloat != nil else { return }
+        guard playing || display != nil || flight != nil || xpFloat != nil || trainingFloat != nil else { return }
         finish()
     }
 
@@ -185,9 +193,15 @@ struct XPFloat: Equatable {
             guard await pause(LobbyReplayPlan.coinSettle) else { return }
             flight = nil
         }
-        // 2–3. 「+N XP」 floats while the bar moves; 4. full: a flash, then LEVEL×UP.
+        // Training points with nothing else to show: 「+N 訓練點」 floats on its own.
+        if plan.barAt == nil, plan.trainingAt != nil {
+            trainingFloat = XPFloat(amount: replay.trainingGained, start: Date())
+            guard await pause(LobbyReplayPlan.float) else { return }
+        }
+        // 2–3. 「+N XP」 (and 「+N 訓練點」) floats while the bar moves; 4. full: a flash, then LEVEL×UP.
         if plan.barAt != nil {
             if replay.xpTo > replay.xpFrom { xpFloat = XPFloat(amount: replay.xpTo - replay.xpFrom, start: Date()) }
+            if plan.trainingAt != nil { trainingFloat = XPFloat(amount: replay.trainingGained, start: Date()) }
             let target = plan.fillsToLevelUp ? 1 : Self.fraction(xp: replay.xpTo)
             change(motion.stepped ? .linear(duration: LobbyReplayPlan.bar) : .easeOut(duration: LobbyReplayPlan.bar)) { $0.fraction = target }
             guard await pause(LobbyReplayPlan.bar) else { return }
@@ -216,7 +230,7 @@ struct XPFloat: Equatable {
         guard let grown, display != nil else { finish(); return }
         change(nil) { $0.level = grown.level; $0.fraction = 0 }
         var still = Transaction(); still.disablesAnimations = true
-        withTransaction(still) { xpFloat = nil; flashing = false }
+        withTransaction(still) { xpFloat = nil; trainingFloat = nil; flashing = false }
         // On the next turn, so the growth is a fresh animated change.
         guard await pause(0.02) else { return }
         change(.easeOut(duration: LobbyReplayPlan.bar)) { $0.fraction = grown.fraction }
@@ -239,7 +253,7 @@ struct XPFloat: Equatable {
     private func finish() {
         var still = Transaction(); still.disablesAnimations = true
         withTransaction(still) {
-            display = nil; flight = nil; xpFloat = nil; popping = nil; flashing = false; playing = false
+            display = nil; flight = nil; xpFloat = nil; trainingFloat = nil; popping = nil; flashing = false; playing = false
         }
     }
 
@@ -278,6 +292,29 @@ struct ReplayCoinFlight: View {
                     context.stroke(shape, with: .color(rim), lineWidth: 1.5)
                 }
             }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 「+N 訓練點」 rising under 「+N XP」 and fading, the same way (contract §D.4).
+struct ReplayTrainingFloat: View {
+    let float: XPFloat
+    let at: CGPoint
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        let motion = SkinMotion.of(skin)
+        TimelineView(.animation) { timeline in
+            let p = min(max(motion.clock(timeline.date.timeIntervalSince(float.start)) / LobbyReplayPlan.float, 0), 1)
+            Text("+\(float.amount) 訓練點")
+                .skinFont(.mono(12))
+                .foregroundStyle(skin.color(\.sub))
+                .fixedSize()
+                .scaleEffect(CGFloat(0.8 + 0.2 * min(p / 0.2, 1)))
+                .opacity(min(p / 0.15, 1) * (p > 0.7 ? (1 - p) / 0.3 : 1))
+                .position(x: at.x, y: at.y - 16 * CGFloat(p))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

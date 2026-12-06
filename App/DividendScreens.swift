@@ -10,23 +10,45 @@ func officialSummary(_ event: OfficialDistribution, separator: String = "・") -
     return "\(ex) 除息\(pay)\(separator)\(amount)"
 }
 private func verb(_ item: Dividend) -> String { item.status == .paid ? "入帳" : (item.status == .announced ? "發放" : "預估") }
-/// Accent-bar row used by the dividend lists.
+/// The skin colour a dividend status is tagged in: received in the accent, announced in ink, estimated quieter. Never
+/// the up / down colours, which mean gains and losses.
+func dividendStatusTone(_ status: DividendStatus) -> KeyPath<SkinColors, UInt32> {
+    switch status {
+    case .paid: return \SkinColors.accent
+    case .announced: return \SkinColors.ink
+    case .estimated: return \SkinColors.sub
+    }
+}
+/// "2026年11月配息".
+private func dividendMonthTitle(_ date: Date) -> String {
+    "\(String(Calendar.current.component(.year, from: date)))年\(Calendar.current.component(.month, from: date))月配息"
+}
+/// A dividend record as a row of the lists (配息紀錄, 近期配息, 年度配息統計): code and name, the day and what
+/// happened, its status as the skin's tag and the amount, on the skin's card.
 struct DividendAccentRow: View {
     @EnvironmentObject var store: PortfolioStore
+    @Environment(\.skin) private var skin
     let item: Dividend
     var hidden = false
     var body: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) { Text(item.symbol).font(.subheadline.bold()); Text(store.name(for: item.symbol)).font(.subheadline.bold()).lineLimit(1) }.foregroundStyle(Palette.ink)
-                Text("\(ymdText(item.date)) \(verb(item))").font(.caption).foregroundStyle(Palette.muted)
+                HStack(spacing: 6) {
+                    Text(item.symbol).skinFont(.title(14))
+                    Text(store.name(for: item.symbol)).skinFont(.body(13)).lineLimit(1)
+                }
+                .skinForeground(\.ink)
+                Text("\(ymdText(item.date)) \(verb(item))").skinFont(.body(11)).skinForeground(\.sub)
             }
             Spacer(minLength: 4)
-            StatusPill(status: item.status)
-            Text("\(shown(money(item.amount), hidden: hidden)) 元").font(.subheadline.bold()).monospacedDigit().foregroundStyle(Palette.ink).lineLimit(1)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.muted)
+            SkinTag(item.status.rawValue, tint: skin.color(dividendStatusTone(item.status)))
+            Text("\(shown(money(item.amount), hidden: hidden)) 元").skinFont(.mono(13)).skinForeground(\.ink).lineLimit(1)
+            Text("›").skinFont(.mono(14)).skinForeground(\.sub).accessibilityHidden(true)
         }
-        .accentRow(Palette.status(item.status))
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(minHeight: 44)
+        .skinCardSurface()
+        .contentShape(Rectangle())
     }
 }
 
@@ -96,14 +118,16 @@ struct UpcomingDividend: Identifiable, Equatable {
 }
 
 /// 配息 (spec 5.8): the skin's coin pile, this year's received total in the big face with a tag (how many times, and
-/// against last year), twelve month checks (this month underlined), the coming ex-dividends of held ETFs, and
-/// 「記一筆配息」. Logging one earns a flat +20, shown by the root-level `RewardToast` wherever the viewer returns to.
-/// A newcomer sees the pile, one sentence and the button — never an NT$ 0 (ruling R15).
+/// against last year), twelve month checks (this month underlined), the coming ex-dividends of held ETFs with 「全部」
+/// (配息行事曆), and 「記一筆配息」. Logging one earns a flat +20, shown by the root-level `RewardToast` wherever the
+/// viewer returns to. A newcomer sees the pile, one sentence and the button — never an NT$ 0 (ruling R15).
 struct DividendsView: View {
     @EnvironmentObject var store: PortfolioStore
     @ObservedObject private var connectivity = Connectivity.shared
     @Environment(\.skin) private var skin
     @AppStorage("hideAmounts") private var hidden = false
+    /// 配息行事曆, pushed from here until it has a route of its own.
+    @State private var showCalendar = false
 
     var body: some View {
         let now = Date()
@@ -140,6 +164,7 @@ struct DividendsView: View {
         .toolbar(.hidden, for: .navigationBar)
         // Ticks 看一次配息 when it is one of this month's quests.
         .onAppear { try? store.updateGame { _ = $0.complete(.dividendsViewed, now: Date()) } }
+        .navigationDestination(isPresented: $showCalendar) { DividendCalendarView().gameBarSpace().silencesScrollTop() }
     }
 
     // MARK: Hero
@@ -218,6 +243,15 @@ struct DividendsView: View {
                 .accessibilityHint("記下這筆配息")
                 Rectangle().fill(skin.color(\.line)).frame(height: 1).accessibilityHidden(true)
             }
+            // Every ex-dividend and payment day, past and coming, of held and watched ETFs, a month at a time.
+            Button { showCalendar = true } label: {
+                Text("全部 ›").skinFont(.title(12)).skinForeground(\.ink)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityLabel("全部除息與發放日")
+            .accessibilityIdentifier("dividends-upcoming-all")
         }
     }
 
@@ -248,12 +282,15 @@ struct DividendsView: View {
             .accessibilityIdentifier("dividends-log")
     }
 
-    /// The record lists and statistics, below the page.
+    /// The record lists, the calendar and statistics, below the page.
     private var more: some View {
         SkinCard {
             VStack(spacing: 0) {
                 NavigationLink(value: AppRoute.recentDividends) { SkinLinkRow(title: "近期配息", subtitle: "每筆狀態與官方公告一鍵加入") }
                     .buttonStyle(.plain).accessibilityIdentifier("dividends-recent")
+                Rectangle().fill(skin.color(\.line)).frame(height: 1).accessibilityHidden(true)
+                Button { showCalendar = true } label: { SkinLinkRow(title: "配息行事曆", subtitle: "除息、發放與你的紀錄，一個月一頁") }
+                    .buttonStyle(.plain).accessibilityIdentifier("dividends-calendar")
                 Rectangle().fill(skin.color(\.line)).frame(height: 1).accessibilityHidden(true)
                 NavigationLink(value: AppRoute.monthDividends(next: false)) { SkinLinkRow(title: "本月股息", subtitle: "已領與待領一次看") }
                     .buttonStyle(.plain).accessibilityIdentifier("dividends-month")
@@ -335,6 +372,8 @@ struct RewardToast: View {
     }
 }
 
+/// 近期配息: the last 45 days' records by status, and the held ETFs' official announcements not yet logged, each
+/// with 「加入」 (記一筆配息 filled from it).
 struct RecentDividendsView: View {
     @EnvironmentObject var store: PortfolioStore
     @State private var tab = 0
@@ -346,36 +385,65 @@ struct RecentDividendsView: View {
         let official = store.officialForHoldings()
         Page {
             SegmentBar(items: ["全部 (\(groups[0].count))", "已入帳 (\(groups[1].count))", "已公告 (\(groups[2].count))", "預估 (\(groups[3].count))"], selection: $tab, pill: true, filled: true)
-            if groups[tab].isEmpty { Card { ContentUnavailableView("近期沒有紀錄", systemImage: "calendar", description: Text("新增配息紀錄，或從下面的官方公告加入。")) } }
+            if groups[tab].isEmpty { PocketEmptyCard(title: "近期沒有紀錄", detail: "新增配息紀錄，或從下面的官方公告加入。") }
             VStack(spacing: 10) { ForEach(groups[tab]) { item in NavigationLink(value: AppRoute.dividendDetail(item.id)) { DividendAccentRow(item: item, hidden: hidden) }.buttonStyle(.plain) } }
             SectionHeading(title: "官方公告・你持有的 ETF")
-            Card(padding: 12) {
-                if official.isEmpty { Text(store.data.holdings.isEmpty ? "新增持有後，這裡會列出該 ETF 的官方配息公告。" : "你持有的 ETF 目前沒有尚未記錄的公告。").font(.subheadline).foregroundStyle(Palette.muted).padding(4) }
-                ForEach(Array(official.enumerated()), id: \.offset) { _, entry in
-                    HStack(spacing: 10) {
-                        DateBox(date: DataChecks.date(entry.event.pay.isEmpty ? entry.event.ex : entry.event.pay) ?? Date())
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) { Text(entry.symbol).font(.subheadline.bold()); Text(store.name(for: entry.symbol)).font(.subheadline).lineLimit(1) }.foregroundStyle(Palette.ink)
-                            Text(officialSummary(entry.event)).font(.caption).foregroundStyle(Palette.muted)
-                            if store.data.holdings.filter({ $0.symbol == entry.symbol }).count > 1 {
-                                Text("\(entry.holding.broker.isEmpty ? "未填券商" : entry.holding.broker)・\(decimal(entry.shares)) 股").font(.caption).foregroundStyle(Palette.muted)
-                            }
-                        }
-                        Spacer(minLength: 4)
-                        if entry.event.amount != nil { NavigationLink("加入", value: AppRoute.dividendForm(id: nil, symbol: entry.symbol, officialEx: entry.event.ex, holding: entry.holding.id)).font(.caption.bold()).buttonStyle(.bordered).buttonBorderShape(.capsule) }
-                    }.padding(.vertical, 6)
+            SkinCard {
+                VStack(spacing: 0) {
+                    if official.isEmpty {
+                        Text(store.data.holdings.isEmpty ? "新增持有後，這裡會列出該 ETF 的官方配息公告。" : "你持有的 ETF 目前沒有尚未記錄的公告。")
+                            .skinFont(.body(13)).skinForeground(\.sub).padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    ForEach(Array(official.enumerated()), id: \.offset) { index, entry in
+                        if index > 0 { SkinDivider(seed: UInt64(50 + index)) }
+                        officialRow(symbol: entry.symbol, event: entry.event, shares: entry.shares, holding: entry.holding)
+                    }
                 }
             }
-            Text("官方公告資料日 \(store.official.sources["twse"] ?? "內建")，可到「設定 › 資料更新」立即更新。").font(.caption).foregroundStyle(Palette.muted)
+            Text("官方公告資料日 \(store.official.sources["twse"] ?? "內建")，可到「設定 › 資料更新」立即更新。")
+                .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
         .navigationTitle("近期配息").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: AppRoute.dividendForm(id: nil, symbol: nil, officialEx: nil)) { Image(systemName: "plus") }.accessibilityLabel("新增配息紀錄") } }
     }
+    private func officialRow(symbol: String, event: OfficialDistribution, shares: Double, holding: Holding) -> some View {
+        let date = DataChecks.date(event.pay.isEmpty ? event.ex : event.pay) ?? Date()
+        return HStack(spacing: 10) {
+            VStack(spacing: 1) {
+                Text(monthDay(date)).skinFont(.mono(14)).skinForeground(\.ink)
+                Text(weekdayText(date)).skinFont(.body(10)).skinForeground(\.sub)
+            }
+            .frame(width: 48)
+            .accessibilityElement(children: .combine)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(symbol).skinFont(.title(14))
+                    Text(store.name(for: symbol)).skinFont(.body(13)).lineLimit(1)
+                }
+                .skinForeground(\.ink)
+                Text(officialSummary(event)).skinFont(.body(11)).skinForeground(\.sub)
+                if store.data.holdings.filter({ $0.symbol == symbol }).count > 1 {
+                    Text("\(holding.broker.isEmpty ? "未填券商" : holding.broker)・\(decimal(shares)) 股").skinFont(.body(11)).skinForeground(\.sub)
+                }
+            }
+            Spacer(minLength: 4)
+            if event.amount != nil {
+                NavigationLink(value: AppRoute.dividendForm(id: nil, symbol: symbol, officialEx: event.ex, holding: holding.id)) { Text("加入") }
+                    .buttonStyle(SkinButtonStyle(primary: false, horizontal: 14, seed: SkinSeed.of("加入\(symbol)")))
+                    .accessibilityLabel("加入 \(symbol) 的配息")
+            }
+        }
+        .padding(.vertical, 6)
+    }
 }
 
+/// 配息明細: the record's figures on the skin's cards, 「我已確認入帳」 for one not yet received (which also earns the
+/// +20 of 記一筆配息, once per code and month), 編輯 and 刪除.
 struct DividendDetailView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.skin) private var skin
     let id: UUID
     @State private var doneID: UUID?
     @State private var deleting = false
@@ -383,98 +451,136 @@ struct DividendDetailView: View {
     var body: some View {
         Page {
             if let item = store.data.dividends.first(where: { $0.id == id }) {
-                Card {
-                    HStack(spacing: 10) {
-                        Artwork(name: "div-coins", size: 54)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("\(item.symbol) \(store.name(for: item.symbol))").font(.headline).foregroundStyle(Palette.ink)
-                            Text("\(String(Calendar.current.component(.year, from: item.date)))年\(Calendar.current.component(.month, from: item.date))月配息").font(.caption).foregroundStyle(Palette.muted)
-                        }
-                        Spacer(minLength: 4)
-                        StatusPill(status: item.status)
-                    }
-                    VStack(spacing: 0) {
-                        line("配息金額（每股）", item.perShare.map { "\(decimal($0)) 元" } ?? "—")
-                        line("符合資格股數", item.shares.map { "\(decimal($0)) 股" } ?? "—")
-                        line("除息日", item.exDate.map(ymdText) ?? "—")
-                        line("發放日", ymdText(item.date))
-                    }.padding(.top, 10)
-                }
-                Card {
-                    if let gross = item.gross {
-                        line("應得股息（稅前）", "\(shown(money(gross), hidden: hidden)) 元")
-                        line("扣繳費用", "− \(shown(money(item.deduction ?? 0), hidden: hidden)) 元")
-                    }
-                    HStack {
-                        Text(item.status == .paid ? "實際入帳金額" : "預計入帳金額").font(.subheadline.bold()).foregroundStyle(Palette.blue)
-                        Spacer()
-                        Text("\(shown(money(item.amount), hidden: hidden)) 元").font(.title3.bold()).monospacedDigit().foregroundStyle(Palette.blue)
-                    }
-                    .padding(12).background(Palette.blue.opacity(0.09), in: RoundedRectangle(cornerRadius: 12)).padding(.top, 6)
-                    if let source = item.source { line("紀錄類型", source) }
-                    if let note = item.note, !note.isEmpty { line("備註", note) }
-                }
+                summary(item)
+                amounts(item)
                 if item.status != .paid {
-                    Button {
-                        do { doneID = try store.confirmPaid(item).id } catch { store.message = error.localizedDescription }
-                    } label: { Label("我已確認入帳", systemImage: "checkmark.circle.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15).foregroundStyle(Palette.blue).background(Palette.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 16)) }
-                        .buttonStyle(.plain)
+                    Button("我已確認入帳") { confirm(item) }
+                        .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("我已確認入帳"), stretch: true))
+                        .accessibilityIdentifier("dividend-confirm-paid")
                 }
                 HStack(spacing: 12) {
-                    NavigationLink(value: AppRoute.dividendForm(id: item.id, symbol: nil, officialEx: nil)) { Label("編輯", systemImage: "pencil").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12).background(Palette.card, in: RoundedRectangle(cornerRadius: 14)) }
-                    Button(role: .destructive) { deleting = true } label: { Label("刪除", systemImage: "trash").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12).foregroundStyle(Palette.red).background(Palette.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 14)) }
-                }.buttonStyle(.plain)
-                Text("扣繳費用可填二代健保補充保費、匯費等實際扣除的金額；實際入帳金額以券商帳務為準。").font(.caption).foregroundStyle(Palette.muted)
+                    NavigationLink(value: AppRoute.dividendForm(id: item.id, symbol: nil, officialEx: nil)) { Text("編輯") }
+                        .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("編輯配息"), stretch: true))
+                        .accessibilityIdentifier("dividend-edit")
+                    Button("刪除") { deleting = true }
+                        .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("刪除配息"), stretch: true))
+                        .accessibilityIdentifier("dividend-delete")
+                }
+                Text("扣繳費用可填二代健保補充保費、匯費等實際扣除的金額；實際入帳金額以券商帳務為準。")
+                    .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
                     .confirmationDialog("刪除這筆配息紀錄？", isPresented: $deleting, titleVisibility: .visible) {
                         Button("確認刪除", role: .destructive) { do { try store.removeDividend(item); dismiss() } catch { store.message = error.localizedDescription } }
                     }
             } else {
-                Card { ContentUnavailableView("找不到這筆紀錄", systemImage: "calendar", description: Text("可能已被刪除。")) }
+                PocketEmptyCard(title: "找不到這筆紀錄", detail: "可能已被刪除。")
             }
         }
         .navigationTitle("配息明細").navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $doneID) { DividendDoneView(id: $0).silencesScrollTop() }
+        .navigationDestination(item: $doneID) { DividendDoneView(id: $0).gameBarSpace().silencesScrollTop() }
     }
-    private func line(_ title: String, _ value: String) -> some View {
-        HStack { Text(title).font(.subheadline).foregroundStyle(Palette.muted); Spacer(); Text(value).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Palette.ink) }.padding(.vertical, 8)
+    private func summary(_ item: Dividend) -> some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    SkinImage(.dividends).frame(width: 54, height: 54).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(item.symbol) \(store.name(for: item.symbol))").skinFont(.title(16)).skinForeground(\.ink)
+                        Text(dividendMonthTitle(item.date)).skinFont(.body(11)).skinForeground(\.sub)
+                    }
+                    Spacer(minLength: 4)
+                    SkinTag(item.status.rawValue, tint: skin.color(dividendStatusTone(item.status)))
+                }
+                .padding(.bottom, 6)
+                PocketValueLine(title: "配息金額（每股）", value: item.perShare.map { "\(decimal($0)) 元" } ?? "—")
+                SkinDivider(seed: 1)
+                PocketValueLine(title: "符合資格股數", value: item.shares.map { "\(decimal($0)) 股" } ?? "—")
+                SkinDivider(seed: 2)
+                PocketValueLine(title: "除息日", value: item.exDate.map(ymdText) ?? "—")
+                SkinDivider(seed: 3)
+                PocketValueLine(title: "發放日", value: ymdText(item.date))
+            }
+        }
+    }
+    private func amounts(_ item: Dividend) -> some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 0) {
+                if let gross = item.gross {
+                    PocketValueLine(title: "應得股息（稅前）", value: "\(shown(money(gross), hidden: hidden)) 元")
+                    SkinDivider(seed: 4)
+                    PocketValueLine(title: "扣繳費用", value: "− \(shown(money(item.deduction ?? 0), hidden: hidden)) 元")
+                    SkinDivider(seed: 5)
+                }
+                HStack(spacing: 8) {
+                    Text(item.status == .paid ? "實際入帳金額" : "預計入帳金額").skinFont(.title(14)).skinForeground(\.ink)
+                    Spacer(minLength: 8)
+                    Text("\(shown(money(item.amount), hidden: hidden)) 元").skinFont(.big(22)).skinForeground(\.ink)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                }
+                .frame(minHeight: 52)
+                .accessibilityElement(children: .combine)
+                if let source = item.source {
+                    SkinDivider(seed: 6)
+                    PocketValueLine(title: "紀錄類型", value: source)
+                }
+                if let note = item.note, !note.isEmpty {
+                    SkinDivider(seed: 7)
+                    PocketValueLine(title: "備註", value: note)
+                }
+            }
+        }
+    }
+    private func confirm(_ item: Dividend) {
+        do { doneID = try store.confirmPaid(item).id } catch { store.message = error.localizedDescription }
     }
 }
+
+/// 確認入帳 done: the record as received, 「完成」 back to 配息明細.
 struct DividendDoneView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.dismiss) private var dismiss
     let id: UUID
+    @AppStorage("hideAmounts") private var hidden = false
     var body: some View {
         Page {
             if let item = store.data.dividends.first(where: { $0.id == id }) {
-                VStack(spacing: 6) {
-                    // The art is 384 px, sharp up to 128 pt at @3x; at 180 pt it was stretched and looked blurry.
-                    Artwork(name: "div-confirm", size: 128)
-                    Text("配息已入帳！").font(.title.bold()).foregroundStyle(Palette.ink)
-                    Text("此筆配息已依實際入帳金額完成紀錄").font(.subheadline).foregroundStyle(Palette.muted)
-                }.frame(maxWidth: .infinity)
-                Card {
-                    HStack(spacing: 10) {
-                        Artwork(name: "div-coins", size: 44)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(item.symbol) \(store.name(for: item.symbol))").font(.headline).foregroundStyle(Palette.ink)
-                            Text("\(String(Calendar.current.component(.year, from: item.date)))年\(Calendar.current.component(.month, from: item.date))月配息").font(.caption).foregroundStyle(Palette.muted)
-                        }
+                VStack(spacing: 8) {
+                    SkinImage(.dividends).frame(width: 128, height: 128).accessibilityHidden(true)
+                    Text("配息已入帳！").skinFont(.big(26)).skinForeground(\.ink)
+                    Text("這筆配息已依實際入帳金額記好了").skinFont(.body(13)).skinForeground(\.sub)
+                }
+                .frame(maxWidth: .infinity)
+                SkinCard {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("\(item.symbol) \(store.name(for: item.symbol))").skinFont(.title(16)).skinForeground(\.ink)
+                        Text(dividendMonthTitle(item.date)).skinFont(.body(11)).skinForeground(\.sub).padding(.bottom, 6)
+                        PocketValueLine(title: "實際入帳金額", value: "\(shown(money(item.amount), hidden: hidden)) 元")
+                        SkinDivider(seed: 1)
+                        PocketValueLine(title: "入帳日期", value: ymdText(item.date))
+                        SkinDivider(seed: 2)
+                        PocketValueLine(title: "備註", value: item.note ?? "從\(item.source ?? "證券帳務")確認")
                     }
-                    LabeledContent("實際入帳金額") { Text("\(money(item.amount)) 元").font(.title3.bold()).foregroundStyle(Palette.blue) }.padding(.top, 12)
-                    LabeledContent("入帳日期", value: ymdText(item.date)).padding(.vertical, 8)
-                    LabeledContent("備註", value: item.note ?? "從\(item.source ?? "證券帳務")確認")
-                }.font(.subheadline)
-                Button { dismiss() } label: { PrimaryButtonLabel(title: "完成", icon: "checkmark") }.buttonStyle(.plain)
-                Text("金額不對？回到配息明細按「編輯」修改實際入帳金額或扣繳費用。").font(.caption).foregroundStyle(Palette.muted).frame(maxWidth: .infinity)
+                }
+                Button("完成") { dismiss() }
+                    .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("完成"), stretch: true))
+                    .accessibilityIdentifier("dividend-done")
+                Text("金額不對？回到配息明細按「編輯」修改實際入帳金額或扣繳費用。")
+                    .skinFont(.body(11)).skinForeground(\.sub).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            } else {
+                PocketEmptyCard(title: "找不到這筆紀錄", detail: "可能已被刪除。")
             }
         }
         .navigationTitle("確認入帳").navigationBarTitleDisplayMode(.inline)
     }
 }
 
+/// 新增配息紀錄 / 編輯配息紀錄 on the skin's form: the fund from the shared FundPickerField (code or name), the latest
+/// official announcement with 「帶入」, shares and amount per unit, the payment day, an optional ex-date, deductions, the
+/// record type (which sets the status) and a note. A new record earns the +20 of 記一筆配息.
 struct DividendFormView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.skin) private var skin
     let id: UUID?
     @State private var symbol: String
     @State private var shares = ""
@@ -502,58 +608,72 @@ struct DividendFormView: View {
     private var latestOfficial: OfficialDistribution? { store.official.list(code).first { $0.amount != nil } }
     var body: some View {
         Page {
-            Card {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("ETF 代號／名稱").font(.caption.bold()).foregroundStyle(Palette.muted)
-                    HStack {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
-                        TextField("例如 0050", text: $symbol).textInputAutocapitalization(.characters).autocorrectionDisabled().accessibilityIdentifier("dividend-symbol")
-                    }.padding(11).background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 12))
-                    if let fund = store.funds.first(where: { $0.id == code }) { Text(fund.name).font(.caption).foregroundStyle(Palette.muted) }
+            SkinSection("ETF 代號／名稱") {
+                VStack(alignment: .leading, spacing: 8) {
+                    FundPickerField(text: $symbol, prompt: "例如 0050 或 00878", identifier: "dividend-symbol")
+                    if let fund = store.funds.first(where: { $0.id == code }) { Text(fund.name).skinFont(.body(12)).skinForeground(\.sub) }
+                    if let event = latestOfficial { announcement(event) }
                 }
-                if let event = latestOfficial {
-                    HStack(spacing: 8) {
-                        Image(systemName: "megaphone.fill").foregroundStyle(Palette.green)
-                        Text("官方公告：" + officialSummary(event, separator: "、")).font(.caption)
-                        Spacer(minLength: 4)
-                        Button("帶入") { apply(event) }.font(.caption.bold())
-                    }.padding(10).background(Palette.green.opacity(0.1), in: RoundedRectangle(cornerRadius: 12)).padding(.top, 8)
-                    if event.pay.isEmpty { Text("公告沒有發放日：帶入後請依投信公告填寫發放日期。").font(.caption).foregroundStyle(Palette.muted) }
-                }
-                VStack(spacing: 2) {
-                    FieldRow(title: "符合資格股數") { UnitField(placeholder: "股數", text: $shares, unit: "股", identifier: "dividend-shares") }
-                    if let one = holdingID.flatMap({ id in store.data.holdings.first { $0.id == id } }) {
-                        Text("這筆持有：\(one.broker.isEmpty ? "未填券商" : one.broker) \(decimal(one.shares)) 股").font(.caption).foregroundStyle(Palette.muted)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    FieldRow(title: "每股配息金額") { UnitField(placeholder: "每股", text: $perShare, unit: "元", identifier: "dividend-per-share") }
-                    FieldRow(title: "發放日期") { DatePicker("發放日期", selection: $date, displayedComponents: .date).labelsHidden() }
-                    FieldRow(title: "除息日（可選）") { HStack { Toggle("有除息日", isOn: $hasExDate).labelsHidden(); if hasExDate { DatePicker("除息日", selection: $exDate, displayedComponents: .date).labelsHidden() } } }
-                    FieldRow(title: "扣繳費用（可選）") { UnitField(placeholder: "0", text: $deduction, unit: "元") }
-                    FieldRow(title: "紀錄類型") { Picker("紀錄類型", selection: $source) { ForEach(DividendSource.allCases) { Text("\($0.rawValue)（\($0.status.rawValue)）").tag($0) } }.labelsHidden() }
-                    FieldRow(title: "備註（可選）") { TextField("例如：玉山證券", text: $note) }
-                    if legacy { FieldRow(title: "入帳總額") { UnitField(placeholder: "總額", text: $total, unit: "元") } }
-                }.padding(.top, 10)
-                if let preview { Text(preview).font(.caption).foregroundStyle(Palette.ink).padding(.top, 8) }
-                if let error { Text(error).font(.caption).foregroundStyle(Palette.red).padding(.top, 6) }
+                .padding(.vertical, 4)
             }
+            SkinSection {
+                SkinFormRow("符合資格股數") { SkinField("股數", text: $shares, unit: "股", keyboard: .decimalPad, identifier: "dividend-shares") }
+                if let one = holdingID.flatMap({ id in store.data.holdings.first { $0.id == id } }) {
+                    Text("這筆持有：\(one.broker.isEmpty ? "未填券商" : one.broker) \(decimal(one.shares)) 股").skinFont(.body(11)).skinForeground(\.sub)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4)
+                }
+                SkinDivider(seed: 1)
+                SkinFormRow("每股配息金額") { SkinField("每股", text: $perShare, unit: "元", keyboard: .decimalPad, identifier: "dividend-per-share") }
+                SkinDivider(seed: 2)
+                SkinDateRow("發放日期", selection: $date, identifier: "dividend-date")
+                SkinDivider(seed: 3)
+                Toggle("有除息日", isOn: $hasExDate).toggleStyle(.skin).accessibilityIdentifier("dividend-has-ex")
+                if hasExDate { SkinDateRow("除息日", selection: $exDate, identifier: "dividend-ex-date") }
+                SkinDivider(seed: 4)
+                SkinFormRow("扣繳費用（可選）") { SkinField("0", text: $deduction, unit: "元", keyboard: .decimalPad, identifier: "dividend-deduction") }
+                if legacy {
+                    SkinDivider(seed: 5)
+                    SkinFormRow("入帳總額") { SkinField("總額", text: $total, unit: "元", keyboard: .decimalPad, identifier: "dividend-legacy-total") }
+                }
+            }
+            SkinSection("紀錄類型", footer: "證券帳務＝已入帳、投信公告＝已公告、自行預估＝預估。公告與預估不計入已入帳股息。") {
+                SkinSegmented(DividendSource.allCases, selection: $source, identifier: "dividend-source")
+                    .padding(.vertical, 6)
+            }
+            SkinSection {
+                SkinFormRow("備註（可選）") { SkinField("例如：玉山證券", text: $note, identifier: "dividend-note") }
+            }
+            if let preview { Text(preview).skinFont(.body(12)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true) }
+            if let error { Text(error).skinFont(.body(12)).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 12) {
-                Button { save() } label: { Text("儲存紀錄").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14).foregroundStyle(.white).background(Palette.hero, in: RoundedRectangle(cornerRadius: 14)) }.buttonStyle(PressableStyle()).accessibilityIdentifier("save-dividend")
-                Button { dismiss() } label: { Text("取消").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14).foregroundStyle(Palette.ink).background(Palette.card, in: RoundedRectangle(cornerRadius: 14)) }
-            }.buttonStyle(.plain)
-            Text("紀錄類型決定狀態：證券帳務＝已入帳、投信公告＝已公告、自行預估＝預估。公告與預估不計入已入帳股息。").font(.caption).foregroundStyle(Palette.muted)
+                Button("取消") { dismiss() }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("取消"), stretch: true))
+                Button("儲存紀錄") { save() }
+                    .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("儲存配息"), stretch: true))
+                    .accessibilityIdentifier("save-dividend")
+            }
         }
         .navigationTitle(id == nil ? "新增配息紀錄" : "編輯配息紀錄").navigationBarTitleDisplayMode(.inline)
-        // The number pads have no return key: 「完成」 above the keyboard closes it.
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("完成") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
-                    .accessibilityIdentifier("dividend-keyboard-done")
-            }
-        }
         .onChange(of: date) { _, _ in needsPayDate = false }
         .onAppear(perform: load)
+    }
+    /// The code's latest announced distribution with 「帶入」, which fills the amount, the days and the type.
+    private func announcement(_ event: OfficialDistribution) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                SkinTag("官方公告")
+                Text(officialSummary(event, separator: "、")).skinFont(.body(11)).skinForeground(\.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Button("帶入") { apply(event) }
+                    .buttonStyle(SkinButtonStyle(primary: false, horizontal: 14, seed: SkinSeed.of("帶入")))
+                    .accessibilityIdentifier("dividend-apply-official")
+            }
+            if event.pay.isEmpty {
+                Text("公告沒有發放日：帶入後請依投信公告填寫發放日期。").skinFont(.body(11)).skinForeground(\.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
     private var preview: String? {
         guard let s = Double(shares), let p = Double(perShare), s > 0, p > 0 else { return nil }
@@ -598,8 +718,9 @@ struct DividendFormView: View {
         } else if legacy, let value = Double(total.replacingOccurrences(of: ",", with: "")), value > 0 {
             item.amount = value
         } else { error = "請填寫符合資格股數與每股配息金額。"; return }
-        // 「記一筆配息」: a new record earns the flat +20 in the same write (once per code and payment month); the root
-        // toast (`RewardToast`) then plays the coin drop on whatever page the form closes onto.
+        // 「記一筆配息」: a new record earns the flat +20 in the same write (once per code and payment month), and so does
+        // an edit that turns an announced or estimated record into a received one; the root toast (`RewardToast`)
+        // then plays the coin drop on whatever page the form closes onto.
         do {
             let rewarded = store.pendingReward
             try store.saveDividend(item, rewardNew: id == nil)
@@ -610,8 +731,11 @@ struct DividendFormView: View {
     }
 }
 
+/// 年度配息統計: a year's received total against the same period of last year, a bar per month in the skin's accent
+/// (this month, or the year's biggest, marked), the year's records and a CSV export.
 struct YearDividendsView: View {
     @EnvironmentObject var store: PortfolioStore
+    @Environment(\.skin) private var skin
     @State private var year = Calendar.current.component(.year, from: Date())
     @State private var exportURL: URL?
     @AppStorage("hideAmounts") private var hidden = false
@@ -626,35 +750,72 @@ struct YearDividendsView: View {
         let highlight = year == calendar.component(.year, from: now) ? calendar.component(.month, from: now) : (months.firstIndex(of: months.max() ?? 0) ?? 0) + 1
         Page {
             HStack(spacing: 18) {
-                Button { year -= 1; exportURL = nil } label: { Image(systemName: "chevron.left").padding(8) }.accessibilityLabel("上一年")
-                Text("\(String(year))年").font(.title3.bold()).foregroundStyle(Palette.ink)
-                Button { year += 1; exportURL = nil } label: { Image(systemName: "chevron.right").padding(8) }.accessibilityLabel("下一年")
-            }.frame(maxWidth: .infinity)
-            Card {
-                HStack(spacing: 10) {
-                    Image(systemName: "dollarsign").font(.title3.bold()).foregroundStyle(.white).frame(width: 44, height: 44).background(LinearGradient(colors: [Color(red: 1, green: 0.78, blue: 0.3), Color(red: 0.96, green: 0.64, blue: 0.06)], startPoint: .top, endPoint: .bottom), in: Circle())
-                    VStack(alignment: .leading, spacing: 2) { Text("本年已入帳總金額").font(.caption).foregroundStyle(Palette.muted); Text("\(shown(money(total), hidden: hidden)) 元").font(.title2.bold()).monospacedDigit().foregroundStyle(Palette.ink) }
-                    Spacer()
-                    if previous > 0 { let change = (total / previous - 1) * 100; VStack(alignment: .trailing, spacing: 2) { TrendText(percent: change, font: .subheadline.bold()); Text("較去年同期").font(.caption2).foregroundStyle(Palette.muted) } }
+                Button { year -= 1; exportURL = nil } label: { arrow("‹") }.buttonStyle(.plain).accessibilityLabel("上一年")
+                Text("\(String(year)) 年").skinFont(.title(18)).skinForeground(\.ink)
+                Button { year += 1; exportURL = nil } label: { arrow("›") }.buttonStyle(.plain).accessibilityLabel("下一年")
+            }
+            .frame(maxWidth: .infinity)
+            SkinCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    totals(total: total, previous: previous)
+                    chart(months, highlight: highlight)
                 }
-                Chart(Array(months.enumerated()), id: \.offset) { index, value in
-                    BarMark(x: .value("月份", "\(index + 1)月"), y: .value("金額", value))
-                        .foregroundStyle(index + 1 == highlight ? Palette.blue : Palette.blue.opacity(0.4))
-                        .cornerRadius(4)
-                        .annotation(position: .top) { if index + 1 == highlight && value > 0 { Text(money(value)).font(.caption2.bold()).foregroundStyle(.white).padding(.horizontal, 5).padding(.vertical, 2).background(Palette.blue, in: Capsule()) } }
-                }
-                .chartYAxis(.hidden)
-                .frame(height: 150).padding(.top, 14)
             }
             HStack {
                 SectionHeading(title: "年度配息紀錄 (\(inYear.count)筆)")
-                if let exportURL { ShareLink(item: exportURL) { Label("分享", systemImage: "square.and.arrow.up").font(.caption.bold()) } }
-                else if !inYear.isEmpty { Button { exportURL = export(inYear) } label: { Label("匯出", systemImage: "square.and.arrow.down").font(.caption.bold()) } }
+                exportControl(inYear)
             }
-            if inYear.isEmpty { Card { ContentUnavailableView("這一年沒有已入帳紀錄", systemImage: "tray", description: Text("入帳後的配息會依年度整理在這裡。")) } }
+            if inYear.isEmpty { PocketEmptyCard(title: "這一年沒有已入帳紀錄", detail: "入帳後的配息會依年度整理在這裡。") }
             VStack(spacing: 10) { ForEach(inYear) { item in NavigationLink(value: AppRoute.dividendDetail(item.id)) { DividendAccentRow(item: item, hidden: hidden) }.buttonStyle(.plain) } }
         }
         .navigationTitle("年度配息統計").navigationBarTitleDisplayMode(.inline)
+    }
+    private func arrow(_ glyph: String) -> some View {
+        Text(glyph).skinFont(.title(22)).skinForeground(\.ink).frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+    private func totals(total: Double, previous: Double) -> some View {
+        HStack(spacing: 10) {
+            SkinImage(.dividends).frame(width: 44, height: 44).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("本年已入帳總金額").skinFont(.body(11)).skinForeground(\.sub)
+                Text("\(shown(money(total), hidden: hidden)) 元").skinFont(.big(24)).skinForeground(\.ink).lineLimit(1).minimumScaleFactor(0.5)
+            }
+            Spacer(minLength: 6)
+            if previous > 0 {
+                VStack(alignment: .trailing, spacing: 2) {
+                    TrendText(percent: (total / previous - 1) * 100, font: SkinFont.mono(13).font(skin))
+                    Text("較去年同期").skinFont(.body(10)).skinForeground(\.sub)
+                }
+            }
+        }
+    }
+    private func chart(_ months: [Double], highlight: Int) -> some View {
+        let accent = skin.color(\.accent)
+        return Chart(Array(months.enumerated()), id: \.offset) { index, value in
+            BarMark(x: .value("月份", "\(index + 1)月"), y: .value("金額", value))
+                .foregroundStyle(index + 1 == highlight ? accent : accent.opacity(0.4))
+                .cornerRadius(4)
+                .annotation(position: .top) {
+                    if index + 1 == highlight && value > 0 {
+                        Text(shown(money(value), hidden: hidden)).skinFont(.mono(10)).foregroundStyle(skin.onFill(skin.colors.accent))
+                            .padding(.horizontal, 5).padding(.vertical, 2).background(accent, in: Capsule())
+                    }
+                }
+        }
+        .chartYAxis(.hidden)
+        .frame(height: 150).padding(.top, 14)
+    }
+    @ViewBuilder private func exportControl(_ items: [Dividend]) -> some View {
+        if let exportURL {
+            ShareLink(item: exportURL) {
+                Text("分享").skinFont(.title(12)).skinForeground(\.ink).frame(minWidth: 44, minHeight: 44)
+            }
+        } else if !items.isEmpty {
+            Button { exportURL = export(items) } label: {
+                Text("匯出 CSV").skinFont(.title(12)).skinForeground(\.ink).frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+        }
     }
     private func export(_ items: [Dividend]) -> URL? {
         let quote: (String) -> String = { "\"\($0.replacingOccurrences(of: "\"", with: "\"\""))\"" }

@@ -54,6 +54,16 @@ extension Skin {
     }
 }
 
+/// A one-shot request for the card 外觀主題 opens on, for a way there that goes through the navigation path (which
+/// carries no arguments): LEVEL×UP's 「去換上」 sets it just before pushing `.skins`. The page reads it when it is made
+/// and clears it once it is on screen (SwiftUI may make the page more than once before showing it).
+enum SkinsFocus {
+    nonisolated(unsafe) private(set) static var pending: String?
+    /// Asks the next 外觀主題 to open on `id`.
+    static func request(_ id: String) { pending = id }
+    static func clear() { pending = nil }
+}
+
 /// 換膚 (spec 5.13): the skins as cards, then the focused one's name, status, a sentence, the style badges and
 /// one button. Holding a card tries the skin on full screen until the finger lifts; only 「換上這套」 changes the app.
 struct SkinsView: View {
@@ -64,8 +74,16 @@ struct SkinsView: View {
     @Environment(\.lobbyNavigation) private var navigation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.motionReduced) private var reduceMotion
-    /// The card in the middle; starts on the skin being worn.
-    @State private var focus: String? = SkinStore.current.id
+    /// The card in the middle; starts on the skin being worn, or on the one asked for (`SkinsFocus`).
+    @State private var focus: String?
+
+    /// `focusOn` starts on that skin's card (LEVEL×UP's 「去換上」); without it, a waiting `SkinsFocus` hint, else the
+    /// skin being worn.
+    init(focusOn: String? = nil) {
+        let asked: String? = focusOn ?? SkinsFocus.pending
+        let known = asked.map { id in Skins.all.contains { $0.id == id } } ?? false
+        _focus = State(initialValue: known ? asked : SkinStore.current.id)
+    }
 
     var body: some View {
         let level = GameRules.level(xp: (store.data.game ?? GameState()).xp), member = membership.wearsMemberSkins
@@ -95,6 +113,7 @@ struct SkinsView: View {
             .frame(maxWidth: .infinity)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear { SkinsFocus.clear() }
         .onDisappear { skins.tryOn = nil }
         .task { await membership.start() }
     }

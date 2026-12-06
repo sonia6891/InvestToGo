@@ -27,6 +27,11 @@ enum SyncSettings {
         .init(key: "goalMonthlyIncome", kind: .double),
         .init(key: "goalAssumedYield", kind: .double),
         .init(key: "goalCapital", kind: .double),
+        // 存錢目標反推's four fields (GoalPlannerView), kept as typed.
+        .init(key: "goalPlanner.target", kind: .string),
+        .init(key: "goalPlanner.years", kind: .string),
+        .init(key: "goalPlanner.current", kind: .string),
+        .init(key: "goalPlanner.return", kind: .string),
         .init(key: "backtest.symbols", kind: .string),
         .init(key: "backtest.weights", kind: .string),
         .init(key: "backtest.monthly", kind: .string),
@@ -34,6 +39,8 @@ enum SyncSettings {
         .init(key: "backtest.reinvest", kind: .bool),
         .init(key: "reportShowDividends", kind: .bool),
         .init(key: "reportSeenMonth", kind: .string),
+        // 口袋月報's 費用比較 estimates (`FeeSavings`), so a new phone's report has them too.
+        .init(key: "report.feeSavings", kind: .data),
         .init(key: "onboarded", kind: .bool),
         .init(key: "onboarding.monthly", kind: .int),
         .init(key: "onboarding.symbol", kind: .string),
@@ -42,6 +49,10 @@ enum SyncSettings {
         .init(key: "onboarding.remindMinutes", kind: .int),
         .init(key: "onboarding.remindEve", kind: .bool),
         .init(key: "dcaReminder.showAmount", kind: .bool),
+        // 配息提醒's switch (DividendReminders.key); the app schedules the reminders again after a sync turns it on.
+        .init(key: "dividendReminders", kind: .bool),
+        // 除息提醒's switch (ExDividendReminders.key); the app schedules them again after a sync turns it on.
+        .init(key: "exDividendReminders", kind: .bool),
         .init(key: "pocket.skin", kind: .string),
         .init(key: "pocket.sound", kind: .bool),
         .init(key: "netMarketValue", kind: .bool),
@@ -154,8 +165,9 @@ enum SyncMerge {
 
     /// The two copies together, as importing a backup puts them together: records matched by their stable ids
     /// (the phone's copy of a record both have wins), lists joined, the phone's settings kept and the cloud's added
-    /// where the phone has none. Game progress: the one with more experience (a fresh one never wins over progress).
-    /// A record deleted on one side and still on the other comes back; that is the price of never losing one.
+    /// where the phone has none. Game progress is put together field by field (`game`), so what either phone earned
+    /// stays and nothing is paid twice. A record deleted on one side and still on the other comes back; that is the
+    /// price of never losing one.
     static func merge(phone: SyncPayload, cloud: SyncPayload) -> SyncPayload {
         var next = phone.records
         let other = cloud.records
@@ -198,10 +210,102 @@ enum SyncMerge {
         guard let theirs, !theirs.isEmpty else { return mine }
         return (mine ?? [:]).merging(theirs) { kept, _ in kept }
     }
-    private static func game(_ mine: GameState?, _ theirs: GameState?) -> GameState? {
-        guard let theirs, !theirs.isFresh else { return mine }
-        guard let mine, !mine.isFresh else { return theirs.checkedForAdoption() }
-        return theirs.xp > mine.xp ? theirs.checkedForAdoption() : mine
+
+    /// Two phones' game progress put together field by field (contract §A.18), for every sync that merges; a backup
+    /// import still keeps one side whole (`GameState.afterImport`). Every rule is a union or a maximum, never a sum,
+    /// so a reward both phones paid is paid once:
+    /// - experience and coins earned: the larger total (adding them up would pay a reward both phones recorded twice);
+    /// - the shop (`GameState.mergeCoins`): purchases are a union, an item bought on both phones paid once; the balance
+    ///   is the coins earned less what the union cost, never below 0, so nothing spent on either phone comes back;
+    ///   the look worn in a slot is this phone's choice, the other's only where this one never chose;
+    /// - months, cards, achievements, quests, reward keys, the training ledger, battles and series won: the union;
+    /// - counters: the larger count per key; a card's training: the higher level, then the later 重新分配;
+    /// - the last daily question: the later day.
+    /// The training balance is not stored: it is the merged ledger minus what the merged levels cost, never below 0.
+    /// `mine` (this phone) wins every tie.
+    static func game(_ mine: GameState?, _ theirs: GameState?) -> GameState? {
+        guard let theirs else { return mine }
+        let other = theirs.checkedForAdoption()
+        guard let mine else { return other }
+        return combined(mine, other).checkedForAdoption()
+    }
+
+    private static func combined(_ a: GameState, _ b: GameState) -> GameState {
+        // The side with more experience gives the figures that only make sense together with it.
+        let aLeads = a.xp >= b.xp
+        var g = a
+        g.xp = max(a.xp, b.xp)
+        g.dcaMonths = a.dcaMonths.union(b.dcaMonths)
+        g.longestStreak = max(a.longestStreak, b.longestStreak, longestRun(g.dcaMonths))
+        // The earliest date: when the card or achievement was first had, on either phone.
+        g.collected = a.collected.merging(b.collected) { min($0, $1) }
+        g.unlocked = a.unlocked.merging(b.unlocked) { min($0, $1) }
+        g.questsDone = a.questsDone.merging(b.questsDone) { $0.union($1) }
+        g.habit = a.habit ?? b.habit
+        g.counts = a.counts.merging(b.counts) { max($0, $1) }
+        g.celebratedLevel = max(a.celebratedLevel, b.celebratedLevel)
+        g.lastAward = aLeads ? a.lastAward : b.lastAward
+        // Coins, the shop's purchases, the looks worn and the coins LEVEL×UP lists (`GameState.mergeCoins`): coins earned
+        // take the larger total, purchases are a union paid once, and the balance is the one less the other.
+        g.mergeCoins(a, b)
+        g.celebratedAchievements = a.celebratedAchievements.union(b.celebratedAchievements)
+        g.rewardKeys = a.rewardKeys.union(b.rewardKeys)
+        // Each month's larger figure, unless together they come to more than the experience kept (a month both
+        // phones earned in differently): then the leading side's months, which add up with its total.
+        let months = a.xpByMonth.merging(b.xpByMonth) { max($0, $1) }
+        let monthsTotal = months.values.reduce(0.0) { $0 + Double($1) }
+        g.xpByMonth = monthsTotal <= Double(g.xp) ? months : (aLeads ? a.xpByMonth : b.xpByMonth)
+        g.migration = max(a.migration, b.migration)
+        g.migratedAt = [a.migratedAt, b.migratedAt].compactMap { $0 }.min()
+        g.trainingLedger = a.trainingLedger.merging(b.trainingLedger) { max($0, $1) }
+        g.cardTraining = a.cardTraining.merging(b.cardTraining) { mine, theirs in preferred(mine, theirs) }
+        g.battleHistory = battles(a.battleHistory, b.battleHistory)
+        g.battleWonSeries = a.battleWonSeries.union(b.battleWonSeries)
+        g.lastQuiz = later(a.lastQuiz, b.lastQuiz)
+        return g
+    }
+
+    /// The longest run of consecutive months in `months`.
+    static func longestRun(_ months: Set<YearMonth>) -> Int {
+        var best = 0
+        for month in months where !months.contains(month.previous()) {
+            var run = 1
+            var m = month.next()
+            while months.contains(m) { run += 1; m = m.next() }
+            best = max(best, run)
+        }
+        return best
+    }
+
+    /// One card trained on two phones: the higher level; then the later 重新分配 month; then the one with more points
+    /// handed out, or with its level-10 choice made; then this phone's.
+    private static func preferred(_ mine: CardTraining, _ theirs: CardTraining) -> CardTraining {
+        if mine.level != theirs.level { return mine.level > theirs.level ? mine : theirs }
+        if mine.respecMonth != theirs.respecMonth { return (theirs.respecMonth ?? "") > (mine.respecMonth ?? "") ? theirs : mine }
+        if mine.alloc.total != theirs.alloc.total { return theirs.alloc.total > mine.alloc.total ? theirs : mine }
+        if mine.lv10 == nil, theirs.lv10 != nil { return theirs }
+        return mine
+    }
+
+    /// Both phones' battles once each (by id), seen when either phone has seen it, newest first, at most
+    /// `Battle.historyLimit`.
+    private static func battles(_ mine: [BattleRecord], _ theirs: [BattleRecord]) -> [BattleRecord] {
+        var byID: [String: BattleRecord] = [:]
+        for record in theirs { byID[record.id] = record }
+        for record in mine {
+            var kept = record
+            if byID[record.id]?.seen == true { kept.seen = true }
+            byID[record.id] = kept
+        }
+        let sorted = byID.values.sorted { $0.playedAt != $1.playedAt ? $0.playedAt > $1.playedAt : $0.id > $1.id }
+        return Array(sorted.prefix(Battle.historyLimit))
+    }
+
+    /// The daily question answered last ("yyyy-MM-dd" days compare as text); this phone's on the same day.
+    private static func later(_ mine: QuizAnswer?, _ theirs: QuizAnswer?) -> QuizAnswer? {
+        guard let theirs else { return mine }
+        guard let mine else { return theirs }
+        return theirs.day > mine.day ? theirs : mine
     }
 }
 

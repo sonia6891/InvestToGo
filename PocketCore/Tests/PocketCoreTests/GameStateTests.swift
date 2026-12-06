@@ -159,4 +159,114 @@ final class GameStateTests: XCTestCase {
         XCTAssertNil(p.game)
         XCTAssertEqual(p.game ?? GameState(), GameState())
     }
+
+    // MARK: Battle, training and the daily question (contract §A.15)
+
+    func testOldSaveWithoutTheNewFieldsDecodes() throws {
+        let json = #"{"xp":300,"coins":300,"rewardKeys":["reconciled|2026-10"],"migration":1}"#
+        let g = try JSONDecoder().decode(GameState.self, from: Data(json.utf8))
+        XCTAssertEqual(g.trainingLedger, [:])
+        XCTAssertEqual(g.cardTraining, [:])
+        XCTAssertEqual(g.battleHistory, [])
+        XCTAssertEqual(g.battleWonSeries, [])
+        XCTAssertNil(g.lastQuiz)
+        XCTAssertEqual(g.trainingBalance, 0)
+    }
+
+    func testNewFieldsRoundTripWithTheirKeys() throws {
+        var g = GameState()
+        g.trainingLedger = ["train|checkin|2026-12-06": 1, "train|dca|2026-12": 10]
+        g.cardTraining["0050"] = CardTraining(level: 10, alloc: StatAllocation(atk: 3, def: 2, hp: 2, spd: 2), lv10: .move, respecMonth: "2026-12")
+        g.battleHistory = [Battle.demoRecord(now: date(2026, 12, 6))]
+        g.battleWonSeries = ["bond"]
+        g.lastQuiz = QuizAnswer(day: "2026-12-06", id: "q070", choice: 2, correct: true)
+        g.count(.battlePlayed)
+        let data = try JSONEncoder().encode(g)
+        XCTAssertEqual(try JSONDecoder().decode(GameState.self, from: data), g)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        for key in ["trainingLedger", "cardTraining", "battleHistory", "battleWonSeries", "lastQuiz"] { XCTAssertNotNil(object[key], key) }
+        let card = try XCTUnwrap((object["cardTraining"] as? [String: Any])?["0050"] as? [String: Any])
+        XCTAssertEqual(card["level"] as? Int, 10)
+        XCTAssertEqual(card["lv10"] as? String, "move")
+        XCTAssertEqual((card["alloc"] as? [String: Any])?["atk"] as? Int, 3)
+        XCTAssertEqual((object["counts"] as? [String: Any])?["battlePlayed"] as? Int, 1)
+    }
+
+    func testOneUnreadableBattleDoesNotLoseTheProgress() throws {
+        let json = #"{"xp":50,"battleHistory":[{"id":"x"}],"lastQuiz":{"day":1},"cardTraining":{"0050":{"level":42,"lv10":"later"}}}"#
+        let g = try JSONDecoder().decode(GameState.self, from: Data(json.utf8))
+        XCTAssertEqual(g.xp, 50)
+        XCTAssertEqual(g.battleHistory, [])
+        XCTAssertNil(g.lastQuiz)
+        XCTAssertEqual(g.cardTraining["0050"]?.level, 10, "A level is kept to 1…10")
+        XCTAssertNil(g.cardTraining["0050"]?.lv10, "A choice a later build added reads as none")
+    }
+
+    func testAdoptionCleansTheTraining() {
+        var g = GameState()
+        g.trainingLedger = ["train|checkin|2026-12-01": 1, "train|bad": 0, "train|worse": -5]
+        g.cardTraining = [
+            "0050": CardTraining(level: 0, alloc: StatAllocation(atk: 1), lv10: .boost),
+            "0056": CardTraining(level: 4, alloc: StatAllocation(atk: 2, def: 1), lv10: .move),
+            "00878": CardTraining(level: 3, alloc: StatAllocation(atk: -1, hp: 2)),
+            "00919": CardTraining(level: 10, alloc: StatAllocation(atk: 9), lv10: .boost),
+        ]
+        g.battleHistory = (0..<60).map { i in
+            var r = Battle.demoRecord(now: date(2026, 10, 1).addingTimeInterval(Double(i) * 3600))
+            r.id = "b\(i)"
+            return r
+        }
+        let c = g.checkedForAdoption()
+        XCTAssertEqual(c.trainingLedger, ["train|checkin|2026-12-01": 1])
+        XCTAssertEqual(c.cardTraining["0050"], CardTraining(level: 1, alloc: StatAllocation(), lv10: nil))
+        XCTAssertEqual(c.cardTraining["0056"], CardTraining(level: 4, alloc: StatAllocation(atk: 2, def: 1), lv10: nil))
+        XCTAssertEqual(c.cardTraining["00878"]?.alloc, StatAllocation(), "A negative point resets the card's points")
+        XCTAssertEqual(c.cardTraining["00919"], CardTraining(level: 10, alloc: StatAllocation(atk: 9), lv10: .boost))
+        XCTAssertEqual(c.battleHistory.count, Battle.historyLimit)
+        XCTAssertEqual(c.battleHistory.first?.id, "b59", "The newest are kept")
+        XCTAssertEqual(c.battleHistory.last?.id, "b10")
+    }
+
+    func testTrainingIsNotProgressForAdoption() {
+        // A new phone checks in before signing in: the cloud's progress can still take its place (§A.11).
+        var g = GameState()
+        g.checkIn(now: date(2026, 12, 6))
+        XCTAssertEqual(g.trainingEarned, 1)
+        XCTAssertTrue(g.isFresh)
+    }
+
+    // MARK: 金幣商店
+
+    /// A save from before the shop: nothing bought, the default looks, and the coins held stay as they were.
+    func testSaveFromBeforeTheShopDecodesWithNothingBought() throws {
+        let g = try JSONDecoder().decode(GameState.self, from: Data(#"{"xp":900,"coins":640,"celebratedCoins":500}"#.utf8))
+        XCTAssertEqual(g.cosmetics, [:])
+        XCTAssertEqual(g.equippedCosmetics, [:])
+        XCTAssertEqual(g.coins, 640, "coins already held are kept")
+        XCTAssertEqual(g.coinsSpent, 0)
+        XCTAssertEqual(g.coinsEarned, 640)
+        XCTAssertEqual(g.coinsSinceCelebration, 140)
+        for slot in CosmeticSlot.allCases { XCTAssertNil(g.equipped(slot)) }
+        // Unreadable shop fields read as none rather than losing the progress.
+        let odd = try JSONDecoder().decode(GameState.self, from: Data(#"{"xp":10,"coins":10,"cosmetics":7,"equippedCosmetics":[1]}"#.utf8))
+        XCTAssertEqual(odd.xp, 10)
+        XCTAssertEqual(odd.cosmetics, [:])
+        XCTAssertEqual(odd.equippedCosmetics, [:])
+    }
+
+    func testShopFieldsRoundTripWithTheirKeys() throws {
+        var g = GameState(); g.xp = 2000; g.coins = 2000
+        g.buyCosmetic("back.starry", now: date(2026, 12, 6))
+        g.equipCosmetic("back.starry")
+        g.unequipCosmetic(.lobbyDecor)
+        let data = try JSONEncoder().encode(g)
+        XCTAssertEqual(try JSONDecoder().decode(GameState.self, from: data), g)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let worn = try XCTUnwrap(object["equippedCosmetics"] as? [String: String])
+        XCTAssertEqual(worn["cardBack"], "back.starry")
+        XCTAssertEqual(worn["lobbyDecor"], "", "a slot emptied on purpose is saved as such")
+        let bought = try XCTUnwrap((object["cosmetics"] as? [String: Any])?["back.starry"] as? [String: Any])
+        XCTAssertEqual(bought["price"] as? Int, 600)
+        XCTAssertNotNil(bought["at"])
+    }
 }

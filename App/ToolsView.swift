@@ -1,30 +1,73 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import UserNotifications
 
-/// 工具箱 (spec 5.9): two columns of cards, each with the skin's own object; the last, 會員・換膚, in the main colour.
-/// The older calculators follow in a plain list.
+// MARK: - 工具箱
+
+/// One way into a tool: its name (the same as the title of the screen it opens), a line under it, where it goes, and
+/// its UI-test id. `member` marks a 口袋會員 tool with the crown.
+private struct ToolLink {
+    let title: String
+    let subtitle: String
+    let route: AppRoute
+    let id: String
+    var member = false
+}
+
+/// A named group of tools under the tiles, so each tool is in one place only.
+private struct ToolGroup {
+    let code: String
+    let title: String
+    let links: [ToolLink]
+}
+
+/// 工具箱 (spec 5.9): two columns of cards, each with the skin's own object; the last, 會員・外觀主題, in the main colour.
+/// The other tools follow in groups (試算, 研究比較, 紀錄與通知, 會員工具, AI 助手, 資料與備份); 口袋會員's wear the crown.
 struct ToolsView: View {
     @Environment(\.skin) private var skin
+    @ObservedObject private var membership = MembershipStore.shared
     private let tiles: [(art: SkinArtName, title: String, subtitle: String, route: AppRoute, id: String)] = [
         (.calc, "定期定額試算", "每月投多少，十年後多少", .calculator, "tool-dca"),
-        (.fees, "費用比較", "內扣、費用一次看", .comparison, "tool-fees"),
-        (.pocketIcon, "券商匯入", "CSV 帶進口袋", .broker, "tool-broker"),
-        (.reminder, "除息提醒", "入帳、除息前通知你", .reminders, "tool-reminders"),
-        (.goal, "存錢目標", "離目標還差多少", .goal, "tool-goal"),
+        (.fees, "三檔比較", "費用、殖利率、重疊一次看", .comparison, "tool-fees"),
+        (.pocketIcon, "券商持有資料", "匯入券商庫存 CSV", .broker, "tool-broker"),
+        (.reminder, "提醒中心", "除息、入帳、扣款日通知你", .reminders, "tool-reminders"),
+        (.goal, "領息目標試算", "每月想領多少，要準備多少", .goal, "tool-goal"),
+        // The coin art the lobby's coin sheet uses (J, 金幣商店).
+        (.dividends, "金幣商店", "用金幣換卡框、卡背和大廳裝飾", .coinShop, "tool-coin-shop"),
         (.crown, "會員・外觀主題", ThemeCount.phrase, .member, "tool-member"),
     ]
-    private let more: [(title: String, subtitle: String, route: AppRoute, id: String, member: Bool)] = [
-        ("ETF 組合試算", "3、5、10 年資產預估", .combo, "tool-combo", false),
-        ("股息複利", "配息再投入試算", .plan, "tool-plan", false),
-        ("持股透視", "成分與集中度", .exposure, "tool-exposure", false),
-        ("通知中心", "配息、除息與 App 消息", .notices, "tool-notices", false),
-        ("存錢目標反推", "目標金額換算每月投入", .goalPlanner, "tool-goal-planner", true),
-        ("回測", "幾年前開始每月投，現在是多少", .backtest, "tool-backtest", true),
-        ("主動式追蹤", "主動式 ETF 新增、剔除了哪些持股", .activeTracking, "tool-active-tracking", true),
-        ("到價提醒", "價格到了你設定的數字就通知", .priceAlerts, "tool-price-alerts", true),
-        ("口袋月報／年報", "領息與習慣整理成一張可分享的卡", .report, "tool-report", true),
-        ("備份資料", "匯出／匯入", .backup, "tool-backup", false),
+    private let groups: [ToolGroup] = [
+        ToolGroup(code: "SIMULATE", title: "試算", links: [
+            ToolLink(title: "ETF 組合試算", subtitle: "3、5、10 年資產預估", route: .combo, id: "tool-combo"),
+            ToolLink(title: "股息複利試算", subtitle: "配息再投入的長期試算", route: .plan, id: "tool-plan"),
+        ]),
+        ToolGroup(code: "RESEARCH", title: "研究比較", links: [
+            ToolLink(title: "持股透視", subtitle: "成分與集中度", route: .exposure, id: "tool-exposure"),
+            ToolLink(title: "我的自選", subtitle: "收藏的 ETF 一次看", route: .watchlist, id: "tool-watchlist"),
+            // 口袋會員's research tools, two taps from the lobby like every other tool; 會員's list opens the same pages.
+            ToolLink(title: MemberFeature.valueAnalysis.title, subtitle: MemberFeature.valueAnalysis.pitch, route: .valueAnalysis, id: "tool-value", member: true),
+            ToolLink(title: MemberFeature.reverseLookup.title, subtitle: MemberFeature.reverseLookup.pitch, route: .stockLookup, id: "tool-stock-lookup", member: true),
+            ToolLink(title: MemberFeature.industry.title, subtitle: MemberFeature.industry.pitch, route: .industry, id: "tool-industry", member: true),
+        ]),
+        ToolGroup(code: "RECORDS", title: "紀錄與通知", links: [
+            ToolLink(title: "交易紀錄", subtitle: "買進、賣出的每一筆", route: .trades, id: "tool-trades"),
+            ToolLink(title: "通知中心", subtitle: "配息、除息與 App 消息", route: .notices, id: "tool-notices"),
+        ]),
+        ToolGroup(code: "MEMBER", title: "會員工具", links: [
+            ToolLink(title: "存錢目標反推", subtitle: "目標金額換算每月投入", route: .goalPlanner, id: "tool-goal-planner", member: true),
+            ToolLink(title: "回測", subtitle: "幾年前開始每月投，現在是多少", route: .backtest, id: "tool-backtest", member: true),
+            ToolLink(title: "主動式追蹤", subtitle: "主動式 ETF 新增、剔除了哪些持股", route: .activeTracking, id: "tool-active-tracking", member: true),
+            ToolLink(title: "到價提醒", subtitle: "價格到了你設定的數字就通知", route: .priceAlerts, id: "tool-price-alerts", member: true),
+            ToolLink(title: "口袋月報／年報", subtitle: "領息與習慣整理成一張可分享的卡", route: .report, id: "tool-report", member: true),
+        ]),
+        ToolGroup(code: "DATA", title: "資料與備份", links: [
+            ToolLink(title: "備份與雲端", subtitle: "雲端同步、備份檔與復原副本", route: .backup, id: "tool-backup"),
+            // The same screen as 備份與雲端's row: 集保 statements cover every broker's account.
+            ToolLink(title: "集保 PDF 匯入", subtitle: "從集保對帳單讀出 ETF 股數，逐筆確認後匯入持有", route: .holdingsPDF, id: "tool-holdings-pdf"),
+            ToolLink(title: "行情連線", subtitle: "富果金鑰與盤中報價", route: .connection, id: "tool-connection"),
+            ToolLink(title: "設定", subtitle: "帳號、App 上鎖與外觀", route: .settings, id: "tool-settings"),
+        ]),
     ]
 
     var body: some View {
@@ -34,39 +77,54 @@ struct ToolsView: View {
                 Text("工具箱").skinFont(.title(34)).skinForeground(\.ink)
             }
             .enterStagger(0)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                ForEach(tiles.indices, id: \.self) { i in tile(tiles[i], highlight: i == tiles.count - 1) }
-            }
-            .enterStagger(1)
-            Text("更多工具").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub).padding(.top, 6)
-                .enterStagger(2)
-            SkinCard {
-                VStack(spacing: 0) {
-                    ForEach(more.indices, id: \.self) { i in
-                        NavigationLink(value: more[i].route) {
-                            HStack(spacing: 10) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 6) {
-                                        Text(more[i].title).skinFont(.title(15)).skinForeground(\.ink)
-                                        if more[i].member { MemberCrown().frame(width: 18, height: 18) }
-                                    }
-                                    Text(more[i].subtitle).skinFont(.body(12)).skinForeground(\.sub)
-                                }
-                                Spacer(minLength: 0)
-                                Text("›").skinFont(.title(18)).skinForeground(\.sub).accessibilityHidden(true)
-                            }
-                            .padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier(more[i].id)
-                        if i < more.count - 1 { Rectangle().fill(skin.color(\.line)).frame(height: 1) }
-                    }
-                }
+            tileGrid.enterStagger(1)
+            let shown = visibleGroups
+            ForEach(shown.indices, id: \.self) { i in
+                groupView(shown[i]).enterStagger(i + 2)
             }
             Text("試算都是情境假設，不是預測或保證；比較與透視使用你取得的實際資料。").skinFont(.body(12)).skinForeground(\.sub)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    /// 會員＋AI's tools, after 會員工具. Listed only when they lead somewhere: the plan is on sale here, or the tools
+    /// are open (`MembershipStore.showsAITools`). 配息白話解讀 opens from a fund's 配息 page, so it has no row.
+    /// 說明書重點 and 語音記帳 (`AIDocTool`) follow.
+    private var aiGroup: ToolGroup {
+        let links = AITool.allCases.compactMap { tool -> ToolLink? in
+            guard let route = tool.route() else { return nil }
+            return ToolLink(title: tool.title, subtitle: tool.pitch, route: route, id: "tool-ai-\(tool.rawValue)", member: true)
+        }
+        let docs = AIDocTool.allCases.map { tool in
+            ToolLink(title: tool.title, subtitle: tool.pitch, route: tool.route, id: "tool-ai-\(tool.rawValue)", member: true)
+        }
+        return ToolGroup(code: "AI", title: "AI 助手", links: links + docs)
+    }
+
+    private var visibleGroups: [ToolGroup] {
+        guard membership.showsAITools else { return groups }
+        var list = groups
+        let index = (list.firstIndex { $0.code == "MEMBER" } ?? list.count - 1) + 1
+        list.insert(aiGroup, at: min(index, list.count))
+        return list
+    }
+
+    /// The tiles two by two, the last (會員・外觀主題) alone in its row when the count is odd. Not lazy: with seven tiles
+    /// the last row is below the first screen on a small iPhone, and every tile must exist for VoiceOver and UI tests.
+    private var tileGrid: some View {
+        VStack(spacing: 12) {
+            ForEach(Array(stride(from: 0, to: tiles.count, by: 2)), id: \.self) { start in
+                HStack(alignment: .top, spacing: 12) {
+                    tile(tiles[start], highlight: start == tiles.count - 1)
+                    if start + 1 < tiles.count {
+                        tile(tiles[start + 1], highlight: start + 1 == tiles.count - 1)
+                    } else {
+                        Color.clear.frame(maxWidth: .infinity, maxHeight: 1).accessibilityHidden(true)
+                    }
+                }
+            }
+        }
     }
 
     private func tile(_ item: (art: SkinArtName, title: String, subtitle: String, route: AppRoute, id: String), highlight: Bool) -> some View {
@@ -85,6 +143,45 @@ struct ToolsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(item.id)
+    }
+
+    private func groupView(_ group: ToolGroup) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                SkinHeadingMark()
+                Text(group.title).skinFont(.title(16)).skinForeground(\.ink)
+                Text(group.code).skinFont(.mono(10)).tracking(1.5).skinForeground(\.sub).accessibilityHidden(true)
+            }
+            .padding(.top, 6)
+            .accessibilityAddTraits(.isHeader)
+            SkinCard {
+                VStack(spacing: 0) {
+                    ForEach(group.links.indices, id: \.self) { i in
+                        linkRow(group.links[i])
+                        if i < group.links.count - 1 { SkinDivider(seed: UInt64(i + 1)) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func linkRow(_ link: ToolLink) -> some View {
+        NavigationLink(value: link.route) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(link.title).skinFont(.title(15)).skinForeground(\.ink)
+                        if link.member { MemberCrown().frame(width: 18, height: 18) }
+                    }
+                    Text(link.subtitle).skinFont(.body(12)).skinForeground(\.sub)
+                }
+                Spacer(minLength: 0)
+                Text("›").skinFont(.title(18)).skinForeground(\.sub).accessibilityHidden(true)
+            }
+            .padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(link.id)
     }
 }
 
@@ -108,6 +205,48 @@ private struct ToolTileBackground: View {
         }
     }
 }
+
+// MARK: - Shared pieces of the tool screens
+
+/// The in-page title of a tool screen, under the system's small inline bar: a mono code, the title in the skin's title
+/// face, and a line under it (as 定投紀錄 draws its own).
+struct ToolPageHeader: View {
+    let code: String
+    let title: String
+    var subtitle: String? = nil
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(code).skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub).accessibilityHidden(true)
+            Text(title).skinFont(.title(28)).skinForeground(\.ink).accessibilityAddTraits(.isHeader)
+            if let subtitle {
+                Text(subtitle).skinFont(.body(13)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A read-only line of a result: the name on the left in the quiet colour, the value on the right.
+struct ToolValueRow<Trailing: View>: View {
+    let title: String
+    let trailing: Trailing
+    init(_ title: String, @ViewBuilder trailing: () -> Trailing) { self.title = title; self.trailing = trailing() }
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(title).skinFont(.body(13)).skinForeground(\.sub)
+            Spacer(minLength: 8)
+            trailing.skinFont(.title(15)).monospacedDigit().skinForeground(\.ink).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(minHeight: 34)
+        .accessibilityElement(children: .combine)
+    }
+}
+extension ToolValueRow where Trailing == Text {
+    init(_ title: String, value: String) { self.init(title) { Text(value) } }
+}
+
+// MARK: - 三檔比較
+
 enum ComparisonDefaults {
     /// The user chose two or more funds themselves; the padded defaults do not count (re-review N3).
     static func picked(_ saved: [String]?) -> Bool {
@@ -139,81 +278,122 @@ extension PortfolioStore {
 }
 struct ComparisonView: View {
     @EnvironmentObject var store: PortfolioStore
+    @Environment(\.skin) private var skin
     @State private var pair = 0
     @State private var busy = false
     @State private var error: String?
-    private let colors: [[Color]] = [[Color(red: 0.37, green: 0.64, blue: 1), Palette.blue], [Color(red: 1, green: 0.55, blue: 0.71), Palette.pink], [Color(red: 0.71, green: 0.59, blue: 1), Palette.purple]]
+    /// The slot whose fund is being chosen in the searchable list; nil while the list is closed.
+    @State private var picking: Int?
     var body: some View {
         let symbols = ComparisonDefaults.symbols(store.data.comparison)
         let pairs = [(0, 1), (0, 2), (1, 2)].filter { $0.1 < symbols.count }
         let missing = symbols.filter { store.yearStats($0) == nil }
         Page {
+            ToolPageHeader(code: "COMPARE", title: "三檔比較", subtitle: "選最多三檔 ETF，費用與指標並排看")
             HStack(spacing: 8) { ForEach(0..<3, id: \.self) { chip($0, symbols: symbols) } }
-            Card(padding: 12) {
-                VStack(spacing: 0) {
-                    HStack(spacing: 4) {
-                        Text("").frame(width: 84)
-                        ForEach(symbols.indices, id: \.self) { i in
-                            Text(symbols[i]).font(.subheadline.bold()).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 8)
-                                .background(LinearGradient(colors: colors[i], startPoint: .top, endPoint: .bottom), in: UnevenRoundedRectangle(topLeadingRadius: 10, topTrailingRadius: 10))
-                        }
-                    }
-                    metric("最新價", symbols) { s in store.quote(s).map { priceText($0.price) } ?? "—" }
-                    metric("總報酬率\n(1年)", symbols, color: { s in store.yearStats(s).map { Palette.trend(SkinChange.rounded($0.change * 100)) } ?? Palette.muted }) { s in store.yearStats(s).map { TrendText.text(percent: $0.change * 100) } ?? "—" }
-                    metric("內扣費用率", symbols) { s in AnnualFeeCatalog.bundled?.records[s].map { "\(decimal($0.total))%" } ?? "未收錄" }
-                    metric("風險指標\n(年化波動度)", symbols) { s in store.yearStats(s)?.volatility.map { "\(decimal($0 * 100))%" } ?? "—" }
-                    metric("殖利率\n(近1年)", symbols) { s in store.trailingYield(s).map { "\(decimal($0))%" } ?? "—" }
-                    metric("配息頻率", symbols) { s in store.official.frequency(s) ?? "—" }
-                }
-            }
+            table(symbols)
             if !missing.isEmpty {
                 Button(busy ? "取得中…" : "取得 \(missing.joined(separator: "、")) 的一年績效資料") { Task { await loadYear(missing) } }
-                    .buttonStyle(.bordered).disabled(busy)
-                if let error { Text(error).font(.caption).foregroundStyle(Palette.red) }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: 3, stretch: true)).disabled(busy)
+                if let error { Text(error).skinFont(.body(12)).foregroundStyle(Palette.red) }
             }
             if !pairs.isEmpty {
-                SegmentBar(items: pairs.map { "\(symbols[$0.0]) × \(symbols[$0.1])" }, selection: $pair, pill: true)
+                SkinSegmented(pairs.map { "\(symbols[$0.0]) × \(symbols[$0.1])" }, selection: $pair, look: .plain)
                 let current = pairs[min(pair, pairs.count - 1)]
                 OverlapPanel(left: symbols[current.0], right: symbols[current.1])
             }
-            Text("總報酬率與波動度依還原日收盤價；內扣費用率為公布的年度實際總費用率；殖利率＝近一年官方每單位配息合計 ÷ 最新價。").font(.caption).foregroundStyle(Palette.muted)
+            Text("總報酬率與波動度依還原日收盤價；內扣費用率為公布的年度實際總費用率；殖利率＝近一年官方每單位配息合計 ÷ 最新價。無歷史資料時用圖鑑資料。")
+                .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("三檔比較").font(.headline).foregroundStyle(Palette.ink); Text("選擇最多三檔 ETF 進行績效與指標比較").font(.caption2).foregroundStyle(Palette.muted) } } }
-        // 費用比較 with at least two funds the user picked counts toward 省費達人, once a day.
-        .onAppear { if ComparisonDefaults.picked(store.data.comparison) { try? store.updateGame { _ = $0.compareFees(now: Date()) } } }
+        .navigationTitle("三檔比較").navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: countComparison)
+        // The whole ETF list, searchable, instead of a menu hundreds of rows long; the funds already compared are left
+        // out. The list keeps its own order: no fund is put forward over another.
+        .sheet(isPresented: pickerShown) {
+            if let index = picking {
+                let symbols = ComparisonDefaults.symbols(store.data.comparison)
+                FundPickerSheet(title: "選一檔 ETF", excluded: Set(symbols)) { code in set(index, code, symbols: symbols) }
+                    .silencesScrollTop()
+            }
+        }
+    }
+    private var pickerShown: Binding<Bool> {
+        Binding(get: { picking != nil }, set: { if !$0 { picking = nil } })
+    }
+    /// 三檔比較 with at least two funds the user picked counts toward 省費達人 (once a day) and adds 口袋月報's
+    /// 費用比較 estimate (FEE-SAVINGS): when the page appears and again after each pick, so a first pick counts at once.
+    private func countComparison() {
+        guard ComparisonDefaults.picked(store.data.comparison) else { return }
+        try? store.updateGame { _ = $0.compareFees(now: Date()) }
+        FeeSavingsLog.record(store: store)
+    }
+    private func table(_ symbols: [String]) -> some View {
+        SkinCard {
+            VStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    Text("").frame(width: 84)
+                    ForEach(symbols.indices, id: \.self) { i in
+                        Text(symbols[i]).skinFont(.title(15)).skinForeground(\.ink).frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
+                }
+                metric("最新價", symbols) { s in store.quote(s).map { priceText($0.price) } ?? "—" }
+                metric("總報酬率\n(1年)", symbols, color: { s in store.yearStats(s).map { Palette.trend(SkinChange.rounded($0.change * 100)) } ?? Palette.muted }) { s in store.yearStats(s).map { TrendText.text(percent: $0.change * 100) } ?? "—" }
+                metric("內扣費用率", symbols) { s in AnnualFeeCatalog.bundled?.records[s].map { "\(decimal($0.total))%" } ?? "未收錄" }
+                metric("風險指標\n(年化波動度)", symbols) { s in volatilityCell(s) }
+                metric("殖利率\n(近1年)", symbols) { s in yieldCell(s) }
+                metric("配息頻率", symbols) { s in store.official.frequency(s) ?? "—" }
+            }
+        }
     }
     private func chip(_ index: Int, symbols: [String]) -> some View {
         let code = symbols.indices.contains(index) ? symbols[index] : nil
         return ZStack(alignment: .topTrailing) {
-            Menu {
-                ForEach(store.funds) { fund in Button("\(fund.id) \(fund.name)") { set(index, fund.id, symbols: symbols) } }
-            } label: {
+            Button { picking = index } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     if let code {
-                        Text(code).font(.subheadline.bold()).foregroundStyle(Palette.ink)
-                        Text(store.name(for: code)).font(.caption2).foregroundStyle(Palette.muted).lineLimit(1)
+                        Text(code).skinFont(.title(15)).skinForeground(\.ink)
+                        Text(store.name(for: code)).skinFont(.body(11)).skinForeground(\.sub).lineLimit(1)
                     } else {
-                        Text("＋ 加入").font(.subheadline.bold()).foregroundStyle(Palette.blue).frame(maxWidth: .infinity)
+                        Text("＋ 加入").skinFont(.title(15)).skinForeground(\.ink).frame(maxWidth: .infinity)
                     }
                 }
                 .padding(10).padding(.trailing, 14).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
-                .shadow(color: Palette.blue.opacity(0.06), radius: 6, y: 2)
+                .skinCardSurface()
             }
+            .buttonStyle(.plain)
+            .accessibilityHint("選一檔 ETF")
+            .accessibilityIdentifier("compare-slot-\(index)")
             if let code, symbols.count > 2 {
-                Button { remove(index, symbols: symbols) } label: { Image(systemName: "xmark").font(.caption2.bold()).foregroundStyle(Palette.muted).padding(8) }
-                    .buttonStyle(.plain).accessibilityLabel("移除 \(code)")
+                Button { remove(index, symbols: symbols) } label: {
+                    Image(systemName: "xmark").font(.caption2.bold()).foregroundStyle(skin.color(\.sub)).padding(8)
+                }
+                .buttonStyle(.plain).accessibilityLabel("移除 \(code)")
             }
         }
     }
+    /// The year's volatility from the saved history, else the bundled 圖鑑 figure (already in %), else 「—」.
+    private func volatilityCell(_ symbol: String) -> String {
+        if let value = store.yearStats(symbol)?.volatility { return "\(decimal(value * 100))%" }
+        if let value = DexSnapshot.bundled?.funds[symbol]?.volatility { return "\(decimal(value))%" }
+        return "—"
+    }
+    /// The past year's official distributions over the latest price, else the bundled 圖鑑 figure, else 「—」.
+    private func yieldCell(_ symbol: String) -> String {
+        guard let value = store.trailingYield(symbol) ?? DexSnapshot.bundled?.funds[symbol]?.yield else { return "—" }
+        return "\(decimal(value))%"
+    }
     private func metric(_ title: String, _ symbols: [String], color: ((String) -> Color)? = nil, value: @escaping (String) -> String) -> some View {
         VStack(spacing: 0) {
-            Divider()
+            SkinDivider(seed: SkinSeed.of(title))
             HStack(spacing: 4) {
-                Text(title).font(.caption).foregroundStyle(Palette.muted).frame(width: 84, alignment: .leading)
-                ForEach(symbols, id: \.self) { s in Text(value(s)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(color?(s) ?? Palette.ink).frame(maxWidth: .infinity).lineLimit(1).minimumScaleFactor(0.7) }
-            }.padding(.vertical, 10)
+                Text(title).skinFont(.body(11)).skinForeground(\.sub).frame(width: 84, alignment: .leading)
+                ForEach(symbols.indices, id: \.self) { i in
+                    Text(value(symbols[i])).skinFont(.title(14)).monospacedDigit()
+                        .foregroundStyle(color?(symbols[i]) ?? skin.color(\.ink))
+                        .frame(maxWidth: .infinity).lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            .padding(.vertical, 10)
         }
     }
     private func set(_ index: Int, _ code: String, symbols: [String]) {
@@ -222,50 +402,153 @@ struct ComparisonView: View {
         save(Array(NSOrderedSet(array: list)) as? [String] ?? list)
     }
     private func remove(_ index: Int, symbols: [String]) { var list = symbols; list.remove(at: index); pair = 0; save(list) }
-    private func save(_ list: [String]) { var next = store.data; next.comparison = Array(list.prefix(3)); do { try store.commit(next) } catch { store.message = error.localizedDescription } }
+    private func save(_ list: [String]) {
+        var next = store.data
+        next.comparison = Array(list.prefix(3))
+        do { try store.commit(next); countComparison() } catch { store.message = error.localizedDescription }
+    }
     private func loadYear(_ list: [String]) async {
         busy = true; error = nil
         defer { busy = false }
         for code in list {
-            do { try store.saveHistory(await Fugle.history(symbol: code, years: 1)) } catch { self.error = "\(code)：\(error.localizedDescription)"; return }
+            do { try store.saveHistory(await OfficialPriceHistory.load(symbol: code, fund: store.funds.first(where: { $0.id == code }), years: 1)) } catch { self.error = "\(code)：\(OfficialPriceHistory.message(error))"; return }
         }
     }
 }
+
+// MARK: - 定期定額試算
+
+/// 定期定額試算. Opened with a fund (its 詳情's 「用 X 試算定期定額」, `.comboAdding`), it works out that one fund alone:
+/// no starting amount, the onboarding's monthly amount, and the fund's past-year yield as the first guess at the
+/// return. 組合試算's simulated mix is not touched. 「存成我的計畫」 keeps the numbers as the plan 股息複利試算 opens with.
 struct CalculatorView: View {
+    @EnvironmentObject var store: PortfolioStore
+    let symbol: String?
     @State private var initial = "100000"
     // The monthly amount chosen in onboarding, when there is one (final review I5).
     @State private var monthly = Onboarding.monthlyDefault().map { String($0) } ?? "5000"
     @State private var years = "10"
     @State private var rate = "4"
+    @State private var loaded = false
+    @State private var rateNote: String?
+    @State private var saved: String?
+
+    init(symbol: String? = nil) { self.symbol = symbol }
+
     var body: some View {
-        let a = Double(initial) ?? -1, b = Double(monthly) ?? -1, y = Int(years) ?? 0, r = Double(rate) ?? 0
+        let a = number(initial) ?? -1, b = number(monthly) ?? -1, y = Int(years) ?? 0, r = number(rate) ?? 0
         let valid = a >= 0 && b >= 0 && a <= 1e12 && b <= 1e9 && (1...40).contains(y) && r > -50 && r < 50
         let total = valid ? Projection.value(initial: a, monthly: b, years: y, annualPercent: r) : 0
         let principal = valid ? a + b * Double(y * 12) : 0
         Page {
-            Card {
-                FieldRow(title: "起始本金", bar: true) { UnitField(placeholder: "本金", text: $initial, unit: "元") }
-                FieldRow(title: "每月投入", bar: true) { UnitField(placeholder: "每月", text: $monthly, unit: "元") }
-                FieldRow(title: "投資年期", bar: true) { UnitField(placeholder: "年", text: $years, unit: "年") }
-                FieldRow(title: "預估年報酬率", bar: true) { UnitField(placeholder: "%", text: $rate, unit: "%") }
-            }
-            Card {
-                HStack { Text("試算結果").font(.headline).foregroundStyle(Palette.ink); Spacer(); TintPill(title: "假設試算") }
-                if valid {
-                    VStack(spacing: 2) { Text("期末試算金額").font(.caption).foregroundStyle(Palette.muted); Text("\(money(total)) 元").font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(Palette.blue) }.frame(maxWidth: .infinity).padding(.vertical, 10)
-                    LabeledContent("累計投入", value: money(principal))
-                    LabeledContent("試算損益") {
-                        if let pct = TrendText.percent(total - principal, of: principal) { TrendText(percent: pct, amount: total - principal, font: .body) }
-                        else { Text(TrendText.arrowed(total - principal)).foregroundStyle(Palette.trend(total - principal)) }
-                    }.padding(.top, 6)
-                } else { Text("請輸入有效且非負的本金與每月投入，年數 1–40 年。").font(.subheadline).foregroundStyle(Palette.red).padding(.top, 8) }
-            }
-            Text("假設報酬按月平均複利、每月底投入，不含稅費與通膨。這是情境試算，不是預測或保證；負報酬情境下可能虧損本金。").font(.caption).foregroundStyle(Palette.muted)
+            ToolPageHeader(code: "DCA", title: "定期定額試算", subtitle: symbol.map { "只試算 \($0) \(store.name(for: $0))" } ?? "固定每月投入，試算累積成果")
+            if let symbol { singleNote(symbol) }
+            form
+            result(valid: valid, total: total, principal: principal)
+            saveRow
+            Text("假設報酬按月平均複利、每月底投入，不含稅費與通膨。這是情境試算，不是預測或保證；負報酬情境下可能虧損本金。")
+                .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("定期定額試算").font(.headline).foregroundStyle(Palette.ink); Text("固定每月投入，試算累積成果").font(.caption2).foregroundStyle(Palette.muted) } } }
+        .navigationTitle("定期定額試算").navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: load)
+    }
+    private func singleNote(_ symbol: String) -> some View {
+        HStack(spacing: 8) {
+            SkinTag(symbol)
+            Text("只試算這一檔，不影響你的模擬組合").skinFont(.body(12)).skinForeground(\.sub)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("calculator-single")
+    }
+    private var form: some View {
+        SkinSection(footer: rateNote) {
+            SkinFormRow("起始本金") { SkinField("本金", text: $initial, unit: "元", keyboard: .numberPad) }
+            SkinDivider(seed: 1)
+            SkinFormRow("每月投入") { SkinField("每月", text: $monthly, unit: "元", keyboard: .numberPad) }
+            SkinDivider(seed: 2)
+            SkinFormRow("投資年期") { SkinField("年", text: $years, unit: "年", keyboard: .numberPad) }
+            SkinDivider(seed: 3)
+            // A minus sign is allowed: a negative return is a scenario too.
+            SkinFormRow("預估年報酬率") { SkinField("%", text: $rate, unit: "%", keyboard: .numbersAndPunctuation) }
+        }
+    }
+    private func result(valid: Bool, total: Double, principal: Double) -> some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("試算結果").skinFont(.title(16)).skinForeground(\.ink)
+                    Spacer()
+                    SkinTag("假設試算")
+                }
+                if valid {
+                    VStack(spacing: 4) {
+                        Text("期末試算金額").skinFont(.body(12)).skinForeground(\.sub)
+                        Text("\(money(total)) 元").skinFont(.big(32)).skinForeground(\.ink).lineLimit(1).minimumScaleFactor(0.5)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                    ToolValueRow("累計投入", value: money(principal))
+                    ToolValueRow("試算損益") { gain(total - principal, of: principal) }
+                } else {
+                    Text("請輸入有效且非負的本金與每月投入，年數 1–40 年。").skinFont(.body(13)).foregroundStyle(Palette.red)
+                }
+            }
+        }
+    }
+    @ViewBuilder private func gain(_ change: Double, of principal: Double) -> some View {
+        if let pct = TrendText.percent(change, of: principal) { TrendText(percent: pct, amount: change, font: .body) }
+        else { Text(TrendText.arrowed(change)).foregroundStyle(Palette.trend(change)) }
+    }
+    private var saveRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button("存成我的計畫") { savePlan() }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: 11, stretch: true))
+                .accessibilityIdentifier("calculator-save-plan")
+            Text(saved ?? "存到「股息複利試算」，之後打開會帶出這組數字。").skinFont(.body(12)).skinForeground(\.sub)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+    private func number(_ text: String) -> Double? {
+        Double(text.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces))
+    }
+    /// A fund opened from its 詳情: that fund alone, from nothing, with its own past-year yield when the record has a
+    /// whole year (a yield counts the cash paid only, so it says so).
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        guard let symbol else { return }
+        initial = "0"
+        if let y = store.trailingYield(symbol), y > 0, y < 30 {
+            rate = decimal((y * 100).rounded() / 100)
+            rateNote = "報酬率先帶入 \(symbol) 近一年殖利率 \(decimal(y))%（只算配息、不含價格漲跌），可自行調整。"
+        } else {
+            rateNote = "\(symbol) 還沒有一整年的配息紀錄，報酬率先用 4%，可自行調整。"
+        }
+    }
+    /// Keeps these numbers as the plan 股息複利試算 opens with (its distribution assumptions kept), and finishes the
+    /// newbie quest 設定第一筆定投 in the same write, as 股息複利試算's own save does.
+    private func savePlan() {
+        var plan = store.data.legacyPlan ?? LegacyPlan(principal: 0, monthly: 0, years: 10, totalReturn: 0.04, distributionRate: 0.04, frequency: 4, reinvest: 1, deductionRate: 0)
+        plan.principal = number(initial) ?? -1
+        plan.monthly = number(monthly) ?? -1
+        plan.years = Int(years) ?? 0
+        plan.totalReturn = (number(rate) ?? .nan) / 100
+        do {
+            try plan.validate()
+            var next = store.data
+            next.legacyPlan = plan
+            var game = next.game ?? GameState(); _ = game.complete(.firstPlanSet, now: Date()); next.game = game
+            try store.commit(next)
+            saved = "已存成我的計畫，可在「股息複利試算」看配息假設。"
+            ConfirmFeedback.confirm(SkinStore.shared.skin)
+        } catch {
+            saved = "請先填好有效的數字（年數 1–40 年、年報酬 −50% 到 50%），再存成計畫。"
+        }
     }
 }
+
+// MARK: - 領息目標試算
+
 struct GoalView: View {
     @EnvironmentObject var store: PortfolioStore
     @AppStorage("goalMonthlyIncome") private var target = 10000.0
@@ -282,54 +565,91 @@ struct GoalView: View {
         let money0 = max(capital, 0), yearly = money0 * assumedYield / 100, monthly = yearly / 12
         let rate = target > 0 ? monthly / target : 0, need = assumedYield > 0 ? target * 12 / (assumedYield / 100) : 0, gap = need - money0
         Page {
-            Card {
-                FieldRow(title: "每月期望領息金額", bar: true) { UnitField(placeholder: "目標", text: $targetText, unit: "元") }
-                FieldRow(title: "預計投入資金", bar: true) { UnitField(placeholder: "資金", text: $capitalText, unit: "元") }
-                FieldRow(title: "預估殖利率", bar: true) { UnitField(placeholder: "%", text: $yieldText, unit: "%") }
-            }
-            Button { apply() } label: { PrimaryButtonLabel(title: "開始試算", icon: "function") }.buttonStyle(PressableStyle())
-            Card {
-                HStack { Label("假設試算結果", systemImage: "target").font(.headline).foregroundStyle(Palette.ink); Spacer(); Text("不代表未來報酬").font(.caption2).foregroundStyle(Palette.muted) }
-                HStack(spacing: 8) {
-                    result("預期每月領息", "\(money(monthly)) 元", Palette.blue)
-                    result("預期每年領息", "\(money(yearly)) 元", Palette.blue)
-                    result("達成率", "\(decimal(min(rate, 9.99) * 100))%", Palette.green)
-                }.padding(.top, 10)
-                ProgressView(value: min(rate, 1)).tint(Palette.green).scaleEffect(x: 1, y: 2.2).padding(.vertical, 12)
-                HStack(spacing: 8) {
-                    Artwork(name: "misc-bulb", size: 22)
-                    Text(gap > 0 ? "再投入 \(money(gap)) 元，預期每月領息可達 \(money(target)) 元" : "目前資金已可達成每月 \(money(target)) 元的目標").font(.subheadline)
-                }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Color.yellow.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
-            }
-            Card {
-                Text("目前進度（近 12 個月已入帳）").font(.headline).foregroundStyle(Palette.ink)
-                LabeledContent("平均每月已領", value: money(lastYearPaid / 12)).padding(.top, 10)
-                LabeledContent("與目標的比例", value: target > 0 ? "\(decimal(min(lastYearPaid / 12 / target, 9.99) * 100))%" : "—").padding(.top, 6)
-            }
-            Text("所需本金以固定殖利率估算；配息率不等於報酬率，配息也可能來自本金。這是假設試算，不代表未來報酬。").font(.caption).foregroundStyle(Palette.muted)
+            ToolPageHeader(code: "GOAL", title: "領息目標試算", subtitle: "設定每月領息目標，試算所需資金")
+            form
+            Button("開始試算") { apply() }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: 61, stretch: true))
+                .accessibilityIdentifier("goal-run")
+            resultCard(monthly: monthly, yearly: yearly, rate: rate, gap: gap)
+            progressCard
+            Text("所需本金以固定殖利率估算；配息率不等於報酬率，配息也可能來自本金。這是假設試算，不代表未來報酬。")
+                .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("領息目標試算").font(.headline).foregroundStyle(Palette.ink); Text("設定每月領息目標，試算所需資金").font(.caption2).foregroundStyle(Palette.muted) } } }
+        .navigationTitle("領息目標試算").navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if capital < 0 { capital = store.data.cost.rounded() }
-            targetText = String(Int(target)); capitalText = String(Int(max(capital, 0))); yieldText = decimal(assumedYield)
+            targetText = Self.whole(target); capitalText = Self.whole(max(capital, 0)); yieldText = decimal(assumedYield)
+        }
+    }
+    /// A saved amount as whole digits. `Int(_:)` traps past `Int.max` or on a non-number, so a value saved out of
+    /// range (by an older build) shows as 0 instead.
+    private static func whole(_ value: Double) -> String { value.isFinite && abs(value) < 1e15 ? String(Int(value)) : "0" }
+    private var form: some View {
+        SkinSection {
+            SkinFormRow("每月期望領息") { SkinField("目標", text: $targetText, unit: "元", keyboard: .numberPad) }
+            SkinDivider(seed: 1)
+            SkinFormRow("預計投入資金") { SkinField("資金", text: $capitalText, unit: "元", keyboard: .numberPad) }
+            SkinDivider(seed: 2)
+            SkinFormRow("預估殖利率") { SkinField("%", text: $yieldText, unit: "%", keyboard: .decimalPad) }
+        }
+    }
+    private func resultCard(monthly: Double, yearly: Double, rate: Double, gap: Double) -> some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("假設試算結果").skinFont(.title(16)).skinForeground(\.ink)
+                    Spacer()
+                    Text("不代表未來報酬").skinFont(.body(11)).skinForeground(\.sub)
+                }
+                HStack(spacing: 8) {
+                    result("預期每月領息", "\(money(monthly)) 元")
+                    result("預期每年領息", "\(money(yearly)) 元")
+                    result("達成率", "\(decimal(min(rate, 9.99) * 100))%")
+                }
+                SkinBar(value: min(max(rate, 0), 1), label: "達成率")
+                HStack(alignment: .top, spacing: 8) {
+                    SkinImage(.goal).frame(width: 28, height: 28).accessibilityHidden(true)
+                    Text(gap > 0 ? "再投入 \(money(gap)) 元，預期每月領息可達 \(money(target)) 元" : "目前資金已可達成每月 \(money(target)) 元的目標")
+                        .skinFont(.body(13)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+    private var progressCard: some View {
+        SkinSection("目前進度", subtitle: "近 12 個月已入帳") {
+            ToolValueRow("平均每月已領", value: money(lastYearPaid / 12))
+            SkinDivider(seed: 7)
+            ToolValueRow("與目標的比例", value: target > 0 ? "\(decimal(min(lastYearPaid / 12 / target, 9.99) * 100))%" : "—")
         }
     }
     private func apply() {
-        if let value = Double(targetText.replacingOccurrences(of: ",", with: "")), value >= 0 { target = value }
-        if let value = Double(capitalText.replacingOccurrences(of: ",", with: "")), value >= 0 { capital = value }
+        // Bounded like the other calculators' amounts: twenty typed digits would not fit an `Int` on the next visit.
+        if let value = Double(targetText.replacingOccurrences(of: ",", with: "")), value >= 0, value <= 1e9 { target = value }
+        if let value = Double(capitalText.replacingOccurrences(of: ",", with: "")), value >= 0, value <= 1e12 { capital = value }
         if let value = Double(yieldText), value > 0, value <= 30 { assumedYield = value; ConfirmFeedback.confirm(SkinStore.shared.skin) } else { store.message = "請輸入 0–30% 之間的殖利率。" }
     }
-    private func result(_ title: String, _ value: String, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) { Text(title).font(.caption2).foregroundStyle(Palette.muted); Text(value).font(.subheadline.bold()).monospacedDigit().foregroundStyle(color).minimumScaleFactor(0.6).lineLimit(1) }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(10).background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 12))
+    private func result(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).skinFont(.body(11)).skinForeground(\.sub)
+            Text(value).skinFont(.title(15)).monospacedDigit().skinForeground(\.ink).minimumScaleFactor(0.6).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+// MARK: - 配息入帳提醒
+
+/// 配息入帳提醒: 09:00 on the expected payment day of each announced or estimated dividend the user recorded.
 enum DividendReminders {
     static let key = "dividendReminders"
-    /// Leaves room under the 64 pending notifications iOS allows for the twelve months of debit-day reminders.
+    /// The dividend reminders' share of the 64 pending notifications iOS allows, leaving room for the twelve months of
+    /// debit-day reminders. While 除息提醒 is on it takes `ExDividendReminders.limit` of these.
     static let limit = 40
     private static let prefix = "dividend-"
+
+    /// How many payment-day reminders may be pending.
+    static func paymentLimit(exOn: Bool) -> Int { exOn ? limit - ExDividendReminders.limit : limit }
+
     static func syncIfEnabled(_ dividends: [Dividend]) async {
         guard UserDefaults.standard.bool(forKey: key) else { return }
         await sync(dividends)
@@ -337,21 +657,46 @@ enum DividendReminders {
     static func requestAccess() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
     }
+
+    /// The lock-screen text. The amount only with 「通知顯示金額」 on and App 上鎖 off; with the lock on, not the code
+    /// either.
+    static func content(symbol: String, status: DividendStatus, amount: Double, showAmount: Bool, locked: Bool) -> (title: String, body: String) {
+        let tail = "預計今天入帳，確認後在配息明細按「我已確認入帳」。"
+        if locked { return ("配息入帳提醒", "有一筆\(status.rawValue)配息\(tail)") }
+        if showAmount, amount > 0 { return ("配息入帳提醒：\(symbol)", "\(symbol) \(status.rawValue)配息 $\(money(amount)) \(tail)") }
+        return ("配息入帳提醒：\(symbol)", "\(symbol) \(status.rawValue)配息\(tail)")
+    }
+
+    /// What the schedule depends on, for a `.task(id:)`: on or off, 除息提醒's share, the privacy switches and every
+    /// unpaid record's day, status and amount.
+    static func signature(_ dividends: [Dividend], defaults: UserDefaults = .standard) -> String {
+        let flags = ExDividendReminders.privacy(defaults)
+        let head = "\(defaults.bool(forKey: key))|\(defaults.bool(forKey: ExDividendReminders.key))|\(flags.showAmount)|\(flags.locked)"
+        let rows = dividends.filter { $0.status != .paid }
+            .map { "\($0.id.uuidString)|\(DataChecks.day($0.date))|\($0.status.rawValue)|\($0.amount)|\($0.symbol)" }
+            .sorted()
+        return ([head] + rows).joined(separator: ";")
+    }
+
     /// Schedules a 09:00 reminder on the expected payment day of each announced or estimated dividend.
     @discardableResult static func sync(_ dividends: [Dividend]) async -> Int {
         await clear()
         let center = UNUserNotificationCenter.current()
         let now = Date()
+        let defaults = UserDefaults.standard
+        let flags = ExDividendReminders.privacy(defaults)
+        let cap = paymentLimit(exOn: ExDividendReminders.enabled(defaults))
         var scheduled = 0
-        for item in dividends.filter({ $0.status != .paid }).sorted(by: { $0.date < $1.date }) where scheduled < limit {
+        for item in dividends.filter({ $0.status != .paid }).sorted(by: { $0.date < $1.date }) where scheduled < cap {
             var parts = Calendar.current.dateComponents([.year, .month, .day], from: item.date)
             parts.hour = 9
             guard let fire = Calendar.current.date(from: parts), fire > now else { continue }
-            let content = UNMutableNotificationContent()
-            content.title = "配息提醒：\(item.symbol)"
-            content.body = "\(item.status.rawValue)配息 $\(money(item.amount)) 預計今天入帳。確認入帳後，可在配息明細按「我已確認入帳」。"
-            content.sound = .default
-            let request = UNNotificationRequest(identifier: prefix + item.id.uuidString, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
+            let text = content(symbol: item.symbol, status: item.status, amount: item.amount, showAmount: flags.showAmount, locked: flags.locked)
+            let note = UNMutableNotificationContent()
+            note.title = text.title
+            note.body = text.body
+            note.sound = .default
+            let request = UNNotificationRequest(identifier: prefix + item.id.uuidString, content: note, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
             do { try await center.add(request); scheduled += 1 } catch { continue }
         }
         return scheduled
@@ -362,11 +707,24 @@ enum DividendReminders {
         center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
     }
 }
+
+// MARK: - 提醒中心
+
+/// 提醒中心: 除息提醒, 配息入帳提醒, the debit-day reminder, what the notifications may show, a way to 到價提醒, and the
+/// payments on their way. Turning any reminder on (or finding one on) finishes 設定除息提醒 when it is this month's
+/// quest; the debit-day one also finishes the newbie's 設定第一筆定投.
 struct ReminderCenterView: View {
     @EnvironmentObject var store: PortfolioStore
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    @ObservedObject private var membership = MembershipStore.shared
     @AppStorage(DividendReminders.key) private var enabled = false
+    @AppStorage(ExDividendReminders.key) private var exOn = false
     @State private var working = false
     @State private var note: String?
+    @State private var exNote: String?
+    /// iOS has the app's notifications turned off: every switch here would be silent.
+    @State private var denied = false
     // The debit-day reminder chosen in onboarding, under the same keys (final review I5).
     @AppStorage(Onboarding.remindKey) private var dcaOn = false
     @AppStorage(Onboarding.dayKey) private var dcaDay = 0
@@ -380,59 +738,176 @@ struct ReminderCenterView: View {
     }
     var body: some View {
         Page {
-            Card {
-                Toggle(isOn: Binding(get: { enabled }, set: { value in Task { await setEnabled(value) } })) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("配息入帳提醒").font(.headline).foregroundStyle(Palette.ink)
-                        Text("在已公告／預估配息的預計入帳日早上 9 點通知").font(.caption).foregroundStyle(Palette.muted)
-                    }
-                }.tint(Palette.blue).disabled(working)
-                if let note { Text(note).font(.caption).foregroundStyle(Palette.muted).padding(.top, 10) }
+            ToolPageHeader(code: "REMINDERS", title: "提醒中心", subtitle: "除息、入帳、扣款日通知你")
+            if denied { deniedCard }
+            dividendSection
+            dcaSection
+            privacySection
+            priceSection
+            upcomingSection
+        }
+        .navigationTitle("提醒中心").navigationBarTitleDisplayMode(.inline)
+        .onAppear { if enabled || exOn || dcaOn { completeReminderQuest() } }
+        .task { await readPermission() }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await readPermission() } } }
+        // What the lock screen shows changed: the dividend reminders are written again (RootView replans the DCA ones).
+        .onChange(of: dcaShowAmount) { _, _ in Task { await resyncDividends() } }
+    }
+    private var deniedCard: some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("通知已在 iPhone 設定關閉").skinFont(.title(16)).skinForeground(\.ink)
+                Text("下面開著的提醒都不會出現。到 iPhone 設定 › 通知 › 存股獸 打開就好。").skinFont(.body(13)).skinForeground(\.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("打開 iPhone 設定") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                    .buttonStyle(SkinButtonStyle(primary: true, seed: 21))
+                    .accessibilityIdentifier("reminder-open-settings")
             }
-            dcaCard
-            SectionHeading(title: "即將入帳", subtitle: "依你的配息紀錄")
-            if upcoming.isEmpty {
-                Card { ContentUnavailableView("目前沒有待入帳配息", systemImage: "bell.slash", description: Text("在配息月曆新增「已公告」或「預估」的紀錄。")) }
-            } else {
-                Card(padding: 12) { ForEach(upcoming) { item in NavigationLink(value: AppRoute.dividendDetail(item.id)) { DividendDateRow(item: item) }.buttonStyle(.plain) } }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("reminder-denied")
+    }
+    private var dividendSection: some View {
+        SkinSection("除息與入帳", subtitle: "依官方除息資料與你的配息紀錄") {
+            SkinFormRow("除息提醒", subtitle: "持有或自選的 ETF 除息日前一天早上 9 點") {
+                Toggle("除息提醒", isOn: Binding(get: { exOn }, set: { value in Task { await setEx(value) } }))
+                    .toggleStyle(SkinToggleStyle(showsLabel: false))
+                    .disabled(working)
+                    .accessibilityIdentifier("reminder-exdiv-toggle")
             }
-            Card {
-                Label("價格與折溢價提醒", systemImage: "chart.line.uptrend.xyaxis").font(.headline).foregroundStyle(Palette.ink)
-                Text("需要背景行情服務，目前尚未提供；不會以過期報價觸發通知。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 6)
+            if let exNote { noteText(exNote) }
+            SkinDivider(seed: 2)
+            SkinFormRow("配息入帳提醒", subtitle: "已公告／預估配息的預計入帳日早上 9 點") {
+                Toggle("配息入帳提醒", isOn: Binding(get: { enabled }, set: { value in Task { await setEnabled(value) } }))
+                    .toggleStyle(SkinToggleStyle(showsLabel: false))
+                    .disabled(working)
+                    .accessibilityIdentifier("reminder-dividend-toggle")
             }
-        }.navigationTitle("提醒中心").navigationBarTitleDisplayMode(.inline)
+            if let note { noteText(note) }
+            SkinDivider(seed: 6)
+            // Where a tapped 除息提醒 lands too: the ex-days and payments of the month on one page.
+            NavigationLink(value: AppRoute.dividendCalendar) { SkinLinkRow(title: "配息行事曆", subtitle: "除息、發放與你的紀錄，一個月一頁") }
+                .buttonStyle(.plain).accessibilityIdentifier("reminder-calendar")
+        }
     }
     /// 定期定額扣款日提醒: on or off, the day and the time, and the day before; changes only write the keys, and `RootView` replans.
-    private var dcaCard: some View {
-        Card {
-            Toggle(isOn: Binding(get: { dcaOn }, set: { value in Task { await setDCA(value) } })) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("定期定額扣款日提醒").font(.headline).foregroundStyle(Palette.ink)
-                    Text(DCAReminders.summary(on: dcaOn, day: shownDay, minutes: dcaMinutes, dayBefore: dcaEve)).font(.caption).foregroundStyle(Palette.muted)
-                }
-            }.tint(Palette.blue).disabled(working).accessibilityIdentifier("reminder-dca-toggle")
-            Picker("扣款日", selection: Binding(get: { shownDay }, set: { dcaDay = $0 })) {
-                ForEach(Onboarding.days, id: \.self) { Text("每月 \($0) 日").tag($0) }
+    private var dcaSection: some View {
+        SkinSection("定期定額", footer: dcaNote) {
+            SkinFormRow("扣款日提醒", subtitle: DCAReminders.summary(on: dcaOn, day: shownDay, minutes: dcaMinutes, dayBefore: dcaEve)) {
+                Toggle("定期定額扣款日提醒", isOn: Binding(get: { dcaOn }, set: { value in Task { await setDCA(value) } }))
+                    .toggleStyle(SkinToggleStyle(showsLabel: false))
+                    .disabled(working)
+                    .accessibilityIdentifier("reminder-dca-toggle")
             }
-            .padding(.top, 8)
-            .disabled(!dcaOn)
-            .accessibilityIdentifier("reminder-dca-day")
-            DatePicker("提醒時間", selection: Binding(get: { DCAReminders.time(dcaMinutes) }, set: { dcaMinutes = DCAReminders.minutes($0) }), displayedComponents: .hourAndMinute)
+            SkinDivider(seed: 3)
+            dayPicker
+            SkinDivider(seed: 4)
+            SkinDateRow("提醒時間", selection: Binding(get: { DCAReminders.time(dcaMinutes) }, set: { dcaMinutes = DCAReminders.minutes($0) }),
+                        time: true, identifier: "reminder-dca-time")
                 .disabled(!dcaOn)
-                .accessibilityIdentifier("reminder-dca-time")
-            Toggle("前一天也提醒", isOn: $dcaEve).tint(Palette.blue).disabled(!dcaOn)
-            Toggle("通知顯示金額", isOn: $dcaShowAmount).tint(Palette.blue).disabled(!dcaOn).accessibilityIdentifier("reminder-dca-show-amount")
-            if let dcaNote { Text(dcaNote).font(.caption).foregroundStyle(Palette.muted).padding(.top, 6) }
+            SkinDivider(seed: 5)
+            Toggle("前一天也提醒", isOn: $dcaEve).toggleStyle(.skin).disabled(!dcaOn)
         }
+    }
+    private var dayPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("扣款日：每月 \(shownDay) 日").skinFont(.body(15)).skinForeground(\.ink)
+            SkinSegmented(Onboarding.days.map { "\($0)" },
+                          selection: Binding(get: { Onboarding.days.firstIndex(of: shownDay) ?? 0 },
+                                             set: { index in if Onboarding.days.indices.contains(index) { dcaDay = Onboarding.days[index] } }),
+                          look: .plain)
+        }
+        .padding(.vertical, 6)
+        .disabled(!dcaOn)
+        .opacity(dcaOn ? 1 : 0.5)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("reminder-dca-day")
+    }
+    private var privacySection: some View {
+        SkinSection("通知內容", footer: "開啟 App 上鎖時，除息與入帳提醒不寫出代號與金額。") {
+            SkinFormRow("通知顯示金額", subtitle: "扣款與配息金額寫在鎖定畫面上") {
+                Toggle("通知顯示金額", isOn: $dcaShowAmount)
+                    .toggleStyle(SkinToggleStyle(showsLabel: false))
+                    .accessibilityIdentifier("reminder-dca-show-amount")
+            }
+        }
+    }
+    private var priceSection: some View {
+        SkinSection("到價提醒") { priceAlertRow }
+    }
+    /// The way to 到價提醒, a 口袋會員 tool (crowned for others), with how many alerts are on.
+    private var priceAlertRow: some View {
+        let member = membership.has(.priceAlerts)
+        let active = store.alerts.filter(\.enabled).count
+        let line = active > 0 ? "\(active) 個提醒開著" : "價格到了你設定的數字就通知"
+        return NavigationLink(value: AppRoute.priceAlerts) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text("到價提醒").skinFont(.title(15)).skinForeground(\.ink)
+                        if !member { MemberCrown().frame(width: 18, height: 18) }
+                    }
+                    Text(member ? line : "口袋會員專屬・\(line)").skinFont(.body(12)).skinForeground(\.sub)
+                }
+                Spacer(minLength: 0)
+                Text("›").skinFont(.title(18)).skinForeground(\.sub).accessibilityHidden(true)
+            }
+            .padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("reminder-price-alerts")
+    }
+    @ViewBuilder private var upcomingSection: some View {
+        SectionHeading(title: "即將入帳", subtitle: "依你的配息紀錄")
+        if upcoming.isEmpty {
+            SkinCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("目前沒有待入帳配息").skinFont(.title(15)).skinForeground(\.ink)
+                    Text("到「配息」記一筆已公告或預估的配息，入帳日就會提醒你。").skinFont(.body(13)).skinForeground(\.sub)
+                        .fixedSize(horizontal: false, vertical: true)
+                    NavigationLink(value: AppRoute.dividendForm(id: nil, symbol: nil, officialEx: nil)) { Text("記一筆配息") }
+                        .buttonStyle(SkinButtonStyle(primary: false, seed: 9))
+                        .accessibilityIdentifier("reminder-log-dividend")
+                }
+            }
+        } else {
+            SkinCard {
+                VStack(spacing: 0) {
+                    ForEach(upcoming) { item in
+                        NavigationLink(value: AppRoute.dividendDetail(item.id)) { DividendDateRow(item: item) }.buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+    private func noteText(_ text: String) -> some View {
+        Text(text).skinFont(.body(12)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
     }
     /// The saved day, or the first offered one before any was chosen.
     private var shownDay: Int { Onboarding.days.contains(dcaDay) ? dcaDay : (Onboarding.days.first ?? 6) }
+    private func readPermission() async {
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        denied = status == .denied
+    }
+    private func completeReminderQuest() {
+        try? store.updateGame { _ = $0.complete(.reminderSet, now: Date()) }
+    }
+    /// Both dividend reminders written again (what they may show, or 除息提醒's share of the budget, changed).
+    private func resyncDividends() async {
+        if enabled { await DividendReminders.sync(store.data.dividends) }
+        if exOn { await ExDividendReminders.sync(official: store.official, portfolio: store.data) }
+    }
     private func setDCA(_ value: Bool) async {
         working = true
         defer { working = false }
         if value {
-            guard await DividendReminders.requestAccess() else { dcaOn = false; dcaNote = "未取得通知權限，可到 iPhone 設定 › 通知 開啟。"; return }
+            guard await DividendReminders.requestAccess() else { dcaOn = false; dcaNote = "未取得通知權限，可到 iPhone 設定 › 通知 開啟。"; await readPermission(); return }
             dcaDay = shownDay; dcaOn = true; dcaNote = nil
+            // A debit-day reminder is a plan too: it finishes 設定第一筆定投 for a newbie, and 設定除息提醒 this month.
+            try? store.updateGame { game in
+                _ = game.complete(.reminderSet, now: Date())
+                _ = game.complete(.firstPlanSet, now: Date())
+            }
             ConfirmFeedback.confirm(SkinStore.shared.skin)
         } else {
             dcaOn = false
@@ -440,16 +915,35 @@ struct ReminderCenterView: View {
             dcaNote = "已關閉扣款日提醒。"
         }
     }
+    private func setEx(_ value: Bool) async {
+        working = true
+        defer { working = false }
+        if value {
+            guard await DividendReminders.requestAccess() else { exOn = false; exNote = "未取得通知權限，可到 iPhone 設定 › 通知 開啟。"; await readPermission(); return }
+            exOn = true
+            let count = await ExDividendReminders.sync(official: store.official, portfolio: store.data)
+            // The payment-day reminders give up 除息提醒's share.
+            if enabled { await DividendReminders.sync(store.data.dividends) }
+            exNote = count > 0 ? "已排程 \(count) 天的除息提醒；官方資料更新時會自動重排。" : "目前沒有即將除息的持有或自選 ETF；有新的公告時會自動排程。"
+            completeReminderQuest()
+            ConfirmFeedback.confirm(SkinStore.shared.skin)
+        } else {
+            exOn = false
+            await ExDividendReminders.clear()
+            if enabled { await DividendReminders.sync(store.data.dividends) }
+            exNote = "已關閉除息提醒。"
+        }
+    }
     private func setEnabled(_ value: Bool) async {
         working = true
         defer { working = false }
         if value {
-            guard await DividendReminders.requestAccess() else { enabled = false; note = "未取得通知權限，可到 iPhone 設定 › 通知 開啟。"; return }
+            guard await DividendReminders.requestAccess() else { enabled = false; note = "未取得通知權限，可到 iPhone 設定 › 通知 開啟。"; await readPermission(); return }
             enabled = true
             let count = await DividendReminders.sync(store.data.dividends)
             note = "已排程 \(count) 則提醒。新增或刪除配息紀錄時會自動更新。"
             // Finishes 設定除息提醒 when it is this month's quest.
-            try? store.updateGame { _ = $0.complete(.reminderSet, now: Date()) }
+            completeReminderQuest()
             ConfirmFeedback.confirm(SkinStore.shared.skin)
         } else {
             enabled = false
@@ -458,93 +952,267 @@ struct ReminderCenterView: View {
         }
     }
 }
+
+// MARK: - 行情連線
+
 struct ConnectionView: View {
     @EnvironmentObject var store: PortfolioStore
+    @Environment(\.skin) private var skin
     @State private var key = ""
     @State private var hasKey = false
     @State private var message = ""
-    var body: some View { Form {
-        Section { Label(hasKey ? "已儲存金鑰" : "尚未設定金鑰", systemImage: hasKey ? "key.fill" : "key").foregroundStyle(hasKey ? Palette.green : .secondary); SecureField("貼上富果 API Key", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled(); Button("安全儲存金鑰") { do { guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { message = "請先輸入金鑰。"; return }; try SecureKey.save(key); key = ""; hasKey = true; store.live.restart(); message = "已存入這台 iPhone 的 Keychain；尚未驗證行情權限。" } catch { message = error.localizedDescription } } }
-        Section { Button(store.refreshing ? "連線中…" : "驗證連線並取得 0050 報價") { Task { await store.refresh(symbols: ["0050"]); if store.message == nil, let quote = store.quote("0050") { message = "已取得 \(quote.date) \(quote.trial == true ? "試撮價" : "報價")：\(decimal(quote.price)) 元。" } } }.disabled(!hasKey || store.refreshing); if hasKey { Button("移除金鑰", role: .destructive) { do { try SecureKey.remove(); hasKey = false; store.live.restart(); message = "已移除金鑰。" } catch { message = error.localizedDescription } } } }
-        if !message.isEmpty { Section { Text(message).font(.subheadline) } }
-        Section { Link("申請或管理富果行情金鑰", destination: URL(string: "https://developer.fugle.tw/docs/key/")!); Text("沒有金鑰時顯示每個交易日的開盤與收盤價，收盤後更新。想看盤中即時價，請向富果申請你自己的個人金鑰貼在上方；金鑰只供你本人使用，請勿分享給他人。金鑰只傳送給富果官方 API，且不寫入備份；可用商品與請求額度依你的富果方案而定。").font(.footnote).foregroundStyle(.secondary); Link("查看富果行情 API 說明", destination: URL(string: "https://developer.fugle.tw/docs/data/http-api/getting-started/")!) }
-    }.navigationTitle("行情連線").navigationBarTitleDisplayMode(.inline).onAppear { do { hasKey = !(try SecureKey.read()).isEmpty } catch { message = error.localizedDescription } } }
+    var body: some View {
+        Page {
+            ToolPageHeader(code: "MARKET DATA", title: "行情連線", subtitle: "富果金鑰與盤中報價")
+            keySection
+            checkSection
+            if !message.isEmpty {
+                SkinCard { Text(message).skinFont(.body(14)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true) }
+            }
+            aboutSection
+        }
+        .navigationTitle("行情連線").navigationBarTitleDisplayMode(.inline)
+        .onAppear { do { hasKey = !(try SecureKey.read()).isEmpty } catch { message = error.localizedDescription } }
+    }
+    private var keySection: some View {
+        SkinSection("富果金鑰") {
+            SkinFormRow(hasKey ? "已儲存金鑰" : "尚未設定金鑰") {
+                Image(systemName: hasKey ? "key.fill" : "key").foregroundStyle(hasKey ? skin.color(\.accent) : skin.color(\.sub))
+                    .accessibilityHidden(true)
+            }
+            SkinDivider(seed: 1)
+            SecureField("", text: $key, prompt: Text("貼上富果 API Key").foregroundStyle(skin.color(\.dim)))
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .skinFont(.body(15)).foregroundStyle(skin.color(\.ink)).tint(skin.color(\.accent))
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(RoundedRectangle(cornerRadius: 10).fill(skin.color(\.page)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(skin.color(\.line), lineWidth: 1.5))
+                .padding(.vertical, 10)
+                .accessibilityIdentifier("connection-key")
+            Button("安全儲存金鑰") { saveKey() }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: 51, stretch: true))
+                .padding(.bottom, 10)
+        }
+    }
+    private var checkSection: some View {
+        SkinSection("驗證") {
+            VStack(spacing: 10) {
+                Button(store.refreshing ? "連線中…" : "驗證連線並取得 0050 報價") { Task { await verify() } }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: 52, stretch: true))
+                    .disabled(!hasKey || store.refreshing)
+                if hasKey {
+                    Button("移除金鑰", role: .destructive) { removeKey() }
+                        .buttonStyle(SkinButtonStyle(primary: false, seed: 53, stretch: true))
+                }
+            }
+            .padding(.vertical, 10)
+        }
+    }
+    private var aboutSection: some View {
+        SkinSection("說明") {
+            VStack(alignment: .leading, spacing: 10) {
+                Link("申請或管理富果行情金鑰", destination: URL(string: "https://developer.fugle.tw/docs/key/")!)
+                    .skinFont(.body(14)).foregroundStyle(skin.color(\.ink)).underline()
+                Text("沒有金鑰時顯示每個交易日的開盤與收盤價，收盤後更新。想看盤中即時價，請向富果申請你自己的個人金鑰貼在上方；金鑰只供你本人使用，請勿分享給他人。金鑰只傳送給富果官方 API，且不寫入備份；可用商品與請求額度依你的富果方案而定。")
+                    .skinFont(.body(13)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+                Link("查看富果行情 API 說明", destination: URL(string: "https://developer.fugle.tw/docs/data/http-api/getting-started/")!)
+                    .skinFont(.body(14)).foregroundStyle(skin.color(\.ink)).underline()
+            }
+            .padding(.vertical, 10)
+        }
+    }
+    private func saveKey() {
+        do {
+            guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { message = "請先輸入金鑰。"; return }
+            try SecureKey.save(key); key = ""; hasKey = true; store.live.restart()
+            message = "已存入這台 iPhone 的 Keychain；尚未驗證行情權限。"
+        } catch { message = error.localizedDescription }
+    }
+    private func verify() async {
+        await store.refresh(symbols: ["0050"])
+        if store.message == nil, let quote = store.quote("0050") { message = "已取得 \(quote.date) \(quote.trial == true ? "試撮價" : "報價")：\(decimal(quote.price)) 元。" }
+    }
+    private func removeKey() {
+        do { try SecureKey.remove(); hasKey = false; store.live.restart(); message = "已移除金鑰。" } catch { message = error.localizedDescription }
+    }
 }
-/// 備份與券商資料: backup export/import and broker statement import. Broker linking is written but not available,
-/// and hidden (`Upcoming.visible`).
+
+// MARK: - 備份與雲端
+
+/// 備份與雲端: where the records are kept (the account, synced to the cloud, or this phone only), backup files out and
+/// in, and the 復原副本 kept before an import or the first cloud sync, each restorable by merging it back in.
+/// Broker statements are imported from 工具箱's 券商持有資料, not repeated here; the 集保 statement PDF has its own row
+/// (集保 PDF 匯入), since a 集保 statement covers every broker's 集保 account.
 struct BackupView: View {
     /// What a backup holds (`PortfolioStore.export`), in the page's words.
     static let backupSubtitle = "匯出或匯入持有、配息、交易、收藏、到價提醒、成分股紀錄、試算設定、遊戲進度與已取得報價；不含行情金鑰與可重新取得的歷史走勢"
     @EnvironmentObject var store: PortfolioStore
+    @ObservedObject private var account = AccountStore.shared
     @State private var importing = false
     @State private var exportURL: URL?
     @State private var pending: Data?
     @State private var preview: Portfolio?
     @State private var confirmation = false
     @State private var message = ""
+    @State private var copies: [RecoveryCopy] = []
+    @State private var restoring: RecoveryCopy?
+    @State private var restoreMessage = ""
     var body: some View {
         Page {
-            Card {
-                SectionHeading(title: "資料備份與還原", subtitle: Self.backupSubtitle)
-                HStack(spacing: 10) {
-                    actionTile("匯出備份 (JSON)", "包含自選、持股、設定", icon: "arrow.down.to.line", color: Palette.green) { do { exportURL = try store.export(); message = "已建立備份檔，可用下方按鈕儲存或分享。" } catch { message = error.localizedDescription } }
-                    actionTile("匯入資料 (JSON)", "選擇備份檔案恢復資料", icon: "arrow.up.to.line", color: Palette.blue) { importing = true }
-                }.padding(.top, 10)
-                if let exportURL { ShareLink("儲存或分享備份", item: exportURL).font(.subheadline.bold()).padding(.top, 10) }
-                if let preview {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("預覽").font(.subheadline.bold())
-                        Text("持有 \(preview.holdings.count) 筆・配息 \(preview.dividends.count) 筆・收藏 \(preview.favorites.count) 檔・投入成本 $\(money(preview.cost))").font(.caption)
-                        Button("確認合併匯入") { confirmation = true }.buttonStyle(.borderedProminent)
-                    }.padding(.top, 10)
-                }
-                if !message.isEmpty { Text(message).font(.caption).foregroundStyle(Palette.muted).padding(.top, 8) }
-                Text("匯入會合併紀錄；相同識別碼更新，其他現有紀錄保留。支援目前原生版、舊原生版與 PWA 備份，匯入前保留復原副本。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 8)
-            }
-            Card {
-                SectionHeading(title: "券商對帳匯入", subtitle: "匯入券商提供的庫存 CSV，自動解析持股")
-                NavigationLink(value: AppRoute.broker) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "doc.text.fill").foregroundStyle(.white).frame(width: 38, height: 38).background(Palette.blue, in: Circle())
-                        VStack(alignment: .leading, spacing: 2) { Text("上傳對帳單").font(.subheadline.bold()).foregroundStyle(Palette.ink); Text("支援 CSV（UTF-8、UTF-16 或 Big5）；PDF 請先另存 CSV").font(.caption2).foregroundStyle(Palette.muted) }
-                        Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.muted)
-                    }.padding(12).background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 14))
-                }.buttonStyle(.plain).padding(.top, 10)
-            }
-            // Broker linking is not built: the section stays out of sight until it is (`Upcoming`).
-            if Upcoming.visible {
-                Card {
-                    SectionHeading(title: "券商連結設定", subtitle: "連結券商帳戶，自動同步持股餘額（開發中）")
-                    HStack(spacing: 10) {
-                        status("未連線", "尚未連結券商帳戶", icon: "powerplug", color: Palette.red)
-                        status("自動同步", "待串接・開發中", icon: "arrow.triangle.2.circlepath", color: Palette.muted)
-                    }.padding(.top, 10)
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("backup-broker-link")
-            }
+            ToolPageHeader(code: "BACKUP", title: "備份與雲端", subtitle: "雲端同步、備份檔與復原副本")
+            accountCard
+            fileSection
+            holdingsPDFCard
+            recoverySection
         }
-        .navigationTitle("備份與券商資料").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("備份與雲端").navigationBarTitleDisplayMode(.inline)
+        .onAppear { reloadCopies() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             pending = nil; preview = nil; message = ""
             do { let url = try result.get(); let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }; let bytes = try DataChecks.readFile(url); preview = try BackupImport.decode(bytes); pending = bytes } catch { message = error.localizedDescription }
         }
-        .confirmationDialog("合併這份備份？", isPresented: $confirmation, titleVisibility: .visible) { Button("合併匯入") { do { if let pending { message = try store.importBackup(pending).message; preview = nil; self.pending = nil } } catch { message = error.localizedDescription } }; Button("取消", role: .cancel) { } }
+        .confirmationDialog("合併這份備份？", isPresented: $confirmation, titleVisibility: .visible) {
+            Button("合併匯入") { importPending() }
+            Button("取消", role: .cancel) { }
+        }
     }
-    private func actionTile(_ title: String, _ subtitle: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon).font(.headline).foregroundStyle(.white).frame(width: 34, height: 34).background(color, in: Circle())
-                VStack(alignment: .leading, spacing: 2) { Text(title).font(.caption.bold()).foregroundStyle(Palette.ink); Text(subtitle).font(.caption2).foregroundStyle(Palette.muted) }
+    /// Signed in: synced on its own. Signed out: on this phone only. Opens 帳號.
+    private var accountCard: some View {
+        NavigationLink(value: AppRoute.account) {
+            HStack(spacing: 12) {
+                SkinImage(.pocketIcon).frame(width: 52, height: 52).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(accountTitle).skinFont(.title(15)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(accountSubtitle).skinFont(.body(12)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer(minLength: 0)
-            }.padding(10).frame(maxWidth: .infinity).background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 14))
-        }.buttonStyle(.plain)
+                Text("›").skinFont(.title(18)).skinForeground(\.sub).accessibilityHidden(true)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .skinCardSurface()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("backup-account")
     }
-    private func status(_ title: String, _ subtitle: String, icon: String, color: Color) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon).foregroundStyle(.white).frame(width: 32, height: 32).background(color, in: Circle())
-            VStack(alignment: .leading, spacing: 2) { Text(title).font(.caption.bold()).foregroundStyle(color == Palette.muted ? Palette.ink : color); Text(subtitle).font(.caption2).foregroundStyle(Palette.muted) }
-            Spacer(minLength: 0)
-        }.padding(10).frame(maxWidth: .infinity).background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+    /// 集保 PDF 匯入: holdings from a 集保 statement PDF, checked row by row before anything is imported.
+    private var holdingsPDFCard: some View {
+        NavigationLink(value: AppRoute.holdingsPDF) {
+            HStack(spacing: 12) {
+                SkinImage(.tools).frame(width: 52, height: 52).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("集保 PDF 匯入").skinFont(.title(15)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
+                    Text("從集保對帳單讀出 ETF 股數，逐筆確認後匯入持有").skinFont(.body(12)).skinForeground(\.sub)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Text("›").skinFont(.title(18)).skinForeground(\.sub).accessibilityHidden(true)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .skinCardSurface()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("backup-holdings-pdf")
     }
+    private var accountTitle: String {
+        guard let session = account.session else { return "登入後備份到雲端" }
+        return account.phase == .ready ? "已用 \(session.providerName) 登入・自動同步" : "已用 \(session.providerName) 登入・等第一次同步"
+    }
+    private var accountSubtitle: String {
+        account.session == nil ? "未登入時只存在這支手機" : "持有、配息與交易紀錄會備份到你的帳號"
+    }
+    private var fileSection: some View {
+        SkinSection("備份檔", subtitle: Self.backupSubtitle,
+                    footer: "匯入會合併紀錄；相同識別碼更新，其他現有紀錄保留。支援目前原生版、舊原生版與 PWA 備份，匯入前保留復原副本。") {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Button("匯出備份") { exportBackup() }
+                        .buttonStyle(SkinButtonStyle(primary: true, horizontal: 12, seed: 31, stretch: true))
+                        .accessibilityIdentifier("backup-export")
+                    Button("匯入備份") { importing = true }
+                        .buttonStyle(SkinButtonStyle(primary: false, horizontal: 12, seed: 32, stretch: true))
+                        .accessibilityIdentifier("backup-import")
+                }
+                if let exportURL {
+                    ShareLink(item: exportURL) { Text("儲存或分享備份") }
+                        .buttonStyle(SkinButtonStyle(primary: false, seed: 33, stretch: true))
+                }
+                if let preview { previewBlock(preview) }
+                if !message.isEmpty {
+                    Text(message).skinFont(.body(12)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.vertical, 10)
+        }
+    }
+    private func previewBlock(_ preview: Portfolio) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("預覽").skinFont(.title(15)).skinForeground(\.ink)
+            Text("持有 \(preview.holdings.count) 筆・配息 \(preview.dividends.count) 筆・收藏 \(preview.favorites.count) 檔・投入成本 $\(money(preview.cost))")
+                .skinFont(.body(12)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+            Button("確認合併匯入") { confirmation = true }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: 34))
+                .accessibilityIdentifier("backup-confirm-import")
+        }
+    }
+    private var recoverySection: some View {
+        SkinSection("復原副本", subtitle: "匯入或第一次雲端同步前自動留下的資料，最新的在前（最多 \(RecoveryCopies.cap) 份）",
+                    footer: restoreMessage.isEmpty ? nil : restoreMessage) {
+            if copies.isEmpty {
+                Text("目前沒有復原副本").skinFont(.body(14)).skinForeground(\.sub).padding(.vertical, 12)
+                    .accessibilityIdentifier("backup-recovery-empty")
+            } else {
+                ForEach(copies.indices, id: \.self) { i in
+                    if i > 0 { SkinDivider(seed: UInt64(i)) }
+                    copyRow(copies[i])
+                }
+            }
+        }
+        .confirmationDialog("合併還原這份復原副本？", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
+                            titleVisibility: .visible, presenting: restoring) { copy in
+            Button("合併還原") { restore(copy) }
+            Button("取消", role: .cancel) { }
+        } message: { copy in
+            Text(RecoveryCopies.confirmMessage(copy))
+        }
+    }
+    private func copyRow(_ copy: RecoveryCopy) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                SkinTag(copy.label)
+                Text(RecoveryCopies.dateText(copy.date)).skinFont(.mono(12)).skinForeground(\.sub)
+            }
+            Text(RecoveryCopies.summary(copy.counts)).skinFont(.body(13)).skinForeground(\.ink)
+            HStack(spacing: 10) {
+                Button("合併還原") { restoring = copy }
+                    .buttonStyle(SkinButtonStyle(primary: false, horizontal: 16, seed: 41))
+                ShareLink(item: copy.url) { Text("分享") }
+                    .buttonStyle(SkinButtonStyle(primary: false, horizontal: 16, seed: 42))
+            }
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+    private func exportBackup() {
+        do { exportURL = try store.export(); message = "已建立備份檔，可用下方按鈕儲存或分享。" } catch { message = error.localizedDescription }
+    }
+    private func importPending() {
+        guard let pending else { return }
+        do {
+            message = try store.importBackup(pending).message
+            preview = nil; self.pending = nil
+            reloadCopies()
+        } catch { message = error.localizedDescription }
+    }
+    /// 合併還原: the copy merged back in like a backup file; what is here now is saved as a new copy first.
+    private func restore(_ copy: RecoveryCopy) {
+        do { restoreMessage = try store.restoreRecovery(copy).message } catch { restoreMessage = error.localizedDescription }
+        restoring = nil
+        reloadCopies()
+    }
+    private func reloadCopies() { copies = store.recoveryCopies(limit: RecoveryCopies.cap) }
 }

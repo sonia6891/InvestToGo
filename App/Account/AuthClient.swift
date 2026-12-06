@@ -21,17 +21,25 @@ enum CloudConfig {
 struct AuthSession: Codable, Equatable {
     var userID: String
     var email: String?
-    /// "apple" or "google".
+    /// The way this phone signed in: "apple" or "google". Never Supabase's `app_metadata.provider`, which is the way
+    /// the account was first made and stays so after another way is linked to it.
     var provider: String
     var accessToken: String
     var refreshToken: String
     var expiresAt: Date
+    /// Every way the account can sign in (`app_metadata.providers`), when the server said; nil in sessions saved before
+    /// it was kept. Deleting the account asks Apple once more whenever "apple" is among them (DELETE-PROVIDER).
+    var providers: [String]? = nil
 
     /// The access token is used a minute before it runs out at the latest.
     func expiring(now: Date = Date()) -> Bool { expiresAt.timeIntervalSince(now) < 60 }
 
-    /// 「Apple」 or 「Google」, for the account page.
+    /// 「Apple」 or 「Google」, for the account page: the way this phone signed in.
     var providerName: String { provider == "google" ? "Google" : "Apple" }
+
+    /// The account has an Apple identity: signed in with Apple here, or linked to Apple on another phone. Its deletion
+    /// then needs a fresh Apple authorization code, so Apple's token can be revoked (guideline 5.1.1(v)).
+    var hasApple: Bool { provider == "apple" || (providers ?? []).contains("apple") }
 }
 
 enum AuthError: Error, Equatable, LocalizedError {
@@ -129,6 +137,7 @@ enum AuthAPI {
         do {
             var next = try await token(grant: "refresh_token", body: ["refresh_token": current.refreshToken], provider: current.provider)
             if next.email == nil { next.email = current.email }
+            if next.providers == nil { next.providers = current.providers }
             return next
         } catch AuthError.refused {
             throw AuthError.expired
@@ -152,6 +161,9 @@ enum AuthAPI {
             URLQueryItem(name: "redirect_to", value: CloudConfig.redirect),
             URLQueryItem(name: "code_challenge", value: challenge),
             URLQueryItem(name: "code_challenge_method", value: "s256"),
+            // Google shows its account chooser every time, as the user's other app does, instead of signing straight
+            // into whichever Google account the sheet last used.
+            URLQueryItem(name: "prompt", value: "select_account"),
         ]
         return parts.url!
     }
@@ -166,7 +178,8 @@ enum AuthAPI {
             let email: String?
             let appMetadata: Meta?
         }
-        struct Meta: Decodable { let provider: String? }
+        /// `provider` (the first way the account was made) is not read: the session keeps the way used here.
+        struct Meta: Decodable { let providers: [String]? }
     }
 
     private struct ErrorAnswer: Decodable {
@@ -196,10 +209,10 @@ enum AuthAPI {
             throw AuthError.refused(said ?? "錯誤 \(status)")
         }
         guard let answer = try? decoder.decode(TokenAnswer.self, from: bytes) else { throw AuthError.refused("伺服器回應無法讀取") }
-        return AuthSession(userID: answer.user.id, email: answer.user.email,
-                           provider: answer.user.appMetadata?.provider ?? provider,
+        return AuthSession(userID: answer.user.id, email: answer.user.email, provider: provider,
                            accessToken: answer.accessToken, refreshToken: answer.refreshToken,
-                           expiresAt: Date().addingTimeInterval(answer.expiresIn ?? 3600))
+                           expiresAt: Date().addingTimeInterval(answer.expiresIn ?? 3600),
+                           providers: answer.user.appMetadata?.providers)
     }
 }
 

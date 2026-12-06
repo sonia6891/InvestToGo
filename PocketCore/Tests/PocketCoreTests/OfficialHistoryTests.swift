@@ -93,6 +93,42 @@ final class OfficialHistoryTests: XCTestCase {
             "{\"stat\":\"OK\",\"fields\":[\"恢復買賣日期\",\"ETF代號\",\"停止買賣前收盤價格\",\"恢復買賣參考價\"],\"data\":[[\"bad\",\"0050\",\"x\",\"y\"]]}")))
     }
 
+    func testAdjustedClosesBackAdjustDividendsAndSplits() {
+        let bars = [
+            DailyBar(date: "2025-06-02", close: 100), DailyBar(date: "2025-06-03", close: 100),
+            DailyBar(date: "2025-06-04", close: 98), DailyBar(date: "2025-06-05", close: 25),
+        ]
+        let dividends = [DividendEvent(symbol: "0050", exDate: "2025-06-04", cash: 2)]
+        let splits = [SplitEvent(symbol: "0050", resumeDate: "2025-06-05", ratio: 4)]
+        let points = OfficialHistory.adjustedCloses(bars, dividends: dividends, splits: splits)
+        XCTAssertEqual(points.map(\.date), bars.map(\.date))
+        XCTAssertEqual(points[3].close, 25, accuracy: 1e-9, "The newest close stays the real one")
+        XCTAssertEqual(points[2].close, 98 / 4, accuracy: 1e-9, "Before the split: in the new unit")
+        // Before the ex-date: scaled by (100 − 2) ÷ 100 and by the split.
+        XCTAssertEqual(points[1].close, 100 * 0.98 / 4, accuracy: 1e-9)
+        XCTAssertEqual(points[0].close, 100 * 0.98 / 4, accuracy: 1e-9)
+        // The 2-dollar drop on the ex-date is the dividend paid out, not a loss.
+        XCTAssertEqual(points[2].close / points[1].close, 1, accuracy: 1e-9)
+    }
+
+    func testAdjustedClosesIgnoreEventsOutsideTheBarsAndKeepOneBarPerDay() {
+        let bars = [DailyBar(date: "2025-06-03", close: 50), DailyBar(date: "2025-06-02", close: 50),
+                    DailyBar(date: "2025-06-03", close: 51), DailyBar(date: "2025-06-04", close: 0)]
+        let events = [DividendEvent(symbol: "0056", exDate: "2025-05-20", cash: 1),
+                      DividendEvent(symbol: "0056", exDate: "2025-07-01", cash: 1)]
+        let points = OfficialHistory.adjustedCloses(bars, dividends: events, splits: [])
+        XCTAssertEqual(points.map(\.date), ["2025-06-02", "2025-06-03"], "One bar per day, none without a close")
+        XCTAssertEqual(points[0], PricePoint(date: "2025-06-02", close: 50), "Events outside the bars change nothing")
+        // An ex-date with no bar counts from the next bar; a dividend at or above the close is left out.
+        let gap = OfficialHistory.adjustedCloses([DailyBar(date: "2025-06-02", close: 10), DailyBar(date: "2025-06-09", close: 9)],
+                                                 dividends: [DividendEvent(symbol: "0056", exDate: "2025-06-06", cash: 1)], splits: [])
+        XCTAssertEqual(gap[0].close, 9, accuracy: 1e-9)
+        let huge = OfficialHistory.adjustedCloses([DailyBar(date: "2025-06-02", close: 1), DailyBar(date: "2025-06-03", close: 1)],
+                                                  dividends: [DividendEvent(symbol: "0056", exDate: "2025-06-03", cash: 5)], splits: [])
+        XCTAssertEqual(huge[0].close, 1, accuracy: 1e-9)
+        XCTAssertEqual(OfficialHistory.adjustedCloses([], dividends: events, splits: []), [])
+    }
+
     func testGenuineEmptyResponsesAreEmpty() throws {
         XCTAssertEqual(try OfficialHistory.twseMonth(json("{\"stat\":\"很抱歉，沒有符合條件的資料!\"}")), [])
         XCTAssertEqual(try OfficialHistory.tpexMonth(json("{\"stat\":\"ok\",\"tables\":[{\"data\":[]}]}")), [])

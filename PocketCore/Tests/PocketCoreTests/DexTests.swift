@@ -176,4 +176,43 @@ final class DexTests: XCTestCase {
         _ = g.collect(codes.sorted().last!, now: now)
         XCTAssertTrue(g.refreshAchievements(Portfolio(), now: now).contains("dexSeriesMarketCap"))
     }
+
+    /// DEX-SERIES-GOAL: the book and the achievement count the same set, the live listing plus collected cards it
+    /// dropped, so a delisting never makes a series impossible and a new listing counts.
+    func testSeriesFollowsTheLiveListing() {
+        let now = Date()
+        var g = GameState()
+        _ = g.collect("0050", now: now)
+        g.collected["ZZZ1"] = now
+        // The new catalogue drops 0050 (collected) and adds 009999.
+        let listing = [fund("006208", "富邦台50"), fund("009999", "新上市台灣50"), fund("0056", "元大高股息", .income)]
+        XCTAssertEqual(DexSeries.members(.marketCap, funds: listing, collected: g.collected), ["0050", "006208", "009999"],
+                       "The delisted card stays (the book marks it 已下市); a card no catalogue knows sits in no series")
+        let book = g.seriesProgress(.marketCap, funds: listing)
+        XCTAssertEqual(book.got, 1); XCTAssertEqual(book.total, 3)
+        XCTAssertEqual(g.seriesProgress(.highDividend, funds: listing).total, 1)
+
+        DexSeries.useListing(listing)
+        defer { DexSeries.useListing(DexSeries.bundledFunds) }
+        DexSeries.useListing([])
+        XCTAssertEqual(DexSeries.listedCodes, ["006208", "009999", "0056"], "An empty catalogue is ignored")
+        XCTAssertEqual(g.seriesMembers(.marketCap), ["0050", "006208", "009999"])
+        XCTAssertEqual(g.seriesCollected(.marketCap), 1)
+        let a = Achievements.all.first { $0.id == "dexSeriesMarketCap" }!
+        XCTAssertEqual(a.goal(for: g), 3, "The goal is the book's 「N / M」, not the bundled catalogue")
+        XCTAssertEqual(a.goal, DexSeries.bundledCodes[.marketCap]?.count ?? 1)
+        XCTAssertFalse(g.refreshAchievements(Portfolio(), now: now).contains("dexSeriesMarketCap"))
+        _ = g.collect("006208", now: now)
+        _ = g.collect("009999", now: now)
+        XCTAssertEqual(a.progress(g, Portfolio(), now), 3)
+        XCTAssertTrue(g.refreshAchievements(Portfolio(), now: now).contains("dexSeriesMarketCap"))
+    }
+
+    func testBundledListingIsTheDefault() {
+        XCTAssertEqual(Set(DexSeries.bundledSeries.keys), Set(DexSeries.bundledFunds.map(\.id)))
+        XCTAssertEqual(DexSeries.bundledFunds.count, Set(DexSeries.bundledFunds.map(\.id)).count, "One per code")
+        XCTAssertEqual(DexSeries.listing, DexSeries.bundledSeries)
+        let g = GameState()
+        XCTAssertEqual(g.seriesMembers(.bond), DexSeries.bundledCodes[.bond] ?? [])
+    }
 }

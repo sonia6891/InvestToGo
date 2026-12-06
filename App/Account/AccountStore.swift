@@ -1,4 +1,6 @@
+import BackgroundTasks
 import Foundation
+import UserNotifications
 
 /// The account on this phone (§3): signed out, signed in waiting for the first sync, or ready. The app is used only
 /// when ready (使用者 2026-12-04: 必須登入才能用); the records stay on the phone in every state.
@@ -25,7 +27,26 @@ import Foundation
     private let defaults: UserDefaults
     /// The account this phone has finished its first sync with.
     nonisolated static let syncedUserKey = "account.syncedUser"
+    /// The name Apple gave at this account's first authorization, with the account it belongs to (`appleName`).
+    nonisolated static let appleNameKey = "account.appleName"
+    /// 「先不登入」 was chosen on this phone (`skipSignIn`, only while `skipAllowed`).
+    nonisolated static let skippedKey = "account.skippedSignIn"
     private var refreshing: Task<AuthSession, Error>?
+
+    /// What clearing the phone takes away besides the records and the settings (CLEAR-ON-SIGNOUT): the pending and
+    /// shown notifications and the price-alert check in the background, then the widget's file. Tests replace them.
+    var clearNotifications: @Sendable () async -> Void = { await AccountStore.clearNotificationsLive() }
+    var clearWidget: @MainActor () -> Void = { WidgetSync.shared.clear() }
+    /// The notifications' clearing started by the last `clear`, so a caller (or a test) can wait for it.
+    private(set) var clearing: Task<Void, Never>?
+
+    /// SIGNIN-FALLBACK: sign-in stays required (使用者 2026-12-04). Should App Review refuse that under 5.1.1, turning
+    /// this on shows 「先不登入」, which opens the app with no account and no cloud sync; the account page then offers
+    /// to sign in. UI tests turn it on with `--allow-skip-sign-in`.
+    nonisolated static let skipSignInEnabled = false
+    nonisolated static func skipAllowed(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        skipSignInEnabled || (arguments.contains("--ui-testing") && arguments.contains("--allow-skip-sign-in"))
+    }
 
     nonisolated static func simulatedLaunch(arguments: [String] = ProcessInfo.processInfo.arguments,
                                             environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
@@ -38,7 +59,12 @@ import Foundation
 
     convenience init() {
         if Self.simulatedLaunch() {
-            let signedOut = ProcessInfo.processInfo.arguments.contains("--signed-out")
+            let arguments = ProcessInfo.processInfo.arguments
+            let signedOut = arguments.contains("--signed-out")
+            // `--ui-testing --reset` starts as a fresh install: a 「先不登入」 chosen in an earlier UI test is forgotten.
+            if arguments.contains("--ui-testing"), arguments.contains("--reset") {
+                UserDefaults.standard.removeObject(forKey: Self.skippedKey)
+            }
             self.init(vault: MemorySessionVault(signedOut ? nil : Self.testSession), defaults: .standard, simulated: true)
         } else {
             self.init(vault: KeychainSessionVault(), defaults: .standard, simulated: false)
@@ -57,6 +83,8 @@ import Foundation
         } else {
             phase = Self.phase(session: session, syncedUser: defaults.string(forKey: Self.syncedUserKey))
         }
+        // 「先不登入」 chosen before: the app opens without an account, as long as skipping is allowed at all.
+        if session == nil, Self.skipAllowed(), defaults.bool(forKey: Self.skippedKey) { phase = .ready }
     }
 
     nonisolated static func phase(session: AuthSession?, syncedUser: String?) -> Phase {
@@ -67,7 +95,10 @@ import Foundation
     // MARK: Signing in
 
     func signIn(apple credential: AppleCredential) async throws {
-        accept(try await AuthAPI.signInWithApple(idToken: credential.idToken, nonce: credential.rawNonce))
+        let next = try await AuthAPI.signInWithApple(idToken: credential.idToken, nonce: credential.rawNonce)
+        // Apple sends the name only at an account's first authorization: kept now, or never had.
+        if let name = credential.fullName { keepAppleName(name, user: next.userID) }
+        accept(next)
     }
 
     func signInWithGoogle() async throws {
@@ -83,7 +114,41 @@ import Foundation
         try? vault.save(next)
         session = next
         notice = nil
+        defaults.removeObject(forKey: Self.skippedKey)
         phase = simulated ? .firstSync : Self.phase(session: next, syncedUser: defaults.string(forKey: Self.syncedUserKey))
+    }
+
+    /// 「先不登入」 (SIGNIN-FALLBACK, only while `skipAllowed`): the app opens with no account; `CloudSync` does nothing
+    /// without a session. Remembered, so the next launch opens the same way.
+    func skipSignIn() {
+        guard session == nil, Self.skipAllowed() else { return }
+        defaults.set(true, forKey: Self.skippedKey)
+        notice = nil
+        phase = .ready
+    }
+
+    /// From the account page after 「先不登入」: back to the sign-in screen.
+    func askToSignIn() {
+        guard session == nil else { return }
+        defaults.removeObject(forKey: Self.skippedKey)
+        phase = .signedOut
+    }
+
+    // MARK: The name from Apple
+
+    /// The full name Apple gave when this account first signed in with Apple on this phone (it gives it only that
+    /// once), for a default such as the battle nickname, which the person still confirms. Kept on this phone only, never
+    /// synced or sent; nil for a Google account, another account, or when the person hid their name from Apple.
+    var appleName: String? {
+        guard let user = session?.userID, let kept = defaults.dictionary(forKey: Self.appleNameKey),
+              kept["user"] as? String == user, let name = kept["name"] as? String, !name.isEmpty else { return nil }
+        return name
+    }
+
+    private func keepAppleName(_ name: String, user: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        defaults.set(["user": user, "name": trimmed], forKey: Self.appleNameKey)
     }
 
     /// The first sync is done: the app opens.
@@ -147,6 +212,9 @@ import Foundation
         let ending = session
         if clearPhone { clear(store) }
         defaults.removeObject(forKey: Self.syncedUserKey)
+        // The name belongs to the account leaving: whoever signs in next does not get it as a default.
+        defaults.removeObject(forKey: Self.appleNameKey)
+        defaults.removeObject(forKey: Self.skippedKey)
         CloudSync.shared.forget()
         vault.remove()
         session = nil
@@ -155,23 +223,53 @@ import Foundation
         if let ending, !simulated { Task.detached { await AuthAPI.signOut(ending) } }
     }
 
-    /// 刪除帳號與雲端資料: an Apple account signs in with Apple once more, so its authorisation can be revoked; the
-    /// cloud copy is deleted; then this phone signs out, emptying its records when `clearPhone`.
+    /// 刪除帳號與雲端資料: an account with an Apple identity signs in with Apple once more, so its authorisation can be
+    /// revoked, whichever way this phone signed in (an account linked to both Apple and Google, signed in with Google
+    /// here, is still an Apple account to the server: DELETE-PROVIDER); the cloud copy is deleted; then this phone
+    /// signs out, emptying its records when `clearPhone`.
     func deleteAccount(clearPhone: Bool, store: PortfolioStore) async throws {
-        guard let current = session else { return }
+        guard var current = session else { return }
+        // A session saved before the account's ways of signing in were kept: refreshed once, which brings them.
+        if current.providers == nil, !simulated {
+            _ = try await accessToken(refresh: true)
+            guard let refreshed = session else { return }
+            current = refreshed
+        }
         var code: String?
-        if current.provider == "apple", !simulated {
+        if Self.needsAppleCode(current), !simulated {
             code = try await AppleSignIn.request().authorizationCode
         }
         try await CloudSync.shared.deleteCloud(appleCode: code)
         signOut(clearPhone: clearPhone, store: store)
     }
 
-    /// The records, the alerts and the synced settings removed (the sign-in screen follows, so onboarding is kept done).
+    /// Whether deleting this account must send a fresh Apple code: the account has an Apple identity.
+    nonisolated static func needsAppleCode(_ session: AuthSession) -> Bool { session.hasApple }
+
+    /// The records, the alerts and the synced settings removed (the sign-in screen follows, so onboarding is kept done),
+    /// and with them what was made from them: the reminders and alerts waiting or shown, the background price check
+    /// and the widget's streak (CLEAR-ON-SIGNOUT).
     private func clear(_ store: PortfolioStore) {
         try? store.clearAll()
         for setting in SyncSettings.all where setting.key != Onboarding.doneKey { defaults.removeObject(forKey: setting.key) }
         SkinStore.shared.select("")
         SkinStore.shared.soundOn = true
+        clearWidget()
+        let notifications = clearNotifications
+        clearing = Task { await notifications() }
+    }
+
+    /// The live clearing: the two reminders through their own runners (so a run under way cannot add its requests
+    /// back), then every request and shown notification of the app (dividend amounts, prices), and the price-alert
+    /// background check.
+    nonisolated static func clearNotificationsLive() async {
+        await DCAReminders.clear()
+        await DividendReminders.clear()
+        // 除息提醒 has no runner of its own; cleared by name too, so the list of reminders here stays complete.
+        await ExDividendReminders.clear()
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: PriceAlertMonitor.identifier)
     }
 }

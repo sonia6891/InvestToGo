@@ -1,9 +1,9 @@
 import SwiftUI
-import Charts
 
-/// Filters from the design: market, management, strategy, industry, distribution frequency, asset class and structure.
+/// Filters from the design: market, management, theme, industry, distribution frequency, asset class and structure,
+/// and for 口袋會員 two bands on published figures: 近一年殖利率 (the bundled 圖鑑 facts) and 年度總費用率 (the
+/// bundled annual fees). A band only narrows the list; no band is put forward over another.
 struct FundFilter: Equatable {
-    var strategies: Set<Strategy> = []
     var markets: Set<String> = []
     var management: String? = nil
     var themes: Set<String> = []
@@ -11,9 +11,28 @@ struct FundFilter: Equatable {
     var frequencies: Set<String> = []
     var assets: Set<String> = []
     var structures: Set<String> = []
+    var yieldBands: Set<String> = []
+    var feeBands: Set<String> = []
     var isEmpty: Bool { self == FundFilter() }
+
+    static let yieldOptions = ["未滿 2%", "2–4%", "4–6%", "6% 以上"]
+    static let feeOptions = ["未滿 0.3%", "0.3–0.6%", "0.6–1%", "1% 以上"]
+
+    /// The band of `value` between `edges` (each edge opens the next band); nil without a usable figure.
+    static func band(_ value: Double?, edges: [Double], names: [String]) -> String? {
+        guard let value, value.isFinite, value >= 0, names.count == edges.count + 1 else { return nil }
+        let index = edges.firstIndex { value < $0 } ?? edges.count
+        return names[index]
+    }
+    static func yieldBand(_ value: Double?) -> String? { band(value, edges: [2, 4, 6], names: yieldOptions) }
+    static func feeBand(_ value: Double?) -> String? { band(value, edges: [0.3, 0.6, 1], names: feeOptions) }
+
     func matches(_ fund: Fund, frequency: String?) -> Bool {
-        if !strategies.isEmpty && !strategies.contains(fund.strategy) { return false }
+        matches(fund, frequency: frequency, yield: DexSnapshot.bundled?.funds[fund.id]?.yield,
+                fee: AnnualFeeCatalog.bundled?.records[fund.id]?.total)
+    }
+    /// `yield` and `fee` are the fund's published figures in %; a fund without one is left out once its band is chosen.
+    func matches(_ fund: Fund, frequency: String?, yield: Double?, fee: Double?) -> Bool {
         if !markets.isEmpty && !markets.contains(fund.marketName) { return false }
         if let management, management != fund.managementType { return false }
         if !themes.isEmpty && !themes.contains(fund.theme) { return false }
@@ -21,29 +40,53 @@ struct FundFilter: Equatable {
         if !frequencies.isEmpty && !frequencies.contains(frequency ?? "") { return false }
         if !assets.isEmpty && !assets.contains(fund.assetKind) { return false }
         if !structures.isEmpty && !structures.contains(fund.structure) { return false }
+        if !yieldBands.isEmpty && !yieldBands.contains(Self.yieldBand(yield) ?? "") { return false }
+        if !feeBands.isEmpty && !feeBands.contains(Self.feeBand(fee) ?? "") { return false }
         return true
     }
     var chips: [String] {
-        var result: [String] = Strategy.allCases.filter { strategies.contains($0) }.map(\.rawValue)
-        result += markets.sorted()
+        var result = markets.sorted()
         if let management { result.append(management) }
         result += themes.sorted()
         result += industries.sorted()
         result += frequencies.sorted()
         result += assets.sorted()
         result += structures.sorted()
+        result += Self.yieldOptions.filter { yieldBands.contains($0) }
+        result += Self.feeOptions.filter { feeBands.contains($0) }
         return result
     }
     mutating func remove(_ chip: String) {
-        if let strategy = Strategy(rawValue: chip) { strategies.remove(strategy) }
         if management == chip { management = nil }
-        markets.remove(chip); themes.remove(chip); industries.remove(chip); frequencies.remove(chip); assets.remove(chip); structures.remove(chip)
+        markets.remove(chip); themes.remove(chip); industries.remove(chip); frequencies.remove(chip); assets.remove(chip)
+        structures.remove(chip); yieldBands.remove(chip); feeBands.remove(chip)
     }
 }
 enum FilterGroup: CaseIterable {
-    case market, management, theme, industry, frequency, asset, structure
-    var title: String { ["交易市場", "管理方式", "投資策略", "產業類別", "配息頻率", "資產類別", "商品結構"][Self.allCases.firstIndex(of: self)!] }
-    var icon: String { ["building.columns", "gearshape", "chart.bar.fill", "square.stack.3d.up", "calendar", "chart.pie", "point.3.connected.trianglepath.dotted"][Self.allCases.firstIndex(of: self)!] }
+    case market, management, theme, industry, frequency, asset, structure, yield, fee
+    var title: String {
+        switch self {
+        case .market: return "交易市場"
+        case .management: return "管理方式"
+        case .theme: return "投資策略"
+        case .industry: return "產業類別"
+        case .frequency: return "配息頻率"
+        case .asset: return "資產類別"
+        case .structure: return "商品結構"
+        case .yield: return "近一年殖利率"
+        case .fee: return "年度總費用率"
+        }
+    }
+    /// 口袋會員's criteria.
+    var memberOnly: Bool { self == .yield || self == .fee }
+    /// Where a member criterion's figures come from.
+    var note: String? {
+        switch self {
+        case .yield: return DexSnapshot.bundled.map { "內建官方資料，至 \($0.asOf)" }
+        case .fee: return "投信投顧公會公布的年度實際比率"
+        case .market, .management, .theme, .industry, .frequency, .asset, .structure: return nil
+        }
+    }
     var options: [String] {
         switch self {
         case .market: return ["上市", "上櫃"]
@@ -53,6 +96,8 @@ enum FilterGroup: CaseIterable {
         case .frequency: return ["月配", "雙月配", "季配", "半年配", "年配", "不配息"]
         case .asset: return ["股票", "債券", "商品"]
         case .structure: return ["一般型", "槓桿型", "反向型"]
+        case .yield: return FundFilter.yieldOptions
+        case .fee: return FundFilter.feeOptions
         }
     }
     func isOn(_ filter: FundFilter, _ option: String) -> Bool {
@@ -64,6 +109,8 @@ enum FilterGroup: CaseIterable {
         case .frequency: return filter.frequencies.contains(option)
         case .asset: return filter.assets.contains(option)
         case .structure: return filter.structures.contains(option)
+        case .yield: return filter.yieldBands.contains(option)
+        case .fee: return filter.feeBands.contains(option)
         }
     }
     func isEmpty(_ filter: FundFilter) -> Bool { options.allSatisfy { !isOn(filter, $0) } }
@@ -78,6 +125,8 @@ enum FilterGroup: CaseIterable {
         case .frequency: flip(&filter.frequencies)
         case .asset: flip(&filter.assets)
         case .structure: flip(&filter.structures)
+        case .yield: flip(&filter.yieldBands)
+        case .fee: flip(&filter.feeBands)
         }
     }
     func clear(_ filter: inout FundFilter) {
@@ -89,37 +138,70 @@ enum FilterGroup: CaseIterable {
         case .frequency: filter.frequencies = []
         case .asset: filter.assets = []
         case .structure: filter.structures = []
+        case .yield: filter.yieldBands = []
+        case .fee: filter.feeBands = []
         }
-    }
-}
-struct OptionChip: View {
-    let title: String
-    let on: Bool
-    var action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .foregroundStyle(on ? .white : Palette.ink)
-                .background(on ? Palette.blue : Palette.cardSoft, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
-/// 找 ETF (spec 5.4): title with the skin's magnifier, the search box, series chips (全部、市值型、高股息、債券、主題) and
-/// the list: code in the big numeral font, name, price and the day's move as ▲/▼ with a percentage.
+/// A sheet's top line in the skin's fonts: the title, with a text button on either side (取消, 儲存, 關閉). Sheets
+/// draw this instead of the system navigation bar.
+struct SkinSheetHeader: View {
+    private let title: String
+    private let leading: String?
+    private let leadingAction: () -> Void
+    private let trailing: String?
+    private let trailingAction: () -> Void
+
+    init(_ title: String, leading: String? = nil, leadingAction: @escaping () -> Void = {},
+         trailing: String? = nil, trailingAction: @escaping () -> Void = {}) {
+        self.title = title; self.leading = leading; self.leadingAction = leadingAction
+        self.trailing = trailing; self.trailingAction = trailingAction
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            side(leading, action: leadingAction).frame(minWidth: 64, alignment: .leading)
+            Spacer(minLength: 4)
+            Text(title).skinFont(.title(17)).skinForeground(\.ink).lineLimit(1).minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            side(trailing, action: trailingAction).frame(minWidth: 64, alignment: .trailing)
+        }
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
+    }
+
+    @ViewBuilder private func side(_ text: String?, action: @escaping () -> Void) -> some View {
+        if let text {
+            Button(text, action: action)
+                .buttonStyle(.plain)
+                .skinFont(.mono(13)).skinForeground(\.ink)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        } else {
+            Color.clear.frame(width: 1, height: 44).accessibilityHidden(true)
+        }
+    }
+}
+
+/// 找 ETF (spec 5.4): title with the skin's magnifier, then 找 ETF (the search box, series chips 全部、市值型、高股息、
+/// 債券、主題 and the list: code in the big numeral font, name, price and the day's move as ▲/▼ with a percentage, and
+/// the 自選 star) or 反查股票 (口袋會員: which ETFs hold a stock).
 struct DiscoverView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin
+    @Environment(\.lobbyNavigation) private var navigation
     @ObservedObject private var connectivity = Connectivity.shared
     @State private var query = ""
+    /// 0 找 ETF, 1 反查股票.
+    @State private var mode = 0
     /// The series chip; nil is 全部.
     @State private var series: DexSeries?
     /// 更多條件: the full filter sheet, on top of the series.
     @State private var filter = FundFilter()
     @State private var showFilter = false
+    /// 「看看口袋會員」 was tapped on the filter sheet: 會員 opens once the sheet has gone.
+    @State private var memberAfterFilter = false
     @FocusState private var searchFocused: Bool
     private var funds: [Fund] {
         let text = query.trimmingCharacters(in: .whitespaces)
@@ -130,46 +212,66 @@ struct DiscoverView: View {
         }
     }
     var body: some View {
-        let items = funds
         Page {
             header.enterStagger(0)
-            SkinSearchField(text: $query, prompt: "輸入代號或名稱", focus: $searchFocused, identifier: "fund-search")
-                .onSubmit { searchFocused = false }
-                .enterStagger(1)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    SkinChip("全部", selected: series == nil) { series = nil }
-                    ForEach(DexSeries.allCases, id: \.self) { item in
-                        SkinChip(item.rawValue, selected: series == item) { series = series == item ? nil : item }
-                    }
-                }
+            SkinSegmented(["找 ETF", "反查股票"], selection: $mode, look: .tabs, identifier: "discover-mode")
+            if mode == 1 {
+                StockLookupContent()
+            } else {
+                finder
             }
-            .enterStagger(2)
-            countRow(items.count).enterStagger(3)
-            if store.catalogRefreshing { LoadingFloat(art: .find) }
-            else if store.catalogFailed || connectivity.offline {
-                // The list below is still the last one that came through (spec 9 讀取失敗).
-                LoadFailed(message: connectivity.offline ? "目前沒有網路，先顯示上次取得的 ETF 名單。" : "ETF 名單這次沒有更新成功，先顯示上次的名單。",
-                           retry: { Task { await store.refreshCatalog() } },
-                           lastUpdated: LoadFailed.stamp(store.catalog?.fetchedAt, day: store.catalog?.fetchedDay))
-            }
-            list(items)
-            footer
         }
         .toolbar(.hidden, for: .navigationBar)
-        .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成搜尋") { searchFocused = false } } }
-        .sheet(isPresented: $showFilter) { FilterSheet(filter: $filter, series: series).silencesScrollTop() }
+        .toolbar {
+            if mode == 0 {
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成搜尋") { searchFocused = false } }
+            }
+        }
+        .sheet(isPresented: $showFilter, onDismiss: openMemberAfterFilter) {
+            FilterSheet(filter: $filter, series: series, openMember: { memberAfterFilter = true; showFilter = false })
+                .silencesScrollTop()
+        }
         .onAppear(perform: applyRequest)
         .onChange(of: store.discoverRequest) { _, _ in applyRequest() }
+    }
+    @ViewBuilder private var finder: some View {
+        let items = funds
+        SkinSearchField(text: $query, prompt: "輸入代號或名稱", focus: $searchFocused, identifier: "fund-search")
+            .onSubmit { searchFocused = false }
+            .enterStagger(1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                SkinChip("全部", selected: series == nil) { series = nil }
+                ForEach(DexSeries.allCases, id: \.self) { item in
+                    SkinChip(item.rawValue, selected: series == item) { series = series == item ? nil : item }
+                }
+            }
+        }
+        .enterStagger(2)
+        countRow(items.count).enterStagger(3)
+        if store.catalogRefreshing { LoadingFloat(art: .find) }
+        else if store.catalogFailed || connectivity.offline {
+            // The list below is still the last one that came through (spec 9 讀取失敗).
+            LoadFailed(message: connectivity.offline ? "目前沒有網路，先顯示上次取得的 ETF 名單。" : "ETF 名單這次沒有更新成功，先顯示上次的名單。",
+                       retry: { Task { await store.refreshCatalog() } },
+                       lastUpdated: LoadFailed.stamp(store.catalog?.fetchedAt, day: store.catalog?.fetchedDay))
+        }
+        list(items)
+        footer
     }
     private func applyRequest() {
         guard let request = store.discoverRequest else { return }
         store.discoverRequest = nil
         if request.search {
             // A search from the home page starts clean, so an earlier ETF filter cannot hide its results.
-            filter = FundFilter(); series = nil; query = ""
+            filter = FundFilter(); series = nil; query = ""; mode = 0
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { searchFocused = true }
         }
+    }
+    private func openMemberAfterFilter() {
+        guard memberAfterFilter else { return }
+        memberAfterFilter = false
+        navigation.push(.member)
     }
     private var header: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -205,7 +307,10 @@ struct DiscoverView: View {
         }
         LazyVStack(spacing: 0) {
             ForEach(items) { fund in
-                NavigationLink(value: fund) { FundRow(fund: fund) }.buttonStyle(.plain)
+                HStack(spacing: 2) {
+                    NavigationLink(value: fund) { FundRow(fund: fund) }.buttonStyle(.plain)
+                    FavoriteStar(symbol: fund.id)
+                }
                 Rectangle().fill(skin.color(\.line)).frame(height: 1).accessibilityHidden(true)
             }
         }
@@ -244,45 +349,146 @@ struct FundRow: View {
         .contentShape(Rectangle())
     }
 }
-/// 完整分類: every filter group from the design.
+/// ☆ / ★ beside a fund: adds it to 自選 or takes it off, in place.
+struct FavoriteStar: View {
+    @EnvironmentObject var store: PortfolioStore
+    @Environment(\.skin) private var skin
+    let symbol: String
+    var body: some View {
+        let on = store.data.favorites.contains(symbol)
+        Button { store.favorite(symbol) } label: {
+            Text(on ? "★" : "☆").skinFont(.title(20))
+                .foregroundStyle(on ? skin.color(\.accent) : skin.color(\.dim))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(on ? "取消自選 \(symbol)" : "加入自選 \(symbol)")
+    }
+}
+/// 完整分類: every filter group from the design, and 口袋會員's two bands (a lock line for anyone else).
 struct FilterSheet: View {
     @EnvironmentObject var store: PortfolioStore
+    @Environment(\.skin) private var skin
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var membership = MembershipStore.shared
     @Binding var filter: FundFilter
     /// The series chip chosen under the search field: 「查看 n 檔結果」 counts what the list will show, inside it.
     var series: DexSeries? = nil
-    @Environment(\.dismiss) private var dismiss
+    /// 「看看口袋會員」 on a locked criterion: the caller closes the sheet and opens 會員.
+    var openMember: () -> Void = {}
     static func count(_ funds: [Fund], filter: FundFilter, series: DexSeries?, frequency: (String) -> String?) -> Int {
         funds.filter { (series == nil || DexSeries.of($0) == series) && filter.matches($0, frequency: frequency($0.id)) }.count
     }
+    private var groups: [FilterGroup] { FilterGroup.allCases.filter { $0 != .frequency || !store.official.freq.isEmpty } }
     var body: some View {
         let count = Self.count(store.funds, filter: filter, series: series) { store.official.frequency($0) }
-        NavigationStack {
+        VStack(spacing: 0) {
+            SkinSheetHeader("完整分類", trailing: "關閉", trailingAction: { dismiss() })
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(FilterGroup.allCases.filter { $0 != .frequency || !store.official.freq.isEmpty }, id: \.self) { group in
-                        VStack(alignment: .leading, spacing: 10) {
-                            Label(group.title, systemImage: group.icon).font(.headline).foregroundStyle(Palette.ink)
-                            FlowChips {
-                                OptionChip(title: "全部", on: group.isEmpty(filter)) { group.clear(&filter) }
-                                ForEach(group.options, id: \.self) { option in OptionChip(title: option, on: group.isOn(filter, option)) { group.toggle(&filter, option) } }
-                            }
-                        }.padding(.vertical, 12)
-                        Divider()
-                    }
-                    Text("交易市場、資產類別依官方名單的基金類型；產業與商品結構依名稱歸類；配息頻率依近一年除息次數推算，需累積滿一年的官方公告（上櫃 ETF 不提供），在那之前不列入篩選。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 12)
+                VStack(alignment: .leading, spacing: 22) {
+                    ForEach(groups, id: \.self) { group in section(group) }
+                    Text("交易市場、資產類別依官方名單的基金類型；產業與商品結構依名稱歸類；配息頻率依近一年除息次數推算，需累積滿一年的官方公告（上櫃 ETF 不提供），在那之前不列入篩選。近一年殖利率與年度總費用率取自內建的官方資料，沒有數字的 ETF 選了這兩項就不列出。")
+                        .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(20)
+                .padding(.horizontal, 16).padding(.vertical, 12)
             }
-            .background { Palette.page.ignoresSafeArea() }
-            .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 12) {
-                    Button { filter = FundFilter() } label: { Text("清除條件").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14).foregroundStyle(Palette.ink).background(Palette.card, in: RoundedRectangle(cornerRadius: 14)) }
-                    Button { dismiss() } label: { Text("查看 \(count) 檔結果").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14).foregroundStyle(.white).background(Palette.hero, in: RoundedRectangle(cornerRadius: 14)) }
-                }.buttonStyle(.plain).padding(.horizontal, 20).padding(.vertical, 10).background(.ultraThinMaterial)
-            }
-            .navigationTitle("完整分類").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("關閉") } }
+            actions(count)
         }
+        .background { skin.color(\.page).ignoresSafeArea() }
+        .presentationDetents([.large])
+    }
+    private func section(_ group: FilterGroup) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                SectionHeading(title: group.title, subtitle: group.note)
+                if group.memberOnly { MemberCrown().frame(width: 22, height: 22) }
+            }
+            if group.memberOnly && !membership.has(.valueAnalysis) {
+                locked(group)
+            } else {
+                FlowChips {
+                    SkinChip("全部", selected: group.isEmpty(filter)) { group.clear(&filter) }
+                    ForEach(group.options, id: \.self) { option in
+                        SkinChip(option, selected: group.isOn(filter, option)) { group.toggle(&filter, option) }
+                    }
+                }
+            }
+        }
+    }
+    private func locked(_ group: FilterGroup) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("口袋會員可以依\(group.title)篩選。").skinFont(.body(12)).skinForeground(\.sub)
+            Button("看看口袋會員") { openMember(); dismiss() }
+                .buttonStyle(SkinButtonStyle(primary: false, horizontal: 16, seed: SkinSeed.of("篩選看看口袋會員")))
+        }
+    }
+    private func actions(_ count: Int) -> some View {
+        HStack(spacing: 12) {
+            Button("清除條件") { filter = FundFilter() }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("清除條件"), stretch: true))
+            Button("查看 \(count) 檔結果") { dismiss() }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("查看結果"), stretch: true))
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(skin.color(\.page).ignoresSafeArea(edges: .bottom))
+    }
+}
+/// A searchable list of the ETF list in the skin, for choosing one fund (三檔比較's slots). Codes in `excluded` (those
+/// already chosen) are left out. The order is the match's and the list's own: no fund is put forward over another.
+struct FundPickerSheet: View {
+    @EnvironmentObject var store: PortfolioStore
+    @Environment(\.skin) private var skin
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    var excluded: Set<String> = []
+    let pick: (String) -> Void
+    @State private var query = ""
+    @FocusState private var focused: Bool
+
+    /// Spelled out because the private focus and search state would otherwise make the memberwise init private.
+    init(title: String, excluded: Set<String> = [], pick: @escaping (String) -> Void) {
+        self.title = title; self.excluded = excluded; self.pick = pick
+    }
+
+    /// Every fund once, without `excluded`; for a query, codes that start with it, then codes that contain it, then
+    /// names that contain it.
+    static func matches(_ query: String, in funds: [Fund], excluded: Set<String> = []) -> [Fund] {
+        var seen = Set<String>()
+        let unique = funds.filter { !excluded.contains($0.id) && seen.insert($0.id).inserted }
+        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return unique }
+        let code = typed.uppercased()
+        let starts = unique.filter { $0.id.hasPrefix(code) }
+        let inCode = unique.filter { !$0.id.hasPrefix(code) && $0.id.contains(code) }
+        let inName = unique.filter { !$0.id.contains(code) && $0.name.localizedCaseInsensitiveContains(typed) }
+        return starts + inCode + inName
+    }
+
+    var body: some View {
+        let found = Self.matches(query, in: store.funds, excluded: excluded)
+        VStack(spacing: 0) {
+            SkinSheetHeader(title, trailing: "取消", trailingAction: { dismiss() })
+            SkinSearchField(text: $query, prompt: "輸入代號或名稱", focus: $focused, identifier: "fund-picker-search")
+                .onSubmit { focused = false }
+                .padding(.horizontal, 16).padding(.bottom, 8)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if found.isEmpty {
+                        Text("找不到「\(query)」").skinFont(.body(14)).skinForeground(\.sub).padding(.vertical, 24)
+                    }
+                    ForEach(found) { fund in
+                        Button { pick(fund.id); dismiss() } label: { FundRow(fund: fund) }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("fund-picker-\(fund.id)")
+                        Rectangle().fill(skin.color(\.line)).frame(height: 1).accessibilityHidden(true)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .background { skin.color(\.page).ignoresSafeArea() }
         .presentationDetents([.large])
     }
 }
@@ -314,62 +520,101 @@ struct FlowLayout: Layout {
     }
 }
 
+/// 我的自選: the starred funds by market, each opening its 詳情; 編輯 picks up to three for 三檔比較.
 struct WatchlistView: View {
     @EnvironmentObject var store: PortfolioStore
+    @Environment(\.lobbyNavigation) private var navigation
     @State private var tab = 0
     @State private var editing = false
     @State private var selection: [String] = []
     @State private var compare = false
     var body: some View {
-        let favorites = store.data.favorites.sorted().map { code in store.funds.first { $0.id == code } ?? Fund(id: code, name: store.name(for: code), strategy: .unclassified) }
+        let favorites = store.data.favorites.sorted().map { store.dexFund($0) }
         let groups = [favorites, favorites.filter { $0.market == "TWSE" }, favorites.filter { $0.market == "TPEx" }]
         let chosen = selection.isEmpty ? Array(favorites.prefix(3).map(\.id)) : selection
         Page {
-            SegmentBar(items: ["全部 (\(groups[0].count))", "台灣上市 (\(groups[1].count))", "台灣上櫃 (\(groups[2].count))"], selection: $tab, pill: true, filled: true)
-            Card(padding: 12) {
-                if groups[tab].isEmpty { ContentUnavailableView("還沒有自選", systemImage: "star", description: Text("在探索清單或詳情頁點星號，就能把 ETF 加入自選。")) }
-                VStack(spacing: 0) {
-                    if !groups[tab].isEmpty {
-                        HStack(spacing: 8) { if editing { Spacer().frame(width: 22) }; Text("代號／名稱"); Spacer(); Text("最新價").frame(width: 64, alignment: .trailing); Text("漲跌").frame(width: 58, alignment: .trailing); Text("自選").frame(width: 30) }
-                            .font(.caption2.bold()).foregroundStyle(Palette.muted).padding(.bottom, 6)
-                    }
-                    ForEach(groups[tab]) { fund in
-                        let quote = store.quote(fund.id), picked = chosen.contains(fund.id)
-                        Divider()
-                        HStack(spacing: 8) {
-                            if editing {
-                                Button { toggle(fund.id, chosen: chosen) } label: { Image(systemName: picked ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(picked ? Palette.blue : Palette.muted) }
-                                    .buttonStyle(.plain).frame(width: 22).accessibilityLabel(picked ? "取消選取 \(fund.id)" : "選取 \(fund.id)")
-                            }
-                            SymbolLink(symbol: fund.id) {
-                                HStack(spacing: 8) {
-                                    VStack(alignment: .leading, spacing: 2) { HStack(spacing: 4) { Text(fund.id).font(.subheadline.bold()); MarketBadge(symbol: fund.id) }; Text(fund.name).font(.caption2).foregroundStyle(Palette.muted).lineLimit(1) }
-                                    Spacer(minLength: 4)
-                                    Text(quote.map { priceText($0.price) } ?? "--").font(.subheadline.bold()).monospacedDigit().frame(width: 64, alignment: .trailing)
-                                    Group {
-                                        if let change = quote?.changePercent, change.isFinite { TrendText(percent: change) } else { Text("--").font(.caption.bold()).foregroundStyle(Palette.muted) }
-                                    }.frame(width: 64, alignment: .trailing).accessibilityIdentifier("watch-change-\(fund.id)")
-                                }.contentShape(Rectangle())
-                            }
-                            Button { store.favorite(fund.id) } label: { Image(systemName: "star.fill").foregroundStyle(Palette.orange) }.buttonStyle(.plain).frame(width: 30).accessibilityLabel("取消自選 \(fund.id)")
-                        }
-                        .foregroundStyle(Palette.ink)
-                        .padding(.vertical, 10)
-                    }
-                }
-            }
-            if editing { Text("點選要比較的 ETF，最多 3 檔。").font(.caption).foregroundStyle(Palette.muted) }
-            if !favorites.isEmpty {
-                Button {
-                    var next = store.data; next.comparison = Array(chosen.prefix(3))
-                    do { try store.commit(next); editing = false; compare = true } catch { store.message = error.localizedDescription }
-                } label: { Text("比較所選標的 (\(min(chosen.count, 3)))").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13).foregroundStyle(Palette.blue).overlay(RoundedRectangle(cornerRadius: 14).stroke(Palette.blue, lineWidth: 1.5)) }
-                    .buttonStyle(.plain).disabled(chosen.count < 2)
+            if favorites.isEmpty {
+                empty
+            } else {
+                SegmentBar(items: ["全部 (\(groups[0].count))", "台灣上市 (\(groups[1].count))", "台灣上櫃 (\(groups[2].count))"], selection: $tab, pill: true, filled: true)
+                list(groups[min(max(tab, 0), 2)], chosen: chosen)
+                if editing { Text("點選要比較的 ETF，最多 3 檔。").skinFont(.body(12)).skinForeground(\.sub) }
+                Button("比較所選標的 (\(min(chosen.count, 3)))") { compareChosen(chosen) }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("比較所選標的"), stretch: true))
+                    .disabled(chosen.count < 2)
             }
         }
         .navigationTitle("我的自選").navigationBarTitleDisplayMode(.inline)
-        .toolbar { if !favorites.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button(editing ? "完成" : "編輯") { if !editing && selection.isEmpty { selection = Array(favorites.prefix(3).map(\.id)) }; editing.toggle() } } } }
+        .toolbar {
+            if !favorites.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(editing ? "完成" : "編輯") {
+                        if !editing && selection.isEmpty { selection = Array(favorites.prefix(3).map(\.id)) }
+                        editing.toggle()
+                    }
+                }
+            }
+        }
         .navigationDestination(isPresented: $compare) { ComparisonView().gameBarSpace().silencesScrollTop() }
+    }
+    private var empty: some View {
+        SkinCard {
+            VStack(spacing: 12) {
+                SkinImage(.find).frame(width: 80, height: 80).accessibilityHidden(true)
+                Text("還沒有自選").skinFont(.title(18)).skinForeground(\.ink)
+                Text("在找 ETF 的清單或詳情頁點 ☆，就能把 ETF 加入自選。").skinFont(.body(13)).skinForeground(\.sub)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                Button("去找 ETF") { navigation.open(.find) }
+                    .buttonStyle(SkinButtonStyle(primary: true, horizontal: 24, seed: SkinSeed.of("去找 ETF")))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        }
+    }
+    private func list(_ funds: [Fund], chosen: [String]) -> some View {
+        SkinCard {
+            VStack(spacing: 0) {
+                if funds.isEmpty {
+                    Text("這一區還沒有自選的 ETF。").skinFont(.body(13)).skinForeground(\.sub)
+                        .frame(maxWidth: .infinity).padding(.vertical, 16)
+                }
+                ForEach(Array(funds.enumerated()), id: \.element.id) { index, fund in
+                    if index > 0 { SkinDivider(seed: SkinSeed.of(fund.id)) }
+                    row(fund, picked: chosen.contains(fund.id), chosen: chosen)
+                }
+            }
+        }
+    }
+    private func row(_ fund: Fund, picked: Bool, chosen: [String]) -> some View {
+        let quote = store.quote(fund.id)
+        return HStack(spacing: 6) {
+            if editing {
+                Button { toggle(fund.id, chosen: chosen) } label: { SkinCheck(done: picked, size: 22).frame(width: 44, height: 44) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(picked ? "取消選取 \(fund.id)" : "選取 \(fund.id)")
+            }
+            SymbolLink(symbol: fund.id) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(fund.id).skinFont(.big(20)).skinForeground(\.ink).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(fund.name).skinFont(.body(11)).skinForeground(\.sub).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(quote.map { priceText($0.price) } ?? "—").skinFont(.mono(14)).skinForeground(\.ink)
+                        SkinChange(quote: quote, size: 11).accessibilityIdentifier("watch-change-\(fund.id)")
+                    }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            FavoriteStar(symbol: fund.id)
+        }
+        .padding(.vertical, 6)
+    }
+    private func compareChosen(_ chosen: [String]) {
+        var next = store.data; next.comparison = Array(chosen.prefix(3))
+        do { try store.commit(next); editing = false; compare = true } catch { store.message = error.localizedDescription }
     }
     private func toggle(_ code: String, chosen: [String]) {
         var next = chosen
@@ -378,9 +623,9 @@ struct WatchlistView: View {
     }
 }
 
-/// ETF 詳情 (spec 5.5): the big code, name, series tag, price and move; tabs 走勢／持股／配息／資訊; the skin's trend
-/// line with 1月／3月／1年／5年／全部 and four facts; 「加入口袋」 and 「用 0050 試算定期定額」. The first visit collects the
-/// fund's dex card (spec 6.4) and plays the card reveal once.
+/// ETF 詳情 (spec 5.5): the big code, name, series tag, price and move; tabs 走勢／持股／配息／價值／資訊; the skin's
+/// trend line with 1月／3月／1年／5年／全部 and six facts; 「加入口袋」 and 「用 0050 試算定期定額」. The first visit
+/// collects the fund's dex card (spec 6.4) and plays the card reveal once.
 struct FundDetail: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin
@@ -392,10 +637,16 @@ struct FundDetail: View {
     @State private var reveal: DexRevealItem?
     /// 「看圖鑑」 was tapped: the card screen opens once the cover has gone.
     @State private var openCardAfterReveal = false
-    @State private var section = 0
-    @State private var range = ChartRange.year
-    private static let tabs = ["走勢", "持股", "配息", "資訊"]
+    @State private var section: Int
+    private static let tabs = ["走勢", "持股", "配息", "價值", "資訊"]
+    /// The 價值 tab, which 價值分析 (會員's tool list) opens the page on.
+    static let valueTab = 3
     private var quote: Quote? { store.quote(fund.id) }
+    /// `section` picks the tab the page opens on (0 走勢, `valueTab` 價值).
+    init(fund: Fund, section: Int = 0) {
+        self.fund = fund
+        _section = State(initialValue: section)
+    }
     var body: some View {
         Page {
             if store.quoteFailure != nil || connectivity.offline {
@@ -405,14 +656,17 @@ struct FundDetail: View {
                            lastUpdated: LoadFailed.stamp(quote?.fetchedAt, day: quote?.date))
             }
             header
+            // Five tabs in one row: at the largest text sizes their names wrap inside the chips rather than run off.
             HStack(spacing: 6) {
                 ForEach(Self.tabs.indices, id: \.self) { i in SkinChip(Self.tabs[i], selected: section == i) { section = i } }
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             switch section {
             case 1: FundHoldingsContent(fund: fund)
             case 2: FundDividends(fund: fund)
-            case 3: FundInfo(fund: fund)
-            default: trend
+            case Self.valueTab: FundValueSection(fund: fund)
+            case 4: FundInfo(fund: fund)
+            default: FundTrend(fund: fund)
             }
         }
         .safeAreaInset(edge: .bottom) { actions }
@@ -447,8 +701,8 @@ struct FundDetail: View {
     }
     private var favoriteButton: some View {
         let on = store.data.favorites.contains(fund.id)
-        return Button { store.favorite(fund.id) } label: { Text(on ? "★ 已收藏" : "☆ 收藏").skinFont(.mono(12)).skinForeground(\.sub) }
-            .accessibilityLabel(on ? "取消收藏" : "收藏")
+        return Button { store.favorite(fund.id) } label: { Text(on ? "★ 自選" : "☆ 自選").skinFont(.mono(12)).skinForeground(\.sub) }
+            .accessibilityLabel(on ? "取消自選" : "加入自選")
     }
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -489,54 +743,6 @@ struct FundDetail: View {
         if quote.isDailyClose { return "\(quote.date.replacingOccurrences(of: "-", with: "/")) 收盤價" }
         return "報價日期 \(quote.date) · 取得於 \(quote.fetchedAt.formatted(date: .abbreviated, time: .shortened))"
     }
-    /// 走勢: the line, the four facts, then fetching the history and its statistics.
-    private var trend: some View {
-        let points = store.data.histories?[fund.id].map(TrendMath.points) ?? []
-        let visible = TrendMath.slice(points, range)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 4) {
-                ForEach([ChartRange.month, .quarter, .year, .fiveYears, .all]) { option in
-                    SkinChip(option.rawValue, selected: range == option) { range = option }
-                }
-            }
-            if visible.count >= 2 {
-                SkinTrendLine(points: visible, height: 150)
-                Text("還原日收盤價 · 資料至 \(store.data.histories?[fund.id]?.points.last?.date ?? "")").skinFont(.mono(10)).skinForeground(\.sub)
-            } else {
-                VStack(spacing: 6) {
-                    Text("尚無歷史資料").skinFont(.title(15)).skinForeground(\.ink)
-                    Text("用你的行情金鑰取得還原日收盤價後才畫走勢，不用試算資料代替。").skinFont(.body(12)).skinForeground(\.sub)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, minHeight: 120)
-            }
-            facts
-            HistoryContent(symbol: fund.id)
-        }
-    }
-    /// 內扣費用、近一年殖利率、配息頻率、成分股數; "—" when a fact is not known.
-    private var facts: some View {
-        let fee = AnnualFeeCatalog.bundled?.records[fund.id]
-        let items: [(String, String)] = [
-            (fee.map { "\(decimal($0.total))%" } ?? "—", "內扣費用 / 年"),
-            // This phone's own figure when it has the dividends and a quote, else the bundled 圖鑑 snapshot's.
-            ((store.trailingYield(fund.id) ?? DexSnapshot.bundled?.funds[fund.id]?.yield).map { "\(decimal($0))%" } ?? "—", "近一年殖利率"),
-            (store.official.frequency(fund.id) ?? "—", "配息頻率"),
-            (store.data.components?[fund.id].map { "\($0.components.count) 檔" } ?? "—", "成分股"),
-        ]
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 24, alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 0) {
-            ForEach(items.indices, id: \.self) { i in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(items[i].0).skinFont(.mono(16)).skinForeground(\.ink)
-                    Text(items[i].1).skinFont(.body(11)).skinForeground(\.sub)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 10)
-                .overlay(alignment: .top) { Rectangle().fill(skin.color(\.line)).frame(height: 1) }
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
     /// The main button and the DCA link, kept above the game bar.
     private var actions: some View {
         VStack(spacing: 0) {
@@ -560,162 +766,493 @@ struct FundDetail: View {
         withTransaction(transaction) { reveal = item }
     }
 }
-/// 持股 tab: component weights from the existing research view, plus fund facts.
+
+/// 走勢: the line over the chosen range, the six facts, then 歷史績效. With no history saved and no 富果 key, a year
+/// of the exchanges' adjusted closes is read once by itself (`PriceHistoryLoader`) and kept for this run only, so the
+/// line is there without a key and without filling the records.
+private struct FundTrend: View {
+    @EnvironmentObject var store: PortfolioStore
+    @StateObject private var loader = PriceHistoryLoader()
+    let fund: Fund
+    @State private var range = ChartRange.year
+    /// Funds read by themselves on this run, so one whose data is not found is not asked again on every visit.
+    @MainActor private static var tried: Set<String> = []
+
+    var body: some View {
+        let current = store.data.histories?[fund.id] ?? loader.history ?? PriceHistoryLoader.cached(fund.id)
+        let visible = TrendMath.slice(current.map(TrendMath.points) ?? [], range)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 4) {
+                ForEach([ChartRange.month, .quarter, .year, .fiveYears, .all]) { option in
+                    SkinChip(option.rawValue, selected: range == option) { range = option }
+                }
+            }
+            if let current, visible.count >= 2 {
+                SkinTrendLine(points: visible, height: 150)
+                Text("\(current.source)・資料至 \(current.points.last?.date ?? "")").skinFont(.mono(10)).skinForeground(\.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                placeholder
+            }
+            FundFacts(fund: fund)
+            HistoryContent(symbol: fund.id, fund: fund, loader: loader)
+        }
+        .task(id: fund.id) { autoload() }
+        .onDisappear {
+            // Left part-way (another tab, another page): the months already read stay cached, so the next visit
+            // finishes the year instead of giving up on it.
+            if loader.running { Self.tried.remove(fund.id) }
+            loader.cancel()
+        }
+    }
+
+    @ViewBuilder private var placeholder: some View {
+        VStack(spacing: 8) {
+            Text("尚無歷史資料").skinFont(.title(15)).skinForeground(\.ink)
+            if loader.running {
+                SkinBar(value: loader.progress, height: 8, label: "下載進度").frame(maxWidth: 220)
+                Text("正在讀取證交所／櫃買中心近一年的日收盤…").skinFont(.body(12)).skinForeground(\.sub)
+            } else {
+                Text(OfficialHistoryClient.shared.usesFugle
+                     ? "按下面的「更新歷史績效」，用你的富果金鑰取得還原日收盤價。"
+                     : "按下面的「更新歷史績效」，用證交所／櫃買中心的日收盤與除權息資料還原後再畫，不用試算資料代替。")
+                    .skinFont(.body(12)).skinForeground(\.sub)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: 120)
+    }
+
+    /// A year without a key: twelve paced requests the first time, from the phone's cache afterwards. With a key the
+    /// person asks (「更新歷史績效」), so a browse never spends their 富果 quota.
+    private func autoload() {
+        guard OfficialPriceHistory.automatic, !OfficialHistoryClient.shared.usesFugle, DataChecks.code(fund.id),
+              store.data.histories?[fund.id] == nil, PriceHistoryLoader.cached(fund.id) == nil,
+              !loader.running, !Self.tried.contains(fund.id) else { return }
+        Self.tried.insert(fund.id)
+        loader.start(symbol: fund.id, fund: fund, years: 1, save: false, store: store)
+    }
+}
+
+/// Where a fund's 基金規模 comes from: the bundled 圖鑑 facts (證交所's figure for a listed ETF, 櫃買中心's monthly
+/// report for an OTC one).
+enum FundSize {
+    /// 億元.
+    static func of(_ code: String) -> Double? { DexSnapshot.bundled?.funds[code]?.aum }
+    static func source(_ fund: Fund) -> String? {
+        guard let snapshot = DexSnapshot.bundled else { return nil }
+        if fund.market == "TPEx" {
+            let month = snapshot.sizeMonth
+            let label = month.count == 6 ? "\(month.prefix(4))/\(month.suffix(2))" : month
+            return "櫃買中心 \(label) 月報"
+        }
+        return "證交所 \(snapshot.asOf)"
+    }
+}
+
+/// 走勢's six facts: 內扣費用、近一年殖利率、配息頻率、成分股、基金規模、年化波動; "—" when a fact is not known, and
+/// a line saying where each comes from.
+private struct FundFacts: View {
+    @EnvironmentObject var store: PortfolioStore
+    @Environment(\.skin) private var skin
+    let fund: Fund
+    var body: some View {
+        let items = facts
+        VStack(alignment: .leading, spacing: 6) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 24, alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 0) {
+                ForEach(items.indices, id: \.self) { i in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(items[i].0).skinFont(.mono(16)).skinForeground(\.ink)
+                        Text(items[i].1).skinFont(.body(11)).skinForeground(\.sub)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .top) { Rectangle().fill(skin.color(\.line)).frame(height: 1) }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            Text(footnote).skinFont(.body(10)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+    private var facts: [(String, String)] {
+        let fee = AnnualFeeCatalog.bundled?.records[fund.id]
+        let dex = DexSnapshot.bundled?.funds[fund.id]
+        return [
+            (fee.map { "\(decimal($0.total))%" } ?? "—", "內扣費用 / 年"),
+            // This phone's own figure when it has the dividends and a quote, else the bundled 圖鑑 snapshot's.
+            ((store.trailingYield(fund.id) ?? dex?.yield).map { "\(decimal($0))%" } ?? "—", "近一年殖利率"),
+            (store.official.frequency(fund.id) ?? "—", "配息頻率"),
+            (store.data.components?[fund.id].map { "\($0.components.count) 檔" } ?? "—", "成分股"),
+            (dex?.aum.map(DexText.size) ?? "—", "基金規模"),
+            (dex?.volatility.map { "\(decimal($0))%" } ?? "—", "年化波動"),
+        ]
+    }
+    private var footnote: String {
+        var parts: [String] = []
+        if let fee = AnnualFeeCatalog.bundled?.records[fund.id] { parts.append("內扣費用：\(String(fee.year)) 年實際比率。") }
+        if let snapshot = DexSnapshot.bundled {
+            if let source = FundSize.source(fund), FundSize.of(fund.id) != nil { parts.append("基金規模：\(source)。") }
+            parts.append("年化波動：至 \(snapshot.asOf) 一年的日報酬（含配息）。")
+            if store.trailingYield(fund.id) == nil { parts.append("殖利率：至 \(snapshot.asOf) 一年的配息 ÷ 當日收盤。") }
+        }
+        if store.trailingYield(fund.id) != nil { parts.append("殖利率：近一年官方配息 ÷ 最新報價。") }
+        return parts.joined()
+    }
+}
+
+/// A label and its value on a skinned card, for the fund pages' fact lists.
+struct DetailRow: Identifiable {
+    let title: String
+    let value: String
+    var note: String?
+    var id: String { title }
+    init(_ title: String, _ value: String, note: String? = nil) { self.title = title; self.value = value; self.note = note }
+}
+/// `DetailRow`s with the skin's divider between them; titles must differ.
+struct DetailRows: View {
+    let rows: [DetailRow]
+    var body: some View {
+        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            if index > 0 { SkinDivider(seed: UInt64(index)) }
+            SkinFormRow(row.title, subtitle: row.note) {
+                Text(row.value).skinFont(.body(14)).skinForeground(\.ink).multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// 持股 tab: the holdings (fetched by themselves where the fund company publishes them), then the fund's facts.
 struct FundHoldingsContent: View {
     @EnvironmentObject var store: PortfolioStore
     let fund: Fund
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if let snapshot = store.data.components?[fund.id] {
-                let top = snapshot.components.sorted { $0.weight > $1.weight }.prefix(10)
-                let topWeight = top.reduce(0.0) { $0 + $1.weight }
-                let five = Array(top.prefix(5))
-                let rest = max(100 - five.reduce(0.0) { $0 + $1.weight }, 0)
-                let named: [Slice] = five.enumerated().map { pair in Slice(label: pair.element.name ?? pair.element.symbol, amount: pair.element.weight, color: Palette.series[pair.offset]) }
-                let rows: [Slice] = named + [Slice(label: "其他", amount: rest, color: Palette.series[6])]
-                SkinPanel {
-                    HStack { SectionHeading(title: "持股組成"); Text("前十大合計 \(decimal(topWeight))%").font(.caption.bold()).foregroundStyle(Palette.blue) }
-                    DonutChart(slices: rows, center: ("前十大", "\(decimal(topWeight))%")).padding(.top, 12)
-                    Text("資料日 \(snapshot.date)").font(.caption).foregroundStyle(Palette.muted).padding(.top, 8)
-                }
-            }
             ComponentsContent(symbol: fund.id)
-            SkinPanel {
-                SectionHeading(title: "基金資訊")
-                let fee = AnnualFeeCatalog.bundled?.records[fund.id]
-                VStack(spacing: 0) {
-                    if let issuer = fund.issuer { line("基金公司", issuer) }
-                    if let full = fund.fullName { line("基金全名", full) }
-                    if let type = fund.fundType { line("基金類型", type) }
-                    if let fee { line("經理費", "\(decimal(fee.management))%（\(String(fee.year)) 年實際）"); line("年度總費用率", "\(decimal(fee.total))%") }
-                    if let frequency = store.official.frequency(fund.id) { line("配息頻率", frequency) }
-                    if let listing = fund.listingDate { line("掛牌日期", listing) }
-                }.padding(.top, 6)
-                Text("基金公司依基金名稱判斷；費用為公布的年度實際比率。追蹤指數、基金規模與保管銀行暫不顯示。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 8)
+            SkinSection("基金資訊", footer: "基金公司依基金名稱判斷；費用為公布的年度實際比率；基金規模為證交所、櫃買中心公布的數字。追蹤指數與保管銀行暫不顯示。") {
+                DetailRows(rows: rows)
             }
         }
     }
-    private func line(_ title: String, _ value: String) -> some View {
-        HStack(alignment: .top) { Text(title).font(.subheadline).foregroundStyle(Palette.muted); Spacer(minLength: 12); Text(value).font(.subheadline).foregroundStyle(Palette.ink).multilineTextAlignment(.trailing) }.padding(.vertical, 7)
+    private var rows: [DetailRow] {
+        var rows: [DetailRow] = []
+        if let issuer = fund.issuer { rows.append(DetailRow("基金公司", issuer)) }
+        if let full = fund.fullName { rows.append(DetailRow("基金全名", full)) }
+        if let type = fund.fundType { rows.append(DetailRow("基金類型", type)) }
+        if let size = FundSize.of(fund.id) { rows.append(DetailRow("基金規模", DexText.size(size), note: FundSize.source(fund))) }
+        if let fee = AnnualFeeCatalog.bundled?.records[fund.id] {
+            rows.append(DetailRow("經理費", "\(decimal(fee.management))%", note: "\(String(fee.year)) 年實際"))
+            rows.append(DetailRow("年度總費用率", "\(decimal(fee.total))%"))
+        }
+        if let frequency = store.official.frequency(fund.id) { rows.append(DetailRow("配息頻率", frequency)) }
+        if let listing = fund.listingDate { rows.append(DetailRow("掛牌日期", listing)) }
+        if rows.isEmpty { rows.append(DetailRow("代號", fund.id)) }
+        return rows
     }
 }
+
+/// 配息 tab: 近 12 個月配息率 with how often it pays, the ex-dates with 填息 (from a year of the exchanges' own closes
+/// and results, read by themselves and kept for this run), and the person's own records of this fund.
 struct FundDividends: View {
     @EnvironmentObject var store: PortfolioStore
+    /// For 「白話解讀」 (會員＋AI), listed only when it leads to the tool or to a plan on sale.
+    @ObservedObject private var membership = MembershipStore.shared
+    @StateObject private var record = DividendRecordLoader()
     let fund: Fund
     @AppStorage("hideAmounts") private var hidden = false
     var body: some View {
         let items = store.data.dividends.filter { $0.symbol == fund.id }.sorted { $0.date > $1.date }
-        let official = Array(store.official.list(fund.id).prefix(12))
         VStack(alignment: .leading, spacing: 14) {
-            SkinPanel {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) { Text("官方配息頻率").font(.caption).foregroundStyle(Palette.muted); Text(store.official.frequency(fund.id) ?? (store.official.coversYear ? "未收錄" : "累積中")).font(.title2.bold()).foregroundStyle(Palette.ink) }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 4) { Text("你記錄的已入帳").font(.caption).foregroundStyle(Palette.muted); Text(shown(money(items.filter { $0.status == .paid }.reduce(0) { $0 + $1.amount }), hidden: hidden)).font(.title3.bold()).monospacedDigit().foregroundStyle(Palette.ink) }
+            summary(items)
+            payout
+            table
+            NavigationLink(value: AppRoute.dividendForm(id: nil, symbol: fund.id, officialEx: nil)) { Text("記錄這檔配息") }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("記錄這檔配息"), stretch: true))
+            if membership.showsAITools && !store.official.list(fund.id).isEmpty {
+                // The exchanges' notices listed above, explained in plain words (配息白話解讀).
+                NavigationLink(value: AppRoute.dividendExplain(fund.id)) { Text("白話解讀") }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("白話解讀"), stretch: true))
+                    .accessibilityIdentifier("fund-dividend-explain")
+            }
+            VStack(spacing: 10) {
+                ForEach(items) { item in
+                    NavigationLink(value: AppRoute.dividendDetail(item.id)) { DividendAccentRow(item: item, hidden: hidden) }.buttonStyle(.plain)
                 }
             }
-            SkinPanel {
-                if official.isEmpty {
-                    Text(store.official.coversYear ? "近一年沒有這檔的除息公告。" : "目前沒有這檔的除息公告；官方公告自 \((store.official.since ?? "").replacingOccurrences(of: "-", with: "/")) 起累積。").font(.subheadline).foregroundStyle(Palette.muted).padding(4)
-                } else {
-                    VStack(spacing: 8) {
-                        HStack { Text("除息日").frame(maxWidth: .infinity, alignment: .leading); Text("發放日").frame(maxWidth: .infinity, alignment: .leading); Text("每單位").frame(width: 80, alignment: .trailing) }.font(.caption2.bold()).foregroundStyle(Palette.muted)
-                        ForEach(official, id: \.self) { event in
-                            HStack {
-                                Text(event.ex.replacingOccurrences(of: "-", with: "/")).font(.caption).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
-                                Text(event.pay.isEmpty ? "—" : event.pay.replacingOccurrences(of: "-", with: "/")).font(.caption).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
-                                Text(event.amount.map { "\(decimal($0)) 元" } ?? "待公布").font(.caption.bold()).monospacedDigit().frame(width: 80, alignment: .trailing)
-                            }.foregroundStyle(Palette.ink)
-                        }
-                        Text("交易所開放資料只有除息日與金額，沒有發放日，請以投信公告為準。").font(.caption).foregroundStyle(Palette.muted).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
+        }
+        .task(id: fund.id) {
+            record.show(symbol: fund.id, years: 1)
+            await record.refreshEstimate(symbol: fund.id, fund: fund, years: 1)
+            if OfficialPriceHistory.automatic, DataChecks.code(fund.id) { record.start(symbol: fund.id, fund: fund, years: 1) }
+        }
+        .onDisappear { record.cancel() }
+    }
+
+    private func summary(_ items: [Dividend]) -> some View {
+        let paid = items.filter { $0.status == .paid }.reduce(0.0) { $0 + $1.amount }
+        return SkinSection {
+            SkinFormRow("官方配息頻率") {
+                Text(store.official.frequency(fund.id) ?? (store.official.coversYear ? "未收錄" : "累積中")).skinFont(.title(16)).skinForeground(\.ink)
             }
-            NavigationLink(value: AppRoute.dividendForm(id: nil, symbol: fund.id, officialEx: nil)) { PrimaryButtonLabel(title: "記錄這檔配息") }.buttonStyle(.plain)
-            VStack(spacing: 10) { ForEach(items) { item in NavigationLink(value: AppRoute.dividendDetail(item.id)) { DividendAccentRow(item: item, hidden: hidden) }.buttonStyle(.plain) } }
+            SkinDivider(seed: 3)
+            SkinFormRow("你記錄的已入帳") { Text(shown(money(paid), hidden: hidden)).skinFont(.mono(15)).skinForeground(\.ink) }
         }
     }
+
+    // MARK: 近 12 個月配息率
+
+    /// Cash per unit by ex-date: the notices with an amount, then the results (which win on the same day).
+    private var events: [DividendEvent] {
+        let notices = store.official.list(fund.id).compactMap { notice in
+            notice.amount.map { DividendEvent(symbol: fund.id, exDate: notice.ex, cash: $0) }
+        }
+        return notices + (record.record?.dividends ?? [])
+    }
+    /// The latest TWD quote, else the record's last close.
+    private var price: (value: Double, day: String)? {
+        if let quote = store.quote(fund.id), quote.isTWD, quote.price > 0 { return (quote.price, quote.date) }
+        if let bar = record.record?.bars.max(by: { $0.date < $1.date }), bar.close > 0 { return (bar.close, bar.date) }
+        return nil
+    }
+    private var listed: String? { fund.listingDate.flatMap { DataChecks.date($0) }.map { DataChecks.day($0) } }
+    private var rate: PayoutRate? {
+        guard let price, record.record != nil || store.official.coversYear else { return nil }
+        return DividendMetrics.payoutRate(events, price: price.value, priceDate: price.day, today: DataChecks.day(), listed: listed)
+    }
+    private var young: Bool {
+        guard let listed, let start = DividendMetrics.yearBefore(DataChecks.day()) else { return false }
+        return listed > start
+    }
+
+    private var payout: some View {
+        let current = rate
+        return SkinSection("近 12 個月配息率", footer: payoutNote(current)) {
+            VStack(alignment: .leading, spacing: 8) { payoutBody(current) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+        }
+    }
+    @ViewBuilder private func payoutBody(_ current: PayoutRate?) -> some View {
+        if let current {
+            Text("\(decimal(current.rate))%").skinFont(.big(32)).skinForeground(\.ink)
+            Text(frequencyLine(current)).skinFont(.body(13)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
+        } else if record.running {
+            SkinBar(value: record.progress, height: 8, label: "下載進度")
+            Text("讀取證交所／櫃買中心近一年的除權息與收盤資料…").skinFont(.body(12)).skinForeground(\.sub)
+            if let wait = OfficialPriceHistory.waitText(record.estimate) { Text(wait).skinFont(.body(11)).skinForeground(\.sub) }
+        } else if young {
+            Text("上市未滿一年，還沒有完整一年的配息，先不算。").skinFont(.body(13)).skinForeground(\.sub)
+        } else if record.record != nil || store.official.coversYear {
+            Text(price == nil ? "還沒有價格，暫時算不出配息率。" : "近 12 個月沒有配息。").skinFont(.body(13)).skinForeground(\.sub)
+        } else {
+            if let error = record.error { Text(error).skinFont(.body(12)).foregroundStyle(Palette.red) }
+            Text("要用近一年的官方除權息資料計算。").skinFont(.body(13)).skinForeground(\.sub)
+            if let wait = OfficialPriceHistory.waitText(record.estimate) { Text(wait).skinFont(.body(11)).skinForeground(\.sub) }
+            Button("讀取近一年配息") { record.start(symbol: fund.id, fund: fund, years: 1) }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("讀取近一年配息")))
+        }
+    }
+    private func frequencyLine(_ current: PayoutRate) -> String {
+        let pays = "近 12 個月每單位配 \(decimal(current.total)) 元，共 \(current.count) 次"
+        guard let frequency = DividendMetrics.frequency(count: current.count) else { return pays + "。" }
+        return pays + "（\(frequency)）。"
+    }
+    private func payoutNote(_ current: PayoutRate?) -> String? {
+        guard let current else { return nil }
+        return "以 \(current.priceDate) 價格 \(priceText(current.price)) 元計算；配息：證交所、櫃買中心的除權息公告與結果（\(current.from) 之後到 \(current.to)）。配息率不等於報酬率，配息可能來自收益或本金。"
+    }
+
+    // MARK: 除息紀錄
+
+    private var table: some View {
+        let lines = Array(DividendLine.merge(store.official.list(fund.id), record.record?.dividends ?? []).prefix(12))
+        return SkinSection("除息紀錄", footer: "除息日與金額：證交所、櫃買中心的除權息公告與結果；交易所資料多半沒有發放日，請以投信公告為準。填息：從除息日起算第幾個交易日，收盤回到除息前一天的收盤價（含）以上；只看近一年的日收盤。") {
+            if lines.isEmpty {
+                Text(store.official.coversYear ? "近一年沒有這檔的除息資料。" : "目前沒有這檔的除息公告；官方公告自 \((store.official.since ?? "").replacingOccurrences(of: "-", with: "/")) 起累積。")
+                    .skinFont(.body(13)).skinForeground(\.sub).padding(.vertical, 8)
+            } else {
+                tableHeader
+                ForEach(lines) { line in
+                    SkinDivider(seed: SkinSeed.of(line.ex))
+                    lineRow(line)
+                }
+            }
+        }
+    }
+    private var tableHeader: some View {
+        HStack(spacing: 8) {
+            Text("除息日").frame(maxWidth: .infinity, alignment: .leading)
+            Text("每單位").frame(width: 80, alignment: .trailing)
+            Text("填息").frame(width: 76, alignment: .trailing)
+        }
+        .skinFont(.mono(10)).skinForeground(\.sub)
+        .padding(.vertical, 6)
+        .accessibilityHidden(true)
+    }
+    private func lineRow(_ line: DividendLine) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(line.ex.replacingOccurrences(of: "-", with: "/")).skinFont(.mono(12)).skinForeground(\.ink)
+                if !line.pay.isEmpty {
+                    Text("發放 \(line.pay.replacingOccurrences(of: "-", with: "/"))").skinFont(.body(10)).skinForeground(\.sub)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(line.amount.map { "\(decimal($0)) 元" } ?? "待公布").skinFont(.mono(12)).skinForeground(\.ink)
+                .frame(width: 80, alignment: .trailing)
+            Text(fillText(line.ex)).skinFont(.mono(12)).skinForeground(\.sub)
+                .frame(width: 76, alignment: .trailing)
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+    private func fillText(_ ex: String) -> String {
+        if ex > DataChecks.day() { return "未除息" }
+        guard let history = record.record else { return record.running ? "…" : "—" }
+        return DividendMetrics.fillGap(exDate: ex, bars: history.bars, splits: history.splits).text
+    }
 }
+
+/// How `DexSeries.of` places a fund, in words: the rules in the order they are tried, and the one that placed it.
+/// Only the name and the official fund type count; a series says nothing about which fund is better.
+enum SeriesBasis {
+    static let rules: [(series: DexSeries, text: String)] = [
+        (.bond, "官方基金類型或名稱有「債」。"),
+        (.highDividend, "名稱有「高股息」「高息」或「優息」。"),
+        (.marketCap, "追蹤整個市場大型公司的指數，例如台灣50、中型100、MSCI台灣、S&P500、日經225、NASDAQ；名稱有正2、反1、槓桿、反向，或是成長、科技、生技、中小等切片的不算，期貨（名稱以「期」開頭）與主動式也不算。"),
+        (.theme, "其餘的 ETF：產業、ESG、槓桿／反向、商品、期貨與主動式等。"),
+    ]
+    static func reason(_ fund: Fund) -> String {
+        let series = DexSeries.of(fund)
+        let rule = rules.first { $0.series == series }?.text ?? ""
+        return "歸在「\(series.rawValue)」系列：\(rule)"
+    }
+}
+
+/// 資訊 tab: the official facts, the fund's series and risk label, and its fees.
 struct FundInfo: View {
     let fund: Fund
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SkinPanel {
-                Text("基本資料").font(.headline).foregroundStyle(Palette.ink).padding(.bottom, 6)
-                row("代號", fund.id); row("名稱", fund.name)
-                if let full = fund.fullName { row("基金全名", full) }
-                if let type = fund.fundType { row("基金類型", type) }
-                row("管理方式", fund.managementType); row("資產類別", fund.assetKind); row("商品結構", fund.structure); row("投資地區", fund.region)
-                row("市場", fund.marketName)
-                if let listing = fund.listingDate { row("掛牌日期", listing) }
-            }
-            // Was the 總覽 tab: the system's label for the fund, what it means, and where the label comes from.
-            SkinPanel {
-                Text("系統分類：\(fund.strategy.rawValue)・風險\(fund.riskLevel)").font(.headline).foregroundStyle(Palette.ink)
-                Text(fund.strategy.explanation + (fund.strategy == .unclassified ? "" : fund.riskSentence)).font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 8)
-                NavigationLink(value: AppRoute.basis(fund.id)) { HStack(spacing: 2) { Text("為什麼這樣分類？查看分類依據"); Image(systemName: "chevron.right") }.font(.caption.bold()).frame(minHeight: 44) }
-                Text("策略分類是整理持有的方式，不是收益保證。配息可能來自收益或本金；槓桿策略需注意每日重設及波動風險。").font(.caption).foregroundStyle(Palette.muted)
-            }
+            SkinSection("基本資料") { DetailRows(rows: basics) }
+            series
             FeesContent(fund: fund)
         }
     }
-    private func row(_ title: String, _ value: String) -> some View {
-        HStack(alignment: .top) {
-            Text(title).font(.subheadline).foregroundStyle(Palette.muted)
-            Spacer(minLength: 12)
-            Text(value).font(.subheadline).foregroundStyle(Palette.ink).multilineTextAlignment(.trailing)
-        }.padding(.vertical, 6)
+    private var basics: [DetailRow] {
+        var rows = [DetailRow("代號", fund.id), DetailRow("名稱", fund.name)]
+        if let full = fund.fullName { rows.append(DetailRow("基金全名", full)) }
+        if let type = fund.fundType { rows.append(DetailRow("基金類型", type)) }
+        rows += [DetailRow("管理方式", fund.managementType), DetailRow("資產類別", fund.assetKind), DetailRow("商品結構", fund.structure),
+                 DetailRow("投資地區", fund.region), DetailRow("市場", fund.marketName)]
+        if let listing = fund.listingDate { rows.append(DetailRow("掛牌日期", listing)) }
+        return rows
+    }
+    private var series: some View {
+        SkinSection("系列") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("系列：\(DexSeries.of(fund).rawValue)・風險\(fund.riskLevel)").skinFont(.title(16)).skinForeground(\.ink)
+                Text(SeriesBasis.reason(fund) + fund.riskSentence).skinFont(.body(13)).skinForeground(\.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+                NavigationLink(value: AppRoute.basis(fund.id)) {
+                    Text("為什麼是這個系列？查看分類依據 ›").skinFont(.mono(12)).skinForeground(\.ink)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Text("系列是整理 ETF 的方式，不是收益保證，也不代表哪一檔比較好。配息可能來自收益或本金；槓桿與反向型每日重設，波動會放大。")
+                    .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+        }
     }
 }
-/// 分類依據: the measured facets and how the label was actually assigned.
+
+/// 分類依據: which 圖鑑 series the fund is in and by which rule, the measured facets beside it (for reference only),
+/// and what its risk label means.
 struct BasisView: View {
     @EnvironmentObject var store: PortfolioStore
     let symbol: String
     var body: some View {
-        let fund = store.funds.first { $0.id == symbol } ?? Fund(id: symbol, name: store.name(for: symbol), strategy: .unclassified)
-        let stats = store.data.histories?[symbol].flatMap { try? PerformanceStats($0) }
-        let components = store.data.components?[symbol]
-        let yearAgo = DataChecks.day(Calendar.current.date(byAdding: .year, value: -1, to: Date()) ?? Date())
-        let recent = store.official.list(symbol).filter { $0.ex > yearAgo && $0.ex <= DataChecks.day() }.count
-        let missing = stats == nil || components == nil
-        let topTen: Double? = components.map { snapshot in snapshot.components.sorted { $0.weight > $1.weight }.prefix(10).reduce(0.0) { $0 + $1.weight } }
+        let fund = store.dexFund(symbol)
         Page {
-            Card {
-                SectionHeading(title: "系統評估的主要面向")
-                HStack(spacing: 8) {
-                    facet("point.3.connected.trianglepath.dotted", Palette.purple, "分散性", topTen.map { "前十大 \(decimal($0))%" } ?? "需成分資料")
-                    facet("waveform.path.ecg", Palette.teal, "波動度", stats?.volatility.map { "年化 \(decimal($0 * 100))%" } ?? "需歷史資料")
-                    facet("chart.line.downtrend.xyaxis", Palette.red, "最大回檔", stats.map { "\(decimal($0.drawdown * 100))%" } ?? "需歷史資料")
-                    facet("dollarsign", Palette.orange, "配息歷史", store.official.frequency(symbol).map { "\($0)・近一年 \(recent) 次" } ?? (store.official.coversYear ? "未收錄" : "累積中"))
-                }.padding(.top, 12)
-            }
-            Card {
-                Label("系統自動判讀", systemImage: "cpu").font(.headline).foregroundStyle(Palette.ink)
-                Text("依 ETF 名稱規則，歸類為：").font(.subheadline).foregroundStyle(Palette.ink).padding(.top, 8)
-                HStack(spacing: 8) {
-                    TagChip(title: fund.strategy.tagline, icon: "tag.fill", art: fund.strategy.artwork)
-                    if missing { TagChip(title: "資料不足：待觀察", icon: "info.circle", tint: Palette.blue) }
-                }.padding(.top, 6)
-                Text("上面四個面向是輔助參考的實際數據，目前分類只依名稱規則，不是綜合評分。\(missing ? "取得歷史走勢與成分股後，會顯示完整數據。" : "")").font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
-            }
-            Card {
-                Label("用途不等於風險等級", systemImage: "info.circle.fill").font(.headline).foregroundStyle(Palette.blue)
-                Text("分類是協助你快速理解 ETF 可能的用途，不代表報酬保證，也不直接等同於風險等級。投資前請詳閱公開說明書。").font(.subheadline).foregroundStyle(Palette.ink).padding(.top, 6)
-            }
-            Card { Text(Strategy.basis).font(.caption).foregroundStyle(Palette.ink) }
-            HStack(spacing: 10) {
-                StatTile(title: "資料基準日", value: store.catalog?.listedDate ?? "—", icon: "calendar")
+            placement(fund)
+            facets
+            rules
+            risk(fund)
+            SkinSection {
+                SkinFormRow("ETF 名單資料日") { Text(store.catalog?.listedDate ?? "—").skinFont(.mono(13)).skinForeground(\.ink) }
             }
         }
         .navigationTitle("分類依據").navigationBarTitleDisplayMode(.inline)
     }
-    private func facet(_ icon: String, _ color: Color, _ title: String, _ value: String) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: icon).font(.subheadline.bold()).foregroundStyle(.white).frame(width: 34, height: 34).background(color, in: RoundedRectangle(cornerRadius: 10))
-            Text(title).font(.caption.bold()).foregroundStyle(Palette.ink)
-            Text(value).font(.caption2).foregroundStyle(Palette.muted).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
+    private func placement(_ fund: Fund) -> some View {
+        SkinSection("這檔的系列") {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text("\(fund.id) \(fund.name)").skinFont(.title(16)).skinForeground(\.ink).lineLimit(2)
+                    SkinTag(DexSeries.of(fund).rawValue)
+                }
+                Text(SeriesBasis.reason(fund)).skinFont(.body(13)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 10).padding(.horizontal, 2)
-        .background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 14))
+    }
+    private var facets: some View {
+        let history = store.data.histories?[symbol] ?? PriceHistoryLoader.cached(symbol)
+        let stats = history.flatMap { try? PerformanceStats($0) }
+        let dex = DexSnapshot.bundled?.funds[symbol]
+        let components = store.data.components?[symbol]
+        let topTen: Double? = components.map { snapshot in snapshot.components.sorted { $0.weight > $1.weight }.prefix(10).reduce(0.0) { $0 + $1.weight } }
+        let today = DataChecks.day()
+        let yearAgo = DividendMetrics.yearBefore(today) ?? today
+        let recent = store.official.list(symbol).filter { $0.ex > yearAgo && $0.ex <= today }.count
+        let volatility = stats?.volatility.map { "年化 \(decimal($0 * 100))%" }
+            ?? dex?.volatility.map { "年化 \(decimal($0))%（圖鑑資料）" } ?? "需歷史資料"
+        let paying = store.official.frequency(symbol).map { "\($0)・近一年 \(recent) 次" } ?? (store.official.coversYear ? "未收錄" : "累積中")
+        return SkinSection("實際數據", subtitle: "只供參考，系列不是依這些數字分的", footer: facetsNote(history, components)) {
+            DetailRows(rows: [
+                DetailRow("分散性", topTen.map { "前十大 \(decimal($0))%" } ?? "需成分資料"),
+                DetailRow("波動度", volatility),
+                DetailRow("最大回檔", stats.map { "\(decimal($0.drawdown * 100))%" } ?? "需歷史資料"),
+                DetailRow("配息歷史", paying),
+            ])
+        }
+    }
+    private func facetsNote(_ history: PriceHistory?, _ components: ComponentSnapshot?) -> String {
+        var parts: [String] = []
+        if let history { parts.append("走勢：\(history.source)，資料至 \(history.points.last?.date ?? history.fetchedDay)。") }
+        if let components { parts.append("成分股：\(components.date)。") }
+        if let snapshot = DexSnapshot.bundled, history == nil { parts.append("圖鑑資料：至 \(snapshot.asOf)。") }
+        if history == nil || components == nil { parts.append("在詳情的「走勢」「持股」取得資料後，這裡會顯示完整數據。") }
+        return parts.joined()
+    }
+    private var rules: some View {
+        SkinSection("系列怎麼分", footer: "依序比對，第一個符合的就是它的系列。只看名稱與官方基金類型，不看績效，也不是推薦。") {
+            ForEach(Array(SeriesBasis.rules.enumerated()), id: \.offset) { index, rule in
+                if index > 0 { SkinDivider(seed: UInt64(index + 1)) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(index + 1). \(rule.series.rawValue)").skinFont(.title(15)).skinForeground(\.ink)
+                    Text(rule.text).skinFont(.body(12)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+            }
+        }
+    }
+    private func risk(_ fund: Fund) -> some View {
+        SkinSection("風險標示：\(fund.riskLevel)") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(fund.riskSentence).skinFont(.body(13)).skinForeground(\.ink)
+                Text("風險標示依資產類型參考投信基金 RR 風險等級慣例：股票型約 RR4（中高）、槓桿／反向與期貨型 RR5（高）、債券型 RR2–RR3（中低～中）。實際等級以各基金公開說明書為準。")
+                Text("系列是協助你快速理解 ETF 的整理方式，不代表報酬保證，也不直接等於風險等級。投資前請詳閱公開說明書。")
+            }
+            .skinFont(.body(12)).skinForeground(\.sub)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+        }
     }
 }

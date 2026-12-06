@@ -1,4 +1,4 @@
--- ETF 袋著走 雲端同步 (docs/superpowers/specs/2026-12-04-account-login-and-cloud-sync-design.md §6)
+-- 存股獸 雲端同步 (docs/superpowers/specs/2026-12-04-account-login-and-cloud-sync-design.md §6)
 --
 -- Lives in the shared Supabase project that also holds the workstation's usage statistics (使用者 2026-12-04 決定).
 -- Kept apart from it:
@@ -7,7 +7,8 @@
 --   * the app reaches it only through the three functions below, each answering for `auth.uid()` alone, so a signed-in
 --     user can only ever see and change their own row, and the anon key (the one the usage statistics use) gets
 --     nothing back.
--- NOT APPLIED YET: run only after the user approves (it changes the shared production project).
+-- NOT APPLIED YET: run only after the user approves (it changes the shared production project). Order and commands:
+-- Backend/supabase/PRODUCTION_CHECKLIST.md. 20261207_etftogo_battles.sql comes after this file.
 
 create schema if not exists etftogo;
 revoke all on schema etftogo from public, anon, authenticated;
@@ -75,11 +76,16 @@ begin
 end;
 $$;
 
--- 刪除帳號: everything ETF 袋著走 keeps for the signed-in user. It does NOT delete the row in auth.users: this
--- project's accounts are shared with other apps (Meowmoir's mm_* tables, the workstation's members; checked
--- 2026-12-04: 9 Google and 1 email accounts already there), and one Google account may be the same person in both.
--- Deleting it here would delete their account in the other apps too. Revoking Sign in with Apple is done by the
--- `etftogo-delete-account` Edge Function before it calls this (Apple requires it; it needs the Apple key).
+-- 刪除帳號: everything 存股獸 keeps for the signed-in user. It does NOT delete the row in auth.users (the login record:
+-- account id, e-mail address, and for Google the name and picture Google sends): this project's accounts are shared
+-- with other apps (Meowmoir's mm_* tables, the workstation's members; checked 2026-12-04: 9 Google and 1 email
+-- accounts already there), and one Google account may be the same person in both. Deleting it here would delete
+-- their account in the other apps too (使用者決定 2026-12-04, kept 2026-12-06; the privacy policy says so plainly).
+-- Revoking Sign in with Apple is done by the `etftogo-delete-account` Edge Function before it calls this (Apple
+-- requires it; it needs the Apple key).
+-- 20261207_etftogo_battles.sql replaces this function with one that also deletes the nickname and the battles. The
+-- same deletes are here too, run only when those tables exist, so running this file again after that one never
+-- brings back a delete that leaves them behind.
 create or replace function public.etftogo_delete_account()
 returns void
 language plpgsql
@@ -93,6 +99,25 @@ begin
         raise exception 'not signed in' using errcode = '28000';
     end if;
     delete from etftogo.user_data where user_id = uid;
+    if to_regclass('etftogo.battles') is not null then
+        execute 'delete from etftogo.battles where challenger = $1 or opponent = $1' using uid;
+    end if;
+    if to_regclass('etftogo.players') is not null then
+        execute 'delete from etftogo.players where user_id = $1' using uid;
+    end if;
+    if to_regclass('etftogo.code_tries') is not null then
+        execute 'delete from etftogo.code_tries where user_id = $1' using uid;
+    end if;
+    -- 會員＋AI's counts (20261210_etftogo_ai_usage.sql), so applying this file after that one keeps deleting them.
+    if to_regclass('etftogo.ai_usage') is not null then
+        execute 'delete from etftogo.ai_usage where user_id = $1' using uid;
+    end if;
+    if to_regclass('etftogo.ai_tickets') is not null then
+        execute 'delete from etftogo.ai_tickets where user_id = $1' using uid;
+    end if;
+    if to_regclass('etftogo.ai_subscribers') is not null then
+        execute 'delete from etftogo.ai_subscribers where user_id = $1' using uid;
+    end if;
 end;
 $$;
 

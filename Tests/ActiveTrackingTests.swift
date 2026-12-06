@@ -48,4 +48,29 @@ final class ActiveTrackingTests: XCTestCase {
         XCTAssertEqual(store.data.favorites, ["00982A"])
         XCTAssertEqual(store.componentHistory(for: "00982A").count, 2)
     }
+
+    /// ACTIVE-POLISH: an active bond ETF (主動富邦動態入息, 00982D) publishes no stock holdings to compare, so the
+    /// screen does not list it next to the active equity funds.
+    @MainActor func testActiveBondFundsAreNotTracked() throws {
+        let store = PortfolioStore(url: directory.appendingPathComponent("p.json"))
+        guard store.funds.contains(where: { $0.id == "00982D" }) else { throw XCTSkip("00982D is not in this catalogue") }
+        store.favorite("00981A")
+        store.favorite("00982D")
+        XCTAssertTrue(store.isBondFund("00982D"))
+        XCTAssertEqual(store.trackedActiveFunds.map(\.id), ["00981A"])
+    }
+
+    /// Opening the screen refreshes by itself only for a member who is online, and never in a UI test.
+    @MainActor func testRefreshOnOpeningOnlyForAMemberOnline() {
+        XCTAssertTrue(ActiveTrackingView.refreshesOnAppear(member: true, testing: false, offline: false))
+        XCTAssertFalse(ActiveTrackingView.refreshesOnAppear(member: false, testing: false, offline: false))
+        XCTAssertFalse(ActiveTrackingView.refreshesOnAppear(member: true, testing: true, offline: false))
+        XCTAssertFalse(ActiveTrackingView.refreshesOnAppear(member: true, testing: false, offline: true))
+    }
+
+    /// The note for the fund companies not read yet names them and the way to read them anyway.
+    @MainActor func testUnsupportedNoteNamesTheWayAround() {
+        XCTAssertTrue(ActiveTrackingView.unsupportedNote.contains("統一"))
+        XCTAssertTrue(ActiveTrackingView.unsupportedNote.contains("富果"))
+    }
 }

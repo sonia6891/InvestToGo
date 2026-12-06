@@ -20,11 +20,13 @@ Character set kept (each font keeps only the glyphs it has of these):
     geometric shapes (▲▼), misc symbols and dingbats, CJK symbols and punctuation, Bopomofo, fullwidth forms, and the
     Big5 symbol rows (0xA140-0xA3BF);
   * every non-ASCII character in the app's sources and data: App/**, PocketCore/** (Swift, skins.json, the bundled
-    catalogue with every ETF name, dividends, fees, market data), project.yml and Scripts/contact_sheet.py;
+    catalogue with every ETF name, dividends, fees, market data), project.yml and Scripts/contact_sheet.py; not the
+    test sources (PocketCore/Tests), and not the files drawn in the system font (SYSTEM_FONT_FILES);
   * every CJK character of the bundled catalogue and WebPreview/etf-data.json (NFC);
   * an insurance list: the first INSURANCE characters of Scripts/common-chars.txt (most frequent first), for fund
-    names that arrive at runtime. INSURANCE is the largest multiple of 50 that keeps the 4,000,000 byte size gate green
-    with at least 50 KB to spare, counting the two unmodified fonts.
+    names that arrive at runtime. INSURANCE has to keep the 4,000,000 byte size gate green, counting the two
+    unmodified fonts. The battle and training text (2026-12-06) left about 3 KB to spare; since the daily-quiz bank is
+    drawn in the system font and the test sources are skipped, 50 leaves about 86 KB to spare (3,913,400 bytes).
 
 Needs fontTools (pyftsubset). `--check` needs only fontTools and the repo.
 """
@@ -46,8 +48,9 @@ FONTS = ROOT / "App" / "Resources" / "Fonts"
 # The commit that added the full fonts; `git show` reads them back from history.
 FULL_FONTS_COMMIT = "a5573d2"
 TOTAL_LIMIT = 4_000_000
-# How many characters of Scripts/common-chars.txt are kept on top of the app's own text.
-INSURANCE = 500
+# How many characters of Scripts/common-chars.txt are kept on top of the app's own text. Most of the first ones are
+# already in the app's text, so 50 adds one character. Check the size gate before raising it (see the docstring).
+INSURANCE = 50
 
 # The full fonts the subsets are made from: where they came from (ruling R7), their version string (name ID 5) and the
 # sha256 of the file in FULL_FONTS_COMMIT. Task 2 did not record the exact download URL of each file, so `source` is
@@ -128,8 +131,12 @@ SCAN_ROOTS = ["App", "PocketCore"]
 SCAN_FILES = ["project.yml", "Scripts/contact_sheet.py"]
 SCAN_SUFFIXES = {".swift", ".json", ".strings", ".stringsdict", ".xcstrings", ".plist", ".yml", ".txt", ".py"}
 # Text the app draws in the system font, never a skin font: the 359 character names (DexCharacterName in App/Dex) carry rare
-# characters (鹮, 鷸, 麝…) that would push the subsets over the size gate.
-SYSTEM_FONT_FILES = {"dex-characters.json"}
+# characters (鹮, 鷸, 麝…) that would push the subsets over the size gate, and so do the daily quiz's questions, choices
+# and explanations (quiz-bank.json, drawn in the system font by App/Battle/DailyCard.swift). The nickname blocklist is
+# never drawn at all.
+SYSTEM_FONT_FILES = {"dex-characters.json", "nickname-blocklist.json", "quiz-bank.json"}
+# Test sources are never drawn: their strings (sample names, rejected nicknames) are not the app's text.
+SKIP_DIRS = {"Tests"}
 
 
 def is_cjk(ch: str) -> bool:
@@ -142,7 +149,7 @@ def app_characters() -> set[str]:
     files: list[Path] = [ROOT / f for f in SCAN_FILES]
     for top in SCAN_ROOTS:
         files += [p for p in (ROOT / top).rglob("*") if p.is_file() and p.suffix in SCAN_SUFFIXES and "Fonts" not in p.parts
-                  and p.name not in SYSTEM_FONT_FILES]
+                  and p.name not in SYSTEM_FONT_FILES and not SKIP_DIRS.intersection(p.relative_to(ROOT).parts)]
     chars: set[str] = set()
     for path in files:
         try:

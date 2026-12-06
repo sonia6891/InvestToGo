@@ -20,13 +20,20 @@ struct AccountGate: View {
     }
 }
 
-/// 登入: Apple (the system's button) and Google, no 略過 (使用者 2026-12-04: 必須登入才能用).
+/// 登入: Apple (the system's button) and Google, no 略過 (使用者 2026-12-04: 必須登入才能用) unless the fallback is on
+/// (`AccountStore.skipAllowed`). A sign-in that failed for want of the network offers 重試 with the same way.
 struct SignInScreen: View {
+    /// The two ways of signing in, so 重試 runs the one that failed.
+    enum Way: Equatable { case apple, google }
+
     @ObservedObject private var account = AccountStore.shared
+    @ObservedObject private var connectivity = Connectivity.shared
     @Environment(\.skin) private var skin
     @State private var nonce = ""
     @State private var working = false
     @State private var error: String?
+    /// The way that last failed because the phone was offline (SIGNIN-RETRY); nil after any other outcome.
+    @State private var failed: Way?
 
     var body: some View {
         ScrollView {
@@ -46,6 +53,11 @@ struct SignInScreen: View {
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("login-error")
                 }
+                if failed != nil {
+                    SkinButton("重試") { Task { await retry() } }
+                        .disabled(working)
+                        .accessibilityIdentifier("login-retry")
+                }
                 VStack(spacing: 12) {
                     appleButton
                     Button { Task { await google() } } label: {
@@ -61,6 +73,7 @@ struct SignInScreen: View {
                 .disabled(working)
                 .opacity(working ? 0.5 : 1)
                 if working { ProgressView().tint(skin.color(\.ink)) }
+                if AccountStore.skipAllowed() { later }
                 VStack(spacing: 6) {
                     Text("我們只用登入取得一組帳號代號與信箱，用來把你的資料備份到你自己的雲端空間；不會取得你的密碼，也不會發文或寄信。")
                     Link("隱私權政策", destination: MemberView.privacy).bold()
@@ -72,6 +85,20 @@ struct SignInScreen: View {
             .padding(.horizontal, 28)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .onChange(of: connectivity.offline) { _, offline in
+            // Back online after a sign-in failed for want of it: the message says so, and 重試 stays.
+            if !offline, failed != nil { error = "網路恢復了，再試一次吧。" }
+        }
+    }
+
+    /// SIGNIN-FALLBACK: shown only while skipping is allowed (off in the shipped app).
+    private var later: some View {
+        Button { account.skipSignIn() } label: {
+            Text("先不登入").skinFont(.title(14)).foregroundStyle(skin.color(\.sub)).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .disabled(working)
+        .accessibilityIdentifier("login-later")
     }
 
     @ViewBuilder private var appleButton: some View {
@@ -82,7 +109,7 @@ struct SignInScreen: View {
         } else {
             SignInWithAppleButton(.signIn) { request in
                 nonce = AuthCrypto.randomString(length: 32)
-                request.requestedScopes = [.email]
+                request.requestedScopes = [.fullName, .email]
                 request.nonce = AuthCrypto.sha256Hex(nonce)
             } onCompletion: { result in
                 Task { await apple(result) }
@@ -96,6 +123,7 @@ struct SignInScreen: View {
 
     private func apple(_ result: Result<ASAuthorization, Error>) async {
         error = nil
+        failed = nil
         working = true
         defer { working = false }
         do {
@@ -103,19 +131,53 @@ struct SignInScreen: View {
             case .success(let authorization): try await account.signIn(apple: AppleSignIn.read(authorization, nonce: nonce))
             case .failure(let failure): throw AppleSignIn.mapped(failure)
             }
-        } catch AuthError.cancelled {
-            // Closing Apple's sheet says nothing.
         } catch {
-            self.error = error.localizedDescription
+            show(error, from: .apple)
+        }
+    }
+
+    /// 重試 with Apple: the system's button cannot be pressed from code, so Apple's sheet is asked for directly.
+    private func appleAgain() async {
+        error = nil
+        failed = nil
+        if account.simulated { account.signInSimulated(); return }
+        working = true
+        defer { working = false }
+        do {
+            let credential = try await AppleSignIn.request()
+            try await account.signIn(apple: credential)
+        } catch {
+            show(error, from: .apple)
         }
     }
 
     private func google() async {
         error = nil
+        failed = nil
         if account.simulated { account.signInSimulated(); return }
         working = true
         defer { working = false }
-        do { try await account.signInWithGoogle() } catch AuthError.cancelled { } catch { self.error = error.localizedDescription }
+        do { try await account.signInWithGoogle() } catch { show(error, from: .google) }
+    }
+
+    private func retry() async {
+        switch failed {
+        case .apple?: await appleAgain()
+        case .google?: await google()
+        case nil: break
+        }
+    }
+
+    /// Closing a sheet says nothing; being offline offers 重試 with the same way.
+    private func show(_ failure: Error, from way: Way) {
+        failed = Self.retryWay(after: failure, from: way)
+        guard (failure as? AuthError) != AuthError.cancelled else { return }
+        error = failure.localizedDescription
+    }
+
+    /// The way 重試 runs again after `failure`: only a failure for want of the network is worth repeating as it is.
+    nonisolated static func retryWay(after failure: Error, from way: Way) -> Way? {
+        (failure as? AuthError) == AuthError.offline ? way : nil
     }
 }
 
@@ -167,7 +229,7 @@ struct FirstSyncScreen: View {
             }
             Button("取消", role: .cancel) { confirming = nil }
         } message: {
-            Text("被取代的那一份會先存成復原副本，之後仍可從「資料備份與還原」找回。")
+            Text("被取代的那一份會先存成復原副本，之後仍可從「備份與雲端」找回。")
         }
     }
 

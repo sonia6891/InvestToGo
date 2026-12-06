@@ -28,7 +28,6 @@ enum Palette {
     static func trend(_ value: Double) -> Color {
         switch TrendRole(value) { case .up: return up; case .down: return down; case .flat: return muted }
     }
-    static func strategy(_ value: Strategy) -> Color { switch value { case .saving: return pink; case .income: return green; case .risk: return purple; case .unclassified: return muted } }
     static func status(_ value: DividendStatus) -> Color { switch value { case .paid: return green; case .announced: return blue; case .estimated: return pink } }
     /// The hero panel: the skin's matte body colour, so white hero text keeps its contrast on every skin.
     static var hero: LinearGradient { LinearGradient(colors: [Color(rgb: skin.matte2), Color(rgb: skin.matte)], startPoint: .topLeading, endPoint: .bottomTrailing) }
@@ -42,20 +41,6 @@ extension Color {
 }
 
 
-extension Strategy {
-    /// Illustration in Assets.xcassets/Art (generated with Figma AI for the design); none for unclassified funds.
-    var artwork: String? { switch self { case .saving: return "cat-saving"; case .income: return "cat-income"; case .risk: return "cat-risk"; case .unclassified: return nil } }
-    var tagline: String { switch self { case .saving: return "長期累積"; case .income: return "配息現金流"; case .risk: return "高風險機會"; case .unclassified: return "尚未分類" } }
-    var explanation: String {
-        switch self {
-        case .saving: return "追蹤大型權值或市值指數，成分股分散，適合長期定期投入累積。仍會隨股市漲跌波動。"
-        case .income: return "名稱屬高股息／高息類型，著重配息現金流。配息可能來自收益或本金，配息率不等於報酬率。"
-        case .risk: return "槓桿或反向型，每日重設、波動放大，較適合短期且需嚴格控管部位。"
-        case .unclassified: return "尚未符合自動分類規則；新增持有時可自行選擇策略。"
-        }
-    }
-    static let basis = "依 ETF 名稱自動整理：含「正2／反1／槓桿／反向」為老虎機；含「高股息／優息／高息」為印鈔機；元大台灣50、富邦台50、元大富櫃50 為存錢筒；其餘待分類。分類是整理策略的方式，不是收益保證。\n\n風險標示依資產類型參考投信基金 RR 風險等級慣例：股票型約 RR4（中高）、槓桿／反向型 RR5（高）、債券型 RR2–RR3（中低～中）。實際等級以各基金公開說明書為準。"
-}
 extension Fund {
     var isActive: Bool { id.hasSuffix("A") || name.contains("主動") || (fundType ?? "").contains("主動") }
     var managementStyle: String { isActive ? "主動式" : "被動式" }
@@ -119,7 +104,8 @@ extension Fund {
         }
         return nil
     }
-    /// Rough risk label by asset type, following the RR convention described in `Strategy.basis`.
+    /// Rough risk label by asset type, following the funds' RR convention: equity about RR4 (中高), leveraged or
+    /// inverse RR5 (高), bonds RR2–RR3. The prospectus has the real level.
     var riskLevel: String {
         switch assetClass {
         case "槓桿／反向", "期貨": return "高"
@@ -232,15 +218,22 @@ enum TrendMath {
     }
 }
 
+/// The older screens' card, now drawn as the skin's card (`SkinCardSurface`, as `SkinCard`): its text defaults to the
+/// skin's body font and ink. New screens use `SkinCard` or `SkinSection`.
 struct Card<Content: View>: View {
-    var padding: CGFloat = 18
-    @ViewBuilder var content: Content
+    @Environment(\.skin) private var skin
+    var padding: CGFloat
+    let content: Content
+    init(padding: CGFloat = 18, @ViewBuilder content: () -> Content) {
+        self.padding = padding; self.content = content()
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
+            .skinFont(.body(15))
+            .foregroundStyle(skin.color(\.ink))
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: 20))
-            .shadow(color: Palette.blue.opacity(0.07), radius: 12, y: 4)
+            .skinCardSurface()
     }
 }
 struct Page<Content: View>: View {
@@ -255,26 +248,20 @@ struct Page<Content: View>: View {
         .background { Palette.page.ignoresSafeArea() }
     }
 }
+/// A section title in the skin's title font, after the skin's small mark (`SkinHeadingMark`).
 struct SectionHeading: View {
+    @Environment(\.skin) private var skin
     let title: String
-    var subtitle: String? = nil
+    var subtitle: String?
+    init(title: String, subtitle: String? = nil) { self.title = title; self.subtitle = subtitle }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Capsule().fill(Palette.blue).frame(width: 4, height: 16)
-                Text(title).font(.headline).foregroundStyle(Palette.ink)
+                SkinHeadingMark()
+                Text(title).skinFont(.title(16)).foregroundStyle(skin.color(\.ink))
             }
-            if let subtitle { Text(subtitle).font(.caption).foregroundStyle(Palette.muted) }
+            if let subtitle { Text(subtitle).skinFont(.body(12)).foregroundStyle(skin.color(\.sub)) }
         }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-struct StrategyPill: View {
-    let strategy: Strategy
-    var body: some View {
-        Text(strategy.rawValue).font(.caption2.bold()).lineLimit(1)
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .foregroundStyle(Palette.strategy(strategy))
-            .background(Palette.strategy(strategy).opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
     }
 }
 struct StatusPill: View {
@@ -289,26 +276,40 @@ struct StatusPill: View {
         .background(Palette.status(status).opacity(0.12), in: Capsule())
     }
 }
-/// One of the design's illustrations, scaled to fit a square; decorative, so hidden from VoiceOver.
+/// One of the design's illustrations, scaled to fit a square; decorative, so hidden from VoiceOver. The pre-skin
+/// pictures in Assets.xcassets/Art match no skin, so each is drawn as the current skin's picture of the same role
+/// (`skinRole`); a name with no role still shows its own picture.
 struct Artwork: View {
     let name: String
-    var size: CGFloat = 56
+    var size: CGFloat
+    init(name: String, size: CGFloat = 56) { self.name = name; self.size = size }
     var body: some View {
-        Image(name).resizable().interpolation(.high).scaledToFit()
+        picture
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
-}
-/// The strategy's illustration, or a tag symbol for unclassified funds.
-struct StrategyArt: View {
-    let strategy: Strategy
-    var size: CGFloat = 56
-    var body: some View {
-        if let name = strategy.artwork {
-            Artwork(name: name, size: size)
+    @ViewBuilder private var picture: some View {
+        if let role = Self.skinRole(name) {
+            SkinImage(role)
         } else {
-            Image(systemName: "tag.fill").font(.system(size: size * 0.45)).foregroundStyle(Palette.muted)
-                .frame(width: size, height: size).accessibilityHidden(true)
+            Image(name).resizable().interpolation(.high).scaledToFit()
+        }
+    }
+    /// The skin picture that stands in for a legacy Art name. Neighbours in the lobby's row (the bulb for 通知中心,
+    /// the calendar for 口袋月報) get different roles from the skin objects beside them (徽章, 鈴鐺, 皇冠), and the
+    /// strategy pictures get no crown or anything else that reads as "better".
+    static func skinRole(_ name: String) -> SkinArtName? {
+        switch name {
+        case "div-coins", "div-paid", "cat-income": return .dividends
+        case "div-calendar", "div-pending": return .pocket
+        case "div-confirm", "cat-saving": return .pocketIcon
+        case "misc-bulb", "tool-compare", "tool-exposure": return .find
+        case "tool-compound", "tool-dca": return .calc
+        case "tool-goal": return .goal
+        case "tool-alerts": return .reminder
+        case "tool-backup", "tool-broker": return .tools
+        case "cat-risk": return .badge
+        default: return nil
         }
     }
 }
@@ -331,46 +332,21 @@ struct QuoteChange: View {
         }
     }
 }
+/// The older screens' segment switch by index, drawn as the skin's `SkinSegmented`: `pill` segments (`filled` marks
+/// the chosen one in the skin's strong colour), or underlined tabs without `pill`. Each segment's accessibility label
+/// is its title, as before.
 struct SegmentBar: View {
     let items: [String]
     @Binding var selection: Int
-    var pill = false
-    /// Blue filled selection, as the design's main page tabs.
-    var filled = false
-    var icons: [String]? = nil
-    var body: some View {
-        HStack(spacing: pill ? 4 : 0) {
-            ForEach(items.indices, id: \.self) { index in
-                Button { withAnimation(.snappy) { selection = index } } label: { label(index) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(items[index])
-                    .accessibilityAddTraits(selection == index ? .isSelected : [])
-            }
-        }
-        .padding(pill ? 4 : 0)
-        .background(pill ? Palette.blue.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: 14))
+    var pill: Bool
+    var filled: Bool
+    var icons: [String]?
+    init(items: [String], selection: Binding<Int>, pill: Bool = false, filled: Bool = false, icons: [String]? = nil) {
+        self.items = items; _selection = selection; self.pill = pill; self.filled = filled; self.icons = icons
     }
-    @ViewBuilder private func label(_ index: Int) -> some View {
-        let active = selection == index
-        if pill {
-            HStack(spacing: 5) {
-                if let icons, icons.indices.contains(index) { Image(systemName: icons[index]).font(.caption.bold()) }
-                Text(items[index]).font(.subheadline.weight(active ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-                .foregroundStyle(active ? (filled ? Color.white : Palette.blue) : Palette.muted)
-                .frame(maxWidth: .infinity).padding(.vertical, 9)
-                .background(active ? (filled ? Palette.blue : Palette.card) : Color.clear, in: RoundedRectangle(cornerRadius: 11))
-                .shadow(color: active && filled ? Palette.blue.opacity(0.28) : .clear, radius: 6, y: 3)
-                .contentShape(Rectangle())
-        } else {
-            VStack(spacing: 7) {
-                Text(items[index]).font(.subheadline.weight(active ? .bold : .medium))
-                    .foregroundStyle(active ? Palette.blue : Palette.muted)
-                Capsule().fill(active ? Palette.blue : Color.clear).frame(width: 26, height: 3)
-            }
-            .frame(maxWidth: .infinity).padding(.top, 4)
-            .contentShape(Rectangle())
-        }
+    private var look: SkinSegmentedLook { pill ? (filled ? .filled : .plain) : .tabs }
+    var body: some View {
+        SkinSegmented(items, selection: $selection, look: look, icons: icons)
     }
 }
 struct RangeChips: View {
@@ -459,15 +435,16 @@ struct ToolRow: View {
         }.padding(.vertical, 8)
     }
 }
+/// The older screens' full-width main action label, drawn as the skin's primary button (`SkinButtonChrome`). It is a
+/// label: put it in a `Button` or `NavigationLink` with `.buttonStyle(.plain)` (or `PressableStyle`), as before.
 struct PrimaryButtonLabel: View {
     let title: String
-    var icon = "plus"
+    var icon: String
+    init(title: String, icon: String = "plus") { self.title = title; self.icon = icon }
     var body: some View {
-        Label(title, systemImage: icon).font(.headline)
-            .frame(maxWidth: .infinity).padding(.vertical, 15)
-            .foregroundStyle(.white)
-            .background(Palette.hero, in: RoundedRectangle(cornerRadius: 16))
-            .shadow(color: Palette.blue.opacity(0.3), radius: 10, y: 4)
+        SkinButtonChrome(primary: true, seed: SkinSeed.of(title), stretch: true) {
+            Label(title, systemImage: icon)
+        }
     }
 }
 
@@ -577,22 +554,6 @@ struct NumberedHeading: View {
             Text("\(number)").font(.caption.bold()).foregroundStyle(.white).frame(width: 22, height: 22).background(Palette.blue, in: Circle())
             Text(title).font(.headline).foregroundStyle(Palette.ink)
         }
-    }
-}
-struct TagChip: View {
-    let title: String
-    var icon: String? = nil
-    var art: String? = nil
-    var tint: Color = Palette.ink
-    var body: some View {
-        HStack(spacing: 5) {
-            if let art { Artwork(name: art, size: 18) } else if let icon { Image(systemName: icon).font(.caption.bold()) }
-            Text(title).font(.caption.bold())
-        }
-        .foregroundStyle(tint)
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(Palette.card, in: Capsule())
-        .shadow(color: Palette.blue.opacity(0.08), radius: 5, y: 2)
     }
 }
 /// Small pill in a chosen colour, e.g. a status or a market label.

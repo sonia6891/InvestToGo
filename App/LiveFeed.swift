@@ -2,7 +2,7 @@ import Foundation
 
 /* ---------- live market data during trading hours ----------
    With the viewer's Fugle key: streaming (aggregates channel) for the symbols that matter most, the key sent only in
-   the auth message, never in a URL; REST within the plan's rate limit for the rest and for both indices. Free plan:
+   the auth message, never in a URL; REST within the plan's rate limit for the rest. Free plan:
    1 connection, 5 subscriptions, 60 intraday requests a minute; paid plans: whole-market snapshot every 5 seconds.
    Without a key there is no intraday feed: prices are each trading day's close from the exchanges' open data (OpenData).
    It runs only while the app is active and the Taiwan market is open, and stops when the app goes to the background. */
@@ -181,7 +181,6 @@ struct LiveStatus: Equatable {
     private var lastPing = Date.distantPast
     private var lastLoop: Date?
     private var pollAt = Date.distantPast
-    private var indicesAt = Date.distantPast
     private var pollIndex = 0
     private var pollSeconds = 0
     private var polling = false
@@ -255,7 +254,7 @@ struct LiveStatus: Equatable {
 
     private func resume() {
         retry = 0; closeSocket(); reconnectAt = nil
-        indicesAt = .distantPast; pollAt = .distantPast; lastLoop = Date()
+        pollAt = .distantPast; lastLoop = Date()
         // Each return to the app tries streaming again, unless Fugle refused the key.
         fails = 0; pausedUntil = .distantPast
         if note == Self.pausedNote { note = "" }
@@ -285,8 +284,7 @@ struct LiveStatus: Equatable {
         }
         // A refresh draws on the same request allowance, so polling waits for it.
         guard now >= backoffUntil, !polling, !store.fetchingQuotes else { return }
-        if now.timeIntervalSince(indicesAt) >= 15 { indicesAt = now; await pollIndices() }
-        else if now >= pollAt { await poll() }
+        if now >= pollAt { await poll() }
     }
 
     /* ---------- stream ---------- */
@@ -446,15 +444,8 @@ struct LiveStatus: Equatable {
         guard subs[symbol] != nil, let current = buffer[symbol] ?? store.liveQuotes[symbol] else { return false }
         return Date().timeIntervalSince(current.fetchedAt) < 6
     }
-    private func pollIndices() async {
-        for (name, symbol) in [("taiex", "IX0001"), ("tpex", "IX0043")] {
-            do { store.indices[name] = try Fugle.decode(await request("intraday/quote", symbol), expectedSymbol: symbol) }
-            catch { if restFailed(error) { break } }
-        }
-        lastUpdate = Date(); publish()
-    }
     /// Paid plans: the whole market every 5 s. Free plan: one quote per step, so a round stays near 40 requests a minute
-    /// (the indices use 8 more), after first catching up the symbols the stream has not sent yet.
+    /// after first catching up the symbols the stream has not sent yet.
     private func poll() async {
         polling = true
         defer { polling = false }

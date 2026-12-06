@@ -14,7 +14,11 @@ enum Onboarding {
     static let remindKey = "onboarding.remind"
     static let remindMinutesKey = "onboarding.remindMinutes"
     static let remindEveKey = "onboarding.remindEve"
-    static let keys = [doneKey, monthlyKey, symbolKey, dayKey, remindKey, remindMinutesKey, remindEveKey, DCAReminders.showAmountKey]
+    /// The Taipei day the flow was finished ("2026-12-06"): app news dated before it is not counted as unread
+    /// (`AppNotice.isUnread`).
+    static let startedDayKey = "onboarding.startedDay"
+    static let keys = [doneKey, monthlyKey, symbolKey, dayKey, remindKey, remindMinutesKey, remindEveKey, DCAReminders.showAmountKey,
+                       startedDayKey]
 
     static let amounts = [1000, 3000, 5000, 10000]
     /// The monthly amount picked on page 2, if any: 股息複利試算's default before a plan is saved.
@@ -108,8 +112,8 @@ struct FirstLaunchView: View {
     }
 }
 
-/// The four onboarding pages (spec 5.2): habit, amount and ETF, reminders, and 開始 (sign-in is not built yet). A four-part progress bar on top;
-/// 「‹ 返回」 goes back a page and keeps every choice made.
+/// The four onboarding pages (spec 5.2): habit, amount and ETF, reminders, and 開始 (the sign-in screen comes before
+/// them, so page 4 only confirms). A four-part progress bar on top; 「‹ 返回」 goes back a page and keeps every choice made.
 struct OnboardingFlow: View {
     @Binding var page: Int
     let onFinish: () -> Void
@@ -148,7 +152,10 @@ struct OnboardingFlow: View {
         }
         .safeAreaInset(edge: .bottom) {
             if page < Onboarding.pageCount {
+                // An unknown code typed into 搜尋其他 would become 記一筆's ETF and the reminder's subject: not past it.
                 SkinButton("下一步") { go(page + 1) }
+                    .disabled(page == 2 && otherUnknown)
+                    .opacity(page == 2 && otherUnknown ? 0.45 : 1)
                     .accessibilityIdentifier("onboarding-next")
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity)
@@ -277,12 +284,24 @@ struct OnboardingFlow: View {
                     .accessibilityIdentifier("etf-other")
             }
             if searchingOther {
-                SkinSearchField(text: $otherSymbol, prompt: "輸入代碼，例：00919", identifier: "etf-other-field")
+                // Suggestions from the ETF list as the code is typed (ONBOARDING-SYMBOL); a pick fills the code.
+                FundPickerField(text: $otherSymbol, prompt: "輸入代碼，例：00919", identifier: "etf-other-field") { otherSymbol = $0.id }
+                if otherUnknown {
+                    Text("找不到這個代碼").skinFont(.body(13)).foregroundStyle(Palette.red)
+                        .accessibilityIdentifier("etf-other-unknown")
+                }
             }
             if let code = chosenSymbol, let fund = store.funds.first(where: { $0.id == code }) {
                 Text("\(fund.id) \(fund.name)").skinFont(.body(14)).foregroundStyle(skin.color(\.sub))
             }
         }
+    }
+
+    /// A code typed into 搜尋其他 that is neither in the ETF list nor held. With no list loaded yet nothing can be
+    /// checked, so nothing is refused.
+    private var otherUnknown: Bool {
+        guard searchingOther, let code = chosenSymbol, !store.funds.isEmpty else { return false }
+        return !store.quickDCAKnows(code)
     }
 
     private var chosenSymbol: String? {
@@ -347,6 +366,8 @@ struct OnboardingFlow: View {
         guard value, day != nil else { remind = false; note = nil; return }
         if await DividendReminders.requestAccess() {
             remind = true; note = nil
+            // The debit-day reminder is the first plan (G9): the 本月任務 「設定第一筆定投」 is done here too.
+            try? store.updateGame { _ = $0.complete(.firstPlanSet, now: Date()) }
         } else {
             remind = false; note = "未取得通知權限，可到 iPhone 設定 › 通知 開啟。"
         }
@@ -382,6 +403,7 @@ struct OnboardingFlow: View {
         defaults.set(remind && day != nil, forKey: Onboarding.remindKey)
         defaults.set(minutes, forKey: Onboarding.remindMinutesKey)
         defaults.set(remindEve, forKey: Onboarding.remindEveKey)
+        if defaults.string(forKey: Onboarding.startedDayKey) == nil { defaults.set(GameState.day(Date()), forKey: Onboarding.startedDayKey) }
         if let habit { try? store.updateGame { $0.habit = habit } }
         // The reminders themselves are planned from these keys by `RootView` (`DCAReminders.sync`).
         if confirm { ConfirmFeedback.confirm(SkinStore.shared.skin) }

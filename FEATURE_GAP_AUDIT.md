@@ -1,4 +1,6 @@
-# 投資袋著走：功能延續核對
+# （封存）投資袋著走 0.3.0：功能延續核對
+
+> **已封存，2026-12-06。** 這份是改名存股獸之前、0.3.0 時期（2026-10-15）的核對，內容不再更新，介面描述（五個分頁、藍白介面）已經不是現在的 App。1.0 的發佈狀態與待辦見 [RELEASE_STATUS.md](RELEASE_STATUS.md)，上線步驟見 [Backend/supabase/PRODUCTION_CHECKLIST.md](Backend/supabase/PRODUCTION_CHECKLIST.md)。
 
 更新日期：2026-10-15。實際建置、測試及 TestFlight 狀態以 RELEASE_STATUS.md 與 Evidence 為準。
 

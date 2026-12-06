@@ -56,6 +56,8 @@ extension GameState {
         if Quests.newbieOnly.contains(quest.trigger), questsDone.values.contains(where: { $0.contains(quest.id) }) { return [] }
         guard questsDone[m.key, default: []].insert(quest.id).inserted else { return [] }
         award(.questDone, at: now)
+        // Each quest's training points, once a month (§A.11).
+        earnTraining(Training.key(.quest, m.key, quest.id), Training.Source.quest.points)
         return [.questDone]
     }
 }

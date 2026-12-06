@@ -56,11 +56,13 @@ extension GameState {
     /// A buy the user saved (新增持有 with a purchase date, or 新增交易紀錄 買進). This month's or last month's debit
     /// earns the monthly DCA experience once; an older month is recorded for the streak with nothing paid, so typing in
     /// years of history does not farm levels. A buy dated this month also finishes 本月定投一次. A future date counts
-    /// for nothing yet.
+    /// for nothing yet. A newbie's first buy dated this month also finishes 設定第一筆定投: it has to be checked before
+    /// the DCA month is recorded, because that month ends the newbie state and the quest leaves the list.
     mutating func logBuy(on date: Date, now: Date) -> [XPEvent] {
         let month = YearMonth(date), current = YearMonth(now)
         guard month <= current else { return [] }
         var events: [XPEvent] = []
+        if isNewbie && month == current { events += complete(.firstPlanSet, now: now) }
         if month == current || month == current.previous() { events += recordDCA(on: date, now: now) } else { insertMonth(month) }
         if month == current { events += complete(.dcaLogged, now: now) }
         return events
@@ -90,14 +92,21 @@ extension GameState {
         let paidIn = "dividendPaidIn|\(current.key)|"
         guard rewardKeys.filter({ $0.hasPrefix(paidIn) }).count < GameRules.dividendXPPerMonth else { return [] }
         let events = awardOnce(.dividendLogged, key: "dividend|\(symbol)|\(month.key)", now: now)
-        if !events.isEmpty { rewardKeys.insert(paidIn + "\(symbol)|\(month.key)") }
+        if !events.isEmpty {
+            rewardKeys.insert(paidIn + "\(symbol)|\(month.key)")
+            // Training points once a month for keeping the record, whatever the amount (§A.11).
+            earnTraining(Training.key(.dividend, current.key), Training.Source.dividend.points)
+        }
         return events
     }
 
     /// A broker statement imported over the holdings: 對帳 experience and its counter once per Taipei month, the
     /// quest's cadence (re-review N2), and the 完成一次對帳 quest when it is this month's.
     mutating func reconcile(now: Date) -> [XPEvent] {
-        awardOnce(.reconciled, key: Self.reconciledKey + YearMonth(now).key, now: now) + complete(.reconciled, now: now)
+        let paid = awardOnce(.reconciled, key: Self.reconciledKey + YearMonth(now).key, now: now)
+        // The month's 對帳 training points come with its experience, once a month (§A.11).
+        if !paid.isEmpty { earnTraining(Training.key(.reconcile, YearMonth(now).key), Training.Source.reconcile.points) }
+        return paid + complete(.reconciled, now: now)
     }
 
     /// 費用比較 opened with at least two funds: counts toward 省費達人 once per Taipei day.

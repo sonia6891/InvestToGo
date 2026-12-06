@@ -41,7 +41,7 @@ page = (here / "index.html").read_text(encoding="utf-8")
 # index.html starts with its own charset/viewport lines for local testing; the wrapper supplies them.
 lines = [line for line in page.splitlines() if not line.startswith("<meta charset") and not line.startswith('<meta name="viewport"')]
 title = next(line for line in lines if line.startswith("<title>"))
-description = "投資袋著走：台股與 ETF 的持有、配息與組合試算。"
+description = "存股獸（原名投資袋著走）網頁試用版：台股與 ETF 的持有、配息與組合試算。"
 lines.remove(title)
 head = "\n".join([
     "<!doctype html>",
@@ -52,21 +52,21 @@ head = "\n".join([
     title,
     '<meta name="apple-mobile-web-app-capable" content="yes">',
     '<meta name="mobile-web-app-capable" content="yes">',
-    '<meta name="apple-mobile-web-app-title" content="投資袋著走">',
+    '<meta name="apple-mobile-web-app-title" content="存股獸">',
     '<meta name="apple-mobile-web-app-status-bar-style" content="default">',
     '<meta name="theme-color" content="#edf2ff" media="(prefers-color-scheme: light)">',
     '<meta name="theme-color" content="#0e1628" media="(prefers-color-scheme: dark)">',
     f'<meta name="description" content="{description}">',
     '<meta property="og:type" content="website">',
-    '<meta property="og:site_name" content="投資袋著走">',
-    '<meta property="og:title" content="投資袋著走">',
+    '<meta property="og:site_name" content="存股獸">',
+    '<meta property="og:title" content="存股獸">',
     f'<meta property="og:description" content="{description}">',
     f'<meta property="og:url" content="{site}">',
     f'<meta property="og:image" content="{site}{share_name}">',
     '<meta property="og:image:type" content="image/png">',
     '<meta property="og:image:width" content="1200">',
     '<meta property="og:image:height" content="630">',
-    '<meta property="og:image:alt" content="投資袋著走 App 圖示">',
+    '<meta property="og:image:alt" content="存股獸 App 圖示">',
     '<meta name="twitter:card" content="summary_large_image">',
     f'<meta name="twitter:image" content="{site}{share_name}">',
     f'<link rel="apple-touch-icon" sizes="180x180" href="{site}{icons[180]}">',
@@ -109,7 +109,7 @@ def share_card():
     if font_path:
         draw = ImageDraw.Draw(card)
         font = ImageFont.truetype(str(font_path), 66)
-        name = "投資袋著走"
+        name = "存股獸"
         draw.text(((width - draw.textlength(name, font=font)) / 2, y + size + 34), name, font=font, fill=(21, 33, 66))
     return card.convert("RGB")
 
@@ -117,8 +117,8 @@ share_card().save(out / share_name, optimize=True)
 
 manifest = {
     "id": "./",
-    "name": "投資袋著走",
-    "short_name": "投資袋著走",
+    "name": "存股獸",
+    "short_name": "存股獸",
     "lang": "zh-Hant",
     "start_url": "./",
     "scope": "./",
@@ -141,16 +141,16 @@ clip = {
     "PayloadType": "com.apple.webClip.managed", "PayloadVersion": 1,
     "PayloadIdentifier": "io.github.sonia6891.etftogo.webclip",
     "PayloadUUID": str(uuid.uuid5(uuid.NAMESPACE_URL, site + "#webclip")).upper(),
-    "PayloadDisplayName": "投資袋著走 主畫面圖示",
-    "Label": "投資袋著走", "URL": site, "Icon": clip_png.getvalue(),
+    "PayloadDisplayName": "存股獸 主畫面圖示",
+    "Label": "存股獸", "URL": site, "Icon": clip_png.getvalue(),
     "FullScreen": True, "IsRemovable": True, "Precomposed": True,
 }
 profile = {
     "PayloadType": "Configuration", "PayloadVersion": 1,
     "PayloadIdentifier": "io.github.sonia6891.etftogo",
     "PayloadUUID": str(uuid.uuid5(uuid.NAMESPACE_URL, site + "#profile")).upper(),
-    "PayloadDisplayName": "投資袋著走",
-    "PayloadDescription": "在主畫面加入 投資袋著走網頁 App（藍底口袋圖示）。只包含一個主畫面圖示，不會變更其他設定。",
+    "PayloadDisplayName": "存股獸",
+    "PayloadDescription": "在主畫面加入存股獸網頁 App（藍底口袋圖示）。只包含一個主畫面圖示，不會變更其他設定。",
     "PayloadRemovalDisallowed": False,
     "PayloadContent": [clip],
 }

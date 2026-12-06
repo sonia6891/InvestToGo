@@ -10,6 +10,14 @@ import SwiftUI
     @Published var pendingReward = 0
     /// A one-line notice for the same root toast region (e.g. a membership lapse), shown once and cleared.
     @Published var pendingNotice: String?
+    /// Achievement ids newly unlocked by a game change, in the order they were unlocked, waiting for the lobby to
+    /// celebrate them (ACH-UNLOCK). In memory only, like `pendingReward`; whoever shows them calls `clearPendingUnlocks()`.
+    @Published var pendingUnlocks: [String] = []
+    func clearPendingUnlocks() { pendingUnlocks = [] }
+    /// Adds ids not already waiting, keeping their order.
+    private func announceUnlocks(_ ids: [String]) {
+        for id in ids where !pendingUnlocks.contains(id) { pendingUnlocks.append(id) }
+    }
     /// A refresh somebody asked for is under way: 更新報價 and 立即更新 say 「更新中…」 and wait.
     @Published var refreshing = false
     /// A quiet refresh (到價提醒's own check) is under way. Not published and never shown: the buttons above are not
@@ -17,7 +25,11 @@ import SwiftUI
     private(set) var quietRefreshing = false
     /// Either kind is asking for prices; live polling draws on the same request allowance and waits for both.
     var fetchingQuotes: Bool { refreshing || quietRefreshing }
-    @Published private(set) var catalog = CatalogSnapshot.bundled()
+    /// Every replacement (a cached copy read at launch, a refresh) hands the dex its listing: the series achievements
+    /// count the funds listed now (`DexSeries.useListing`, which ignores an empty list).
+    @Published private(set) var catalog = CatalogSnapshot.bundled() {
+        didSet { DexSeries.useListing(dexFunds) }
+    }
     @Published var catalogMessage: String?
     @Published var catalogRefreshing = false
     /// The last 更新上市櫃名單 failed; 找 ETF shows LoadFailed over the list it still has.
@@ -29,7 +41,8 @@ import SwiftUI
     @Published var officialMessage: String?
     /// The last official dividend refresh failed; 配息 shows LoadFailed over the announcements it still has.
     @Published var officialFailed = false
-    /// 加權 / 櫃買 index quotes, keyed "taiex" and "tpex": live with the viewer's Fugle key, else the latest close.
+    /// 加權 / 櫃買 index closes, keyed "taiex" and "tpex", as the exchanges' open data brings them with the day's prices.
+    /// No screen shows them now, so nothing polls Fugle for them; they cost nothing extra to keep.
     @Published var indices: [String: Quote] = [:]
     /// Prices pushed or polled during the trading session; kept in memory and saved for holdings and watchlist when the app leaves.
     @Published var liveQuotes: [String: Quote] = [:]
@@ -92,6 +105,8 @@ import SwiftUI
         // The alerts first: whether they have a file of their own decides what is done with any still in the records.
         loadAlerts()
         loadRecords()
+        // `didSet` does not run for the initial catalogue, so the dex gets it here.
+        DexSeries.useListing(dexFunds)
     }
     /// Reads the records file and the two files kept beside it.
     private func loadRecords() {
@@ -248,9 +263,18 @@ import SwiftUI
     /// Up to twelve days of holdings for every ETF looked at: with many broad ETFs that is megabytes, so it has its own
     /// file too and never counts against the records' 5 MB. Unlike price histories it goes into backups (`export`).
     private var componentHistoryURL: URL { url.appendingPathExtension("holdings") }
-    func commit(_ next: Portfolio) throws {
+    /// Saves the records. When the game changed, its achievements are checked in the same write and any it unlocks wait
+    /// in `pendingUnlocks` for the lobby to celebrate (ACH-UNLOCK).
+    func commit(_ next: Portfolio) throws { try commit(next, unlocking: true) }
+    /// `unlocking: false` is for an imported backup: its progress is taken as it is, nothing is unlocked or replayed.
+    private func commit(_ next: Portfolio, unlocking: Bool) throws {
         guard !readFailure else { throw StoreError.unsupportedBackup }
         var next = next
+        var unlocked: [String] = []
+        if unlocking, var game = next.game, game != data.game {
+            unlocked = game.refreshAchievements(next, now: Date())
+            if !unlocked.isEmpty { next.game = game }
+        }
         // A history file that could not be read is never saved over: it is tried again here, and what it holds is
         // kept together with what this save adds. While it stays locked the records are saved without it and the
         // history waits in memory (`componentHistorySaved` false) for a save that can read the file first.
@@ -281,14 +305,19 @@ import SwiftUI
         try encoded.write(to: url, options: [.atomic, .completeFileProtection])
         data = next
         onCommit?(next)
+        announceUnlocks(unlocked)
     }
     /// Changes the game progress and saves it with the records; nothing is written when it does not change.
     func updateGame(_ change: (inout GameState) -> Void) throws {
-        var game = data.game ?? GameState()
+        let before = data.game ?? GameState()
+        var game = before
         change(&game)
-        guard game != (data.game ?? GameState()) else { return }
+        guard game != before else { return }
+        // A change that unlocks achievements itself (成就's own check on appear) is announced like those the save finds.
+        let direct = Achievements.all.map(\.id).filter { game.unlocked[$0] != nil && before.unlocked[$0] == nil }
         var next = data; next.game = game
         try commit(next)
+        announceUnlocks(direct)
     }
     /// False while the records file still holds histories from an earlier version, so the next save moves them out.
     private var historiesSaved = false
@@ -333,12 +362,29 @@ import SwiftUI
         if game.recordDividendSeason(next, now: now) { next.game = game }
     }
     func record(_ dividend: Dividend) throws { var next = data; next.dividends.append(dividend); withDividendSeason(&next, now: Date()); try commit(next) }
-    func markPaid(_ dividend: Dividend) throws {
+    /// Marks a record as received. A record that was not received yet earns the 記一筆配息 experience (`rewardPaid`).
+    func markPaid(_ dividend: Dividend, now: Date = Date()) throws {
         var next = data
         guard let i = next.dividends.firstIndex(where: { $0.id == dividend.id }) else { return }
+        let wasPaid = next.dividends[i].status == .paid
         next.dividends[i].status = .paid
-        withDividendSeason(&next, now: Date())
+        let earned = wasPaid ? 0 : rewardPaid(next.dividends[i], in: &next, now: now)
+        withDividendSeason(&next, now: now)
         try commit(next)
+        if earned > 0 { pendingReward += earned }
+    }
+    /// A record that becomes received (確認入帳, 標為已入帳, or edited to 證券帳務) is the viewer logging that dividend:
+    /// it earns the 記一筆配息 experience and the month's training points in the same write, on its payment date, within
+    /// `GameState.logDividend`'s limits (a held code, paid this month or last, once per code and payment month, three a
+    /// month). An announced record already rewarded when it was logged earns nothing more. Returns the experience.
+    private func rewardPaid(_ dividend: Dividend, in next: inout Portfolio, now: Date) -> Int {
+        let before = next.game ?? GameState()
+        var game = before
+        let held = next.holdings.contains { $0.symbol == dividend.symbol }
+        _ = game.logDividend(symbol: dividend.symbol, paid: dividend.date, held: held, now: now)
+        guard game != before else { return 0 }
+        next.game = game
+        return game.xp - before.xp
     }
     func addToComparison(_ symbol: String) {
         let list = data.comparison ?? []
@@ -348,36 +394,37 @@ import SwiftUI
     func removeDividend(_ dividend: Dividend) throws { var next = data; next.dividends.removeAll { $0.id == dividend.id }; try commit(next) }
     /// Saves a dividend record. With `rewardNew` (「記一筆配息」), a new record also earns the flat 記一筆配息 experience
     /// in the same write — the same +20 for any amount (spec 6), within the limits of `GameState.logDividend` (a held
-    /// code, paid recently, once per code and payment month, three a month); editing a record earns nothing.
+    /// code, paid recently, once per code and payment month, three a month). Editing a record earns nothing, except an
+    /// edit that turns it into a received one (紀錄類型 證券帳務), which is logging it (`rewardPaid`).
     func saveDividend(_ dividend: Dividend, rewardNew: Bool = false, now: Date = Date()) throws {
         guard !dividend.symbol.isEmpty, dividend.amount.isFinite, dividend.amount > 0, dividend.detailsValid else { throw AppDataError("請填寫代碼、股數與每股配息；扣繳後的入帳金額必須大於 0。") }
         var next = data
         var earned = 0
         if let i = next.dividends.firstIndex(where: { $0.id == dividend.id }) {
+            let wasPaid = next.dividends[i].status == .paid
             next.dividends[i] = dividend
+            if !wasPaid, dividend.status == .paid { earned = rewardPaid(dividend, in: &next, now: now) }
         } else {
             next.dividends.append(dividend)
-            if rewardNew {
-                var game = next.game ?? GameState()
-                let before = game.xp
-                let held = next.holdings.contains { $0.symbol == dividend.symbol }
-                _ = game.logDividend(symbol: dividend.symbol, paid: dividend.date, held: held, now: now); next.game = game
-                earned = game.xp - before
-            }
+            if rewardNew { earned = rewardPaid(dividend, in: &next, now: now) }
         }
         withDividendSeason(&next, now: now)
         try commit(next)
         if earned > 0 { pendingReward += earned }
     }
-    /// Marks a record as received; a payment date still in the future becomes today.
-    @discardableResult func confirmPaid(_ dividend: Dividend) throws -> Dividend {
+    /// Marks a record as received; a payment date still in the future becomes today. A record not received before earns
+    /// the 記一筆配息 experience on that date (`rewardPaid`), shown by the root toast.
+    @discardableResult func confirmPaid(_ dividend: Dividend, now: Date = Date()) throws -> Dividend {
         var next = data
         guard let i = next.dividends.firstIndex(where: { $0.id == dividend.id }) else { return dividend }
+        let wasPaid = next.dividends[i].status == .paid
         next.dividends[i].status = .paid
         next.dividends[i].source = DividendSource.broker.rawValue
-        if next.dividends[i].date > Date() { next.dividends[i].date = Calendar.current.startOfDay(for: Date()) }
-        withDividendSeason(&next, now: Date())
+        if next.dividends[i].date > now { next.dividends[i].date = Calendar.current.startOfDay(for: now) }
+        let earned = wasPaid ? 0 : rewardPaid(next.dividends[i], in: &next, now: now)
+        withDividendSeason(&next, now: now)
         try commit(next)
+        if earned > 0 { pendingReward += earned }
         return next.dividends[i]
     }
     /// A buy adds to the holding of the same ETF and broker (re-averaging its cost) or creates one;
@@ -385,11 +432,25 @@ import SwiftUI
     /// With `logBuy` (新增交易紀錄's 儲存紀錄), a buy also records the DCA month and its capped experience in the same write.
     func applyTrade(_ action: TradeAction, symbol: String, date: Date, shares: Double, amount: Double, broker: String, logBuy: Bool = false, now: Date = Date(), quickDCA: QuickDCAPreset? = nil) throws {
         guard action == .buy || action == .sell else { return }
+        var next = data
+        let trade = try applied(action, symbol: symbol, date: date, shares: shares, amount: amount, broker: broker, to: &next)
+        next.log(trade)
+        if logBuy, action == .buy {
+            var game = next.game ?? GameState()
+            _ = game.logBuy(on: date, now: now)
+            next.game = game
+        }
+        if let quickDCA { next.quickDCA = quickDCA }
+        try commit(next)
+    }
+    /// Applies a 買進 or 賣出 to the holdings of `next` and returns the trade to log for it (not logged here).
+    private func applied(_ action: TradeAction, symbol: String, date: Date, shares: Double, amount: Double, broker: String, to next: inout Portfolio) throws -> Trade {
+        guard action == .buy || action == .sell else { throw AppDataError("只有買進與賣出會改動持有。") }
         guard DataChecks.code(symbol) else { throw AppDataError("請輸入正確的 ETF 代號。") }
         guard shares.isFinite, shares > 0, shares <= 1e10, amount.isFinite, amount >= 0, amount <= 1e12 else { throw AppDataError("請填寫股數與成交金額。") }
-        var next = data
-        let same = next.holdings.indices.filter { next.holdings[$0].symbol == symbol }
-        let target = broker.isEmpty ? (same.count == 1 ? same.first : same.first(where: { next.holdings[$0].broker.isEmpty })) : same.first(where: { next.holdings[$0].broker == broker })
+        let held = next.holdings
+        let same = held.indices.filter { held[$0].symbol == symbol }
+        let target = broker.isEmpty ? (same.count == 1 ? same.first : same.first(where: { held[$0].broker.isEmpty })) : same.first(where: { held[$0].broker == broker })
         let fundName = funds.first { $0.id == symbol }?.name
         var realized: Double? = nil
         if action == .buy {
@@ -409,17 +470,77 @@ import SwiftUI
             next.holdings[i].shares -= shares
             if next.holdings[i].shares <= 1e-9 { next.holdings.remove(at: i) }
         }
-        let holdingName = target.map { data.holdings[$0].name }
-        next.log(Trade(date: date, action: action, symbol: symbol, name: fundName ?? holdingName ?? symbol, shares: shares, amount: amount, broker: broker.isEmpty ? (target.map { data.holdings[$0].broker } ?? "") : broker, realized: realized))
-        if logBuy, action == .buy {
-            var game = next.game ?? GameState()
-            _ = game.logBuy(on: date, now: now)
-            next.game = game
-        }
-        if let quickDCA { next.quickDCA = quickDCA }
+        let holdingName = target.map { held[$0].name }
+        return Trade(date: date, action: action, symbol: symbol, name: fundName ?? holdingName ?? symbol, shares: shares, amount: amount, broker: broker.isEmpty ? (target.map { held[$0].broker } ?? "") : broker, realized: realized)
+    }
+    /// 交易明細's 「刪除紀錄」. With `restoreHolding` (「同時還原持有」), a 買進 or 賣出 is undone on the holdings in the
+    /// same write (`reverse`); 調整, 移除 and 匯入 only ever leave the log. Nothing changes in the game: a month's DCA
+    /// that was logged stays logged, as deleting a holding never took one back either.
+    func removeTrade(_ trade: Trade, restoreHolding: Bool = false) throws {
+        var next = data
+        let stored = next.trades?.first { $0.id == trade.id } ?? trade
+        if restoreHolding { try reverse(stored, in: &next) }
+        next.trades?.removeAll { $0.id == trade.id }
         try commit(next)
     }
-    func removeTrade(_ trade: Trade) throws { var next = data; next.trades?.removeAll { $0.id == trade.id }; try commit(next) }
+    /// 交易明細's 「編輯」: the logged 買進 or 賣出 is undone on the holdings and the edited one applied in its place, in
+    /// one write. The entry keeps its id and its place in the log; nothing is earned, the original already counted.
+    func replaceTrade(_ old: Trade, with action: TradeAction, symbol: String, date: Date, shares: Double, amount: Double, broker: String) throws {
+        guard Self.undoable(old.action), Self.undoable(action) else { throw AppDataError("只有買進與賣出可以編輯。") }
+        var next = data
+        guard let index = next.trades?.firstIndex(where: { $0.id == old.id }), let stored = next.trades?[index] else { throw AppDataError("找不到這筆交易紀錄，可能已刪除。") }
+        try reverse(stored, in: &next)
+        next.trades?.remove(at: index)
+        var edited = try applied(action, symbol: symbol, date: date, shares: shares, amount: amount, broker: broker, to: &next)
+        edited.id = stored.id
+        var list = next.trades ?? []
+        list.insert(edited, at: min(index, list.count))
+        next.trades = list
+        try commit(next)
+    }
+    /// Kinds whose holding change can be undone or edited: the ones `applyTrade` makes.
+    static func undoable(_ action: TradeAction) -> Bool {
+        switch action {
+        case .buy, .sell: return true
+        case .adjust, .remove, .brokerImport: return false
+        }
+    }
+    /// Undoes a logged trade on the holdings of `next`. A buy takes its shares and amount back off the holding of that
+    /// code and broker, and removes the holding when nothing is left (the one the buy created). A sell puts its shares
+    /// back at the average cost they were sold at (what was received less the result), into that broker's holding or a
+    /// new one. Other kinds change nothing.
+    private func reverse(_ trade: Trade, in next: inout Portfolio) throws {
+        let held = next.holdings
+        let same = held.indices.filter { held[$0].symbol == trade.symbol }
+        let target = same.first(where: { held[$0].broker == trade.broker }) ?? (trade.broker.isEmpty && same.count == 1 ? same.first : nil)
+        switch trade.action {
+        case .buy:
+            guard let i = target else { throw AppDataError("找不到這筆買進的持有，可能已賣出或刪除；可以只刪除紀錄。") }
+            let left = next.holdings[i].shares - trade.shares
+            guard left >= -1e-6 else { throw AppDataError("目前持有比這筆買進少，可能已部分賣出；可以只刪除紀錄，或到持有明細修改。") }
+            if left <= 1e-6 {
+                next.holdings.remove(at: i)
+            } else {
+                let cost = max(next.holdings[i].cost - trade.total, 0)
+                next.holdings[i].shares = left
+                next.holdings[i].unitCost = cost / left
+            }
+        case .sell:
+            // Older entries have no result: the shares go back at the holding's average cost, else at the price sold.
+            let basis = trade.realized.map { trade.total - $0 } ?? target.map { held[$0].unitCost * trade.shares } ?? trade.total
+            if let i = target {
+                let total = next.holdings[i].cost + max(basis, 0)
+                next.holdings[i].shares += trade.shares
+                next.holdings[i].unitCost = total / next.holdings[i].shares
+            } else {
+                let strategy = funds.first(where: { $0.id == trade.symbol })?.strategy ?? .unclassified
+                let unit = trade.shares > 0 ? max(basis, 0) / trade.shares : 0
+                next.holdings.append(Holding(symbol: trade.symbol, name: trade.name.isEmpty ? trade.symbol : trade.name, shares: trade.shares, unitCost: unit, broker: trade.broker, strategy: strategy))
+            }
+        case .adjust, .remove, .brokerImport:
+            return
+        }
+    }
     func refreshOfficial() async {
         await ensureSideFiles()
         guard !officialRefreshing else { return }
@@ -460,8 +581,11 @@ import SwiftUI
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(daily).write(to: url.appendingPathExtension("daily"), options: .atomic)
     }
+    /// The backup's file name says what it is and when: 「存股獸備份-2026-12-06.json」. A second export the same day
+    /// replaces the first in the temporary folder; the share sheet has already taken the earlier one.
+    static func backupName(on date: Date = Date()) -> String { "存股獸備份-\(DataChecks.day(date)).json" }
     func export() throws -> URL {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("ETFToGo-backup-\(UUID().uuidString.prefix(8)).json")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(Self.backupName())
         // Preserve recoverable bytes when decoding failed; never export an empty replacement.
         // Price histories are left out: they can be fetched again and would make the backup too large to import.
         // 到價提醒 come from their own file and travel in the backup's `alerts` field, as before.
@@ -522,7 +646,8 @@ import SwiftUI
         next.game = game.game
         withDividendSeason(&next, now: Date())
         try saveRecovery()
-        try commit(next)
+        // The backup's progress is taken as it is: nothing is unlocked or celebrated for it.
+        try commit(next, unlocking: false)
         // The lobby shows the restored numbers as they are, without replaying them (spec 5.3); reset with the records, so a
         // failing alerts save below cannot leave a snapshot that would replay them.
         LobbyShownStore().reset()
@@ -544,6 +669,27 @@ import SwiftUI
         let directory = url.deletingLastPathComponent().appendingPathComponent("Recovery")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try JSONEncoder().encode(records).write(to: directory.appendingPathComponent("before-\(label)-\(UUID().uuidString).json"), options: [.atomic, .completeFileProtection])
+    }
+    /// The recovery copies on this phone, newest first, at most `limit`. A file that cannot be read back as a backup is
+    /// left out: it could not be restored either.
+    func recoveryCopies(limit: Int = 20) -> [RecoveryCopy] {
+        let directory = url.deletingLastPathComponent().appendingPathComponent("Recovery")
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        let dated = files.filter { $0.pathExtension == "json" }.map { file in
+            (file: file, date: (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
+        }
+        var copies: [RecoveryCopy] = []
+        for item in dated.sorted(by: { $0.date > $1.date }) where copies.count < limit {
+            guard let bytes = try? Data(contentsOf: item.file), let records = try? BackupImport.decode(bytes) else { continue }
+            let counts = RecoveryCopy.Counts(holdings: records.holdings.count, dividends: records.dividends.count, trades: records.trades?.count ?? 0)
+            copies.append(RecoveryCopy(url: item.file, date: item.date, label: RecoveryCopy.label(fileName: item.file.lastPathComponent), counts: counts))
+        }
+        return copies
+    }
+    /// 還原 a recovery copy: imported like a backup file (`importBackup`), so what is here now is saved as a recovery
+    /// copy first and nothing on this phone is lost.
+    @discardableResult func restoreRecovery(_ copy: RecoveryCopy) throws -> ImportSummary {
+        try importBackup(Data(contentsOf: copy.url))
     }
     /// 登出 or 刪除帳號 with 「清除這支手機的資料」: the records and the alerts emptied (caches go with them).
     func clearAll() throws {
@@ -645,6 +791,36 @@ import SwiftUI
         var next = data
         next.quotes.merge(fetched.filter { $0.value.trial != true }) { saved, refreshed in saved.fetchedAt > refreshed.fetchedAt ? saved : refreshed }
         try commit(next)
+    }
+}
+/// A copy of the records saved in the Recovery folder before an import or a first cloud sign-in replaced them
+/// (`PortfolioStore.recoveryCopies`), for 備份與還原 to list and restore.
+struct RecoveryCopy: Identifiable, Equatable {
+    struct Counts: Equatable {
+        var holdings = 0
+        var dividends = 0
+        var trades = 0
+    }
+    let url: URL
+    /// When the copy was saved.
+    let date: Date
+    /// What it was saved before: 「匯入前」, 「同步前的手機資料」 or 「同步前的雲端資料」.
+    let label: String
+    let counts: Counts
+    var id: URL { url }
+
+    /// The label for a recovery file's name, "before-<kind>-<UUID>.json" (`saveRecovery`, `saveRecoveryCopy`).
+    static func label(fileName: String) -> String {
+        var kind = fileName.hasSuffix(".json") ? String(fileName.dropLast(5)) : fileName
+        if kind.hasPrefix("before-") { kind = String(kind.dropFirst(7)) }
+        // The UUID (36 characters) and the dash before it.
+        if kind.count > 37 { kind = String(kind.dropLast(37)) }
+        switch kind {
+        case "import": return "匯入前"
+        case "cloud-sync": return "同步前的手機資料"
+        case "cloud-copy": return "同步前的雲端資料"
+        default: return "復原副本"
+        }
     }
 }
 enum SecureKey {

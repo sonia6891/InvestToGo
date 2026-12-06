@@ -26,6 +26,42 @@ final class QuickDCATests: XCTestCase {
         XCTAssertNil(QuickDCA.defaults(preset: nil, onboardingSymbol: nil, onboardingMonthly: 0, portfolio: p).amount)
     }
 
+    private func held(_ symbol: String, at broker: String) -> Holding {
+        Holding(symbol: symbol, name: "測試", shares: 100, unitCost: 10, broker: broker, strategy: .saving)
+    }
+
+    /// QUICKDCA M9: a code held at two brokers defaults to the broker of its latest buy, so an empty broker never
+    /// opens a third holding.
+    func testBrokerFollowsTheLatestBuy() {
+        var p = Portfolio()
+        XCTAssertNil(QuickDCA.broker(for: "0050", portfolio: p), "Nothing recorded: no broker to suggest")
+        p.holdings = [held("0050", at: "國泰"), held("0050", at: "富邦")]
+        XCTAssertNil(QuickDCA.broker(for: "0050", portfolio: p), "Held at two brokers and never bought here: no guess")
+        p.trades = [Trade(date: date(2026, 10, 5), action: .buy, holding: held("0050", at: "國泰")),
+                    Trade(date: date(2026, 11, 5), action: .buy, holding: held("0050", at: "富邦")),
+                    Trade(date: date(2026, 11, 20), action: .buy, holding: held("0050", at: "  ")),
+                    Trade(date: date(2026, 11, 25), action: .sell, holding: held("0050", at: "國泰")),
+                    Trade(date: date(2026, 11, 28), action: .buy, holding: held("00878", at: "元大"))]
+        XCTAssertEqual(QuickDCA.broker(for: "0050", portfolio: p), "富邦", "The latest buy that named a broker, not a sell or another code")
+        p.trades = nil
+        p.holdings = [held("0050", at: " 國泰 ")]
+        XCTAssertEqual(QuickDCA.broker(for: "0050", portfolio: p), "國泰", "Held at one broker only")
+        p.holdings = [held("0050", at: "")]
+        XCTAssertNil(QuickDCA.broker(for: "0050", portfolio: p))
+    }
+
+    func testDefaultsUseTheBuyBrokerUnlessThePresetNamesOne() {
+        var p = Portfolio()
+        p.holdings = [held("0050", at: "國泰"), held("0050", at: "富邦")]
+        p.trades = [Trade(date: date(2026, 11, 5), action: .buy, holding: held("0050", at: "富邦"))]
+        XCTAssertEqual(QuickDCA.defaults(preset: nil, onboardingSymbol: nil, onboardingMonthly: nil, portfolio: p).broker, "富邦")
+        let blank = QuickDCAPreset(symbol: "0050", amount: 3000, broker: "")
+        XCTAssertEqual(QuickDCA.defaults(preset: blank, onboardingSymbol: nil, onboardingMonthly: nil, portfolio: p).broker, "富邦")
+        let named = QuickDCAPreset(symbol: "0050", amount: 3000, broker: "國泰")
+        XCTAssertEqual(QuickDCA.defaults(preset: named, onboardingSymbol: nil, onboardingMonthly: nil, portfolio: p).broker, "國泰")
+        XCTAssertEqual(QuickDCA.defaults(preset: nil, onboardingSymbol: "00919", onboardingMonthly: 5000, portfolio: p).broker, "")
+    }
+
     func testEstimatedShares() {
         XCTAssertEqual(QuickDCA.estimatedShares(amount: 5000, close: 109), 45)
         XCTAssertEqual(QuickDCA.estimatedShares(amount: 5000, close: 100), 50)

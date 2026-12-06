@@ -73,6 +73,7 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(items["redirect_to"], "etftogo://auth-callback")
         XCTAssertEqual(items["code_challenge"], "abc")
         XCTAssertEqual(items["code_challenge_method"], "s256")
+        XCTAssertEqual(items["prompt"], "select_account", "Google always opens at its account chooser")
     }
 
     func testMemoryCloudRefusesAStaleVersion() async throws {
@@ -131,5 +132,121 @@ final class AccountSyncTests: XCTestCase {
         let saved = try await cloud.fetch(token: "t")
         XCTAssertEqual(saved?.version, 2)
         XCTAssertEqual(Set(saved?.payload.records.holdings.map(\.symbol) ?? []), ["0050", "006208"])
+    }
+
+    // MARK: LOGIN-TESTS, DELETE-PROVIDER, SIGNIN-FALLBACK, SYNC-ONLINE-RETRY
+
+    /// The cloud copy was deleted on another phone: this phone signs out with a notice, and its records stay.
+    @MainActor func testDeletedElsewhereSignsOutWithANoticeAndKeepsTheRecords() throws {
+        let defaults = suite()
+        let vault = MemorySessionVault(AccountStore.testSession)
+        defaults.set(AccountStore.testSession.userID, forKey: AccountStore.syncedUserKey)
+        let account = AccountStore(vault: vault, defaults: defaults, simulated: true)
+        let store = PortfolioStore(url: directory.appendingPathComponent("p.json"))
+        try store.save(holding("0050"))
+        account.deletedElsewhere()
+        XCTAssertEqual(account.phase, .signedOut)
+        XCTAssertNil(vault.read(), "The session leaves the Keychain")
+        XCTAssertNil(defaults.string(forKey: AccountStore.syncedUserKey), "The next sign-in syncs first again")
+        XCTAssertEqual(account.notice?.contains("其他裝置刪除"), true, "The sign-in screen says why")
+        XCTAssertEqual(store.data.holdings.map(\.symbol), ["0050"], "The records stay")
+    }
+
+    /// An account linked to Apple asks Apple once more before deleting, whichever way this phone signed in.
+    func testDeletingAnAccountWithAnAppleIdentityAsksApple() {
+        var session = AccountStore.testSession
+        XCTAssertTrue(AccountStore.needsAppleCode(session), "Signed in with Apple")
+        session.provider = "google"
+        session.providers = nil
+        XCTAssertFalse(AccountStore.needsAppleCode(session), "Google only")
+        session.providers = ["google", "apple"]
+        XCTAssertTrue(AccountStore.needsAppleCode(session), "Signed in with Google, linked to Apple")
+        session.providers = ["google"]
+        XCTAssertFalse(AccountStore.needsAppleCode(session))
+        XCTAssertEqual(session.providerName, "Google", "The account page names the way this phone signed in")
+    }
+
+    /// A session saved before the ways of signing in were kept still reads, without them.
+    func testASessionSavedWithoutProvidersStillReads() throws {
+        let old = #"{"userID":"u","email":null,"provider":"apple","accessToken":"a","refreshToken":"r","expiresAt":0}"#
+        let session = try JSONDecoder().decode(AuthSession.self, from: Data(old.utf8))
+        XCTAssertNil(session.providers)
+        XCTAssertTrue(session.hasApple)
+    }
+
+    /// The name Apple gave belongs to the account it came with, and leaves with it.
+    @MainActor func testAppleNameIsTheSignedInAccountsOnly() {
+        let defaults = suite()
+        let vault = MemorySessionVault(AccountStore.testSession)
+        let account = AccountStore(vault: vault, defaults: defaults, simulated: true)
+        XCTAssertNil(account.appleName, "Nothing kept")
+        defaults.set(["user": "someone-else", "name": "王小明"], forKey: AccountStore.appleNameKey)
+        XCTAssertNil(account.appleName, "Another account's name is not this one's")
+        defaults.set(["user": AccountStore.testSession.userID, "name": "王小明"], forKey: AccountStore.appleNameKey)
+        XCTAssertEqual(account.appleName, "王小明")
+        let store = PortfolioStore(url: directory.appendingPathComponent("p.json"))
+        account.signOut(clearPhone: false, store: store)
+        XCTAssertNil(account.appleName)
+        XCTAssertNil(defaults.object(forKey: AccountStore.appleNameKey), "Signing out forgets it")
+    }
+
+    @MainActor func testAppleNameFromTheNameApplesGives() {
+        XCTAssertNil(AppleSignIn.name(nil))
+        XCTAssertNil(AppleSignIn.name(PersonNameComponents()), "A name hidden from Apple is no name")
+        var parts = PersonNameComponents()
+        parts.givenName = "Ming"
+        parts.familyName = "Wang"
+        let name = AppleSignIn.name(parts)
+        XCTAssertEqual(name?.contains("Ming"), true)
+        XCTAssertEqual(name?.contains("Wang"), true)
+    }
+
+    /// 「先不登入」 stays off in the shipped app; only a UI test that asks for it sees it.
+    @MainActor func testSkippingSignInIsOffUnlessAUITestAllowsIt() {
+        XCTAssertFalse(AccountStore.skipAllowed(arguments: []))
+        XCTAssertFalse(AccountStore.skipAllowed(arguments: ["--allow-skip-sign-in"]), "Never outside a UI test")
+        XCTAssertTrue(AccountStore.skipAllowed(arguments: ["--ui-testing", "--allow-skip-sign-in"]))
+        XCTAssertEqual(AccountStore.skipAllowed(arguments: ["--ui-testing"]), AccountStore.skipSignInEnabled)
+        let account = AccountStore(vault: MemorySessionVault(nil), defaults: suite(), simulated: true)
+        account.skipSignIn()
+        // The unit-test host passes no `--ui-testing`: skipping works only once the fallback is switched on.
+        XCTAssertEqual(account.phase, AccountStore.skipSignInEnabled ? .ready : .signedOut)
+    }
+
+    /// Coming back online syncs only when something waits: changes not sent, or a round that stopped short.
+    func testComingBackOnlineSyncsOnlyWhenSomethingWaits() {
+        XCTAssertTrue(CloudSync.retriesOnline(status: .waiting("沒有網路"), pending: false))
+        XCTAssertTrue(CloudSync.retriesOnline(status: .synced, pending: true))
+        XCTAssertTrue(CloudSync.retriesOnline(status: .failed("x"), pending: true))
+        XCTAssertFalse(CloudSync.retriesOnline(status: .synced, pending: false))
+        XCTAssertFalse(CloudSync.retriesOnline(status: .idle, pending: false))
+        XCTAssertFalse(CloudSync.retriesOnline(status: .failed("x"), pending: false), "A refusal is not fixed by the network")
+    }
+
+    /// `--cloud-has-data`: the UI tests' cloud starts with another phone's copy, so a phone with records of its own is
+    /// asked the first-sync question.
+    @MainActor func testPrefilledCloudAsksTheFirstSyncQuestion() async throws {
+        XCTAssertNil(CloudSync.uiTestCloud(arguments: ["--cloud-has-data"]), "Only in UI tests")
+        let prefilled = try XCTUnwrap(CloudSync.uiTestCloud(arguments: ["--ui-testing", "--cloud-has-data"]))
+        let cloud = MemorySyncBackend(prefilled: prefilled)
+        let copy = try await cloud.fetch(token: "t")
+        XCTAssertEqual(copy?.version, 1)
+        let store = PortfolioStore(url: directory.appendingPathComponent("p.json"))
+        try store.save(holding("0050"))
+        let sync = CloudSync(backend: cloud, defaults: suite())
+        sync.attach(store)
+        guard case .ask(let question) = try await sync.beginFirstSync() else { return XCTFail("Both have records: asked") }
+        XCTAssertEqual(question.cloud.payload.records.holdings.map(\.symbol), ["006208"])
+        try await sync.finishFirstSync(.merge, cloud: question.cloud)
+        XCTAssertEqual(Set(store.data.holdings.map(\.symbol)), ["0050", "006208"])
+    }
+
+    /// Reminder and goal-planner settings are synced, so a new phone gets them back (GOAL-PERSIST).
+    func testGoalPlannerFieldsAreSyncedSettings() {
+        let keys = Set(SyncSettings.all.map(\.key))
+        for key in GoalPlannerSettings.keys { XCTAssertTrue(keys.contains(key), "\(key) is synced") }
+        XCTAssertTrue(keys.contains(DividendReminders.key))
+        XCTAssertTrue(keys.contains(ExDividendReminders.key), "除息提醒's switch travels too")
+        XCTAssertTrue(keys.contains(FeeSavings.key))
     }
 }

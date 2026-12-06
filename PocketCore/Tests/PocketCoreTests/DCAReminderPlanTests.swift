@@ -60,13 +60,28 @@ final class DCAReminderPlanTests: XCTestCase {
         let now = at(2026, 11, 21)
         func pair(_ i: DCAReminderInputs) -> [String] {
             let r = DCAReminderPlan.requests(i, now: now)
-            XCTAssertTrue(r.allSatisfy { $0.userInfo == ["route": "quickDCA"] })
+            XCTAssertTrue(r.filter { !$0.id.contains("-eve-") }.allSatisfy { $0.userInfo == ["route": "quickDCA"] })
             return [r[0].title, r[0].body, r[1].title, r[1].body]
         }
         XCTAssertEqual(pair(inputs()), ["定期定額提醒", "明天扣款日，帳戶記得留 5,000 元", "今天扣款日", "每月 5,000 元・0050，記一筆讓連續定投接下去"])
         XCTAssertEqual(pair(inputs(showAmount: false)), ["定期定額提醒", "明天扣款日，記得確認定期定額", "今天扣款日", "記得確認定期定額"])
         XCTAssertEqual(pair(inputs(amount: nil)), ["定期定額提醒", "明天是每月 6 日的扣款日。", "定期定額提醒", "今天是每月 6 日的扣款日，記得確認定期定額。"])
         XCTAssertEqual(pair(inputs(symbol: nil)), pair(inputs(amount: nil)))
+    }
+    /// The day before opens the app only: 記一筆 from it would be dated a day early (M2).
+    func testOnlyTheDebitDayOpensQuickDCA() {
+        let r = DCAReminderPlan.requests(inputs(), now: at(2026, 11, 21))
+        let eves = r.filter { $0.id.contains("-eve-") }, days = r.filter { !$0.id.contains("-eve-") }
+        XCTAssertEqual(eves.count, 12)
+        XCTAssertTrue(eves.allSatisfy { $0.userInfo.isEmpty })
+        XCTAssertEqual(days.count, 12)
+        XCTAssertTrue(days.allSatisfy { $0.userInfo == ["route": "quickDCA"] })
+    }
+    func testMonthIDs() {
+        XCTAssertEqual(DCAReminderPlan.ids(month: "2026-12"), ["dca-reminder-2026-12", "dca-reminder-eve-2026-12"])
+        // The plan's own ids for that month are these.
+        let planned = Set(DCAReminderPlan.requests(inputs(), now: at(2026, 11, 21)).map(\.id))
+        XCTAssertTrue(Set(DCAReminderPlan.ids(month: "2026-12")).isSubset(of: planned))
     }
     func testIdsAreUnique() {
         let ids = DCAReminderPlan.requests(inputs(), now: at(2026, 11, 3)).map(\.id)

@@ -120,9 +120,51 @@ final class QuestAchievementTests: XCTestCase {
             XCTAssertFalse(a.title.contains("萬"), a.title)
             XCTAssertFalse(a.title.contains("元"), a.title)
         }
-        XCTAssertEqual(Achievements.all.count, 15)
-        XCTAssertEqual(Set(Achievements.all.map(\.id)).count, 15)
+        XCTAssertEqual(Achievements.all.count, 19)
+        XCTAssertEqual(Set(Achievements.all.map(\.id)).count, 19)
         XCTAssertEqual(Achievements.all.first { $0.id == "dividendMilestone" }?.title, "累計領息里程碑")
+        // The 「對戰」 series closes the catalogue and is not hidden.
+        XCTAssertEqual(Achievements.battleIDs, ["battleFirst", "battleFirstWin", "battleAllSeries", "battleWins10"])
+        XCTAssertEqual(Array(Achievements.all.suffix(4).map(\.id)), Achievements.battleIDs)
+        XCTAssertTrue(Achievements.all.filter { Achievements.battleIDs.contains($0.id) }.allSatisfy { !$0.comingSoon })
+    }
+
+    func testEveryAchievementSaysHowToEarnIt() {
+        for a in Achievements.all {
+            XCTAssertFalse(a.detail.isEmpty, a.id)
+            XCTAssertFalse(a.detail.contains("萬"), a.id)
+        }
+        XCTAssertEqual(Achievements.all.first { $0.id == "dividendStreak" }?.detail, "連續 6 個月，每個月都有一筆已入帳的配息。")
+        XCTAssertEqual(Achievements.all.first { $0.id == "dexSeriesBond" }?.detail, "收集債券系列的每一張卡。")
+    }
+
+    func testBattleAchievements() {
+        var g = GameState()
+        XCTAssertTrue(g.refreshAchievements(Portfolio(), now: date(2026, 12, 6)).filter { Achievements.battleIDs.contains($0) }.isEmpty)
+        g.count(.battlePlayed)
+        XCTAssertEqual(g.counts["battlePlayed"], 1, "The counter's JSON key is its name")
+        var ids = g.refreshAchievements(Portfolio(), now: date(2026, 12, 6))
+        XCTAssertTrue(ids.contains("battleFirst"))
+        XCTAssertFalse(ids.contains("battleFirstWin"))
+        for _ in 0..<10 { g.count(.battleWon) }
+        // A series key this build does not know does not count toward the four.
+        g.battleWonSeries = ["marketCap", "highDividend", "bond", "gold"]
+        ids = g.refreshAchievements(Portfolio(), now: date(2026, 12, 7))
+        XCTAssertEqual(Set(ids), ["battleFirstWin", "battleWins10"])
+        g.battleWonSeries.insert("theme")
+        XCTAssertEqual(g.refreshAchievements(Portfolio(), now: date(2026, 12, 8)), ["battleAllSeries"])
+    }
+
+    func testYearReportCountsOncePerYear() {
+        var g = GameState()
+        XCTAssertTrue(g.recordYearReport(year: 2025))
+        XCTAssertFalse(g.recordYearReport(year: 2025), "The same year again counts nothing")
+        XCTAssertEqual(g.counter(.yearReport), 1)
+        XCTAssertTrue(g.rewardKeys.contains("yearReport|2025"))
+        XCTAssertTrue(g.refreshAchievements(Portfolio(), now: date(2026, 1, 3)).contains("yearReport"))
+        XCTAssertTrue(g.recordYearReport(year: 2026))
+        XCTAssertEqual(g.counter(.yearReport), 2)
+        XCTAssertEqual(g.xp, 0, "Opening a report earns no experience")
     }
 
     func testDCAPunchCardUnlocksAt12() {
@@ -187,8 +229,9 @@ final class QuestAchievementTests: XCTestCase {
         for id in ["reconcileMaster", "feeSaver", "dexCollector", "exDividendSkin"] {
             XCTAssertTrue(ids.contains(id), id)
         }
-        // No feature counts these yet: they stay 「即將推出」 whatever the counter says (ruling R31).
-        for id in ["checkupDone", "yearReport"] { XCTAssertFalse(ids.contains(id), id) }
+        // 年報 and 組合體檢 are both in the app, so both count.
+        XCTAssertTrue(ids.contains("yearReport"))
+        XCTAssertTrue(ids.contains("checkupDone"))
     }
 
     func testGameStateDecodesJSONWithoutNewKeys() throws {

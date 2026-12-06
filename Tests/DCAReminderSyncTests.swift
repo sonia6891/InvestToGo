@@ -9,8 +9,11 @@ import XCTest
     private var held: [CheckedContinuation<Void, Never>] = []
     var heldCount: Int { held.count }
 
+    /// Shown ids → body: reminders already delivered, still in the notification centre.
+    var delivered: [String: String] = [:]
     func pendingIDs() async -> [String] { Array(pending.keys) }
     func remove(_ ids: [String]) { for id in ids { pending[id] = nil } }
+    func removeDelivered(_ ids: [String]) { for id in ids { delivered[id] = nil } }
     func add(_ request: DCAReminderRequest) async {
         if holdAdds { await withCheckedContinuation { held.append($0) } }
         // Lands after the wait, as a slow `UNUserNotificationCenter.add` does.
@@ -101,5 +104,29 @@ final class DCAReminderSyncTests: XCTestCase {
         center.release()
         await third.value; await off.value
         XCTAssertEqual(center.pending, ["dividend-ABC": "配息"], "Turned off: no debit-day reminder stays")
+    }
+
+    /// Once this month is logged, its reminders already shown leave the notification centre too, so an old one can
+    /// not be tapped into a second buy (M1); other months' and other kinds stay.
+    @MainActor func testLoggedMonthClearsItsDeliveredReminders() async {
+        let center = FakeReminderCenter()
+        let month = YearMonth(now, calendar: GameRules.taipei).key
+        center.delivered = ["dca-reminder-\(month)": "今天扣款日", "dca-reminder-eve-\(month)": "明天扣款日",
+                            "dca-reminder-2026-10": "上個月", "price-alert-1": "到價"]
+        let sync = DCAReminderSync(center: center, now: { self.now })
+        await sync.sync(inputs(logged: false))
+        XCTAssertEqual(center.delivered.count, 4, "Not logged yet: nothing shown is taken away")
+        await sync.sync(inputs(logged: true))
+        XCTAssertEqual(center.delivered, ["dca-reminder-2026-10": "上個月", "price-alert-1": "到價"])
+    }
+
+    /// The trigger is built in Taipei time with its zone, so it fires at the planned moment on a phone set elsewhere (M3).
+    func testTriggerPartsAreTaipei() {
+        let fire = GameRules.taipei.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 9))!
+        let parts = SystemReminderCenter.triggerParts(fire)
+        XCTAssertEqual(parts.timeZone?.identifier, "Asia/Taipei")
+        XCTAssertEqual(parts.year, 2026); XCTAssertEqual(parts.month, 12); XCTAssertEqual(parts.day, 6)
+        XCTAssertEqual(parts.hour, 9); XCTAssertEqual(parts.minute, 0)
+        XCTAssertEqual(parts.date, fire)
     }
 }

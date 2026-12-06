@@ -10,13 +10,23 @@ import Foundation
 /// - `--demo-pocket`: four sample holdings, one of them at a loss, and a year of received dividends (`seedPocket`).
 /// - `--demo-active`: 00982A in the favourites with two days of holdings (`seedActive`), for 主動式追蹤.
 /// - `--quiet-toasts`: no first-time notices and no dex card reveal, so screenshots are the same every run.
+/// - `--demo-cards`: the dex cards of `demoCards` collected now, so 對戰 has a deck to build (reference battle 1).
+/// - `--demo-training <n>`: n training points to spend, under one ledger key (`train|demo`).
+/// - `--demo-battle`: the demo battle against 「小存」 finished and not yet seen (`Battle.demoRecord`), with its deck's
+///   cards collected, so 對戰紀錄 has a replay (`--open battleReplay`).
 /// - `--demo-store`: the App Store screenshots' state. `--demo-member`, `--demo-pocket` and `--demo-active` in one, and
 ///   on top of them someone a year in (`seedStoreGame`, `seedStore`).
 ///
-/// Read elsewhere: `--skin <id>` (SkinStore), `--open <feature>` (the root view), `--skip-onboarding`,
+/// Read elsewhere: `--skin <id>` (SkinStore), `--open <feature>` (the root view), `--open <screen>` (a screen with what
+/// is under it in the app, `AppRoute.launchStack`: e.g. `coinShop`, `comparison`, `valueAnalysis`, `fundValue`,
+/// `stockLookup`, `industry`, `dcaHistory`, `tradesMonth`, the 會員＋AI screens), `--skip-onboarding`,
 /// `--open splash` and `--open onboarding [--page n]` (`Onboarding.start`), `--offline` and `--reduce-motion`, and
-/// `--member-open <day>` (1–10: which day of 口袋會員前 7 天全開 it is, `MemberOpenDays.uiTestDay`; off without it).
+/// `--member-open <day>` (1–10: which day of 口袋會員前 7 天全開 it is, `MemberOpenDays.uiTestDay`; off without it), and
+/// `--demo-nickname` (`MemoryBattleBackend(arguments:)`: the in-memory battle server starts with a nickname set).
 enum DemoArguments {
+    /// The cards `--demo-cards` collects: reference battle 1's deck a, and two of its deck b.
+    static let demoCards = ["0050", "00878", "006208", "00679B", "00713", "0056", "00919"]
+
     /// `--quiet-toasts` with `--ui-testing`: the CI skin matrix captures pages without first-time notices.
     static let quietToasts: Bool = {
         let args = ProcessInfo.processInfo.arguments
@@ -46,6 +56,14 @@ enum DemoArguments {
             for _ in 0..<streak { months.insert(month); month = month.previous() }
             game.dcaMonths = months
             game.longestStreak = max(game.longestStreak, streak)
+        }
+        // Battle set-up (contract 2026-12-06 §D.9), written straight into the fields: seeding is not playing, so none of
+        // it earns experience, coins or achievements.
+        if args.contains("--demo-cards") { for code in demoCards { game.collected[code] = now } }
+        if let points = number("--demo-training") { game.trainingLedger["train|demo"] = points }
+        if args.contains("--demo-battle") {
+            for card in Battle.demoDeckA where game.collected[card.code] == nil { game.collected[card.code] = now }
+            game.battleHistory = [Battle.demoRecord(now: now)]
         }
         if let level = number("--demo-level"), level >= 1 { game.xp = GameRules.xpToReach(level: level) }
         if let xp = number("--demo-xp") { game.xp = xp }
@@ -81,8 +99,13 @@ enum DemoArguments {
     /// earns (only a held code pays, re-review N1).
     @MainActor static func seedHeld(_ store: PortfolioStore, args: [String]) {
         guard args.contains("--ui-testing"), args.contains("--demo-held"), !store.data.holdings.contains(where: { $0.symbol == "0050" }) else { return }
-        try? store.save(Holding(symbol: "0050", name: "元大台灣50", shares: 1000, unitCost: 50, broker: "", strategy: .saving))
+        var held = Holding(symbol: "0050", name: "元大台灣50", shares: 1000, unitCost: 50, broker: "", strategy: .saving)
+        held.id = heldID
+        try? store.save(held)
     }
+
+    /// The `--demo-held` holding's id, fixed so `--open holdingDividends` can name the holding before it is saved.
+    static let heldID = UUID(uuidString: "D0D0D0D0-0050-4050-8050-000000000050")!
 
     /// Two days of made-up holdings for 00982A (the stocks are not real ones): between them one is added, one removed
     /// and two weights move.

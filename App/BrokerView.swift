@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 import PhotosUI
 import Vision
 
+/// 券商持有資料: a broker's inventory from its CSV (columns matched by hand) or from screenshots read on the phone,
+/// checked row by row, previewed and then imported, on the skin's form. Linking a broker account for automatic sync
+/// is not built yet, so it stays out of sight (`Upcoming`).
 struct BrokerView: View {
     @EnvironmentObject var store: PortfolioStore
     @State private var broker = ""
@@ -22,65 +25,21 @@ struct BrokerView: View {
     @State private var message: String?
     @State private var costHint: String?
     @State private var feeRate = SellCosts.standard
-    var body: some View { Form {
-        Section("所有券商：持有對帳單匯入") {
-            Text("可匯入券商匯出的 CSV，再選擇對應欄位；不能匯出 CSV 的券商（例如國泰證券），可改用庫存畫面截圖。這是檔案匯入，尚未連接券商帳戶自動同步。").font(.subheadline)
-            BrokerFeeRows(broker: $broker, rate: $feeRate, placeholder: "券商名稱", identifier: "broker-import-name", inForm: true)
-            TextField("帳戶暱稱（例如主要帳戶）", text: $account).accessibilityIdentifier("broker-import-account")
-            Text("同券商同暱稱會更新同一組庫存；請勿輸入完整帳號或密碼。成本請先換算為台幣。").font(.caption).foregroundStyle(.secondary)
-            Button("選擇庫存 CSV") { importing = true }
-            PhotosPicker(selection: $shots, maxSelectionCount: 20, matching: .images) { Text("從截圖匯入") }.disabled(reading).accessibilityIdentifier("broker-import-screenshots")
-            Text("庫存很長時可捲動分段截圖，一次選多張（最多 20 張）；截圖重疊處完全相同的列只算一次，同一檔分批買進的會分列顯示。只有名稱沒有代號也可以。文字只在這支手機上辨識，不會上傳。").font(.caption).foregroundStyle(.secondary)
-        }
-        if reading { Section { LoadingFloat(art: .tools, text: progress.isEmpty ? "讀取中・正在辨識截圖文字" : "讀取中・" + progress) } }
-        if let table {
-            Section("對應欄位 · \(table.rows.count) 筆") {
-                column("ETF 代號", selection: $mapping.symbol, table: table)
-                column("名稱（選填）", selection: $mapping.name, table: table)
-                column("持有數量", selection: $mapping.shares, table: table)
-                column("成本", selection: $mapping.cost, table: table)
-                Toggle("數量以張為單位（1 張 = 1,000 股）", isOn: $mapping.lots)
-                Toggle("成本欄是總成本", isOn: $mapping.totalCost)
-                Text(mapping.totalCost ? "總成本會除以股數，轉成每股成本。" : "成本欄會直接當成每股台幣成本。").font(.caption)
-                Button("驗證並預覽") {
-                    do {
-                        let made = try BrokerPreview.make(table: table, mapping: mapping, broker: broker, account: account, funds: store.funds)
-                        preview = made; costHint = otherCostColumn(made, table); message = nil
-                    } catch { preview = nil; message = error.localizedDescription }
-                }
+    var body: some View {
+        Page {
+            source
+            if reading { LoadingFloat(art: .tools, text: progress.isEmpty ? "讀取中・正在辨識截圖文字" : "讀取中・" + progress).frame(maxWidth: .infinity) }
+            if let table { columns(table) }
+            if !drafts.isEmpty { screenshotRows }
+            if !skipped.isEmpty { skippedRows }
+            if let preview { previewSection(preview) }
+            if let message {
+                SkinCard { Text(message).skinFont(.body(13)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true) }
             }
+            // Linking a broker account does nothing yet: out of sight until it does (App Review guideline 2.1).
+            if Upcoming.visible { linking }
         }
-        if !drafts.isEmpty { screenshotRows }
-        if !skipped.isEmpty { skippedRows }
-        if let preview {
-            Section("確認匯入內容") {
-                LabeledContent("券商", value: preview.broker); LabeledContent("筆數", value: "\(preview.holdings.count)"); LabeledContent("總成本（台幣）", value: money(preview.totalCost))
-                ForEach(preview.holdings.prefix(20)) { h in
-                    VStack(alignment: .leading) {
-                        Text("\(h.symbol) \(h.name)" + (h.broker.hasSuffix("（融資）") ? " · 融資" : ""))
-                        Text("\(decimal(h.shares)) 股 · 總成本 \(money(h.cost)) · 平均 \(priceText(h.unitCost)) 元").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                ForEach(preview.warnings(price: { price($0) }), id: \.self) { Text($0).font(.caption).foregroundStyle(Palette.red) }
-                if let costHint { Text(costHint).font(.caption.bold()).foregroundStyle(Palette.red) }
-                if !preview.skipped.isEmpty {
-                    Text("略過 \(preview.skipped.count) 列，不會匯入：").font(.caption.bold()).foregroundStyle(Palette.red)
-                    ForEach(preview.skipped.prefix(20), id: \.self) { Text($0).font(.caption) }
-                    if preview.skipped.count > 20 { Text("另有 \(preview.skipped.count - 20) 列略過。").font(.caption) }
-                }
-                Toggle("替換此帳戶先前匯入的庫存", isOn: $replace)
-                Text((replace ? "會移除這個帳戶先前匯入、但本次檔案已沒有的部位。其他帳戶與手動紀錄保留。" : "只新增或更新本檔部位；檔案未列出的舊部位保留。") + (replace && !preview.skippedCodes.isEmpty ? "略過列上的代號保留上次匯入的庫存。" : "")).font(.caption)
-                Button("確認匯入 \(preview.holdings.count) 筆") { confirmation = true }
-            }
-        }
-        if let message { Section { Text(message) } }
-        Section("帳戶授權同步") {
-            Text("各券商需分別提供 API、帳務查詢權限與憑證。目前沒有已驗證的自動同步帳戶；不會用行情金鑰冒充帳戶授權。").font(.footnote)
-            Link("富果合作券商與申請說明", destination: URL(string: "https://developer.fugle.tw/docs/trading/brokerage_partner/")!)
-            Link("富邦官方 API 說明", destination: URL(string: "https://www.fbs.com.tw/TradeAPI/docs/trading/quickstart/")!)
-            Link("永豐官方帳務 API 說明", destination: URL(string: "https://sinotrade.github.io/tutor/accounting/position/")!)
-        }
-    }.navigationTitle("券商持有資料").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("券商持有資料").navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
             preview = nil; table = nil; drafts = []; skipped = []; message = nil; replace = false
             do {
@@ -89,71 +48,294 @@ struct BrokerView: View {
             } catch { message = error.localizedDescription }
         }
         .onChange(of: shots) { _, items in if !items.isEmpty { Task { await read(items) } } }
-        .confirmationDialog("將匯入庫存，並先保存一份復原備份。", isPresented: $confirmation, titleVisibility: .visible) { Button("匯入") { do { if let preview { SellCosts.remember(feeRate, for: broker); try store.importBroker(preview, replaceAccount: replace); message = "已匯入 \(preview.holdings.count) 筆。"; self.preview = nil; table = nil; drafts = []; skipped = [] } } catch { message = error.localizedDescription } }; Button("取消", role: .cancel) {} }
+        .confirmationDialog("將匯入庫存，並先保存一份復原備份。", isPresented: $confirmation, titleVisibility: .visible) {
+            Button("匯入") { importNow() }
+            Button("取消", role: .cancel) {}
+        }
         .onChange(of: broker) { _, _ in preview = nil }.onChange(of: account) { _, _ in preview = nil }.onChange(of: drafts) { _, _ in preview = nil }
         .onChange(of: mapping.symbol) { _, _ in preview = nil }.onChange(of: mapping.name) { _, _ in preview = nil }.onChange(of: mapping.shares) { _, _ in preview = nil }.onChange(of: mapping.cost) { _, _ in preview = nil }.onChange(of: mapping.lots) { _, _ in preview = nil }.onChange(of: mapping.totalCost) { _, _ in preview = nil }
     }
-    private func column(_ title: String, selection: Binding<Int>, table: CSVTable) -> some View { Picker(title, selection: selection) { Text("未選擇").tag(-1); ForEach(table.headers.indices, id: \.self) { i in Text("\(i + 1). \(table.headers[i])").tag(i) } } }
+
+    // MARK: Source
+
+    /// The broker and account the import is filed under, and the two ways in: a CSV or screenshots.
+    private var source: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SkinSection("所有券商：持有對帳單匯入", footer: "同券商同暱稱會更新同一組庫存；請勿輸入完整帳號或密碼。成本請先換算為台幣。") {
+                Text("可匯入券商匯出的 CSV，再選擇對應欄位；不能匯出 CSV 的券商（例如國泰證券），可改用庫存畫面截圖。這是檔案匯入，尚未連接券商帳戶自動同步。")
+                    .skinFont(.body(13)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 8)
+                SkinDivider(seed: 1)
+                BrokerFeeRows(broker: $broker, rate: $feeRate, placeholder: "券商名稱", identifier: "broker-import-name", inForm: true)
+                SkinDivider(seed: 2)
+                SkinFormRow("帳戶暱稱") { SkinField("例如主要帳戶", text: $account, identifier: "broker-import-account") }
+            }
+            Button("選擇庫存 CSV") { importing = true }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("選擇庫存 CSV"), stretch: true))
+            PhotosPicker(selection: $shots, maxSelectionCount: 20, matching: .images) { Text("從截圖匯入") }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("從截圖匯入"), stretch: true))
+                .disabled(reading)
+                .accessibilityIdentifier("broker-import-screenshots")
+            Text("庫存很長時可捲動分段截圖，一次選多張（最多 20 張）；截圖重疊處完全相同的列只算一次，同一檔分批買進的會分列顯示。只有名稱沒有代號也可以。文字只在這支手機上辨識，不會上傳。")
+                .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+            // The third way in: a 集保 e-statement PDF, read on the phone.
+            NavigationLink(value: AppRoute.holdingsPDF) { Text("從集保 PDF 匯入") }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("從集保 PDF 匯入"), stretch: true))
+                .accessibilityIdentifier("broker-import-pdf")
+        }
+    }
+
+    // MARK: CSV columns
+
+    private func columns(_ table: CSVTable) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SkinSection("對應欄位 · \(table.rows.count) 筆", footer: mapping.totalCost ? "總成本會除以股數，轉成每股成本。" : "成本欄會直接當成每股台幣成本。") {
+                column("ETF 代號", selection: $mapping.symbol, table: table)
+                SkinDivider(seed: 11)
+                column("名稱（選填）", selection: $mapping.name, table: table)
+                SkinDivider(seed: 12)
+                column("持有數量", selection: $mapping.shares, table: table)
+                SkinDivider(seed: 13)
+                column("成本", selection: $mapping.cost, table: table)
+                SkinDivider(seed: 14)
+                Toggle("數量以張為單位（1 張 = 1,000 股）", isOn: $mapping.lots).toggleStyle(.skin)
+                SkinDivider(seed: 15)
+                Toggle("成本欄是總成本", isOn: $mapping.totalCost).toggleStyle(.skin)
+            }
+            Button("驗證並預覽") { previewCSV(table) }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("驗證並預覽"), stretch: true))
+        }
+    }
+
+    /// A column picked from the file's titles, in the skin's menu row.
+    private func column(_ title: String, selection: Binding<Int>, table: CSVTable) -> some View {
+        let current = table.headers.indices.contains(selection.wrappedValue) ? "\(selection.wrappedValue + 1). \(table.headers[selection.wrappedValue])" : "未選擇"
+        return SkinFormRow(title) {
+            Menu {
+                Button("未選擇") { selection.wrappedValue = -1 }
+                ForEach(table.headers.indices, id: \.self) { i in
+                    Button("\(i + 1). \(table.headers[i])") { selection.wrappedValue = i }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(current).lineLimit(1)
+                    Text("▾").accessibilityHidden(true)
+                }
+                .skinFont(.title(13)).skinForeground(\.ink)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("\(title)：\(current)")
+        }
+    }
+
+    private func previewCSV(_ table: CSVTable) {
+        do {
+            let made = try BrokerPreview.make(table: table, mapping: mapping, broker: broker, account: account, funds: store.funds)
+            preview = made; costHint = otherCostColumn(made, table); message = nil
+        } catch { preview = nil; message = error.localizedDescription }
+    }
+
+    // MARK: Screenshots
+
     /// What the screenshots showed, one section per lot, for the user to check before the usual preview.
     @ViewBuilder private var screenshotRows: some View {
-        Section {
+        SkinSection("截圖辨識結果 · \(drafts.count) 批",
+                    footer: "匯入時，同一檔同類別的多批合併成一筆：總成本是每一批的總成本（或每股成本 × 股數）相加，平均成本＝總成本÷總股數。融資另存一筆，券商名稱標「（融資）」。") {
             Text("每一列是截圖上的一批。請逐筆對照截圖確認或修改；沒辨識到的欄位會留空，請自行填入。股數以股為單位（1 張 = 1,000 股），總成本填含手續費的台幣金額。")
-                .font(.caption)
-            Text("匯入時，同一檔同類別的多批合併成一筆：總成本是每一批的總成本（或每股成本 × 股數）相加，平均成本＝總成本÷總股數。融資另存一筆，券商名稱標「（融資）」。")
-                .font(.caption).foregroundStyle(.secondary)
-            Button("成本全部當作每股價格") { for i in drafts.indices { drafts[i].perShare = true } }
-            Button("成本全部當作總金額") { for i in drafts.indices { drafts[i].perShare = false } }
-        } header: {
-            Text("截圖辨識結果 · \(drafts.count) 批")
-        }
-        ForEach($drafts) { $draft in
-            let number = (drafts.firstIndex { $0.id == draft.id } ?? 0) + 1
-            Section {
-                if draft.symbol.isEmpty && !draft.seen.isEmpty {
-                    Text(draft.choices.isEmpty ? "截圖上的「\(draft.seen)」對不到 ETF 名單，請填代號。" : "截圖上的「\(draft.seen)」有 \(draft.choices.count) 個可能，請選擇代號。")
-                        .font(.caption).foregroundStyle(Palette.red)
-                }
-                if !draft.choices.isEmpty && (draft.symbol.isEmpty || draft.choices.contains(draft.symbol)) {
-                    Picker("選擇代號", selection: $draft.symbol) {
-                        Text("未選擇").tag("")
-                        ForEach(draft.choices, id: \.self) { code in Text("\(code) \(listedName(code))").tag(code) }
-                    }
-                }
-                LabeledContent("代號") { TextField("例如 2330", text: $draft.symbol).textInputAutocapitalization(.characters).autocorrectionDisabled().multilineTextAlignment(.trailing) }
-                Picker("類別", selection: $draft.kind) {
-                    Text(ScreenshotImport.Kind.cash.rawValue).tag(ScreenshotImport.Kind.cash)
-                    Text(ScreenshotImport.Kind.margin.rawValue).tag(ScreenshotImport.Kind.margin)
-                }.pickerStyle(.segmented)
-                LabeledContent("股數") { TextField("未辨識，請填寫", text: $draft.shares).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-                Picker("成本是", selection: $draft.perShare) {
-                    Text("總金額").tag(false)
-                    Text("每股價格").tag(true)
-                }.pickerStyle(.segmented)
-                LabeledContent(draft.perShare ? "每股成本（元）" : "總成本（元）") { TextField(draft.costNote == nil ? "未辨識，請填寫" : "成本待確認", text: $draft.cost).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
-                if let costNote = draft.costNote, draft.cost.isEmpty { Text("成本待確認：\(costNote)").font(.caption).foregroundStyle(Palette.red) }
-                if let line = figures(draft) { Text(line).font(.caption).foregroundStyle(.secondary) }
-                if let warning = costWarning(draft) { Text(warning).font(.caption).foregroundStyle(Palette.red) }
-                if let note = draft.note { Text(note).font(.caption).foregroundStyle(Palette.red) }
-                Button("刪除這一筆", role: .destructive) { drafts.removeAll { $0.id == draft.id } }
-            } header: {
-                Text("第 \(number) 筆 · \(title(draft)) · \(draft.kind.rawValue)")
+                .skinFont(.body(12)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 8)
+            SkinDivider(seed: 21)
+            VStack(spacing: 8) {
+                Button("成本全部當作每股價格") { for i in drafts.indices { drafts[i].perShare = true } }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("成本全部當作每股價格"), stretch: true))
+                Button("成本全部當作總金額") { for i in drafts.indices { drafts[i].perShare = false } }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("成本全部當作總金額"), stretch: true))
             }
+            .padding(.vertical, 8)
         }
-        Section {
+        ForEach($drafts) { $draft in draftSection($draft) }
+        HStack(spacing: 12) {
             Button("新增一筆") { drafts.append(ScreenshotImport.Draft()) }
-            Button("驗證並預覽") { do { preview = try BrokerPreview.make(drafts: drafts, broker: broker, account: account, funds: store.funds); costHint = nil; message = nil } catch { preview = nil; message = error.localizedDescription } }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("新增一筆"), stretch: true))
+            Button("驗證並預覽") { previewDrafts() }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("驗證並預覽截圖"), stretch: true))
         }
     }
+
+    /// One lot read from a screenshot: its code (picked from the names it could be, or typed), 現股 or 融資, shares and
+    /// cost, with the figures they make and any doubt about the cost.
+    private func draftSection(_ draft: Binding<ScreenshotImport.Draft>) -> some View {
+        let value = draft.wrappedValue
+        let number = (drafts.firstIndex { $0.id == value.id } ?? 0) + 1
+        return SkinSection("第 \(number) 筆 · \(title(value)) · \(value.kind.rawValue)") {
+            if value.symbol.isEmpty && !value.seen.isEmpty {
+                Text(value.choices.isEmpty ? "截圖上的「\(value.seen)」對不到 ETF 名單，請填代號。" : "截圖上的「\(value.seen)」有 \(value.choices.count) 個可能，請選擇代號。")
+                    .skinFont(.body(11)).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 6)
+            }
+            if !value.choices.isEmpty && (value.symbol.isEmpty || value.choices.contains(value.symbol)) {
+                SkinFormRow("選擇代號") { choiceMenu(draft) }
+                SkinDivider(seed: 31)
+            }
+            SkinFormRow("代號") { SkinField("例如 0050 或 00878", text: draft.symbol, identifier: "broker-draft-symbol-\(number)") }
+            SkinDivider(seed: 32)
+            SkinFormRow("類別") { SkinSegmented([ScreenshotImport.Kind.cash, ScreenshotImport.Kind.margin], selection: draft.kind) }
+            SkinDivider(seed: 33)
+            SkinFormRow("股數") { SkinField("未辨識，請填寫", text: draft.shares, unit: "股", keyboard: .numberPad, identifier: "broker-draft-shares-\(number)") }
+            SkinDivider(seed: 34)
+            SkinFormRow("成本是") { SkinSegmented([false, true], selection: draft.perShare, title: { $0 ? "每股價格" : "總金額" }) }
+            SkinDivider(seed: 35)
+            SkinFormRow(value.perShare ? "每股成本" : "總成本") {
+                SkinField(value.costNote == nil ? "未辨識，請填寫" : "成本待確認", text: draft.cost, unit: "元", keyboard: .decimalPad, identifier: "broker-draft-cost-\(number)")
+            }
+            draftNotes(value)
+            Button("刪除這一筆") { drafts.removeAll { $0.id == value.id } }
+                .buttonStyle(SkinButtonStyle(primary: false, horizontal: 16, seed: SkinSeed.of("刪除這一筆")))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.vertical, 8)
+        }
+    }
+
+    /// The lot's figures, and what looks off about its cost or code.
+    @ViewBuilder private func draftNotes(_ draft: ScreenshotImport.Draft) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let costNote = draft.costNote, draft.cost.isEmpty { Text("成本待確認：\(costNote)").foregroundStyle(Palette.red) }
+            if let line = figures(draft) { Text(line).skinForeground(\.sub) }
+            if let warning = costWarning(draft) { Text(warning).foregroundStyle(Palette.red) }
+            if let note = draft.note { Text(note).foregroundStyle(Palette.red) }
+        }
+        .skinFont(.body(11))
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
+    }
+
+    /// The codes a name read from the screenshot could be.
+    private func choiceMenu(_ draft: Binding<ScreenshotImport.Draft>) -> some View {
+        let picked = draft.wrappedValue.symbol
+        return Menu {
+            Button("未選擇") { draft.wrappedValue.symbol = "" }
+            ForEach(draft.wrappedValue.choices, id: \.self) { code in
+                Button("\(code) \(listedName(code))") { draft.wrappedValue.symbol = code }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(picked.isEmpty ? "未選擇" : "\(picked) \(listedName(picked))").lineLimit(1)
+                Text("▾").accessibilityHidden(true)
+            }
+            .skinFont(.title(13)).skinForeground(\.ink)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("選擇代號：\(picked.isEmpty ? "未選擇" : picked)")
+    }
+
+    private func previewDrafts() {
+        do {
+            preview = try BrokerPreview.make(drafts: drafts, broker: broker, account: account, funds: store.funds)
+            costHint = nil; message = nil
+        } catch { preview = nil; message = error.localizedDescription }
+    }
+
     /// 融券 lots: listed so the user sees why they are not imported.
     private var skippedRows: some View {
-        Section {
-            ForEach(skipped.indices, id: \.self) { i in Text(describe(skipped[i])) }
-        } header: {
-            Text("不匯入：融券 \(skipped.count) 筆")
-        } footer: {
-            Text("融券是借券賣出的放空部位，不是持有的股票，所以不會匯入。")
+        SkinSection("不匯入：融券 \(skipped.count) 筆", footer: "融券是借券賣出的放空部位，不是持有的股票，所以不會匯入。") {
+            ForEach(skipped.indices, id: \.self) { i in
+                if i > 0 { SkinDivider(seed: UInt64(40 + i)) }
+                Text(describe(skipped[i])).skinFont(.body(12)).skinForeground(\.ink)
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            }
         }
     }
+
+    // MARK: Preview
+
+    private func previewSection(_ preview: BrokerPreview) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SkinSection("確認匯入內容") {
+                PocketValueLine(title: "券商", value: preview.broker)
+                SkinDivider(seed: 51)
+                PocketValueLine(title: "筆數", value: "\(preview.holdings.count)")
+                SkinDivider(seed: 52)
+                PocketValueLine(title: "總成本（台幣）", value: money(preview.totalCost))
+                ForEach(preview.holdings.prefix(20)) { h in
+                    SkinDivider(seed: SkinSeed.of(h.id.uuidString))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(h.symbol) \(h.name)" + (h.broker.hasSuffix("（融資）") ? " · 融資" : "")).skinFont(.title(13)).skinForeground(\.ink)
+                        Text("\(decimal(h.shares)) 股 · 總成本 \(money(h.cost)) · 平均 \(priceText(h.unitCost)) 元").skinFont(.body(11)).skinForeground(\.sub)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 6)
+                }
+            }
+            previewNotes(preview)
+            SkinCard {
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("替換此帳戶先前匯入的庫存", isOn: $replace).toggleStyle(.skin)
+                    Text((replace ? "會移除這個帳戶先前匯入、但本次檔案已沒有的部位。其他帳戶與手動紀錄保留。" : "只新增或更新本檔部位；檔案未列出的舊部位保留。") + (replace && !preview.skippedCodes.isEmpty ? "略過列上的代號保留上次匯入的庫存。" : ""))
+                        .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Button("確認匯入 \(preview.holdings.count) 筆") { confirmation = true }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("確認匯入"), stretch: true))
+        }
+    }
+
+    /// Costs that look wrong against the prices, and rows that will be skipped.
+    @ViewBuilder private func previewNotes(_ preview: BrokerPreview) -> some View {
+        let warnings = preview.warnings(price: { price($0) })
+        if !warnings.isEmpty || costHint != nil || !preview.skipped.isEmpty {
+            SkinCard {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(warnings, id: \.self) { Text($0).foregroundStyle(Palette.red) }
+                    if let costHint { Text(costHint).foregroundStyle(Palette.red) }
+                    if !preview.skipped.isEmpty {
+                        Text("略過 \(preview.skipped.count) 列，不會匯入：").foregroundStyle(Palette.red)
+                        ForEach(preview.skipped.prefix(20), id: \.self) { Text($0).skinForeground(\.ink) }
+                        if preview.skipped.count > 20 { Text("另有 \(preview.skipped.count - 20) 列略過。").skinForeground(\.sub) }
+                    }
+                }
+                .skinFont(.body(11))
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func importNow() {
+        guard let preview else { return }
+        do {
+            SellCosts.remember(feeRate, for: broker)
+            try store.importBroker(preview, replaceAccount: replace)
+            message = "已匯入 \(preview.holdings.count) 筆。"
+            self.preview = nil; table = nil; drafts = []; skipped = []
+        } catch { message = error.localizedDescription }
+    }
+
+    // MARK: Account linking (not built yet)
+
+    private var linking: some View {
+        SkinSection("帳戶授權同步", footer: "各券商需分別提供 API、帳務查詢權限與憑證。目前沒有已驗證的自動同步帳戶；不會用行情金鑰冒充帳戶授權。") {
+            if let url = URL(string: "https://developer.fugle.tw/docs/trading/brokerage_partner/") { link("富果合作券商與申請說明", url) }
+            SkinDivider(seed: 61)
+            if let url = URL(string: "https://www.fbs.com.tw/TradeAPI/docs/trading/quickstart/") { link("富邦官方 API 說明", url) }
+            SkinDivider(seed: 62)
+            if let url = URL(string: "https://sinotrade.github.io/tutor/accounting/position/") { link("永豐官方帳務 API 說明", url) }
+        }
+    }
+
+    private func link(_ title: String, _ url: URL) -> some View {
+        Link(destination: url) {
+            HStack {
+                Text(title).skinFont(.body(14)).skinForeground(\.ink)
+                Spacer(minLength: 6)
+                Text("›").skinFont(.mono(14)).skinForeground(\.sub).accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+    }
+
     private func describe(_ row: ScreenshotImport.Row) -> String {
         var parts = [row.symbol.isEmpty ? "「\(row.name ?? "")」" : "\(row.symbol) \(listedName(row.symbol))"]
         if let shares = row.shares { parts.append("\(decimal(shares)) 股") }

@@ -80,6 +80,27 @@ import WidgetKit
         reload()
     }
 
+    /// 「清除這支手機的資料」 (登出 or 刪除帳號, CLEAR-ON-SIGNOUT): the widget gets a newcomer's file at once and is
+    /// asked to draw again, so the old streak does not stay on the home screen. Written whatever `locked` says: the
+    /// records were just emptied on purpose, and a newcomer's card is exactly what they now hold.
+    func clear() {
+        defer { reload() }
+        guard let directory else { return }
+        let snapshot = WidgetSnapshot.of(Portfolio(), skinID: skinID(), now: now())
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        do {
+            try data.write(to: directory.appendingPathComponent(WidgetFile.name),
+                           options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch {
+            let ns = error as NSError
+            report(.writeFailed(domain: ns.domain, code: ns.code))
+            return
+        }
+        last = snapshot.unchanged
+        lastLoaded = true
+        writes += 1
+    }
+
     /// On every return to the foreground: `sync`, and the widget is asked to read its file again even when nothing
     /// was written. A timeline drawn before the first unlock after a restart (the file unreadable then) is replaced
     /// as soon as the app is opened; reloads asked for in the foreground do not count against the widget's budget.

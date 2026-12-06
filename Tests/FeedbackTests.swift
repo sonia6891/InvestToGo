@@ -34,13 +34,30 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(Skins.named("sketch").feedback.haptic, .faint)
     }
 
-    /// The coin drop follows the art kind, never the skin id: 3D skins drop a coin with shards, vector skins pop
-    /// their picture with 「+1」 (spec 7.1 投幣動畫, first version).
+    /// The coin drop follows the art and button kinds, never the skin id: 3D skins drop a coin with shards, the paper
+    /// skins sew it into their pocket, the pen skin adds a tally stroke (spec 7.1 投幣動畫).
     func testCoinDropStyleFollowsArtKind() {
         XCTAssertEqual(CoinDropStyle(Skins.named("blackgold")), .coinAndShards)
         XCTAssertEqual(CoinDropStyle(Skins.named("voxel")), .coinAndShards)
-        XCTAssertEqual(CoinDropStyle(Skins.named("stitch")), .popPlusOne)
-        XCTAssertEqual(CoinDropStyle(Skins.named("sketch")), .popPlusOne)
+        XCTAssertEqual(CoinDropStyle(Skins.named("stitch")), .sewIntoPocket)
+        XCTAssertEqual(CoinDropStyle(Skins.named("harvest")), .sewIntoPocket)
+        XCTAssertEqual(CoinDropStyle(Skins.named("sketch")), .tallyStroke)
+        // A flat skin drawn with hexagons or blocks would pop its pocket picture.
+        var flat = Skins.named("blackgold")
+        flat.art.kind = .vector
+        XCTAssertEqual(CoinDropStyle(flat), .popPlusOne)
+    }
+
+    /// The tally gains one stroke per drop, 1…5, and starts again after every fifth.
+    func testTallyStrokesCountToFiveAndStartAgain() {
+        func tally(_ drop: Int) -> [Int] { let t = CoinDropStyle.tally(after: drop); return [t.from, t.to] }
+        XCTAssertEqual(tally(1), [0, 1])
+        XCTAssertEqual(tally(2), [1, 2])
+        XCTAssertEqual(tally(5), [4, 5])
+        XCTAssertEqual(tally(6), [0, 1])
+        XCTAssertEqual(tally(12), [1, 2])
+        // A first value that is not a real drop still draws one stroke.
+        XCTAssertEqual(tally(0), [0, 1])
     }
 
     /// 9:05 on 12 November 2026, Taiwan time.

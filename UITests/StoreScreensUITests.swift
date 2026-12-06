@@ -1,8 +1,10 @@
 import XCTest
 
-/// The two App Store pictures that need real data from the exchanges and the fund companies. Run only by the
-/// `store-screens` step of native-ui.yml (the normal test step skips this class): from a CI runner those sites may be
-/// slow or closed, so a test that gets no data saves what is on screen as `<name>-FAILED.png` and says why.
+/// The App Store pictures a plain launch cannot take: two need real data from the exchanges and the fund companies
+/// (回測, 重疊成分), the others need a tap or a wait (圖鑑, 對戰, 訓練). Run only by the `store-screens` step of
+/// native-ui.yml (the normal test step skips this class): from a CI runner those sites may be slow or closed, and a
+/// screen that never comes up saves what is on screen as `<name>-FAILED.png` and says why.
+/// `marketing/make_screens.py` frames these (and the step's `store-<screen>.png` launches) for the store.
 ///
 /// The pictures go to the folder named by `STORE_SCREENS_DIR` (passed by xcodebuild as `TEST_RUNNER_STORE_SCREENS_DIR`)
 /// and are attached to the test as well.
@@ -74,14 +76,57 @@ final class StoreScreensUITests: XCTestCase {
         save(app, "store-overlap")
     }
 
+    /// 圖鑑卡: 0050's card, a fund the demo pocket holds, so it is the foil one.
+    func testStoreDexCard() {
+        let app = launch("dex", extra: ["--symbol", "0050"])
+        guard element(app, "dex-code").waitForExistence(timeout: 20) else { return fail(app, "store-dex", "the dex card did not open") }
+        sleep(2)
+        save(app, "store-dex")
+    }
+
+    /// 我的圖鑑: the book with the demo state's collected cards.
+    func testStoreDexBook() {
+        let app = launch("dexBook")
+        guard element(app, "dex-book-count").waitForExistence(timeout: 20) else { return fail(app, "store-dexBook", "the dex book did not open") }
+        sleep(2)
+        save(app, "store-dexBook")
+    }
+
+    /// 對戰: the demo battle's replay part-way (cards in the middle of a round), then its result after 略過.
+    func testStoreBattle() {
+        let app = launch("battleReplay", extra: ["--demo-battle", "--demo-nickname"])
+        let skip = element(app, "replay-skip")
+        guard skip.waitForExistence(timeout: 20) else { return fail(app, "store-battle", "the battle replay did not open") }
+        sleep(4)
+        save(app, "store-battle")
+        skip.tap()
+        guard element(app, "replay-result").waitForExistence(timeout: 10) else { return fail(app, "store-battleResult", "no result after 略過") }
+        sleep(1)
+        save(app, "store-battleResult")
+    }
+
+    /// 訓練: 0050's training page with points to spend.
+    func testStoreTraining() {
+        let app = launch("training", extra: ["--symbol", "0050", "--demo-cards", "--demo-training", "20"])
+        guard element(app, "training-levelup").waitForExistence(timeout: 20) else { return fail(app, "store-training", "the training page did not open") }
+        sleep(2)
+        save(app, "store-training")
+    }
+
     // MARK: Helpers
 
     /// `reset` false keeps the records of the launch before (the seeds add nothing to a pocket that is already filled).
-    private func launch(_ screen: String, reset: Bool = true) -> XCUIApplication {
+    /// `extra` adds the screen's own arguments (`--symbol`, the battle demo flags) after the shared ones.
+    private func launch(_ screen: String, reset: Bool = true, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"] + (reset ? ["--reset"] : []) + ["--quiet-toasts", "--skip-onboarding", "--demo-store", "--open", screen]
+        app.launchArguments = ["--ui-testing"] + (reset ? ["--reset"] : []) + ["--quiet-toasts", "--skip-onboarding", "--demo-store", "--open", screen] + extra
         app.launch()
         return app
+    }
+
+    /// Any element with this accessibility identifier (a text, a button or a group alike).
+    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
     /// Scrolls until `element`'s top is about `fraction` of the way down the screen. Slow drags that are held at the

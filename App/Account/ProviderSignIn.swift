@@ -15,6 +15,9 @@ struct AppleCredential {
     /// A one-time code, good for five minutes: deleting the account sends it so Apple's authorisation is revoked.
     let authorizationCode: String?
     let rawNonce: String
+    /// The person's name as they let Apple share it, at the account's first authorization only (Apple sends it once);
+    /// nil afterwards, or when they chose not to share it. Kept on this phone by `AccountStore` (`appleName`).
+    var fullName: String? = nil
 }
 
 /// Sign in with Apple through `ASAuthorizationController`, as one async call. Used to delete the account (a fresh
@@ -33,7 +36,7 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
             helper.continuation = continuation
             helper.nonce = AuthCrypto.randomString(length: 32)
             let request = ASAuthorizationAppleIDProvider().createRequest()
-            request.requestedScopes = [.email]
+            request.requestedScopes = [.fullName, .email]
             request.nonce = AuthCrypto.sha256Hex(helper.nonce)
             let controller = ASAuthorizationController(authorizationRequests: [request])
             controller.delegate = helper
@@ -49,7 +52,15 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
             throw AuthError.refused("Apple 沒有回傳登入憑證")
         }
         let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
-        return AppleCredential(idToken: token, authorizationCode: code, rawNonce: nonce)
+        return AppleCredential(idToken: token, authorizationCode: code, rawNonce: nonce, fullName: name(credential.fullName))
+    }
+
+    /// The name as the phone's language writes it (「王小明」, 「Ming Wang」); nil when Apple gave none or it is blank.
+    static func name(_ components: PersonNameComponents?) -> String? {
+        guard let components else { return nil }
+        let text = PersonNameComponentsFormatter.localizedString(from: components, style: .default, options: [])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
 
     /// An error from the Apple sheet: closing it is `cancelled`, so nothing is said.
@@ -96,6 +107,9 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
                 }
             }
             session.presentationContextProvider = helper
+            // A private browser session: no shared Safari cookies, so the system does not first ask to let the app
+            // use 「supabase.co」 to sign in, and the Google page always starts at its account chooser.
+            session.prefersEphemeralWebBrowserSession = true
             helper.session = session
             if !session.start() { continuation.resume(throwing: AuthError.refused("無法開啟 Google 登入頁")) }
         }

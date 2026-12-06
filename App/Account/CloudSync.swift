@@ -105,6 +105,11 @@ final class SupabaseSyncBackend: SyncBackend {
 final class MemorySyncBackend: SyncBackend {
     private var copy: (version: Int, bytes: Data, at: Date)?
 
+    /// `prefilled`: the account already has this copy in the cloud (version 1), as if another phone had synced it.
+    init(prefilled: SyncPayload? = nil) {
+        if let prefilled, let bytes = try? prefilled.encoded() { copy = (1, bytes, Date()) }
+    }
+
     func fetch(token: String) async throws -> CloudCopy? {
         guard let copy else { return nil }
         return CloudCopy(version: copy.version, payload: try SyncPayload.decode(copy.bytes), updatedAt: copy.at)
@@ -174,8 +179,17 @@ enum FirstSyncStart {
     static let savedKey = "cloudSync.saved"
     private var saved: Saved?
 
+    /// `--cloud-has-data` (with `--ui-testing`): the in-memory cloud starts with another phone's copy (one 006208
+    /// holding), so signing in on a phone with records of its own asks the first-sync question (LOGIN-TESTS).
+    nonisolated static func uiTestCloud(arguments: [String] = ProcessInfo.processInfo.arguments) -> SyncPayload? {
+        guard arguments.contains("--ui-testing"), arguments.contains("--cloud-has-data") else { return nil }
+        var records = Portfolio()
+        records.holdings = [Holding(symbol: "006208", name: "富邦台50", shares: 100, unitCost: 100, broker: "", strategy: .saving)]
+        return SyncPayload.make(records: records, alerts: [], settings: [:])
+    }
+
     init(backend: SyncBackend? = nil, defaults: UserDefaults = .standard) {
-        self.backend = backend ?? (AccountStore.simulatedLaunch() ? MemorySyncBackend() : SupabaseSyncBackend())
+        self.backend = backend ?? (AccountStore.simulatedLaunch() ? MemorySyncBackend(prefilled: CloudSync.uiTestCloud()) : SupabaseSyncBackend())
         self.defaults = defaults
         // A simulated launch starts with an empty in-memory cloud: a state saved by an earlier test run would read as
         // "deleted on another phone" and sign the app out.
@@ -210,6 +224,25 @@ enum FirstSyncStart {
         store.$alerts.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.changed() }.store(in: &observers)
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: DispatchQueue.main).sink { [weak self] _ in self?.changed() }.store(in: &observers)
+        // The offline status promises 「連上網路後會自動同步」: the moment the phone is back online, it does
+        // (SYNC-ONLINE-RETRY).
+        Connectivity.shared.$offline.removeDuplicates().dropFirst().filter { !$0 }
+            .receive(on: DispatchQueue.main).sink { [weak self] _ in self?.cameOnline() }.store(in: &observers)
+    }
+
+    /// The network is back: changes that waited on the phone are sent, and after a round that could not reach the
+    /// cloud it is asked again for another phone's changes.
+    func cameOnline() {
+        guard account.phase == .ready, Self.retriesOnline(status: status, pending: pending) else { return }
+        let check: Bool
+        if case .waiting = status { check = true } else { check = false }
+        Task { await sync(check: check) }
+    }
+
+    /// Whether coming back online starts a sync: something waits (changes not sent yet, or a round that stopped short).
+    nonisolated static func retriesOnline(status: Status, pending: Bool) -> Bool {
+        if case .waiting = status { return true }
+        return pending
     }
 
     private func changed() {
@@ -388,6 +421,12 @@ enum FirstSyncStart {
         // The lobby shows the numbers as they now are, without replaying them (as after a backup import).
         LobbyShownStore().reset()
         baseline = Self.canonical(localPayload(store))
+        // 配息提醒 and 除息提醒 may have come on with the other phone's settings: their reminders are made on this
+        // phone too (GOAL-PERSIST). Nothing is scheduled while a switch is off.
+        let dividends = store.data.dividends
+        Task { await DividendReminders.syncIfEnabled(dividends) }
+        let official = store.official, records = store.data
+        Task { await ExDividendReminders.syncIfEnabled(official: official, portfolio: records) }
     }
 
     // MARK: First sign-in

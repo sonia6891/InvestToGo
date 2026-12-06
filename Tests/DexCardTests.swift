@@ -145,4 +145,12 @@ final class DexCardTests: XCTestCase {
             XCTAssertLessThanOrEqual(DexFoilSheen.phase(t), 1)
         }
     }
+
+    /// 「拿去對戰」 and 「訓練」 sit under a collected card only (contract 2026-12-06 §C.5).
+    func testBattleButtonsShowForCollectedCardsOnly() {
+        let collected: [String: Date] = ["0050": now]
+        XCTAssertTrue(DexBattleButtons.shows(collected: collected, code: "0050"))
+        XCTAssertFalse(DexBattleButtons.shows(collected: collected, code: "0056"))
+        XCTAssertFalse(DexBattleButtons.shows(collected: [:], code: "0050"))
+    }
 }

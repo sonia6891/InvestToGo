@@ -2,10 +2,13 @@ import SwiftUI
 
 /// The middle of the lobby (使用者 2026-12-05: 存股獸站在中間的台子上): the mascot alive on a round, layered pedestal
 /// in a darkened shade of the skin's main colour with a bright rim, slowly turning rays and a soft light behind it and a
-/// few twinkling sparkles around. Decorative; the streak is read from the top bar.
+/// few twinkling sparkles around. Decorative; the streak is read from the top bar. A decoration bought in 金幣商店 sits
+/// behind the pedestal and the mascot (`LobbyDecoration`), so it never covers them.
 struct LobbyStage: View {
     /// The mascot breathes and hops only while the lobby is idle and in front.
     var ambient = false
+    /// The lobby decoration worn from 金幣商店; nil for the bare stage.
+    var decoration: LobbyDecorLook? = nil
     @Environment(\.skin) private var skin
     @Environment(\.motionReduced) private var reduceMotion
 
@@ -50,6 +53,8 @@ struct LobbyStage: View {
                     .frame(width: 340, height: Self.height)
                     .rotationEffect(.degrees(Self.raysAngle(time)))
                     .mask(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 40, endRadius: Self.height / 2))
+                // Behind everything that stands on the stage; it moves with the stage's own clock and rests with it.
+                if let decoration { LobbyDecoration(look: decoration, time: time, still: still) }
                 pedestal.frame(width: 280, height: 70).padding(.bottom, 12)
                 ZStack {
                     ForEach(Self.sparkles.indices, id: \.self) { i in
