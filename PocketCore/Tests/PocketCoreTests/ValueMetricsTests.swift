@@ -33,9 +33,12 @@ final class ValueMetricsTests: XCTestCase {
         XCTAssertEqual(pe.covered, 80, accuracy: 1e-9)
         XCTAssertEqual(pe.count, 2)
         let pb = try XCTUnwrap(value.pb)
-        XCTAssertEqual(pb.value, 90 / (40.0 / 5 + 40.0 / 1 + 10.0 / 0.8), accuracy: 1e-9)
+        // Typed parts: a long mixed-literal sum is too slow for the Linux type checker.
+        let pbWeights: Double = 40.0 / 5.0 + 40.0 / 1.0 + 10.0 / 0.8
+        XCTAssertEqual(pb.value, 90.0 / pbWeights, accuracy: 1e-9)
         let yield = try XCTUnwrap(value.yield)
-        XCTAssertEqual(yield.value, (40.0 * 2 + 40 * 4 + 10 * 0) / 90, accuracy: 1e-9)
+        let yieldSum: Double = 40.0 * 2.0 + 40.0 * 4.0 + 10.0 * 0.0
+        XCTAssertEqual(yield.value, yieldSum / 90.0, accuracy: 1e-9)
         XCTAssertEqual(yield.count, 3)
     }
 
