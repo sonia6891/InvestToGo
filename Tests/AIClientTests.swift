@@ -279,7 +279,10 @@ final class AIClientTests: XCTestCase {
 
     func testTheDividendNoticesAreTheNewestEight() throws {
         XCTAssertNil(AIDividendInput.make(code: "0056", name: "元大高股息", frequency: "季配", list: []))
-        let list = (1...10).map { OfficialDistribution(ex: String(format: "2026-%02d-15", $0), pay: "", amount: $0 == 10 ? nil : 1) }
+        let list: [OfficialDistribution] = (1...10).map { (month: Int) -> OfficialDistribution in
+            let amount: Double? = month == 10 ? nil : 1.0
+            return OfficialDistribution(ex: String(format: "2026-%02d-15", month), pay: "", amount: amount)
+        }
         let input = try XCTUnwrap(AIDividendInput.make(code: "0056", name: "元大高股息", frequency: nil, list: list.shuffled()))
         XCTAssertEqual(input.frequency, "")
         XCTAssertEqual(input.announcements.count, 8)
@@ -304,7 +307,10 @@ final class AIClientTests: XCTestCase {
     }
 
     func testTheConversationStartsWithAQuestion() {
-        let turns = (0..<13).map { AIChatMessage(role: $0.isMultiple(of: 2) ? .user : .assistant, content: "\($0)") }
+        let turns: [AIChatMessage] = (0..<13).map { (i: Int) -> AIChatMessage in
+            let role: AIChatMessage.Role = i.isMultiple(of: 2) ? .user : .assistant
+            return AIChatMessage(role: role, content: "\(i)")
+        }
         let sent = AskPocket.history(turns)
         XCTAssertEqual(sent.first?.role, .user)
         XCTAssertEqual(sent.count, 11, "The last 11, which start with a question")
@@ -334,7 +340,10 @@ final class AIClientTests: XCTestCase {
         XCTAssertLessThanOrEqual(total, AskPocket.conversationLimit)
         XCTAssertEqual(kept.first?.role, .user)
         XCTAssertEqual(kept.last?.content, String(repeating: "問", count: AskPocket.questionLimit))
-        XCTAssertTrue(kept.allSatisfy { $0.content.utf16.count <= ($0.role == .user ? AskPocket.questionLimit : AskPocket.replyLimit) })
+        XCTAssertTrue(kept.allSatisfy { (message: AIChatMessage) -> Bool in
+            let limit: Int = message.role == .user ? AskPocket.questionLimit : AskPocket.replyLimit
+            return message.content.utf16.count <= limit
+        })
         // 6 × 500 + 5 × 1,200 = 9,000: the two oldest questions and answers go, 5,600 are left.
         XCTAssertEqual(kept.count, 7)
         XCTAssertEqual(total, 4 * 500 + 3 * 1_200)

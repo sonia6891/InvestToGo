@@ -49,11 +49,20 @@ enum NicknameRules {
                 result.unicodeScalars.append(lower)
                 continue
             }
-            if (0x20...0x2F).contains(value) || (0x3A...0x40).contains(value) || (0x5B...0x60).contains(value)
-                || (0x7B...0x7E).contains(value) || value == 0xB7 { continue }
+            if dropped(value) { continue }
             result.unicodeScalars.append(scalar)
         }
         return result
+    }
+
+    /// The printable ASCII that is not a letter or a digit, and U+00B7: left out of `key`.
+    private static func dropped(_ value: UInt32) -> Bool {
+        switch value {
+        case 0x20...0x2F, 0x3A...0x40, 0x5B...0x60, 0x7B...0x7E, 0xB7:
+            return true
+        default:
+            return false
+        }
     }
 
     /// Folds first, then checks in this order: a character that may not be used, the length (2–10 code points, as

@@ -36,9 +36,9 @@ private struct StockLookupSearch: View {
     private var fetchable: [String] {
         let keySaved = OfficialHistoryClient.shared.usesFugle
         let codes = Set(store.data.holdings.map(\.symbol)).union(store.data.favorites)
-        return codes.sorted().filter { code in
-            store.data.components?[code] == nil && store.isETF(code) && !store.isBondFund(code)
-                && (keySaved || IssuerDirectory.issuer(forFundName: store.name(for: code)) != nil)
+        return codes.sorted().filter { (code: String) -> Bool in
+            guard store.data.components?[code] == nil, store.isETF(code), !store.isBondFund(code) else { return false }
+            return keySaved || IssuerDirectory.issuer(forFundName: store.name(for: code)) != nil
         }
     }
 

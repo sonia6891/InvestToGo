@@ -307,14 +307,20 @@ struct ReplayTrainingFloat: View {
     var body: some View {
         let motion = SkinMotion.of(skin)
         TimelineView(.animation) { timeline in
-            let p = min(max(motion.clock(timeline.date.timeIntervalSince(float.start)) / LobbyReplayPlan.float, 0), 1)
+            let p: Double = min(max(motion.clock(timeline.date.timeIntervalSince(float.start)) / LobbyReplayPlan.float, 0), 1)
+            // Typed steps, so no modifier argument mixes a ternary, `min` and literals in one expression.
+            let grow: Double = min(p / 0.2, 1)
+            let fadeIn: Double = min(p / 0.15, 1)
+            let fadeOut: Double = p > 0.7 ? (1 - p) / 0.3 : 1
+            let scale: CGFloat = CGFloat(0.8 + 0.2 * grow)
+            let rise: CGFloat = 16 * CGFloat(p)
             Text("+\(float.amount) 訓練點")
                 .skinFont(.mono(12))
                 .foregroundStyle(skin.color(\.sub))
                 .fixedSize()
-                .scaleEffect(CGFloat(0.8 + 0.2 * min(p / 0.2, 1)))
-                .opacity(min(p / 0.15, 1) * (p > 0.7 ? (1 - p) / 0.3 : 1))
-                .position(x: at.x, y: at.y - 16 * CGFloat(p))
+                .scaleEffect(scale)
+                .opacity(fadeIn * fadeOut)
+                .position(x: at.x, y: at.y - rise)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

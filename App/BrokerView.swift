@@ -109,7 +109,7 @@ struct BrokerView: View {
 
     /// A column picked from the file's titles, in the skin's menu row.
     private func column(_ title: String, selection: Binding<Int>, table: CSVTable) -> some View {
-        let current = table.headers.indices.contains(selection.wrappedValue) ? "\(selection.wrappedValue + 1). \(table.headers[selection.wrappedValue])" : "未選擇"
+        let current: String = table.headers.indices.contains(selection.wrappedValue) ? "\(selection.wrappedValue + 1). \(table.headers[selection.wrappedValue])" : "未選擇"
         return SkinFormRow(title) {
             Menu {
                 Button("未選擇") { selection.wrappedValue = -1 }

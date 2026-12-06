@@ -144,11 +144,19 @@ struct SketchLineShape: Shape {
     func path(in rect: CGRect) -> Path {
         guard rect.width > 0 else { return Path() }
         var rng = SeededRandom(seed: seed)
-        let w = min(wobble, max(rect.height / 2, 0.5))
-        let start = CGPoint(x: rect.minX, y: rect.midY + rng.signed() * w)
-        let end = CGPoint(x: rect.maxX, y: rect.midY + rng.signed() * w)
-        let c1 = CGPoint(x: rect.minX + rect.width / 3, y: rect.midY + rng.signed() * w * 1.5)
-        let c2 = CGPoint(x: rect.minX + rect.width * 2 / 3, y: rect.midY + rng.signed() * w * 1.5)
+        let w: CGFloat = min(wobble, max(rect.height / 2, 0.5))
+        // Each coordinate as its own CGFloat (the random draws in the same order): CGPoint arguments holding chains of
+        // CGFloat arithmetic with literals are slow for the type checker.
+        let startY: CGFloat = rect.midY + rng.signed() * w
+        let endY: CGFloat = rect.midY + rng.signed() * w
+        let bow1: CGFloat = rng.signed() * w * 1.5
+        let bow2: CGFloat = rng.signed() * w * 1.5
+        let x1: CGFloat = rect.minX + rect.width / 3
+        let x2: CGFloat = rect.minX + rect.width * 2 / 3
+        let start = CGPoint(x: rect.minX, y: startY)
+        let end = CGPoint(x: rect.maxX, y: endY)
+        let c1 = CGPoint(x: x1, y: rect.midY + bow1)
+        let c2 = CGPoint(x: x2, y: rect.midY + bow2)
         var p = Path()
         p.move(to: start)
         p.addCurve(to: end, control1: c1, control2: c2)

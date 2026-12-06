@@ -512,7 +512,9 @@ import SwiftUI
     private func reverse(_ trade: Trade, in next: inout Portfolio) throws {
         let held = next.holdings
         let same = held.indices.filter { held[$0].symbol == trade.symbol }
-        let target = same.first(where: { held[$0].broker == trade.broker }) ?? (trade.broker.isEmpty && same.count == 1 ? same.first : nil)
+        let sameBroker: Int? = same.first(where: { (i: Int) -> Bool in held[i].broker == trade.broker })
+        let onlyOne: Int? = trade.broker.isEmpty && same.count == 1 ? same.first : nil
+        let target: Int? = sameBroker ?? onlyOne
         switch trade.action {
         case .buy:
             guard let i = target else { throw AppDataError("找不到這筆買進的持有，可能已賣出或刪除；可以只刪除紀錄。") }
@@ -527,14 +529,16 @@ import SwiftUI
             }
         case .sell:
             // Older entries have no result: the shares go back at the holding's average cost, else at the price sold.
-            let basis = trade.realized.map { trade.total - $0 } ?? target.map { held[$0].unitCost * trade.shares } ?? trade.total
+            let basis: Double = trade.realized.map { (realized: Double) -> Double in trade.total - realized }
+                ?? target.map { (i: Int) -> Double in held[i].unitCost * trade.shares }
+                ?? trade.total
             if let i = target {
                 let total = next.holdings[i].cost + max(basis, 0)
                 next.holdings[i].shares += trade.shares
                 next.holdings[i].unitCost = total / next.holdings[i].shares
             } else {
                 let strategy = funds.first(where: { $0.id == trade.symbol })?.strategy ?? .unclassified
-                let unit = trade.shares > 0 ? max(basis, 0) / trade.shares : 0
+                let unit: Double = trade.shares > 0 ? max(basis, 0.0) / trade.shares : 0.0
                 next.holdings.append(Holding(symbol: trade.symbol, name: trade.name.isEmpty ? trade.symbol : trade.name, shares: trade.shares, unitCost: unit, broker: trade.broker, strategy: strategy))
             }
         case .adjust, .remove, .brokerImport:

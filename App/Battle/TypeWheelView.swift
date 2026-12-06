@@ -53,8 +53,13 @@ struct TypeWheelView: View {
 
     /// Node `index`'s centre: the top first, then clockwise.
     static func spot(_ index: Int) -> CGPoint {
-        let angle = (CGFloat(index) * 90 - 90) * .pi / 180
-        return CGPoint(x: side / 2 + radius * cos(angle), y: side / 2 + radius * sin(angle))
+        // Split into typed steps so the type checker does not time out on one long CGFloat expression.
+        let degrees: CGFloat = CGFloat(index) * 90.0 - 90.0
+        let angle: CGFloat = degrees * CGFloat.pi / 180.0
+        let half: CGFloat = side / 2.0
+        let x: CGFloat = half + radius * cos(angle)
+        let y: CGFloat = half + radius * sin(angle)
+        return CGPoint(x: x, y: y)
     }
 
     /// 「市值型剋主題，主題剋高股息，高股息剋債券，債券剋市值型」 for VoiceOver.
@@ -73,19 +78,27 @@ private struct WheelArrows: Shape {
         let head: CGFloat = 9
         var path = Path()
         for index in 0..<4 {
-            let start = (CGFloat(index) * 90 - 90) * .pi / 180 + gap
-            let end = (CGFloat(index) * 90) * .pi / 180 - gap
+            let degrees: CGFloat = CGFloat(index) * 90.0
+            let start: CGFloat = (degrees - 90.0) * CGFloat.pi / 180.0 + gap
+            let end: CGFloat = degrees * CGFloat.pi / 180.0 - gap
             // Increasing angles run clockwise on screen (y grows downwards).
             path.addArc(center: center, radius: radius, startAngle: Angle(radians: Double(start)),
                         endAngle: Angle(radians: Double(end)), clockwise: false)
-            let tip = CGPoint(x: center.x + radius * cos(end), y: center.y + radius * sin(end))
+            let tip: CGPoint = Self.point(from: center, length: radius, angle: end)
             // The direction of travel at the tip: the tangent, a quarter turn on from the radius.
-            let heading = end + .pi / 2
-            path.move(to: CGPoint(x: tip.x - head * cos(heading - 0.5), y: tip.y - head * sin(heading - 0.5)))
+            let heading: CGFloat = end + CGFloat.pi / 2.0
+            path.move(to: Self.point(from: tip, length: -head, angle: heading - 0.5))
             path.addLine(to: tip)
-            path.addLine(to: CGPoint(x: tip.x - head * cos(heading + 0.5), y: tip.y - head * sin(heading + 0.5)))
+            path.addLine(to: Self.point(from: tip, length: -head, angle: heading + 0.5))
         }
         return path
+    }
+
+    /// `origin` moved `length` along `angle`; typed steps keep the type checker fast.
+    nonisolated private static func point(from origin: CGPoint, length: CGFloat, angle: CGFloat) -> CGPoint {
+        let x: CGFloat = origin.x + length * cos(angle)
+        let y: CGFloat = origin.y + length * sin(angle)
+        return CGPoint(x: x, y: y)
     }
 }
 

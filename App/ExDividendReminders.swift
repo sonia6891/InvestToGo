@@ -125,7 +125,13 @@ enum ExDividendReminders {
         let flags = privacy(defaults)
         let head = "\(defaults.bool(forKey: key))|\(flags.showAmount)|\(flags.locked)"
         let list = events(official: official, symbols: symbols(portfolio), recorded: portfolio.dividends, today: DataChecks.day())
-        return ([head] + list.map { "\($0.symbol)@\($0.ex)=\($0.amount.map(decimal) ?? "-")" }).joined(separator: ";")
+        // In typed steps: `+` on an array literal with a map whose interpolation holds `??` is slow to type-check.
+        let entries: [String] = list.map { (event: ExDividendEvent) -> String in
+            let amount: String = event.amount.map(decimal) ?? "-"
+            return "\(event.symbol)@\(event.ex)=\(amount)"
+        }
+        let parts: [String] = [head] + entries
+        return parts.joined(separator: ";")
     }
 
     // MARK: Scheduling

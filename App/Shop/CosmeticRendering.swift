@@ -55,18 +55,28 @@ enum CosmeticMotion {
     /// The aurora frame's colours turn once in this many seconds.
     static let auroraPeriod = 14.0
     static func auroraTurn(_ time: Double) -> Double {
-        let t = time.truncatingRemainder(dividingBy: auroraPeriod)
-        return (t < 0 ? t + auroraPeriod : t) / auroraPeriod * 360
+        let t: Double = time.truncatingRemainder(dividingBy: auroraPeriod)
+        let positive: Double = t < 0 ? t + auroraPeriod : t
+        return positive / auroraPeriod * 360.0
     }
 
     /// The bunting's gentle sway, in degrees.
     static func sway(_ time: Double, still: Bool) -> Double { still ? 0 : 1.6 * sin(time * 0.9) }
 
     /// The meadow's breeze: how tall the grass stands (about 1).
-    static func breeze(_ time: Double, still: Bool) -> CGFloat { still ? 1 : 1 + 0.03 * CGFloat(sin(time * 1.3)) }
+    static func breeze(_ time: Double, still: Bool) -> CGFloat {
+        if still { return 1 }
+        let wave: CGFloat = CGFloat(sin(time * 1.3))
+        return 1.0 + 0.03 * wave
+    }
 
     /// How strong the rainbow is: faint, breathing slowly.
-    static func rainbowGlow(_ time: Double, still: Bool) -> Double { still ? 0.3 : 0.27 + 0.05 * sin(time * 2 * .pi / 8) }
+    static func rainbowGlow(_ time: Double, still: Bool) -> Double {
+        if still { return 0.3 }
+        let phase: Double = time * 2.0 * Double.pi / 8.0
+        let wave: Double = sin(phase)
+        return 0.27 + 0.05 * wave
+    }
 
     /// Where each meteor starts, from the middle of the stage, inside the band the lobby's side columns leave free.
     static let meteorStarts: [CGPoint] = [CGPoint(x: 96, y: -140), CGPoint(x: 28, y: -150), CGPoint(x: 112, y: -98)]
@@ -93,8 +103,11 @@ enum CosmeticMotion {
             guard local < meteorFlight else { return (start.x, start.y, 0) }
             progress = local / meteorFlight
         }
-        return (start.x + meteorTravel.width * CGFloat(progress), start.y + meteorTravel.height * CGFloat(progress),
-                0.85 * sin(progress * .pi))
+        let along: CGFloat = CGFloat(progress)
+        let x: CGFloat = start.x + meteorTravel.width * along
+        let y: CGFloat = start.y + meteorTravel.height * along
+        let opacity: Double = 0.85 * sin(progress * Double.pi)
+        return (x, y, opacity)
     }
 }
 
@@ -280,7 +293,7 @@ struct LobbyDecoration: View {
     private var rainbow: some View {
         ZStack {
             ForEach(Array(CosmeticPalette.rainbow.enumerated()), id: \.offset) { index, hex in
-                let radius = 128 - CGFloat(index) * 9
+                let radius: CGFloat = 128 - CGFloat(index) * 9
                 Circle().trim(from: 0.5, to: 1)
                     .stroke(Color(rgb: hex), style: StrokeStyle(lineWidth: 9, lineCap: .butt))
                     .frame(width: radius * 2, height: radius * 2)
@@ -327,8 +340,11 @@ enum CosmeticGeometry {
         var path = Path()
         let c = CGPoint(x: rect.midX, y: rect.midY), r = min(rect.width, rect.height) / 2, pinch = r * 0.22
         for i in 0..<8 {
-            let angle = Double(i) * .pi / 4 - .pi / 2, radius = i % 2 == 0 ? r : pinch
-            let point = CGPoint(x: c.x + radius * CGFloat(cos(angle)), y: c.y + radius * CGFloat(sin(angle)))
+            let step: Double = Double(i) * Double.pi / 4.0
+            let angle: Double = step - Double.pi / 2.0
+            let radius: CGFloat = i % 2 == 0 ? r : pinch
+            let dx: CGFloat = radius * CGFloat(cos(angle)), dy: CGFloat = radius * CGFloat(sin(angle))
+            let point = CGPoint(x: c.x + dx, y: c.y + dy)
             if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
         }
         path.closeSubpath()
@@ -337,7 +353,10 @@ enum CosmeticGeometry {
 
     /// The point `t` (0…1) along a string hung across the top of `rect`, sagging `sag` in the middle.
     static func sagPoint(in rect: CGRect, t: CGFloat, sag: CGFloat) -> CGPoint {
-        CGPoint(x: rect.minX + rect.width * t, y: rect.minY + 2 + 4 * t * (1 - t) * sag)
+        let x: CGFloat = rect.minX + rect.width * t
+        let drop: CGFloat = 4.0 * t * (1.0 - t) * sag
+        let y: CGFloat = rect.minY + 2.0 + drop
+        return CGPoint(x: x, y: y)
     }
 }
 
@@ -377,7 +396,9 @@ struct CheckerPattern: Shape {
             let edgeRow = row < depth || row >= rows - depth
             for column in 0..<columns where (row + column) % 2 == 0 {
                 guard edgeRow || column < depth || column >= columns - depth else { continue }
-                path.addRect(CGRect(x: rect.minX + CGFloat(column) * cell, y: rect.minY + CGFloat(row) * cell, width: cell, height: cell))
+                let x: CGFloat = rect.minX + CGFloat(column) * cell
+                let y: CGFloat = rect.minY + CGFloat(row) * cell
+                path.addRect(CGRect(x: x, y: y, width: cell, height: cell))
             }
         }
         return path
@@ -395,12 +416,18 @@ struct VineLeaves: Shape {
         guard r.width > 0, r.height > 0 else { return path }
         let spots: [CGFloat] = [0.22, 0.5, 0.78]
         for (i, f) in spots.enumerated() {
-            let tilt = i % 2 == 0 ? 0.45 : -0.45
+            let tilt: Double = i % 2 == 0 ? 0.45 : -0.45
+            let across: CGFloat = r.width * f, down: CGFloat = r.height * f
+            let top = CGPoint(x: r.minX + across, y: r.minY)
+            let right = CGPoint(x: r.maxX, y: r.minY + down)
+            let bottom = CGPoint(x: r.maxX - across, y: r.maxY)
+            let left = CGPoint(x: r.minX, y: r.maxY - down)
+            let quarter: Double = Double.pi / 2.0
             let points: [(CGPoint, Double)] = [
-                (CGPoint(x: r.minX + r.width * f, y: r.minY), tilt),
-                (CGPoint(x: r.maxX, y: r.minY + r.height * f), Double.pi / 2 + tilt),
-                (CGPoint(x: r.maxX - r.width * f, y: r.maxY), Double.pi + tilt),
-                (CGPoint(x: r.minX, y: r.maxY - r.height * f), -Double.pi / 2 + tilt),
+                (top, tilt),
+                (right, quarter + tilt),
+                (bottom, Double.pi + tilt),
+                (left, -quarter + tilt),
             ]
             for (point, angle) in points {
                 if berries {
@@ -427,8 +454,13 @@ struct PlaidBands: Shape {
         let length = vertical ? rect.width : rect.height
         var at = phase
         while at < length {
-            path.addRect(vertical ? CGRect(x: rect.minX + at, y: rect.minY, width: width, height: rect.height)
-                                  : CGRect(x: rect.minX, y: rect.minY + at, width: rect.width, height: width))
+            let band: CGRect
+            if vertical {
+                band = CGRect(x: rect.minX + at, y: rect.minY, width: width, height: rect.height)
+            } else {
+                band = CGRect(x: rect.minX, y: rect.minY + at, width: rect.width, height: width)
+            }
+            path.addRect(band)
             at += spacing
         }
         return path
@@ -447,9 +479,13 @@ struct StarField: Shape {
         var path = Path()
         var random = SeededRandom(seed: seed)
         for _ in 0..<max(0, count) {
-            let x = rect.minX + (random.signed() + 1) / 2 * rect.width
-            let y = rect.minY + (random.signed() + 1) / 2 * rect.height
-            let radius = small + (random.signed() + 1) / 2 * (large - small)
+            // Each draw is 0…1; the order (x, y, radius) keeps the seeded sky the same.
+            let u: CGFloat = (random.signed() + 1.0) / 2.0
+            let v: CGFloat = (random.signed() + 1.0) / 2.0
+            let w: CGFloat = (random.signed() + 1.0) / 2.0
+            let x: CGFloat = rect.minX + u * rect.width
+            let y: CGFloat = rect.minY + v * rect.height
+            let radius: CGFloat = small + w * (large - small)
             let box = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
             if sparkles { path.addPath(CosmeticGeometry.sparkle(in: box)) } else { path.addEllipse(in: box) }
         }
@@ -485,10 +521,13 @@ struct SunburstRays: Shape {
         let centre = CGPoint(x: rect.midX, y: rect.midY), reach = max(rect.width, rect.height)
         let half = Double.pi / Double(count) / 2
         for i in 0..<count {
-            let angle = Double(i) / Double(count) * 2 * .pi
+            let angle: Double = Double(i) / Double(count) * 2.0 * Double.pi
+            let from: Double = angle - half, to: Double = angle + half
+            let fromX: CGFloat = centre.x + reach * CGFloat(cos(from)), fromY: CGFloat = centre.y + reach * CGFloat(sin(from))
+            let toX: CGFloat = centre.x + reach * CGFloat(cos(to)), toY: CGFloat = centre.y + reach * CGFloat(sin(to))
             path.move(to: centre)
-            path.addLine(to: CGPoint(x: centre.x + reach * CGFloat(cos(angle - half)), y: centre.y + reach * CGFloat(sin(angle - half))))
-            path.addLine(to: CGPoint(x: centre.x + reach * CGFloat(cos(angle + half)), y: centre.y + reach * CGFloat(sin(angle + half))))
+            path.addLine(to: CGPoint(x: fromX, y: fromY))
+            path.addLine(to: CGPoint(x: toX, y: toY))
             path.closeSubpath()
         }
         return path
@@ -501,8 +540,10 @@ struct BuntingString: Shape {
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY + 2))
-        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + 2), control: CGPoint(x: rect.midX, y: rect.minY + 2 + sag * 2))
+        let top: CGFloat = rect.minY + 2.0
+        let dip: CGFloat = top + sag * 2.0
+        path.move(to: CGPoint(x: rect.minX, y: top))
+        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: top), control: CGPoint(x: rect.midX, y: dip))
         return path
     }
 }
@@ -519,8 +560,10 @@ struct BuntingFlags: Shape {
         guard count > 0, every > 0, first >= 0 else { return path }
         let width = rect.width / CGFloat(count)
         for i in stride(from: first, to: count, by: every) {
-            let top = CosmeticGeometry.sagPoint(in: rect, t: (CGFloat(i) + 0.5) / CGFloat(count), sag: sag)
-            let drop = max(0, min(rect.maxY - top.y, width * 0.95))
+            let t: CGFloat = (CGFloat(i) + 0.5) / CGFloat(count)
+            let top = CosmeticGeometry.sagPoint(in: rect, t: t, sag: sag)
+            let room: CGFloat = rect.maxY - top.y, longest: CGFloat = width * 0.95
+            let drop: CGFloat = max(0, min(room, longest))
             path.move(to: CGPoint(x: top.x - width * 0.36, y: top.y))
             path.addLine(to: CGPoint(x: top.x + width * 0.36, y: top.y))
             path.addLine(to: CGPoint(x: top.x, y: top.y + drop))
@@ -539,10 +582,12 @@ struct MeadowGrass: Shape {
         let blades: [(x: CGFloat, height: CGFloat)] = [(64, 14), (76, 20), (88, 12), (102, 22), (112, 15)]
         for blade in blades {
             for side: CGFloat in [-1, 1] {
-                let x = rect.midX + blade.x * side
+                let x: CGFloat = rect.midX + blade.x * side
+                let tipX: CGFloat = x + 2.0 * side, tipY: CGFloat = base - blade.height - 8.0
+                let bend: CGFloat = base - blade.height / 2.0
                 path.move(to: CGPoint(x: x - 3, y: base))
-                path.addQuadCurve(to: CGPoint(x: x + 2 * side, y: base - blade.height - 8), control: CGPoint(x: x - 1, y: base - blade.height / 2))
-                path.addQuadCurve(to: CGPoint(x: x + 3, y: base), control: CGPoint(x: x + 2, y: base - blade.height / 2))
+                path.addQuadCurve(to: CGPoint(x: tipX, y: tipY), control: CGPoint(x: x - 1, y: bend))
+                path.addQuadCurve(to: CGPoint(x: x + 3, y: base), control: CGPoint(x: x + 2, y: bend))
                 path.closeSubpath()
             }
         }
@@ -565,15 +610,17 @@ struct MeadowFlowers: Shape {
         let flowers: [(x: CGFloat, height: CGFloat)] = [(96, 30), (114, 22)]
         for flower in flowers {
             for side: CGFloat in [-1, 1] {
-                let x = rect.midX + flower.x * side, top = base - flower.height
+                let x: CGFloat = rect.midX + flower.x * side, top: CGFloat = base - flower.height
                 switch part {
                 case .stems:
+                    let bendX: CGFloat = x + 4.0 * side, bendY: CGFloat = (base + top) / 2.0
                     path.move(to: CGPoint(x: x, y: base))
-                    path.addQuadCurve(to: CGPoint(x: x, y: top), control: CGPoint(x: x + 4 * side, y: (base + top) / 2))
+                    path.addQuadCurve(to: CGPoint(x: x, y: top), control: CGPoint(x: bendX, y: bendY))
                 case .petals:
                     for k in 0..<5 {
-                        let angle = Double(k) / 5 * 2 * .pi - .pi / 2
-                        let px = x + 4 * CGFloat(cos(angle)), py = top + 4 * CGFloat(sin(angle))
+                        let turn: Double = Double(k) / 5.0 * 2.0 * Double.pi
+                        let angle: Double = turn - Double.pi / 2.0
+                        let px: CGFloat = x + 4.0 * CGFloat(cos(angle)), py: CGFloat = top + 4.0 * CGFloat(sin(angle))
                         path.addEllipse(in: CGRect(x: px - 3, y: py - 3, width: 6, height: 6))
                     }
                 case .centres:

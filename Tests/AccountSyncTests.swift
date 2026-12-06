@@ -210,7 +210,8 @@ final class AccountSyncTests: XCTestCase {
         let account = AccountStore(vault: MemorySessionVault(nil), defaults: suite(), simulated: true)
         account.skipSignIn()
         // The unit-test host passes no `--ui-testing`: skipping works only once the fallback is switched on.
-        XCTAssertEqual(account.phase, AccountStore.skipSignInEnabled ? .ready : .signedOut)
+        let expected: AccountStore.Phase = AccountStore.skipSignInEnabled ? .ready : .signedOut
+        XCTAssertEqual(account.phase, expected)
     }
 
     /// Coming back online syncs only when something waits: changes not sent, or a round that stopped short.

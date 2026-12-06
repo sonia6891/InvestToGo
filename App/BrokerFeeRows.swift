@@ -70,6 +70,7 @@ struct BrokerFeeRows: View {
     }
     /// 10 → "10", 2.8 → "2.8": no grouping, no trailing zeros.
     static func plain(_ value: Double) -> String {
-        value == value.rounded() && abs(value) < 1e12 ? String(Int(value)) : String(value)
+        let whole: Bool = value == value.rounded() && abs(value) < 1e12
+        return whole ? String(Int(value)) : String(value)
     }
 }

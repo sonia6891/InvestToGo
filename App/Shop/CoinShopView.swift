@@ -314,6 +314,13 @@ struct CoinShopFramePreview: View {
     @State private var height: CGFloat = 0
     static let width: CGFloat = 300
     static let scale: CGFloat = 0.72
+    static let scaledWidth: CGFloat = width * scale
+    /// The scaled card's height, once it has been measured.
+    private var scaledHeight: CGFloat? {
+        guard height > 0 else { return nil }
+        let scaled: CGFloat = height * Self.scale
+        return scaled
+    }
 
     var body: some View {
         if let code = CoinShop.previewCard(game) {
@@ -333,13 +340,14 @@ struct CoinShopFramePreview: View {
     @ViewBuilder private func card(_ code: String) -> some View {
         if let ranking {
             let fund = store.dexFund(code)
+            let held: Bool = store.data.holdings.contains { $0.symbol == fund.id }
             DexCard(fund: fund, facts: ranking.facts, among: ranking.funds, art: 140,
-                    held: store.data.holdings.contains { $0.symbol == fund.id }, cosmeticFrame: look)
+                    held: held, cosmeticFrame: look)
                 .frame(width: Self.width)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
                 .scaleEffect(Self.scale, anchor: .top)
-                .frame(width: Self.width * Self.scale, height: height > 0 ? height * Self.scale : nil, alignment: .top)
+                .frame(width: Self.scaledWidth, height: scaledHeight, alignment: .top)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("試穿的卡片：\(fund.id)")
         } else {

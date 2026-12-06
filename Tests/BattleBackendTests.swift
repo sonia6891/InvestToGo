@@ -130,7 +130,8 @@ final class BattleBackendTests: XCTestCase {
              "created_at":"2026-12-06T04:00:00Z","expires_at":"2026-12-13T04:00:00Z","accepted_at":null}
             """
         }
-        let text = #"{"ok":true,"battles":["# + item("one") + "," + item("later", series: "dragon") + "," + item("two") + "]}"
+        let items: [String] = [item("one"), item("later", series: "dragon"), item("two")]
+        let text: String = #"{"ok":true,"battles":["# + items.joined(separator: ",") + "]}"
         let list = try SupabaseBattleBackend.decode(BattleListReply.self, Data(text.utf8))
         XCTAssertEqual(list.battles.map(\.id), ["one", "two"], "A battle this build can not read is left out, not the list")
     }

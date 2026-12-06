@@ -255,7 +255,11 @@ enum AIDemoAnswers {
             return #"{"kind":"narrative","output":{"title":"\#(mark)穩穩前進的一個月","story":"這個月你按時定期定額，也記下了配息，存股獸都幫你記下來了！"},\#(usage)}"#
         case "usage":
             // Nothing asked yet this month: each screen opens at 0 and its answer makes it 1.
-            let kinds = AIKind.allCases.map { #""\#($0.rawValue)":{"used":0,"cap":\#(caps[$0] ?? 20)}"# }.joined(separator: ",")
+            let entries: [String] = AIKind.allCases.map { (each: AIKind) -> String in
+                let eachCap: Int = caps[each] ?? 20
+                return #""\#(each.rawValue)":{"used":0,"cap":\#(eachCap)}"#
+            }
+            let kinds: String = entries.joined(separator: ",")
             return #"{"kind":"usage","usage":{"month":"2026-12","kinds":{\#(kinds)}}}"#
         default:
             return nil

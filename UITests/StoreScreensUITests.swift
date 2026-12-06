@@ -119,7 +119,11 @@ final class StoreScreensUITests: XCTestCase {
     /// `extra` adds the screen's own arguments (`--symbol`, the battle demo flags) after the shared ones.
     private func launch(_ screen: String, reset: Bool = true, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"] + (reset ? ["--reset"] : []) + ["--quiet-toasts", "--skip-onboarding", "--demo-store", "--open", screen] + extra
+        var arguments: [String] = ["--ui-testing"]
+        if reset { arguments.append("--reset") }
+        arguments += ["--quiet-toasts", "--skip-onboarding", "--demo-store", "--open", screen]
+        arguments += extra
+        app.launchArguments = arguments
         app.launch()
         return app
     }

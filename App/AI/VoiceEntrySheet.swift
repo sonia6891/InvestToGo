@@ -68,7 +68,8 @@ struct VoiceDraft: Equatable {
         } else {
             return nil
         }
-        return total >= 1 && total < 1e12 ? Int(total) : nil
+        guard total >= 1 && total < 1e12 else { return nil }
+        return Int(total)
     }
 
     /// The buy as 記一筆 saves it.
@@ -80,9 +81,9 @@ struct VoiceDraft: Equatable {
     /// per-share amount it also keeps them, and the gap to what was received as the deduction, as the 配息 form does.
     /// A payment date still ahead is filed as announced (投信公告), otherwise as received (證券帳務).
     func dividend(now: Date) -> Dividend? {
-        let count = Self.number(shares).flatMap { $0 > 0 && $0 < 1e10 ? $0 : nil }
-        let unit = Self.number(price).flatMap { $0 > 0 && $0 < 1e6 ? $0 : nil }
-        let said = Self.number(amount).flatMap { $0 > 0 && $0 < 1e12 ? $0 : nil }
+        let count: Double? = Self.number(shares).flatMap { (v: Double) -> Double? in v > 0 && v < 1e10 ? v : nil }
+        let unit: Double? = Self.number(price).flatMap { (v: Double) -> Double? in v > 0 && v < 1e6 ? v : nil }
+        let said: Double? = Self.number(amount).flatMap { (v: Double) -> Double? in v > 0 && v < 1e12 ? v : nil }
         var gross: Double?
         if let count, let unit { gross = (count * unit).rounded() }
         guard let received = said ?? gross, received > 0 else { return nil }
@@ -120,7 +121,8 @@ struct VoiceDraft: Equatable {
     }
 
     static func plain(_ value: Double) -> String {
-        value == value.rounded() && abs(value) < 1e15 ? String(Int64(value)) : String(value)
+        let whole: Bool = value == value.rounded() && abs(value) < 1e15
+        return whole ? String(Int64(value)) : String(value)
     }
 }
 

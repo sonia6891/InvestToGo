@@ -92,7 +92,11 @@ enum BattleServiceError: Error, Equatable {
         for battle in battles where battle.status == .done {
             if let record = battle.record() { keep(record, store: store) }
         }
-        waiting = battles.filter { $0.status == .waiting && $0.side == .a }.sorted { $0.createdAt > $1.createdAt }
+        // In typed steps: filter and sort chained as shorthand closures are slow to type-check.
+        let open: [ServerBattle] = battles.filter { (battle: ServerBattle) -> Bool in
+            battle.status == .waiting && battle.side == .a
+        }
+        waiting = open.sorted { (x: ServerBattle, y: ServerBattle) -> Bool in x.createdAt > y.createdAt }
     }
 
     /// The lobby's refresh: only when signed in and at least five minutes after the last try; failures stay quiet

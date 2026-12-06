@@ -8,9 +8,10 @@ struct AchievementGroup: Identifiable {
     var id: String { title }
 
     static func of(_ wall: [Achievement]) -> [AchievementGroup] {
-        let battle = Set(Achievements.battleIDs)
-        let dex = Set(["dexCollector"] + DexSeries.allCases.map { Achievements.seriesId($0) })
-        let groups = [
+        let battle: Set<String> = Set(Achievements.battleIDs)
+        let seriesIDs: [String] = DexSeries.allCases.map { (series: DexSeries) -> String in Achievements.seriesId(series) }
+        let dex: Set<String> = Set(["dexCollector"] + seriesIDs)
+        let groups: [AchievementGroup] = [
             AchievementGroup(title: "存股習慣", items: wall.filter { !battle.contains($0.id) && !dex.contains($0.id) }),
             AchievementGroup(title: "圖鑑", items: wall.filter { dex.contains($0.id) }),
             AchievementGroup(title: "對戰", items: wall.filter { battle.contains($0.id) }),

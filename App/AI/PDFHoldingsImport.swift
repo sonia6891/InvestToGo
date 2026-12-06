@@ -48,7 +48,8 @@ enum TDCCStatement {
             guard let code = current else { continue }
             // Figures after the code, or the whole line when it names no code (a ledger row or a labelled line). A
             // later balance of the same code replaces an earlier one: a ledger's last row is the balance now.
-            let rest = Array(words[(found.map { $0.index + 1 } ?? 0)...])
+            let start: Int = found.map { (hit: Found) -> Int in hit.index + 1 } ?? 0
+            let rest: [String] = Array(words[start...])
             let dated = rest.first.map(isDate) == true
             if let value = balance(in: rest, header: header, named: found != nil, dated: dated) {
                 shares[code] = value
@@ -68,7 +69,7 @@ enum TDCCStatement {
         for j in words.indices.dropLast() {
             let title = words[j]
             guard balanceTitles.contains(title) || lotTitles.contains(title), let figure = amount(words[j + 1]) else { continue }
-            return whole(figure.number * (lotTitles.contains(title) || figure.lots ? 1000 : 1))
+            return heldShares(figure, lots: lotTitles.contains(title))
         }
         guard named || dated else { return nil }
         let figures = words.compactMap(amount)
@@ -80,24 +81,33 @@ enum TDCCStatement {
                 // Figures line up with the titles; a row with a blank cell still has its balance last when the balance
                 // is the last column.
                 if figures.count == numeric.count {
-                    return whole(figures[at].number * (lots || figures[at].lots ? 1000 : 1))
+                    return heldShares(figures[at], lots: lots)
                 }
                 if at == numeric.count - 1, named || figures.count >= 2, let last = figures.last {
-                    return whole(last.number * (lots || last.lots ? 1000 : 1))
+                    return heldShares(last, lots: lots)
                 }
                 return nil
             }
         }
         guard named else { return nil }
         let marked = figures.filter { $0.unit }
-        if marked.count == 1 { return whole(marked[0].number * (marked[0].lots ? 1000 : 1)) }
-        if figures.count == 1 { return whole(figures[0].number * (figures[0].lots ? 1000 : 1)) }
+        if marked.count == 1 { return heldShares(marked[0], lots: false) }
+        if figures.count == 1 { return heldShares(figures[0], lots: false) }
         return nil
+    }
+
+    /// The shares a figure stands for: counted in 張 (1,000 shares) when its column or its own unit says so. Typed
+    /// step by step: the ternary on literals inside the product was slow for the type checker at each call.
+    private static func heldShares(_ figure: Figure, lots: Bool) -> Double? {
+        let factor: Double = lots || figure.lots ? 1000 : 1
+        let product: Double = figure.number * factor
+        return whole(product)
     }
 
     /// A share count is a whole number; anything else (a price) is not a balance.
     private static func whole(_ value: Double) -> Double? {
-        value.isFinite && value >= 0 && value == value.rounded() && value < 1e10 ? value : nil
+        let integral: Bool = value.isFinite && value >= 0 && value == value.rounded() && value < 1e10
+        return integral ? value : nil
     }
 
     /// A row of titles: two or more known titles and no figures. Words that are no known title are text columns.
@@ -133,10 +143,10 @@ enum TDCCStatement {
 
     /// A code missing from the ETF list beside a name: a holding this import does not take.
     private static func unlisted(_ words: [String]) -> Bool {
-        words.indices.contains { i in
-            DataChecks.code(words[i].uppercased()) && [i - 1, i + 1].contains { j in
-                words.indices.contains(j) && ideographs(words[j]) >= 2
-            }
+        words.indices.contains { (i: Int) -> Bool in
+            guard DataChecks.code(words[i].uppercased()) else { return false }
+            let beside: [Int] = [i - 1, i + 1]
+            return beside.contains { (j: Int) -> Bool in words.indices.contains(j) && ideographs(words[j]) >= 2 }
         }
     }
 
@@ -160,11 +170,19 @@ enum TDCCStatement {
 
     private static func ideographs(_ text: String) -> Int { text.unicodeScalars.filter { $0.properties.isIdeographic }.count }
 
+    /// Every title, longest first, as one regular-expression alternation. Built in typed steps: as one chain inside a
+    /// `+` concatenation in the array literal below it is slow for the type checker.
+    private static let titleAlternation: String = {
+        let titles: Set<String> = balanceTitles.union(lotTitles).union(figureTitles)
+        let longestFirst: [String] = titles.sorted { (a: String, b: String) -> Bool in a.count > b.count }
+        return longestFirst.joined(separator: "|")
+    }()
+
     private static let rewrites: [(String, String)] = [
         (#"[(（]([0-9]{4,6}[A-Z]?)[)）]"#, " $1 "),                                      // 元大台灣50(0050)
         (#"(?<![0-9,.])([0-9]{4,6}[A-Z]?)(?=\p{Han})(?![股張])(?!元(?!大))"#, "$1 "),     // 0050元大台灣50
         (#"(?<=\p{Han})(?=[0-9]{4,6}[A-Z]?(?![0-9,.]))"#, " "),                           // 元大台灣50 written before its code
-        ("(" + balanceTitles.union(lotTitles).union(figureTitles).sorted { $0.count > $1.count }.joined(separator: "|") + ")(?=[0-9])", "$1 "),  // 餘額1,000
+        ("(" + titleAlternation + ")(?=[0-9])", "$1 "),                                     // 餘額1,000
     ]
 
     /// The words of a line: full-width digits, letters and punctuation made plain, colons made spaces, codes split
@@ -259,16 +277,19 @@ enum PDFHoldings {
         var kept: [Substring] = []
         var total = 0
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let extra = line.utf16.count + (kept.isEmpty ? 0 : 1)
+            let extra: Int = line.utf16.count + (kept.isEmpty ? 0 : 1)
             if total + extra > textLimit { break }
             kept.append(line)
             total += extra
         }
-        let sent = kept.isEmpty ? AIText.prefix(text, utf16: textLimit) : kept.joined(separator: "\n")
+        let sent: String = kept.isEmpty ? AIText.prefix(text, utf16: textLimit) : kept.joined(separator: "\n")
         return (sent, true)
     }
 
     static func plain(_ value: Double) -> String {
-        value == value.rounded() && abs(value) < 1e15 ? String(Int64(value)) : String(value)
+        // Not one ternary: String's many initializers on both sides of it are slow for the type checker.
+        let integral: Bool = value == value.rounded() && abs(value) < 1e15
+        if integral { return String(Int64(value)) }
+        return String(value)
     }
 }

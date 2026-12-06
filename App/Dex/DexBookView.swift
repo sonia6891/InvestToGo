@@ -32,9 +32,11 @@ enum DexBook {
         let listed = Dictionary(funds.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return DexSeries.allCases.map { series -> DexBookShelf in
             let codes = DexSeries.members(series, funds: funds, collected: collected).sorted()
-            let slots = codes.enumerated().map { index, code in
-                DexBookSlot(fund: listed[code] ?? fund(code), number: index + 1,
-                            collected: collected[code] != nil, delisted: listed[code] == nil)
+            let slots: [DexBookSlot] = codes.enumerated().map { (entry: (offset: Int, element: String)) -> DexBookSlot in
+                let code: String = entry.element
+                let known: Fund? = listed[code]
+                return DexBookSlot(fund: known ?? fund(code), number: entry.offset + 1,
+                                   collected: collected[code] != nil, delisted: known == nil)
             }
             return DexBookShelf(series: series, slots: slots)
         }
@@ -99,13 +101,14 @@ struct DexBookView: View {
     }
 
     private func header(got: Int, total: Int) -> some View {
-        HStack(alignment: .top, spacing: 8) {
+        let share: Double = total > 0 ? Double(got) / Double(total) : 0.0
+        return HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("DEX×\(String(format: "%03d", got))").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
                 Text("ETF 圖鑑").skinFont(.title(34)).skinForeground(\.ink)
                 Text("已收集 \(got) / \(total)").skinFont(.mono(12)).skinForeground(\.sub)
                     .accessibilityIdentifier("dex-book-count")
-                SkinBar(value: total > 0 ? Double(got) / Double(total) : 0, height: 8, label: "收集進度")
+                SkinBar(value: share, height: 8, label: "收集進度")
                     .frame(width: 180)
                     .accessibilityHidden(true)
             }

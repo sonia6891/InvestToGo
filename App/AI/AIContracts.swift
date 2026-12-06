@@ -145,34 +145,55 @@ struct AIPocketContext: Codable, Equatable {
         }
         let valueTotal = groups.reduce(0.0) { $0 + $1.value }
         let byValue = !groups.isEmpty && groups.allSatisfy { $0.priced } && valueTotal > 0
-        let total = byValue ? valueTotal : groups.reduce(0.0) { $0 + $1.cost }
+        // Spelled out with types: a ternary around a generic reduce, or ternaries and arithmetic inside the Fund
+        // initializer, are slow for the type checker.
+        let costTotal: Double = groups.reduce(0.0) { (sum: Double, group: Group) -> Double in sum + group.cost }
+        let total: Double = byValue ? valueTotal : costTotal
         var funds: [Fund] = groups.map { group -> Fund in
-            let part: Double = total > 0 ? (byValue ? group.value : group.cost) / total : 0
+            let held: Double = byValue ? group.value : group.cost
+            let part: Double = total > 0 ? held / total : 0
+            let cost: Double? = amounts ? group.cost.rounded() : nil
+            let marketValue: Double? = amounts && group.priced ? group.value.rounded() : nil
+            let weight: Double = (part * 1000).rounded() / 1000
             return Fund(code: group.code, name: group.name, series: group.series, shares: group.shares,
-                        cost: amounts ? group.cost.rounded() : nil,
-                        value: amounts && group.priced ? group.value.rounded() : nil,
-                        weight: (part * 1000).rounded() / 1000)
+                        cost: cost, value: marketValue, weight: weight)
         }
         funds.sort { $0.weight == $1.weight ? $0.code < $1.code : $0.weight > $1.weight }
 
         var slices: [String: Double] = [:]
         for fund in funds { slices[fund.series, default: 0] += fund.weight }
-        let series = slices.map { Slice(series: $0.key, weight: ($0.value * 1000).rounded() / 1000) }
-            .sorted { $0.weight == $1.weight ? $0.series < $1.series : $0.weight > $1.weight }
+        // Spelled out with types: as one chained closure this is too slow for Xcode's type checker.
+        let unsorted: [Slice] = slices.map { entry -> Slice in
+            let weight: Double = (entry.value * 1000).rounded() / 1000
+            return Slice(series: entry.key, weight: weight)
+        }
+        let series: [Slice] = unsorted.sorted { (a: Slice, b: Slice) -> Bool in
+            if a.weight == b.weight { return a.series < b.series }
+            return a.weight > b.weight
+        }
 
         let yearAgo = GameRules.taipei.date(byAdding: .year, value: -1, to: now) ?? now
         let paid = dividends.filter { $0.status == .paid && $0.date > yearAgo && $0.date <= now }
         var months: [String: Double] = [:]
         for dividend in paid { months[YearMonth(dividend.date).key, default: 0] += dividend.amount }
         let paidTotal = paid.reduce(0.0) { $0 + $1.amount }
+        // Built before the initializer: a ternary around a map whose closure has `??` is slow for the type checker.
+        var byMonth: [Month] = []
+        if amounts {
+            byMonth = months.keys.sorted().map { (key: String) -> Month in
+                let amount: Double = (months[key] ?? 0).rounded()
+                return Month(month: key, amount: amount)
+            }
+        }
+        let dividendsTotal: Double? = amounts ? paidTotal.rounded() : nil
         return AIPocketContext(
             asOf: DataChecks.day(now),
             weightBasis: byValue ? "value" : "cost",
             funds: funds,
             series: series,
             dividendCount12Months: paid.count,
-            dividends12Months: amounts ? paidTotal.rounded() : nil,
-            dividendsByMonth: amounts ? months.keys.sorted().map { Month(month: $0, amount: (months[$0] ?? 0).rounded()) } : [],
+            dividends12Months: dividendsTotal,
+            dividendsByMonth: byMonth,
             amountsIncluded: amounts)
     }
 
@@ -278,7 +299,10 @@ struct AICheckupFacts: Codable, Equatable {
         let today = DataChecks.day(now)
         let yearAgo = DataChecks.day(GameRules.taipei.date(byAdding: .year, value: -1, to: now) ?? now)
         let funds = pocket.funds.map { fund -> Fund in
-            let months = Set(distributions(fund.code).filter { $0.ex > yearAgo && $0.ex <= today }.compactMap(Self.month))
+            let inYear: [OfficialDistribution] = distributions(fund.code).filter { (item: OfficialDistribution) -> Bool in
+                item.ex > yearAgo && item.ex <= today
+            }
+            let months: Set<Int> = Set(inYear.compactMap(Self.month))
             return Fund(code: fund.code, name: fund.name, series: fund.series, weight: fund.weight,
                         annualFeePercent: fee(fund.code), payMonths: months.sorted())
         }
@@ -289,7 +313,7 @@ struct AICheckupFacts: Codable, Equatable {
                 guard let a = components(funds[i].code), let b = components(funds[j].code) else { continue }
                 let shared = ResearchMath.overlap(a, b)
                 guard !shared.isEmpty else { continue }
-                let weight = shared.reduce(0.0) { $0 + min($1.left, $1.right) }
+                let weight: Double = shared.reduce(0.0) { (sum: Double, row: OverlapRow) -> Double in sum + min(row.left, row.right) }
                 pairs.append(Pair(a: funds[i].code, b: funds[j].code, sharedStocks: shared.count,
                                   sharedWeightPercent: (weight * 10).rounded() / 10))
             }
@@ -299,19 +323,29 @@ struct AICheckupFacts: Codable, Equatable {
         let known = funds.filter { $0.annualFeePercent != nil }
         // Spelled out step by step: one ternary around a generic reduce is slow for the type checker.
         let knownWeight = known.reduce(0.0) { $0 + $1.weight }
-        let feeSum = known.reduce(0.0) { $0 + $1.weight * ($1.annualFeePercent ?? 0) }
+        let feeSum: Double = known.reduce(0.0) { (sum: Double, fund: Fund) -> Double in
+            let rate: Double = fund.annualFeePercent ?? 0
+            return sum + fund.weight * rate
+        }
         let weighted: Double? = knownWeight > 0 ? feeSum / knownWeight : nil
 
         var counts: [Int: Int] = [:]
         for fund in funds { for month in fund.payMonths { counts[month, default: 0] += 1 } }
+        // Worked out before the initializer, with types, so its arguments need no inference.
+        let weightedRounded: Double? = weighted.map { (rate: Double) -> Double in (rate * 1000).rounded() / 1000 }
+        let knownRounded: Double = (knownWeight * 1000).rounded() / 1000
+        let monthCounts: [MonthCount] = counts.keys.sorted().map { (month: Int) -> MonthCount in
+            let count: Int = counts[month] ?? 0
+            return MonthCount(month: month, funds: count)
+        }
         return AICheckupFacts(
             weightBasis: pocket.weightBasis,
             funds: funds,
             series: pocket.series,
             overlaps: Array(pairs.prefix(10)),
-            weightedFeePercent: weighted.map { ($0 * 1000).rounded() / 1000 },
-            feeKnownWeight: (knownWeight * 1000).rounded() / 1000,
-            payMonths: counts.keys.sorted().map { MonthCount(month: $0, funds: counts[$0] ?? 0) },
+            weightedFeePercent: weightedRounded,
+            feeKnownWeight: knownRounded,
+            payMonths: monthCounts,
             fundsLeftOut: pocket.fundsLeftOut)
     }
 
@@ -422,13 +456,19 @@ struct AIDividendInput: Codable, Equatable {
 
     /// Nil when the fund has no notice to explain.
     static func make(code: String, name: String, frequency: String?, list: [OfficialDistribution]) -> AIDividendInput? {
-        let notices = list.sorted { $0.ex > $1.ex }.prefix(8).map { Notice(exDate: $0.ex, payDate: $0.pay, perShare: $0.amount ?? 0) }
+        // In steps with types: one chain of shorthand closures with `??` inside an initializer is slow to type-check.
+        let newest: [OfficialDistribution] = list.sorted { (a: OfficialDistribution, b: OfficialDistribution) -> Bool in a.ex > b.ex }
+        let notices: [Notice] = newest.prefix(8).map { (item: OfficialDistribution) -> Notice in
+            let perShare: Double = item.amount ?? 0
+            return Notice(exDate: item.ex, payDate: item.pay, perShare: perShare)
+        }
         guard !notices.isEmpty else { return nil }
         return AIDividendInput(code: code, name: name, frequency: frequency ?? "", announcements: Array(notices))
     }
 
     var lines: [String] {
-        var out = ["\(code) \(name)" + (frequency.isEmpty ? "" : "（\(frequency)）")]
+        let cadence: String = frequency.isEmpty ? "" : "（\(frequency)）"
+        var out: [String] = ["\(code) \(name)" + cadence]
         out += announcements.map { notice -> String in
             var line = "除息 \(notice.exDate)"
             if !notice.payDate.isEmpty { line += "、發放 \(notice.payDate)" }
@@ -492,7 +532,8 @@ struct AINarrativeInput: Codable, Equatable {
         var out = [period]
         if let dividends = card.dividends { out.append("領息 NT$\(money(dividends))") }
         out.append("定期定額 \(card.dcaMonths) 個月・對帳 \(card.reconciles) 次・新圖鑑卡 \(card.newDexCards) 張")
-        out.append("等級 Lv.\(card.level)" + (card.xpEarned.map { "，這段時間獲得 \($0) 經驗" } ?? ""))
+        let earned: String = card.xpEarned.map { (xp: Int) -> String in "，這段時間獲得 \(xp) 經驗" } ?? ""
+        out.append("等級 Lv.\(card.level)" + earned)
         if let saving = card.feeSavings { out.append("費用比較估計一年少付約 NT$\(money(Double(saving)))") }
         out += card.notes
         return out

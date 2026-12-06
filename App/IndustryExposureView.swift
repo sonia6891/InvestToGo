@@ -59,7 +59,11 @@ private struct IndustryBreakdownContent: View {
     private func breakdown(_ rows: [ExposureRow]) -> some View {
         let known = industries ?? [:]
         let shares = IndustryExposure.breakdown(rows) { code in known[code].map { ValuationCore.industryName($0) } }
-        let total = max(store.data.holdings.reduce(0.0) { $0 + (store.marketValue(of: $1) ?? 0) }, 0.000001)
+        // Typed steps: a generic `max` around a `reduce` whose closure holds `??` is slow to type-check.
+        let held: Double = store.data.holdings.reduce(0.0) { (sum: Double, holding: Holding) -> Double in
+            sum + (store.marketValue(of: holding) ?? 0)
+        }
+        let total: Double = max(held, 0.000001)
         return VStack(alignment: .leading, spacing: 8) {
             SkinSection("產業分布", subtitle: industries == nil ? (loading ? "讀取產業別中…" : "產業別還沒取得") : "依你的台幣持有市值") {
                 ForEach(shares) { share in

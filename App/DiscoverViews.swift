@@ -878,14 +878,22 @@ private struct FundFacts: View {
     private var facts: [(String, String)] {
         let fee = AnnualFeeCatalog.bundled?.records[fund.id]
         let dex = DexSnapshot.bundled?.funds[fund.id]
+        // Each figure typed on its own line, so the literal below is plain strings for the type checker.
+        let feeText: String = fee.map { "\(decimal($0.total))%" } ?? "—"
+        // This phone's own figure when it has the dividends and a quote, else the bundled 圖鑑 snapshot's.
+        let yieldValue: Double? = store.trailingYield(fund.id) ?? dex?.yield
+        let yieldText: String = yieldValue.map { "\(decimal($0))%" } ?? "—"
+        let frequencyText: String = store.official.frequency(fund.id) ?? "—"
+        let componentsText: String = store.data.components?[fund.id].map { "\($0.components.count) 檔" } ?? "—"
+        let sizeText: String = dex?.aum.map(DexText.size) ?? "—"
+        let volatilityText: String = dex?.volatility.map { "\(decimal($0))%" } ?? "—"
         return [
-            (fee.map { "\(decimal($0.total))%" } ?? "—", "內扣費用 / 年"),
-            // This phone's own figure when it has the dividends and a quote, else the bundled 圖鑑 snapshot's.
-            ((store.trailingYield(fund.id) ?? dex?.yield).map { "\(decimal($0))%" } ?? "—", "近一年殖利率"),
-            (store.official.frequency(fund.id) ?? "—", "配息頻率"),
-            (store.data.components?[fund.id].map { "\($0.components.count) 檔" } ?? "—", "成分股"),
-            (dex?.aum.map(DexText.size) ?? "—", "基金規模"),
-            (dex?.volatility.map { "\(decimal($0))%" } ?? "—", "年化波動"),
+            (feeText, "內扣費用 / 年"),
+            (yieldText, "近一年殖利率"),
+            (frequencyText, "配息頻率"),
+            (componentsText, "成分股"),
+            (sizeText, "基金規模"),
+            (volatilityText, "年化波動"),
         ]
     }
     private var footnote: String {
@@ -1209,7 +1217,7 @@ struct BasisView: View {
         let today = DataChecks.day()
         let yearAgo = DividendMetrics.yearBefore(today) ?? today
         let recent = store.official.list(symbol).filter { $0.ex > yearAgo && $0.ex <= today }.count
-        let volatility = stats?.volatility.map { "年化 \(decimal($0 * 100))%" }
+        let volatility: String = stats?.volatility.map { "年化 \(decimal($0 * 100))%" }
             ?? dex?.volatility.map { "年化 \(decimal($0))%（圖鑑資料）" } ?? "需歷史資料"
         let paying = store.official.frequency(symbol).map { "\($0)・近一年 \(recent) 次" } ?? (store.official.coversYear ? "未收錄" : "累積中")
         return SkinSection("實際數據", subtitle: "只供參考，系列不是依這些數字分的", footer: facetsNote(history, components)) {

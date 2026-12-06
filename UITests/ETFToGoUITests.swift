@@ -178,7 +178,7 @@ final class ETFToGoUITests: XCTestCase {
     /// LOBBY-BAR-TITLE in every skin: each round object beside the mascot, and the 設定 plate, opens its own screen on
     /// its own; the bar names that screen (never 「找 ETF」 or 「工具」), and 「‹ 大廳」 comes straight back.
     func testLobbyObjectsNameTheirScreensInEverySkin() {
-        let objects = [("lobby-side-dex", "圖鑑"), ("lobby-side-battle", "對戰"), ("lobby-side-reminders", "提醒中心"),
+        let objects: [(String, String)] = [("lobby-side-dex", "圖鑑"), ("lobby-side-battle", "對戰"), ("lobby-side-reminders", "提醒中心"),
                        ("lobby-side-notices", "通知中心"), ("lobby-side-report", "口袋月報"), ("lobby-side-member", "會員"),
                        ("lobby-settings", "設定")]
         for id in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {

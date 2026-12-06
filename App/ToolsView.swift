@@ -672,7 +672,7 @@ enum DividendReminders {
     static func signature(_ dividends: [Dividend], defaults: UserDefaults = .standard) -> String {
         let flags = ExDividendReminders.privacy(defaults)
         let head = "\(defaults.bool(forKey: key))|\(defaults.bool(forKey: ExDividendReminders.key))|\(flags.showAmount)|\(flags.locked)"
-        let rows = dividends.filter { $0.status != .paid }
+        let rows: [String] = dividends.filter { $0.status != .paid }
             .map { "\($0.id.uuidString)|\(DataChecks.day($0.date))|\($0.status.rawValue)|\($0.amount)|\($0.symbol)" }
             .sorted()
         return ([head] + rows).joined(separator: ";")

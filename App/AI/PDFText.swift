@@ -71,7 +71,7 @@ enum PDFText {
         var total = 0
         var cut = false
         for page in pages {
-            let extra = page.isEmpty ? 0 : page.utf16.count + (pieces.isEmpty ? 0 : 1)
+            let extra: Int = page.isEmpty ? 0 : page.utf16.count + (pieces.isEmpty ? 0 : 1)
             if total + extra > limit {
                 if pieces.isEmpty {
                     pieces.append(AIText.prefix(page, utf16: limit))
@@ -89,10 +89,11 @@ enum PDFText {
 
     /// Each line with its runs of spaces made one space, and blank lines dropped.
     static func tidy(_ text: String) -> String {
-        text.components(separatedBy: .newlines)
-            .map { $0.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") }
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n")
+        // In typed steps: one chain of shorthand closures around the overloaded `joined` is slow to type-check.
+        let cleaned: [String] = text.components(separatedBy: .newlines).map { (line: String) -> String in
+            line.split(whereSeparator: { (c: Character) -> Bool in c.isWhitespace }).joined(separator: " ")
+        }
+        return cleaned.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 

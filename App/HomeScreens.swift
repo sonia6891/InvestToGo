@@ -410,7 +410,8 @@ struct OverviewView: View {
             HStack {
                 SectionHeading(title: "資產歷史走勢")
                 if points.count >= 2, let first = points.first, let last = points.last {
-                    TrendText(percent: (last.value / max(first.value, 0.000001) - 1) * 100)
+                    let change: Double = (last.value / max(first.value, 0.000001) - 1.0) * 100.0
+                    TrendText(percent: change)
                 }
             }
             if points.count >= 2 { ValueChart(points: points, showAxes: true, height: 160, tint: skin.color(\.accent)).padding(.top, 12) }
@@ -633,7 +634,8 @@ struct SettingsView: View {
     }
     private var feeSection: some View {
         // The brokers in the holdings, then a default for any other.
-        let brokers = Set(store.data.holdings.map { SellCosts.brokerKey($0.broker) }).filter { !$0.isEmpty }.sorted() + [""]
+        let keys: [String] = Set(store.data.holdings.map { SellCosts.brokerKey($0.broker) }).filter { !$0.isEmpty }.sorted()
+        let brokers: [String] = keys + [""]
         return SkinSection(footer: netValue ? "市值＝股數 × 收盤價 − 預估賣出手續費（0.1425% × 折扣，無條件捨去，不低於最低手續費）− 證交稅（ETF 0.1%、債券 ETF 免稅）。國泰、永豐金、元大、富邦、凱基、群益先帶入常見的電子下單優惠，其他券商用原價（不打折、最低 20 元）；每個帳戶的優惠不同，請改成你自己的折扣。融資部位用同一家券商的折扣。"
                            : "市值＝股數 × 收盤價，不扣賣出手續費與證交稅。") {
             SkinFormRow("市值扣除預估賣出費用") {
@@ -761,7 +763,7 @@ struct SourcesView: View {
     private var quoteRow: some View {
         let feed = QuoteFeedRow.of(hasKey: hasKey, status: store.liveStatus)
         let latest = store.liveStatus.lastUpdate ?? store.data.quotes.values.map(\.fetchedAt).max()
-        var lines = hasKey ? ["最後更新：\(latest.map { $0.formatted(date: .numeric, time: .shortened) } ?? "—")"]
+        var lines: [String] = hasKey ? ["最後更新：\(latest.map { $0.formatted(date: .numeric, time: .shortened) } ?? "—")"]
                            : ["收盤資料日：\(store.daily?.day.replacingOccurrences(of: "-", with: "/") ?? "—")", "看盤中即時價：在「行情連線」貼上自己的金鑰"]
         if let note = feed.note { lines.append(note) }
         return row("chart.bar.fill", "市場報價（台股）", status: feed.status, tint: tint(feed.tone), lines: lines, alertLine: feed.note) {

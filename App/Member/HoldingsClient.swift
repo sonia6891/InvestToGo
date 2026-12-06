@@ -64,8 +64,13 @@ actor HoldingsClient {
     }
 
     /// The bundled ETF list by code, for `isSupported(symbol:)` when no name is given.
-    private static let bundledByCode: [String: Fund] = Dictionary((CatalogSnapshot.bundled()?.funds ?? []).map { ($0.id, $0) },
-                                                                    uniquingKeysWith: { first, _ in first })
+    /// Built in typed steps: `?? []` and a tuple-making map inside the generic Dictionary initializer are slow for the
+    /// type checker.
+    private static let bundledByCode: [String: Fund] = {
+        let funds: [Fund] = CatalogSnapshot.bundled()?.funds ?? []
+        let pairs: [(String, Fund)] = funds.map { (fund: Fund) -> (String, Fund) in (fund.id, fund) }
+        return Dictionary(pairs, uniquingKeysWith: { (first: Fund, _: Fund) -> Fund in first })
+    }()
 
     /// Whether this ETF's holdings can be read from its fund company's own page, with no 富果 key: a stock ETF from one
     /// of the six companies. `fundName` and `fundType` default to the bundled ETF list's; an ETF missing from it is

@@ -136,11 +136,12 @@ struct HoldingsPDFImportView: View {
                 if let count = answer.usage { usage = count }
                 let made = PDFHoldings.drafts(answer.output.lots, knows: { code in store.funds.contains { $0.id == code } })
                 drafts = made.drafts
-                var notes = [made.drafts.isEmpty
+                let first: String = made.drafts.isEmpty
                     ? "AI 也沒有找到 ETF 的代號與股數，可以按「新增一筆」自己填。"
-                    : "AI 讀出 \(made.drafts.count) 筆，請逐筆對照對帳單確認，並填入成本。"]
+                    : "AI 讀出 \(made.drafts.count) 筆，請逐筆對照對帳單確認，並填入成本。"
+                var notes: [String] = [first]
                 if made.left > 0 { notes.append("另有 \(made.left) 筆不在 ETF 名單，沒有列出。") }
-                notes += answer.output.notes.map { "AI 的提醒：" + $0 }
+                notes += answer.output.notes.map { (note: String) -> String in "AI 的提醒：" + note }
                 message = notes.joined(separator: "\n")
             } catch let caught as AIError {
                 failure = caught
@@ -262,7 +263,7 @@ private struct PDFDraftList: View {
                 }
             }
             ForEach($drafts) { $draft in
-                PDFDraftRow(draft: $draft, number: (drafts.firstIndex { $0.id == draft.id } ?? 0) + 1) {
+                PDFDraftRow(draft: $draft, number: number(of: draft.id)) {
                     drafts.removeAll { $0.id == draft.id }
                 }
             }
@@ -276,6 +277,12 @@ private struct PDFDraftList: View {
                     .accessibilityIdentifier("pdf-import-check")
             }
         }
+    }
+
+    /// The row's place in the list, from 1: worked out here so the `??` and `+` stay out of the ForEach's builder.
+    private func number(of id: UUID) -> Int {
+        let index: Int = drafts.firstIndex { (item: ScreenshotImport.Draft) -> Bool in item.id == id } ?? 0
+        return index + 1
     }
 }
 
@@ -316,7 +323,8 @@ private struct PDFDraftRow: View {
 
     private var title: String {
         guard !code.isEmpty else { return "新的一筆" }
-        return "\(code) " + (store.funds.first { $0.id == code }?.name ?? "（不在 ETF 名單）")
+        let name: String = store.funds.first { $0.id == code }?.name ?? "（不在 ETF 名單）"
+        return "\(code) " + name
     }
 
     private var notes: some View {

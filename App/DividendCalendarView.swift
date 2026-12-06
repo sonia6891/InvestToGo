@@ -61,7 +61,13 @@ enum DividendCalendar {
                 }
             }
         }
-        return result.mapValues { $0.sorted { (rank($0), $0.symbol) < (rank($1), $1.symbol) } }
+        return result.mapValues { (items: [DividendCalendarItem]) -> [DividendCalendarItem] in
+            items.sorted { (a: DividendCalendarItem, b: DividendCalendarItem) -> Bool in
+                let left: (Int, String) = (rank(a), a.symbol)
+                let right: (Int, String) = (rank(b), b.symbol)
+                return left < right
+            }
+        }
     }
 
     /// The month's cells, Sunday first: `leading` empty cells before day 1, then `days` days.
@@ -76,7 +82,12 @@ enum DividendCalendar {
     static func key(_ month: YearMonth, day: Int) -> String { String(format: "%04d-%02d-%02d", month.year, month.month, day) }
 
     private static func isLogged(_ event: OfficialDistribution, symbol: String, in records: [Dividend]) -> Bool {
-        records.contains { $0.symbol == symbol && ($0.exDate.map { DataChecks.day($0) } == event.ex || (!event.pay.isEmpty && DataChecks.day($0.date) == event.pay)) }
+        records.contains { (record: Dividend) -> Bool in
+            guard record.symbol == symbol else { return false }
+            let exDay: String? = record.exDate.map { (date: Date) -> String in DataChecks.day(date) }
+            if exDay == event.ex { return true }
+            return !event.pay.isEmpty && DataChecks.day(record.date) == event.pay
+        }
     }
     private static func rank(_ item: DividendCalendarItem) -> Int {
         switch item.kind {

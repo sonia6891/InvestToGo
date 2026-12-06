@@ -186,8 +186,10 @@ enum BattleDeck {
     /// with a valid code, each once, in code order.
     static func candidates(collected: [String: Date], funds: [Fund]) -> [Fund] {
         var seen = Set<String>()
-        return funds.filter { collected[$0.id] != nil && DataChecks.code($0.id) && seen.insert($0.id).inserted }
-            .sorted { $0.id < $1.id }
+        let usable: [Fund] = funds.filter { (fund: Fund) -> Bool in
+            collected[fund.id] != nil && DataChecks.code(fund.id) && seen.insert(fund.id).inserted
+        }
+        return usable.sorted { (a: Fund, b: Fund) -> Bool in a.id < b.id }
     }
 
     /// The deck the builder opens with: the card brought from its 圖鑑卡 alone in slot 1, otherwise the last deck's

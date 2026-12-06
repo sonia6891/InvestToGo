@@ -29,7 +29,11 @@ enum LevelInfo {
         let into: Int
         let needed: Int
         var left: Int { max(0, needed - into) }
-        var fraction: Double { needed > 0 ? min(1, max(0, Double(into) / Double(needed))) : 0 }
+        var fraction: Double {
+            guard needed > 0 else { return 0 }
+            let raw: Double = Double(into) / Double(needed)
+            return min(1.0, max(0.0, raw))
+        }
     }
 
     static func progress(xp: Int) -> Progress {

@@ -278,14 +278,21 @@ private struct ProspectusResultView: View {
             ForEach(Array(ProspectusLayout.blocks(summary).enumerated()), id: \.offset) { _, block in
                 AIAnswerCard(block.title) {
                     ForEach(Array(block.lines.enumerated()), id: \.offset) { _, line in
-                        Text(block.lines.count > 1 ? "・" + line : line).skinFont(.body(13))
-                            .skinForeground(block.found ? \SkinColors.ink : \SkinColors.sub)
-                            .fixedSize(horizontal: false, vertical: true)
+                        lineText(line, in: block)
                     }
                 }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("prospectus-result")
+    }
+
+    /// One line of a heading's card: bulleted when the card has more than one, dimmed when nothing was found.
+    private func lineText(_ line: String, in block: ProspectusLayout.Block) -> some View {
+        let shown: String = block.lines.count > 1 ? "・" + line : line
+        let color: KeyPath<SkinColors, UInt32> = block.found ? \SkinColors.ink : \SkinColors.sub
+        return Text(shown).skinFont(.body(13))
+            .skinForeground(color)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

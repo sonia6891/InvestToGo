@@ -77,7 +77,7 @@ struct PlanView: View {
                     SkinDivider(seed: 5)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("每年配息次數").skinFont(.body(15)).skinForeground(\.ink)
-                        SkinSegmented([1, 2, 4, 12], selection: $plan.frequency, look: .plain, title: { "\($0) 次" })
+                        SkinSegmented([1, 2, 4, 12], selection: $plan.frequency, look: .plain, title: { (count: Int) -> String in "\(count) 次" })
                     }
                     .padding(.vertical, 8)
                     SkinDivider(seed: 6)
