@@ -216,8 +216,8 @@ struct DexBookFace: View {
     }
 
     @ViewBuilder private func picture(text: Color, tile: AnyShape) -> some View {
-        if slot.collected, let asset = DexCharacters.asset(slot.fund.id) {
-            Image(asset).resizable().interpolation(.medium).scaledToFit().clipShape(tile)
+        if slot.collected, DexCharacters.asset(slot.fund.id) != nil {
+            CharacterArt(code: slot.fund.id, interpolation: .medium).aspectRatio(1, contentMode: .fit).clipShape(tile)
         } else if slot.collected {
             tile.fill(text.opacity(0.08)).aspectRatio(1, contentMode: .fit)
                 .overlay(SkinImage(DexCard.art(series)).padding(14))

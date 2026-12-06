@@ -125,6 +125,8 @@ targets:
           - Resources/annual-fees.json
           - Resources/official-dividends.json
           - Resources/dex-facts.json
+          # Where each character stands in its render (CharacterFraming): only the app draws characters.
+          - Resources/dex-character-frames.json
           # The daily-quiz bank (contract 2026-12-06 §D.13): the widget never reads it. The battle nickname list lives in
           # App/Battle, which the widget does not compile.
           - Resources/quiz-bank.json

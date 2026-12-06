@@ -215,4 +215,71 @@ final class DexTests: XCTestCase {
         let g = GameState()
         XCTAssertEqual(g.seriesMembers(.bond), DexSeries.bundledCodes[.bond] ?? [])
     }
+
+    // MARK: Character framing (使用者 2026-12-07: heads and feet cut off, sizes all over the place)
+
+    /// The windows the app draws characters in: the card at its two heights (code plate at the foot), the battle
+    /// tile, its compact form, the deck row's thumbnail and a 收藏冊 tile.
+    private let windows: [(width: Double, height: Double, foot: Double)] = [
+        (320, 200, 40), (320, 140, 28), (330, 132, 0), (300, 66, 0), (44, 44, 0), (160, 160, 0),
+    ]
+
+    func testEveryCharacterHasAFrame() {
+        XCTAssertEqual(DexCharacters.frames.count, 359)
+        XCTAssertEqual(Set(DexCharacters.frames.keys), Set(DexCharacters.names.keys))
+    }
+
+    func testEveryCharacterShowsWholeAboveTheFootInEveryWindow() {
+        for (code, frame) in DexCharacters.frames {
+            for window in windows {
+                let spot = CharacterFraming.place(frame, width: window.width, height: window.height, foot: window.foot)
+                let room = window.height - window.foot
+                let left = spot.x + frame.left * spot.side
+                let right = spot.x + frame.right * spot.side
+                let top = spot.y + frame.top * spot.side
+                let bottom = spot.y + frame.bottom * spot.side
+                let label = "\(code) in \(window)"
+                XCTAssertGreaterThanOrEqual(left, -0.001, label)
+                XCTAssertLessThanOrEqual(right, window.width + 0.001, label)
+                XCTAssertGreaterThanOrEqual(top, -0.001, label)
+                XCTAssertLessThanOrEqual(bottom, room + 0.001, label)
+            }
+        }
+    }
+
+    func testEveryCharacterComesOutAtAboutOneSize() {
+        for (code, frame) in DexCharacters.frames {
+            for window in windows {
+                let spot = CharacterFraming.place(frame, width: window.width, height: window.height, foot: window.foot)
+                let tall = max(frame.bottom - frame.top, CharacterFraming.breadth * (frame.right - frame.left))
+                let share = tall * spot.side / (window.height - window.foot)
+                XCTAssertGreaterThanOrEqual(share, 0.65, "\(code) in \(window)")
+                XCTAssertLessThanOrEqual(share, CharacterFraming.fill + 0.001, "\(code) in \(window)")
+            }
+        }
+    }
+
+    func testATallCharacterInAWideWindowIsCentredAndPaintedAround() {
+        let frame = CharacterFrame(left: 0.3, top: 0.1, right: 0.7, bottom: 0.9, topColour: 0x111111, footColour: 0x222222)
+        let spot = CharacterFraming.place(frame, width: 300, height: 100)
+        XCTAssertEqual(spot.side, 0.9 * 100 / 0.8, accuracy: 1e-9)
+        XCTAssertEqual(spot.x + 0.5 * spot.side, 150, accuracy: 1e-9)
+        XCTAssertEqual(spot.y + 0.5 * spot.side, 50, accuracy: 1e-9)
+        XCTAssertLessThan(spot.side, 300, "The square is narrower than the window: the view paints the backdrop beside it")
+    }
+
+    func testASquareThatCoversItsWindowShowsNoEdge() {
+        // A character low in its square: centring it would leave the square's top edge inside a square window.
+        let frame = CharacterFrame(left: 0.2, top: 0.5, right: 0.8, bottom: 0.95, topColour: 0, footColour: 0)
+        let spot = CharacterFraming.place(frame, width: 50, height: 50)
+        XCTAssertGreaterThanOrEqual(spot.side, 50)
+        XCTAssertLessThanOrEqual(spot.x, 0); XCTAssertGreaterThanOrEqual(spot.x + spot.side, 50)
+        XCTAssertLessThanOrEqual(spot.y, 0); XCTAssertGreaterThanOrEqual(spot.y + spot.side, 50)
+    }
+
+    func testASmallCharacterIsNotBlownUpPastTheZoomLimit() {
+        let frame = CharacterFrame(left: 0.45, top: 0.45, right: 0.55, bottom: 0.55, topColour: 0, footColour: 0)
+        let spot = CharacterFraming.place(frame, width: 300, height: 100)
+        XCTAssertEqual(spot.side, CharacterFraming.zoom * 100, accuracy: 1e-9)
+    }
 }

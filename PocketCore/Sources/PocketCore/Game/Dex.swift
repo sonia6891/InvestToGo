@@ -242,4 +242,75 @@ enum DexCharacters {
 
     /// The asset name of `code`'s character, nil when it has none.
     static func asset(_ code: String) -> String? { names[code] == nil ? nil : "Characters/\(code)" }
+
+    static let frames: [String: CharacterFrame] = {
+        struct Measured: Decodable { let box: [Int]; let bg: [String] }
+        guard let url = CoreBundle.bundle.url(forResource: "dex-character-frames", withExtension: "json"),
+              let bytes = try? Data(contentsOf: url),
+              let value = try? JSONDecoder().decode([String: Measured].self, from: bytes) else { return [:] }
+        return value.compactMapValues { m in
+            guard m.box.count == 4, m.bg.count == 2, let top = UInt32(m.bg[0], radix: 16),
+                  let foot = UInt32(m.bg[1], radix: 16) else { return nil }
+            let side = Double(CharacterFrame.side)
+            return CharacterFrame(left: Double(m.box[0]) / side, top: Double(m.box[1]) / side,
+                                  right: Double(m.box[2]) / side, bottom: Double(m.box[3]) / side,
+                                  topColour: top, footColour: foot)
+        }
+    }()
+
+    /// Where `code`'s character stands in its render; nil when it has none (or the bundle has no frame for it).
+    static func frame(_ code: String) -> CharacterFrame? { frames[code] }
+}
+
+/// Where a character stands in its square render (dex-character-frames.json, measured by Scripts/export_characters.py):
+/// the box around it and whatever it holds, in fractions of the square's side, and the render's backdrop at the
+/// square's left and right edges near its top and at its foot.
+struct CharacterFrame: Equatable, Sendable {
+    /// The renders' side in pixels; the measured boxes are in these.
+    static let side = 1024
+    let left, top, right, bottom: Double
+    /// 0xRRGGBB.
+    let topColour, footColour: UInt32
+}
+
+/// Lays a square character render in a window of any shape so the whole character shows, and at about one size on
+/// every card (使用者 2026-12-07: filling a wide window cut heads and feet off, and the characters, drawn at different
+/// sizes and places in their squares, came out big on one card and small on the next).
+///
+/// The character's height, or 3/4 of its width when that is more (a stingray, a robot ball with arms), takes `fill` of
+/// the window's height above `foot`, the strip a card keeps for its code plate; it never takes more than `wide` of the
+/// width, and a small character is not blown up past `zoom` times that height. The character's middle goes to the
+/// middle of that space; a square that covers the window is then kept from showing its edges, as far as the character
+/// stays in its space. Where it does not cover
+/// (most cards are wider than tall), the view paints the render's backdrop colours and fades the square's edges into them.
+enum CharacterFraming {
+    static let fill = 0.9
+    static let breadth = 0.75
+    static let wide = 0.92
+    static let zoom = 1.6
+    /// The share of each side of the square that fades into the painted backdrop.
+    static let fade = 0.14
+    /// The share of a card's picture window its code plate covers at the foot.
+    static let cardFoot = 0.2
+
+    /// The square's side and its top-left corner in the window, in the window's units.
+    struct Placement: Equatable, Sendable {
+        let side: Double
+        let x: Double
+        let y: Double
+    }
+
+    static func place(_ frame: CharacterFrame, width: Double, height: Double, foot: Double = 0) -> Placement {
+        let room = max(height - foot, 1)
+        let tall = max(frame.bottom - frame.top, breadth * (frame.right - frame.left), 0.01)
+        let side = min(fill * room / tall, wide * width / max(frame.right - frame.left, 0.01), zoom * room)
+        var x = width / 2 - (frame.left + frame.right) / 2 * side
+        var y = room / 2 - (frame.top + frame.bottom) / 2 * side
+        if side >= width { x = min(max(x, width - side), 0) }
+        if side >= height { y = min(max(y, height - side), 0) }
+        // Hiding the square's edges never pushes the character out of its space.
+        x = min(max(x, -frame.left * side), width - frame.right * side)
+        y = min(max(y, -frame.top * side), room - frame.bottom * side)
+        return Placement(side: side, x: x, y: y)
+    }
 }

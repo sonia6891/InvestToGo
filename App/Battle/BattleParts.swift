@@ -69,8 +69,8 @@ struct BattleCharacterArt: View {
     var body: some View {
         Color(rgb: 0x1E1D22)
             .overlay {
-                if let asset = DexCharacters.asset(code) {
-                    Image(asset).resizable().interpolation(.medium).scaledToFill()
+                if DexCharacters.asset(code) != nil {
+                    CharacterArt(code: code, interpolation: .medium)
                 } else {
                     SkinImage(DexCard.art(series)).padding(10)
                 }

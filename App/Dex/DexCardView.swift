@@ -196,20 +196,15 @@ struct DexCard: View {
         .padding(.horizontal, 2)
     }
 
-    /// The picture fills the window; the series' colour glows up from its foot, and the code and the fund sit on a
-    /// dark plate there, light on dark in every skin (the renders are dark).
+    /// The whole character stands in the window above its foot (CharacterArt); the series' colour glows up from the
+    /// foot, and the code and the fund sit on a dark plate there, light on dark in every skin (the renders are dark).
     private func window(_ series: DexSeries, hue: Color) -> some View {
         let shape = windowShape
         return ZStack(alignment: .bottom) {
             Color(rgb: 0x1E1D22)
-            if let asset = DexCharacters.asset(fund.id) {
-                Color.clear
-                    .overlay {
-                        Image(asset).resizable().interpolation(.high).scaledToFill().scaleEffect(1.12, anchor: .center)
-                            .accessibilityLabel(DexCharacters.name(fund.id) ?? fund.id)
-                            .accessibilityIdentifier("dex-character")
-                    }
-                    .clipped()
+            if DexCharacters.asset(fund.id) != nil {
+                CharacterArt(code: fund.id, foot: art * CGFloat(CharacterFraming.cardFoot),
+                             label: DexCharacters.name(fund.id) ?? fund.id, identifier: "dex-character")
             } else {
                 // A fund newer than the bundle: its series' object until it has a character of its own.
                 SkinImage(Self.art(series)).frame(width: 96, height: 96).padding(.bottom, 30).accessibilityHidden(true)
