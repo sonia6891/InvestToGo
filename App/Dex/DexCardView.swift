@@ -196,14 +196,15 @@ struct DexCard: View {
         .padding(.horizontal, 2)
     }
 
-    /// The whole character stands in the window above its foot (CharacterArt); the series' colour glows up from the
-    /// foot, and the code and the fund sit on a dark plate there, light on dark in every skin (the renders are dark).
+    /// The character's head and upper body fill the window above its foot (CharacterArt, 使用者 2026-12-07: at least the
+    /// upper body, big); the series' colour glows up from the foot, and the code and the fund sit on a dark plate
+    /// there, light on dark in every skin (the renders are dark).
     private func window(_ series: DexSeries, hue: Color) -> some View {
         let shape = windowShape
         return ZStack(alignment: .bottom) {
             Color(rgb: 0x1E1D22)
             if DexCharacters.asset(fund.id) != nil {
-                CharacterArt(code: fund.id, foot: art * CGFloat(CharacterFraming.cardFoot),
+                CharacterArt(code: fund.id, foot: art * CGFloat(CharacterFraming.cardFoot), fit: .upperBody,
                              label: DexCharacters.name(fund.id) ?? fund.id, identifier: "dex-character")
             } else {
                 // A fund newer than the bundle: its series' object until it has a character of its own.

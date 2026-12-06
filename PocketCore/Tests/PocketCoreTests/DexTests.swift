@@ -280,6 +280,44 @@ final class DexTests: XCTestCase {
     func testASmallCharacterIsNotBlownUpPastTheZoomLimit() {
         let frame = CharacterFrame(left: 0.45, top: 0.45, right: 0.55, bottom: 0.55, topColour: 0, footColour: 0)
         let spot = CharacterFraming.place(frame, width: 300, height: 100)
-        XCTAssertEqual(spot.side, CharacterFraming.zoom * 100, accuracy: 1e-9)
+        XCTAssertEqual(spot.side, CharacterFraming.Fit.whole.zoom * 100, accuracy: 1e-9)
+    }
+
+    /// The dex card's window at its two heights, code plate at the foot.
+    private let cardWindows: [(width: Double, height: Double, foot: Double)] = [(320, 200, 40), (320, 140, 28), (345, 200, 40)]
+
+    func testTheCardShowsEveryCharactersHeadAndUpperBody() {
+        for (code, frame) in DexCharacters.frames {
+            for window in cardWindows {
+                let spot = CharacterFraming.place(frame, width: window.width, height: window.height, foot: window.foot,
+                                                  fit: .upperBody)
+                let room = window.height - window.foot
+                let hips = frame.top + CharacterFraming.Fit.upperBody.upper * (frame.bottom - frame.top)
+                let label = "\(code) in \(window)"
+                XCTAssertGreaterThanOrEqual(spot.y + frame.top * spot.side, -0.001, label)
+                XCTAssertLessThanOrEqual(spot.y + hips * spot.side, room + 0.001, label)
+                XCTAssertGreaterThanOrEqual(spot.x + frame.left * spot.side, -0.001, label)
+                XCTAssertLessThanOrEqual(spot.x + frame.right * spot.side, window.width + 0.001, label)
+            }
+        }
+    }
+
+    func testTheCardDrawsEveryCharacterAtLeastAsBigAsTheWholeBodyFit() {
+        for (code, frame) in DexCharacters.frames {
+            for window in cardWindows {
+                let bust = CharacterFraming.place(frame, width: window.width, height: window.height, foot: window.foot,
+                                                  fit: .upperBody)
+                let whole = CharacterFraming.place(frame, width: window.width, height: window.height, foot: window.foot)
+                XCTAssertGreaterThanOrEqual(bust.side, whole.side - 0.001, "\(code) in \(window)")
+            }
+        }
+    }
+
+    func testATallCharacterOnTheCardKeepsItsHeadUnderTheTop() {
+        let frame = CharacterFrame(left: 0.3, top: 0.1, right: 0.7, bottom: 0.9, topColour: 0, footColour: 0)
+        let spot = CharacterFraming.place(frame, width: 320, height: 200, foot: 40, fit: .upperBody)
+        XCTAssertEqual(spot.side, 0.9 * 160 / (0.6 * 0.8), accuracy: 1e-9)
+        XCTAssertEqual(spot.y + 0.1 * spot.side, 0.05 * 160, accuracy: 1e-9, "The head sits just under the top")
+        XCTAssertGreaterThan(spot.y + 0.9 * spot.side, 200, "The legs run on out of the window")
     }
 }

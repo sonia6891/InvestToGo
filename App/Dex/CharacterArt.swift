@@ -1,13 +1,15 @@
 import SwiftUI
 
-/// A fund's character in a window of any shape, laid by `CharacterFraming`: the whole character at about one size on
-/// every card. Where the square render does not cover the window, the window shows the render's own backdrop colours
+/// A fund's character in a window of any shape, laid by `CharacterFraming`: its head and as much of it as `fit` asks,
+/// at about one size on every card. Where the square render does not cover the window, the window shows the render's own backdrop colours
 /// and the square's edges fade into them, so the join does not show. A character the bundle has no frame for fills
 /// the window as the cards did before.
 struct CharacterArt: View {
     let code: String
     /// The strip at the window's foot that something covers (the card's code plate); the character stands above it.
     var foot: CGFloat = 0
+    /// The whole character, or head to hips for the dex card.
+    var fit: CharacterFraming.Fit = .whole
     var interpolation: Image.Interpolation = .high
     /// The VoiceOver label (the character's name); nil hides the picture from VoiceOver.
     var label: String? = nil
@@ -20,7 +22,7 @@ struct CharacterArt: View {
             let height = Double(size.height)
             if let asset = DexCharacters.asset(code) {
                 if let frame = DexCharacters.frame(code), width > 0, height > 0 {
-                    let spot = CharacterFraming.place(frame, width: width, height: height, foot: Double(foot))
+                    let spot = CharacterFraming.place(frame, width: width, height: height, foot: Double(foot), fit: fit)
                     let start = UnitPoint(x: 0.5, y: CGFloat(spot.y / height))
                     let end = UnitPoint(x: 0.5, y: CGFloat((spot.y + spot.side) / height))
                     LinearGradient(colors: [Color(rgb: frame.topColour), Color(rgb: frame.footColour)],

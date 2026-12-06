@@ -273,25 +273,39 @@ struct CharacterFrame: Equatable, Sendable {
     let topColour, footColour: UInt32
 }
 
-/// Lays a square character render in a window of any shape so the whole character shows, and at about one size on
-/// every card (使用者 2026-12-07: filling a wide window cut heads and feet off, and the characters, drawn at different
-/// sizes and places in their squares, came out big on one card and small on the next).
+/// Lays a square character render in a window of any shape so its head and as much of it as `Fit` asks show, at about
+/// one size on every card (使用者 2026-12-07: filling a wide window cut heads and feet off, and the characters, drawn at
+/// different sizes and places in their squares, came out big on one card and small on the next; then: the dex card
+/// shows at least the upper body, big, and the whole body is for elsewhere).
 ///
-/// The character's height, or 3/4 of its width when that is more (a stingray, a robot ball with arms), takes `fill` of
-/// the window's height above `foot`, the strip a card keeps for its code plate; it never takes more than `wide` of the
-/// width, and a small character is not blown up past `zoom` times that height. The character's middle goes to the
-/// middle of that space; a square that covers the window is then kept from showing its edges, as far as the character
-/// stays in its space. Where it does not cover
-/// (most cards are wider than tall), the view paints the render's backdrop colours and fades the square's edges into them.
+/// The top `fit.upper` of the character's height, or 3/4 of its width when that is more (a stingray, a robot ball with
+/// arms), takes `fill` of the window's height above `foot`, the strip a card keeps for its code plate; the character is
+/// never wider than `wide` of the window, and a small one is not blown up past `fit.zoom` times that height. A character
+/// that then fits whole stands in the middle of that space; a taller one keeps its head just under the window's top and
+/// runs on behind the plate and out of the window. A square that covers the window is kept from showing its edges, as
+/// far as the character stays in its space. Where it does not cover (most cards are wider than tall), the view paints
+/// the render's backdrop colours and fades the square's edges into them.
 enum CharacterFraming {
     static let fill = 0.9
     static let breadth = 0.75
     static let wide = 0.92
-    static let zoom = 1.6
     /// The share of each side of the square that fades into the painted backdrop.
     static let fade = 0.14
     /// The share of a card's picture window its code plate covers at the foot.
     static let cardFoot = 0.2
+
+    /// How much of the character a window shows.
+    struct Fit: Equatable, Sendable {
+        /// The share of the character's height, from its top, that shows above the foot.
+        let upper: Double
+        /// How far a small character may be blown up, in heights of the space above the foot.
+        let zoom: Double
+
+        /// The whole character: the battle tiles and the 收藏冊.
+        static let whole = Fit(upper: 1, zoom: 1.6)
+        /// Head to about the hips, big: the dex card.
+        static let upperBody = Fit(upper: 0.6, zoom: 2.2)
+    }
 
     /// The square's side and its top-left corner in the window, in the window's units.
     struct Placement: Equatable, Sendable {
@@ -300,17 +314,26 @@ enum CharacterFraming {
         let y: Double
     }
 
-    static func place(_ frame: CharacterFrame, width: Double, height: Double, foot: Double = 0) -> Placement {
+    static func place(_ frame: CharacterFrame, width: Double, height: Double, foot: Double = 0,
+                      fit: Fit = .whole) -> Placement {
         let room = max(height - foot, 1)
-        let tall = max(frame.bottom - frame.top, breadth * (frame.right - frame.left), 0.01)
-        let side = min(fill * room / tall, wide * width / max(frame.right - frame.left, 0.01), zoom * room)
+        let tallness = max(frame.bottom - frame.top, 0.01)
+        let breadthNeeded = breadth * (frame.right - frame.left)
+        let shown = max(fit.upper * tallness, breadthNeeded, 0.01)
+        let side = min(fill * room / shown, wide * width / max(frame.right - frame.left, 0.01), fit.zoom * room)
         var x = width / 2 - (frame.left + frame.right) / 2 * side
-        var y = room / 2 - (frame.top + frame.bottom) / 2 * side
+        var y: Double
+        if tallness * side <= fill * room + 0.000001 {
+            y = room / 2 - (frame.top + frame.bottom) / 2 * side
+        } else {
+            y = (1 - fill) / 2 * room - frame.top * side
+        }
         if side >= width { x = min(max(x, width - side), 0) }
         if side >= height { y = min(max(y, height - side), 0) }
-        // Hiding the square's edges never pushes the character out of its space.
+        // Hiding the square's edges never pushes the character (its shown part) out of its space.
+        let shownBottom = frame.top + fit.upper * tallness
         x = min(max(x, -frame.left * side), width - frame.right * side)
-        y = min(max(y, -frame.top * side), room - frame.bottom * side)
+        y = min(max(y, -frame.top * side), room - shownBottom * side)
         return Placement(side: side, x: x, y: y)
     }
 }
