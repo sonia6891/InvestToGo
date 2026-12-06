@@ -38,6 +38,9 @@ targets:
     info:
       path: Support/ETFToGo-Info.plist
       properties:
+        # CFBundleName defaults to $(PRODUCT_NAME) = ETFToGo, and iOS shows it in the 「…想要使用 supabase.co 登入」
+        # prompt of Google sign-in (使用者 2026-12-07: the prompt still said ETF to go after the rename).
+        CFBundleName: 存股獸
         UIAppFonts:
           - Anton-Regular.ttf
           - PressStart2P-Regular.ttf
