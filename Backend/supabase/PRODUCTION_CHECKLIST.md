@@ -242,7 +242,7 @@ git push
 - **H：App Store 訂閱通知（store-notifications）**：待 H 組補上部署指令與要設定的 Server Notification 網址。
 - **I：會員＋AI（`etftogo-ai`）**：見下面的「I. 會員＋AI」。
 
-## I. 會員＋AI（問口袋、組合體檢、配息白話解讀、口袋戰報）
+## I. 會員＋AI（問口袋、組合體檢、配息白話解讀、口袋戰報、說明書重點、集保／截圖匯入、語音記帳）
 
 App 端在 `App/AI/`；伺服器是 `Backend/supabase/functions/etftogo-ai/`（`index.ts` + `entitlement.ts` + `plans.ts`）與 `Backend/supabase/20261210_etftogo_ai_usage.sql`。**每一步都要使用者同意後才做。** App 只在 App Store 回傳 `tw.sonia.etftogo.member.ai.monthly` 這個商品時才顯示會員＋AI 方案與各個入口，所以這一節沒做完之前送審，畫面上不會出現 AI。
 
@@ -344,7 +344,7 @@ App 端在 `App/AI/`；伺服器是 `Backend/supabase/functions/etftogo-ai/`（`
 5. **App Store Connect › 訂閱**：在口袋會員的同一個訂閱群組裡新增自動續訂訂閱
    - 產品 ID `tw.sonia.etftogo.member.ai.monthly`，參考名稱「會員＋AI 月費」，期間 1 個月，價格 NT$390／月（設計文件 2026-11-11 決議 18；年費 NT$2,990 這版還沒做）。
    - 群組裡的等級排在口袋會員**之上**（升級立即生效、降級在下一期）。
-   - 本地化（繁體中文）：顯示名稱「會員＋AI」，描述「口袋會員全部，再加上 AI 助手：問口袋、組合體檢、配息白話解讀、口袋戰報。」
+   - 本地化（繁體中文）：顯示名稱「會員＋AI」，描述「口袋會員全部＋AI：問口袋、組合體檢、配息解讀、口袋戰報、說明書重點、集保匯入、語音記帳」（Apple 上限 45 字；跟 `Scripts/asc_app.py` 的 `AI_TEXTS` 一致）
    - 審查資訊：截圖要拍會員頁上的**會員＋AI 方案卡**（App Store Connect 說截圖要清楚顯示賣的項目，上傳後只能換、不能刪）。CI 的 App Store 截圖步驟會另外拍一張 `build/store/review-member-ai.png`（`--demo-store --demo-ai-plan --open memberAI`：會員頁選好會員＋AI、價格 NT$390／月），放在 `ETFToGo-store-screens` 裡；`store-member.png` 只有免費和口袋會員（NT$120），不能拿來用。審查備註補一句「AI 回覆由 Anthropic 的模型產生，只在使用者按送出時傳送畫面上列出的資料，內容僅供參考，不構成投資建議」。
    - 送審時跟 App 版本一起送（第一個訂閱項目要隨版本審核）。
    - **也可以讓 CI 建**：手動執行 GitHub Actions 的「Build and inspect native ETF UI」（native-ui）時勾選 `asc_subscription`（同時在蘋果後台建立會員人工智慧訂閱方案），工作 `asc-subscription`（`core` 的測試通過後、等模擬器那個工作拍完截圖才跑）會跑 `Scripts/asc_app.py subscription`，照上面建好會員＋AI：產品、等級、上架地區、價格、各語言的本地化（描述用 Apple 上限 45 字內、列出七項 AI 工具的版本）和審查備註。它不刪任何東西、**不會送審**（送審仍跟 App 版本一起）；已經有的訂閱只改群組等級（把會員＋AI 排到口袋會員上面），會員＋AI 已有的上架地區只會補、不會少。審查截圖用上一點的 `review-member-ai.png`，只有檔案在、不是空白畫面、尺寸是 App Store 收的 iPhone 尺寸時才上傳（上傳後只能在 App Store Connect 換）；拍不到時其他照建，截圖改成自己在 App Store Connect › 會員＋AI › 審查資訊上傳。還有沒做完的事，這個工作就會是紅的，並在警告裡一項一項列出來。
