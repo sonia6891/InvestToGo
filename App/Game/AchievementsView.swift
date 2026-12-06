@@ -27,6 +27,7 @@ struct AchievementsView: View {
                     SkinImage(.achievements).frame(width: 96, height: 96).accessibilityHidden(true)
                 }
                 .enterStagger(0)
+                DexBookLink().enterStagger(1)
                 LazyVGrid(columns: columns, spacing: 20) {
                     ForEach(wall) { item in badge(item, game: game, now: now) }
                 }
@@ -96,6 +97,10 @@ struct AchievementsView: View {
         case "exDividendSkin": return .badge
         case "yearReport": return .calc
         case "dividendMilestone": return .crown
+        case "dexSeriesMarketCap": return DexCard.art(.marketCap)
+        case "dexSeriesHighDividend": return DexCard.art(.highDividend)
+        case "dexSeriesBond": return DexCard.art(.bond)
+        case "dexSeriesTheme": return DexCard.art(.theme)
         default: return .badge
         }
     }

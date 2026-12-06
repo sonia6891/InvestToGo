@@ -18,7 +18,7 @@ let feeSaverGoal = 3
 let checkupDoneGoal = 1
 /// Dex cards collected. Source: spec 6.5 ETF 圖鑑 (controller ruling).
 let dexCollectorGoal = 10
-/// Ex-dividend season skin unlocked. Source: spec 6.5 除息季限定皮膚.
+/// Ex-dividend season theme unlocked. Source: spec 6.5 除息季限定外觀主題.
 let exDividendSkinGoal = 1
 /// Year reports opened. Source: spec 6.5 口袋年報.
 let yearReportGoal = 1
@@ -41,6 +41,9 @@ struct Achievement: Identifiable {
 }
 
 enum Achievements {
+    /// The id of 除息季限定外觀主題, spelled once for skins.json and Swift.
+    static let exDividendSkinID = "exDividendSkin"
+
     /// Longest run of consecutive months that have at least one paid dividend.
     static func longestDividendRun(_ p: Portfolio) -> Int {
         let months = Set(p.dividends.filter { $0.status == .paid }.map { YearMonth($0.date) })
@@ -65,7 +68,9 @@ enum Achievements {
         return hasAnniversary(p, now: now) && !(p.trades ?? []).contains { $0.action == .sell && $0.date > c }
     }
 
-    static let all: [Achievement] = [
+    static let all: [Achievement] = base + DexSeries.allCases.map(seriesComplete)
+
+    private static let base: [Achievement] = [
         Achievement(id: "dividendStreak", title: "連續領息", goal: dividendStreakGoal) { _, p, _ in longestDividendRun(p) },
         Achievement(id: "holdingAnniversary", title: "持有週年紀念", goal: holdingAnniversaryGoal) { _, p, now in hasAnniversary(p, now: now) ? 1 : 0 },
         Achievement(id: "dcaPunchCard", title: "定期定額打卡", goal: dcaPunchCardGoal) { g, _, _ in g.dcaMonths.count },
@@ -74,10 +79,28 @@ enum Achievements {
         Achievement(id: "feeSaver", title: "省費達人", goal: feeSaverGoal) { g, _, _ in g.counter(.feeCompared) },
         Achievement(id: "checkupDone", title: "體檢完成", goal: checkupDoneGoal, comingSoon: true) { g, _, _ in g.counter(.checkup) },
         Achievement(id: "dexCollector", title: "ETF 圖鑑", goal: dexCollectorGoal) { g, _, _ in g.collected.count },
-        Achievement(id: "exDividendSkin", title: "除息季限定外觀主題", goal: exDividendSkinGoal, comingSoon: true) { g, _, _ in g.counter(.exDividendSeason) },
+        Achievement(id: "exDividendSkin", title: "除息季限定外觀主題", goal: exDividendSkinGoal) { g, _, _ in g.counter(.exDividendSeason) },
         Achievement(id: "yearReport", title: "口袋年報", goal: yearReportGoal, comingSoon: true) { g, _, _ in g.counter(.yearReport) },
         Achievement(id: "dividendMilestone", title: "累計領息里程碑", goal: dividendMilestoneGoal) { _, p, _ in p.dividends.filter { $0.status == .paid }.count }
     ]
+
+    /// 收齊一個系列 (spec 6.4): every card of the series in the bundled catalogue. Without the catalogue (the widget)
+    /// the goal is unknown, so it never unlocks.
+    static func seriesId(_ s: DexSeries) -> String {
+        switch s {
+        case .marketCap: return "dexSeriesMarketCap"
+        case .highDividend: return "dexSeriesHighDividend"
+        case .bond: return "dexSeriesBond"
+        case .theme: return "dexSeriesTheme"
+        }
+    }
+
+    private static func seriesComplete(_ s: DexSeries) -> Achievement {
+        let total = DexSeries.bundledCodes[s]?.count ?? 0
+        return Achievement(id: seriesId(s), title: "\(s.rawValue)系列收齊", goal: max(total, 1), comingSoon: total == 0) { g, _, _ in
+            g.collectedInBundled(s)
+        }
+    }
 
     /// The achievements on the wall and in its count. One whose feature is not in the app yet (`comingSoon`) can
     /// never be reached, so it is left off while `Upcoming.visible` is false.

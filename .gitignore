@@ -19,3 +19,8 @@ PocketCore/.swiftpm/
 # Design scratch: Blender backups and the preview copies of rendered art
 *.blend1
 design/3d/preview/img/
+Support/*.entitlements
+Support/ETFToGoWidget-Info.plist
+
+# The 1024 px character renders (about 430 MB); the app ships the 512 px JPEGs in Assets.xcassets/Characters
+design/characters/originals/

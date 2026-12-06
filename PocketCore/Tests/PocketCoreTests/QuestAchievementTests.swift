@@ -120,8 +120,8 @@ final class QuestAchievementTests: XCTestCase {
             XCTAssertFalse(a.title.contains("萬"), a.title)
             XCTAssertFalse(a.title.contains("元"), a.title)
         }
-        XCTAssertEqual(Achievements.all.count, 11)
-        XCTAssertEqual(Set(Achievements.all.map(\.id)).count, 11)
+        XCTAssertEqual(Achievements.all.count, 15)
+        XCTAssertEqual(Set(Achievements.all.map(\.id)).count, 15)
         XCTAssertEqual(Achievements.all.first { $0.id == "dividendMilestone" }?.title, "累計領息里程碑")
     }
 
@@ -184,11 +184,11 @@ final class QuestAchievementTests: XCTestCase {
         g.count(.checkup); g.count(.exDividendSeason); g.count(.yearReport)
         for i in 0..<10 { g.collected["etf\(i)"] = date(2026, 1, 1) }
         let ids = g.refreshAchievements(Portfolio(), now: date(2026, 11, 12))
-        for id in ["reconcileMaster", "feeSaver", "dexCollector"] {
+        for id in ["reconcileMaster", "feeSaver", "dexCollector", "exDividendSkin"] {
             XCTAssertTrue(ids.contains(id), id)
         }
         // No feature counts these yet: they stay 「即將推出」 whatever the counter says (ruling R31).
-        for id in ["checkupDone", "exDividendSkin", "yearReport"] { XCTAssertFalse(ids.contains(id), id) }
+        for id in ["checkupDone", "yearReport"] { XCTAssertFalse(ids.contains(id), id) }
     }
 
     func testGameStateDecodesJSONWithoutNewKeys() throws {

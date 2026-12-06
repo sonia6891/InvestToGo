@@ -177,6 +177,7 @@ struct DiscoverView: View {
                 Text("FIND×ETF").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
                 Text("找 ETF").skinFont(.title(34)).skinForeground(\.ink)
                 Text("台灣上市・上櫃 ETF").skinFont(.body(12)).skinForeground(\.sub)
+                DexBookLink()
             }
             Spacer(minLength: 8)
             // The skin's decoration stays inside the magnifier's own square, away from the title and the search box.
@@ -379,12 +380,18 @@ struct WatchlistView: View {
 
 /// ETF 詳情 (spec 5.5): the big code, name, series tag, price and move; tabs 走勢／持股／配息／資訊; the skin's trend
 /// line with 1月／3月／1年／5年／全部 and four facts; 「加入口袋」 and 「用 0050 試算定期定額」. The first visit collects the
-/// fund's dex card (spec 6.4) and shows 「收進圖鑑 +30 經驗」 once.
+/// fund's dex card (spec 6.4) and plays the card reveal once.
 struct FundDetail: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin
+    @Environment(\.motionReduced) private var reduceMotion
+    @Environment(\.lobbyNavigation) private var navigation
     @ObservedObject private var connectivity = Connectivity.shared
     let fund: Fund
+    /// The card reveal for this fund's first visit; presentation only (the card and its experience are already saved).
+    @State private var reveal: DexRevealItem?
+    /// 「看圖鑑」 was tapped: the card screen opens once the cover has gone.
+    @State private var openCardAfterReveal = false
     @State private var section = 0
     @State private var range = ChartRange.year
     private static let tabs = ["走勢", "持股", "配息", "資訊"]
@@ -413,9 +420,19 @@ struct FundDetail: View {
         .onAppear {
             store.quoteFailure = nil
             store.liveFocus = fund.id; store.live.syncSoon()
-            // The notice shows in the root's toast region, above the navigation bar's row, never over the code.
+            // A later appear (after the cover or the card screen) finds the card already collected: no second reveal.
             let visit = store.collectDexCard(fund.id)
-            if visit.new, !DemoArguments.quietToasts { store.pendingNotice = Self.toastText(visit) }
+            if visit.new, !DemoArguments.quietToasts { setReveal(DexRevealItem(symbol: fund.id, visit: visit)) }
+        }
+        .fullScreenCover(item: $reveal, onDismiss: {
+            if openCardAfterReveal { openCardAfterReveal = false; navigation.push(.dexCard(fund.id)) }
+        }) { item in
+            DexRevealView(item: item,
+                          onAccept: { setReveal(nil) },
+                          onOpen: { openCardAfterReveal = true; setReveal(nil) })
+                .environmentObject(store)
+                .environment(\.skin, skin)
+                .preferredColorScheme(SkinStore.shared.colorScheme)
         }
         .onDisappear { if store.liveFocus == fund.id { store.liveFocus = nil; store.live.syncSoon() } }
         .navigationBarTitleDisplayMode(.inline)
@@ -424,7 +441,7 @@ struct FundDetail: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 LiveQuoteButton(symbol: fund.id, market: fund.market)
                 favoriteButton
-                ShareLink(item: "\(fund.id) \(fund.name)｜投資袋著走") { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享")
+                ShareLink(item: "\(fund.id) \(fund.name)｜存股獸") { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享")
             }
         }
     }
@@ -502,7 +519,8 @@ struct FundDetail: View {
         let fee = AnnualFeeCatalog.bundled?.records[fund.id]
         let items: [(String, String)] = [
             (fee.map { "\(decimal($0.total))%" } ?? "—", "內扣費用 / 年"),
-            (store.trailingYield(fund.id).map { "\(decimal($0))%" } ?? "—", "近一年殖利率"),
+            // This phone's own figure when it has the dividends and a quote, else the bundled 圖鑑 snapshot's.
+            ((store.trailingYield(fund.id) ?? DexSnapshot.bundled?.funds[fund.id]?.yield).map { "\(decimal($0))%" } ?? "—", "近一年殖利率"),
             (store.official.frequency(fund.id) ?? "—", "配息頻率"),
             (store.data.components?[fund.id].map { "\($0.components.count) 檔" } ?? "—", "成分股"),
         ]
@@ -535,8 +553,12 @@ struct FundDetail: View {
         .padding(.top, 8)
         .background(skin.color(\.page).ignoresSafeArea(edges: .bottom))
     }
-    /// 「收進圖鑑 +30 經驗」, or just 「收進圖鑑」 once this month's experience-earning cards are used up (ruling R34).
-    static func toastText(_ visit: FundVisit) -> String { visit.cardXP > 0 ? "收進圖鑑 +\(visit.cardXP) 經驗" : "收進圖鑑" }
+    /// Presents or dismisses the reveal; with Reduce Motion the cover appears and goes without animation.
+    private func setReveal(_ item: DexRevealItem?) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = reduceMotion
+        withTransaction(transaction) { reveal = item }
+    }
 }
 /// 持股 tab: component weights from the existing research view, plus fund facts.
 struct FundHoldingsContent: View {

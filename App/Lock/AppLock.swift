@@ -90,7 +90,7 @@ struct SystemAuthenticator: LockAuthenticator {
         let sensor = name.isEmpty ? "Face ID" : name
         switch error.flatMap({ LAError.Code(rawValue: $0.code) }) {
         case .biometryNotEnrolled: return "這支 iPhone 還沒有設定 \(sensor)。"
-        case .biometryNotAvailable: return "無法使用 \(sensor)：可到 iPhone 設定 › 投資袋著走 允許使用 \(sensor)。"
+        case .biometryNotAvailable: return "無法使用 \(sensor)：可到 iPhone 設定 › 存股獸 允許使用 \(sensor)。"
         case .biometryLockout: return "\(sensor) 失敗太多次，暫時無法使用，請先輸入密碼。"
         case .passcodeNotSet: return "這支 iPhone 沒有設定密碼。"
         default: return "沒有通過驗證，請再試一次。"
@@ -347,7 +347,7 @@ final class MemoryPasscodeVault: PasscodeVault {
 
     /// The lock screen's Face ID.
     func unlockWithBiometrics() async -> LockAuthResult {
-        let result = await biometricCheck(reason: "解鎖投資袋著走")
+        let result = await biometricCheck(reason: "解鎖 存股獸")
         if result == .success { unlocked() }
         return result
     }
@@ -425,7 +425,7 @@ final class MemoryPasscodeVault: PasscodeVault {
     func setFaceID(_ on: Bool) async -> String? {
         guard on else { setFlags(on: isOn, faceID: false); return nil }
         guard isOn else { return nil }
-        let result = await authenticate { await self.authenticator.biometrics(reason: "開啟後，就能用 \(self.biometry.name) 解鎖投資袋著走") }
+        let result = await authenticate { await self.authenticator.biometrics(reason: "開啟後，就能用 \(self.biometry.name) 解鎖 存股獸") }
         biometry = authenticator.biometry
         switch result {
         case .success: setFlags(on: true, faceID: true); return nil

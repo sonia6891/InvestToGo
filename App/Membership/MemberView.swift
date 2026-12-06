@@ -54,6 +54,8 @@ enum PlanPrice {
     private var loadTask: Task<Void, Never>?
     /// The player's level, for the level skins a non-member may still wear; set at launch.
     var level: () -> Int = { 1 }
+    /// The ids of the achievements unlocked, for the skins an achievement opens (收成); set at launch.
+    var achievements: () -> Set<String> = { [] }
     /// Where the 「會員已到期」 notice goes (the root toast); set at launch.
     var onLapse: (String) -> Void = { _ in }
     /// The skin store whose worn skin is checked; the app's own outside tests.
@@ -202,10 +204,10 @@ enum PlanPrice {
     private func checkWornSkin() {
         guard checksWornSkin, !recordsLocked() else { return }
         let wardrobe = skins ?? SkinStore.shared, worn = wardrobe.skin
-        guard wardrobe.takeOffLocked(level: level(), member: wearsMemberSkins) else { return }
+        guard wardrobe.takeOffLocked(level: level(), member: wearsMemberSkins, achievements: achievements()) else { return }
         // The 7 days' own notice only for the take-off their end caused: a skin a membership would keep on, taken off
         // after the end, the first time, for someone never a member (`takeSkinBackAtEnd`). Any other: the lapse's.
-        let atEnd = !isMember && Skins.isUnlocked(worn, level: level(), member: true) && memberOpen.takeSkinBackAtEnd()
+        let atEnd = !isMember && Skins.isUnlocked(worn, level: level(), member: true, achievements: []) && memberOpen.takeSkinBackAtEnd()
         if atEnd { skinBackAtEnd = true }
         onLapse(atEnd ? MemberOpenCopy.skinNotice : Self.lapseNotice)
     }
@@ -402,7 +404,7 @@ struct MemberView: View {
                     SkinImage(.badge).frame(width: 44, height: 44).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("外觀主題").skinFont(.title(16))
-                        Text("目前：\(skins.skin.name)・四套世界任你換").skinFont(.body(12)).skinForeground(\.sub)
+                        Text("目前：\(skins.skin.name)・\(ThemeCount.phrase)").skinFont(.body(12)).skinForeground(\.sub)
                     }
                     Spacer(minLength: 0)
                     Text("›").skinFont(.title(20)).skinForeground(\.sub).accessibilityHidden(true)
@@ -500,7 +502,7 @@ struct MemberView: View {
     }
 
     /// The detail on one line when the card is wide enough, else on two or three lines that each end at a 「・」: a
-    /// line never breaks inside a word, so no 「部皮膚」 is left alone on the last one.
+    /// line never breaks inside a word, so no 「主題」 of 外觀主題 is left alone on the last one.
     @ViewBuilder private func detailText(_ item: Plan) -> some View {
         if item.detail.contains(Self.detailSeparator) {
             ViewThatFits(in: .horizontal) {

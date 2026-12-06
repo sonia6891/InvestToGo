@@ -3,12 +3,13 @@ import Foundation
 /// Launch arguments that set up game progress for UI tests and screenshots; ignored without `--ui-testing`.
 ///
 /// - `--demo-streak <n>`: DCA recorded in each of the n months up to and including this one.
+/// - `--demo-unlogged`: with `--demo-streak n`, the n months end at last month, so this month is still to log.
 /// - `--demo-level <n>`: experience at the start of level n, `GameRules.xpToReach(level: n)`.
 /// - `--demo-xp <n>`: experience n (wins over `--demo-level`).
 /// - `--open levelup`: the current level's LEVEL×UP is still to be shown (needs a level above 1).
 /// - `--demo-pocket`: four sample holdings, one of them at a loss, and a year of received dividends (`seedPocket`).
 /// - `--demo-active`: 00982A in the favourites with two days of holdings (`seedActive`), for 主動式追蹤.
-/// - `--quiet-toasts`: no first-time notices (「收進圖鑑 +30 經驗」), so screenshots are the same every run.
+/// - `--quiet-toasts`: no first-time notices and no dex card reveal, so screenshots are the same every run.
 /// - `--demo-store`: the App Store screenshots' state. `--demo-member`, `--demo-pocket` and `--demo-active` in one, and
 ///   on top of them someone a year in (`seedStoreGame`, `seedStore`).
 ///
@@ -40,7 +41,8 @@ enum DemoArguments {
             return n
         }
         if let streak = number("--demo-streak") {
-            var months = Set<YearMonth>(), month = YearMonth(now)
+            // `--demo-unlogged`: the run ends at last month, so this month's DCA is still to log.
+            var months = Set<YearMonth>(), month = args.contains("--demo-unlogged") ? YearMonth(now).previous() : YearMonth(now)
             for _ in 0..<streak { months.insert(month); month = month.previous() }
             game.dcaMonths = months
             game.longestStreak = max(game.longestStreak, streak)
@@ -50,7 +52,8 @@ enum DemoArguments {
         // Demo progress is set-up, not an earned level: no LEVEL×UP for it (spec 5.12 celebrates crossing a level).
         if number("--demo-level") != nil || number("--demo-xp") != nil { game.celebrate(GameRules.level(xp: game.xp)); game.celebratedLevel = GameRules.level(xp: game.xp) }
         // `--open levelup`: the current level is still to be celebrated, earned by this month's DCA (screenshots).
-        if let i = args.firstIndex(of: "--open"), args.indices.contains(i + 1), args[i + 1] == "levelup" {
+        // Also beside `--open quickDCA`, so a test can ask for both at once.
+        if args.indices.contains(where: { args[$0] == "--open" && args.indices.contains($0 + 1) && args[$0 + 1] == "levelup" }) {
             game.celebratedLevel = max(1, GameRules.level(xp: game.xp) - 1)
             game.lastAward = .monthlyDCA
             // As if this month's DCA (+100) had crossed the level.

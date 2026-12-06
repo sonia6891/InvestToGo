@@ -14,7 +14,7 @@ enum Onboarding {
     static let remindKey = "onboarding.remind"
     static let remindMinutesKey = "onboarding.remindMinutes"
     static let remindEveKey = "onboarding.remindEve"
-    static let keys = [doneKey, monthlyKey, symbolKey, dayKey, remindKey, remindMinutesKey, remindEveKey]
+    static let keys = [doneKey, monthlyKey, symbolKey, dayKey, remindKey, remindMinutesKey, remindEveKey, DCAReminders.showAmountKey]
 
     static let amounts = [1000, 3000, 5000, 10000]
     /// The monthly amount picked on page 2, if any: 股息複利試算's default before a plan is saved.
@@ -72,6 +72,8 @@ struct FirstLaunchView: View {
     /// 0 is the splash; 1–4 the onboarding pages.
     @State private var page: Int
     @Environment(\.motionReduced) private var reduceMotion
+    /// 帳號登入 (2026-12-04 design) comes between the splash and the onboarding pages.
+    @ObservedObject private var account = AccountStore.shared
 
     init(start: OnboardingStart, play: OpeningPlay = .still, onPastSplash: @escaping () -> Void = {}, onFinish: @escaping () -> Void) {
         self.onFinish = onFinish
@@ -88,11 +90,20 @@ struct FirstLaunchView: View {
             if page == 0 {
                 SplashView(play: play) { withAnimation(.easeOut(duration: reduceMotion ? 0.2 : 0.35)) { page = 1 } }
                     .transition(.opacity)
+            } else if account.phase != .ready {
+                AccountGate()
+                    .transition(.opacity)
+                    .onAppear(perform: onPastSplash)
             } else {
                 OnboardingFlow(page: $page, onFinish: onFinish)
                     .transition(.opacity)
                     .onAppear(perform: onPastSplash)
             }
+        }
+        // A new phone signing in to an account that has finished onboarding elsewhere: its settings came back with the
+        // records (`onboarded` among them), so it goes straight on to the lobby.
+        .onChange(of: account.phase) { _, value in
+            if value == .ready, page > 0, UserDefaults.standard.bool(forKey: Onboarding.doneKey) { onFinish() }
         }
     }
 }
@@ -343,32 +354,24 @@ struct OnboardingFlow: View {
 
     // MARK: 4 Start
 
-    /// No sign-in exists yet, so there are no sign-in buttons (ruling R32): one 「開始」 and where the data lives.
+    /// Signed in already (the sign-in screen comes before these pages, 2026-12-04 design): one 「開始」 and where the
+    /// data lives.
     private var loginPage: some View {
         VStack(alignment: .leading, spacing: 18) {
-            heading(4, "準備好了", "資料先存在這支 iPhone，登入功能即將開放")
-            SkinStage(size: 160) { SkinImage(.pocketIcon).padding(30) }
+            heading(4, "準備好了", "已登入，持股與紀錄會自動備份到雲端")
+            SkinStage(size: 160) { MascotMotion().padding(12) }
                 .accessibilityHidden(true)
                 .frame(maxWidth: .infinity)
             Button(action: { finish(confirm: true) }) { Text("開始") }
                 .buttonStyle(SkinButtonStyle(primary: true))
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("onboarding-start")
-            // Skipping is not a confirmation: no sound or haptic (ruling R28).
-            Button(action: { finish(confirm: false) }) {
-                Text("稍後再說").skinFont(.title(15)).foregroundStyle(skin.color(\.sub))
-                    .frame(minWidth: 120, minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-            .accessibilityIdentifier("login-later")
         }
     }
 
     // MARK: Finish
 
-    /// 開始 (with the skin's confirm sound and haptic) and 稍後再說 (silent) both lead to the lobby; sign-in is planned
-    /// separately (2026-11-11 文件).
+    /// 開始 (with the skin's confirm sound and haptic) leads to the lobby.
     private func finish(confirm: Bool) {
         let defaults = UserDefaults.standard
         if let amount { defaults.set(amount, forKey: Onboarding.monthlyKey) }
@@ -380,18 +383,16 @@ struct OnboardingFlow: View {
         defaults.set(minutes, forKey: Onboarding.remindMinutesKey)
         defaults.set(remindEve, forKey: Onboarding.remindEveKey)
         if let habit { try? store.updateGame { $0.habit = habit } }
-        // Off, or no day: no debit-day reminder is left over from an earlier choice.
-        if remind, let day { Task { await DCAReminders.schedule(day: day, minutes: minutes, dayBefore: remindEve) } }
-        else { DCAReminders.clear() }
+        // The reminders themselves are planned from these keys by `RootView` (`DCAReminders.sync`).
         if confirm { ConfirmFeedback.confirm(SkinStore.shared.skin) }
         onFinish()
     }
 }
 
-/// The monthly debit-day reminder chosen in onboarding (and changed in 工具 › 提醒), repeating every month at the
-/// chosen time.
+/// The monthly debit-day reminder chosen in onboarding (and changed in 工具 › 提醒): twelve months of one-shot
+/// notifications, replaced from the current records whenever its inputs change.
 enum DCAReminders {
-    static let ids = ["dca-reminder", "dca-reminder-eve"]
+    static let showAmountKey = "dcaReminder.showAmount"
     /// 「每月 6 日 09:00 通知，前一天也提醒」, or what turning it on does.
     static func summary(on: Bool, day: Int, minutes: Int, dayBefore: Bool) -> String {
         guard on else { return "每月扣款日通知你確認定期定額" }
@@ -405,20 +406,33 @@ enum DCAReminders {
         let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
         return (parts.hour ?? 9) * 60 + (parts.minute ?? 0)
     }
-    static func clear() { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids) }
-    static func schedule(day: Int, minutes: Int, dayBefore: Bool) async {
-        let center = UNUserNotificationCenter.current()
-        clear()
-        var requests = [(ids[0], day, "今天是每月 \(day) 日的扣款日，記得確認定期定額。")]
-        if dayBefore { requests.append((ids[1], day - 1, "明天是每月 \(day) 日的扣款日。")) }
-        for (id, fireDay, body) in requests {
-            var parts = DateComponents()
-            parts.day = fireDay; parts.hour = minutes / 60; parts.minute = minutes % 60
-            let content = UNMutableNotificationContent()
-            content.title = "定期定額提醒"
-            content.body = body
-            content.sound = .default
-            try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: true)))
-        }
+
+    /// What the schedule depends on; nil when the reminder is off or has no valid day.
+    static func inputs(_ p: Portfolio, defaults: UserDefaults = .standard, now: Date = Date()) -> DCAReminderInputs? {
+        guard defaults.bool(forKey: Onboarding.remindKey) else { return nil }
+        let day = defaults.integer(forKey: Onboarding.dayKey)
+        guard Onboarding.days.contains(day) else { return nil }
+        let monthly = defaults.integer(forKey: Onboarding.monthlyKey)
+        let known = QuickDCA.defaults(preset: p.quickDCA, onboardingSymbol: defaults.string(forKey: Onboarding.symbolKey),
+                                      onboardingMonthly: monthly > 0 ? monthly : nil, portfolio: p)
+        let month = YearMonth(now)
+        return DCAReminderInputs(
+            day: day,
+            minutes: defaults.object(forKey: Onboarding.remindMinutesKey) == nil ? 9 * 60 : defaults.integer(forKey: Onboarding.remindMinutesKey),
+            dayBefore: defaults.bool(forKey: Onboarding.remindEveKey),
+            showAmount: defaults.object(forKey: showAmountKey) == nil ? true : defaults.bool(forKey: showAmountKey),
+            amount: known.amount, symbol: known.symbol,
+            month: month.key, loggedThisMonth: p.dcaLogged(in: month))
     }
+
+    /// The pending ids this reminder owns, the two old repeating ones included.
+    static func ownIDs(in pending: [String]) -> [String] { pending.filter { $0.hasPrefix(DCAReminderPlan.prefix) } }
+
+    /// Replaces every pending debit-day reminder with the plan for `inputs` (nil: just removes them), through the one
+    /// runner (`DCAReminderSync`), so overlapping calls end with the latest inputs only. Nothing happens in UI tests.
+    static func sync(_ inputs: DCAReminderInputs?) async {
+        guard !ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }
+        await DCAReminderSync.shared.sync(inputs)
+    }
+    static func clear() async { await sync(nil) }
 }

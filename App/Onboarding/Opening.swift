@@ -143,7 +143,7 @@ struct OpeningPose: Equatable {
         pose.raysTurn = -45 * (1 - spread)
         pose.raysOpacity = fade(rays, 0.3)
         pose.raysSweep = motion.particle == .stroke ? 1 - (1 - rays) * (1 - rays) : 1
-        // .title (1.4–2.2): 「ETF 袋著走」 rises and fades in over its first 0.6 s; the tag pops over its last 0.5 s.
+        // .title (1.4–2.2): 「存股獸」 rises and fades in over its first 0.6 s; the tag pops over its last 0.5 s.
         let titleWindow = Opening.window(.title)
         let title = part(titleWindow.start, titleWindow.length - 0.2)
         pose.titleRise = Opening.settle(title, bounce: bounce)

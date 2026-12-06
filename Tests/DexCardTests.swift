@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import ETFToGo
 
@@ -51,6 +52,54 @@ final class DexCardTests: XCTestCase {
         XCTAssertEqual(young[0].blocks, 5); XCTAssertEqual(young[4].blocks, 5)
     }
 
+    func testSizeReadsInYiAndZhao() {
+        XCTAssertEqual(DexText.size(26332), "2.63 兆")
+        XCTAssertEqual(DexText.size(7703), "7,703 億")
+        XCTAssertEqual(DexText.size(44.4), "44 億")
+        XCTAssertEqual(DexText.size(0.53), "0.5 億")
+    }
+
+    /// The snapshot fills 規模, 殖利率 and 波動; a fund listed under a year says so instead of "—".
+    func testSnapshotBarsAndAYoungFund() {
+        let old = Fund(id: "0050", name: "元大台灣50", strategy: .saving)
+        let young = Fund(id: "00999A", name: "主動測試", strategy: .unclassified)
+        var facts = DexFacts()
+        facts.listed = ["0050": DataChecks.date("2003-06-30")!, "00999A": DataChecks.date("2026-06-01")!]
+        facts.aum = ["0050": 26332, "00999A": 12]
+        facts.yield = ["0050": 1.61]
+        facts.volatility = ["0050": 18.2]
+        let bars = DexText.bars(Dex.stats(for: old, among: [old, young], facts: facts), fund: old, facts: facts, now: now)
+        XCTAssertEqual(bars[1].value, "2.63 兆")
+        XCTAssertEqual(bars[2].value, "1.61%")
+        XCTAssertEqual(bars[3].value, "18.2%")
+        let fresh = DexText.bars(Dex.stats(for: young, among: [old, young], facts: facts), fund: young, facts: facts, now: now)
+        XCTAssertEqual(fresh[1].value, "12 億")
+        XCTAssertEqual(fresh[2].value, "未滿 1 年")
+        XCTAssertEqual(fresh[3].value, "未滿 1 年")
+    }
+
+    func testFootnoteNamesTheDataDay() throws {
+        let snapshot = try XCTUnwrap(DexSnapshot.bundled)
+        XCTAssertTrue(DexCardView.footnote(snapshot).contains("截至 \(snapshot.asOf)"))
+        XCTAssertFalse(DexCardView.footnote(nil).contains("截至"))
+        // The note ends by saying it is 「不是評分或推薦」; apart from that disclaimer it never recommends.
+        let note = DexCardView.footnote(snapshot)
+        XCTAssertTrue(note.contains("不是評分或推薦"))
+        let rest = note.replacingOccurrences(of: "不是評分或推薦", with: "")
+        for word in ["推薦", "建議", "適合"] { XCTAssertFalse(rest.contains(word), word) }
+    }
+
+    /// Every bundled ETF has its own character: a name no other fund has, and its art in the asset catalogue.
+    func testEveryBundledFundHasItsOwnCharacter() throws {
+        let codes = Set(try XCTUnwrap(CatalogSnapshot.bundled()).funds.map(\.id))
+        XCTAssertFalse(codes.isEmpty)
+        let names = codes.compactMap { DexCharacters.name($0) }
+        XCTAssertEqual(names.count, codes.count, "Missing: \(codes.filter { DexCharacters.name($0) == nil }.sorted())")
+        XCTAssertEqual(Set(names).count, names.count, "No two funds share a character")
+        for code in codes { XCTAssertNotNil(UIImage(named: "Characters/\(code)"), code) }
+        XCTAssertNil(DexCharacters.asset("99999X"), "A fund newer than the bundle has none and shows its series object")
+    }
+
     func testRiskStarsFollowTheAssetType() {
         XCTAssertEqual(DexText.riskStars(Fund(id: "00631L", name: "元大台灣50正2", strategy: .risk)), 5)
         XCTAssertEqual(DexText.riskStars(Fund(id: "00679B", name: "元大美債20年", strategy: .unclassified)), 3)
@@ -78,5 +127,22 @@ final class DexCardTests: XCTestCase {
         XCTAssertEqual(thinned.first?.value, 0)
         XCTAssertEqual(thinned.last?.value, 249)
         XCTAssertEqual(SkinTrendLine.thinned(Array(points.prefix(10)), to: 32).count, 10, "Short series are left alone")
+    }
+
+    func testEachSeriesHasItsOwnColour() {
+        let hues = DexSeries.allCases.map(\.hue)
+        XCTAssertEqual(Set(hues).count, hues.count)
+    }
+
+    func testFoilLightCrossesThenRests() {
+        XCTAssertEqual(DexFoilSheen.phase(0), 0)
+        XCTAssertEqual(DexFoilSheen.phase(0.9), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(DexFoilSheen.phase(2.5), 1, "it rests past the right edge")
+        XCTAssertEqual(DexFoilSheen.phase(4.9), DexFoilSheen.phase(0.9), accuracy: 0.0001, "every four seconds")
+        for step in 0..<200 {
+            let t = Double(step) * 0.04
+            XCTAssertGreaterThanOrEqual(DexFoilSheen.phase(t), 0)
+            XCTAssertLessThanOrEqual(DexFoilSheen.phase(t), 1)
+        }
     }
 }

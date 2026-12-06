@@ -20,6 +20,7 @@ SKINS = [
     ("voxel", "像素", "SKN 002"),
     ("stitch", "縫線", "SKN 003"),
     ("sketch", "手繪", "SKN 004"),
+    ("harvest", "收成", "SKN 005"),
 ]
 # Columns, left to right, in the order of the brief (Task 13), then two 口袋會員 pages as a member: (file id, label).
 SCREENS = [
@@ -32,7 +33,7 @@ SCREENS = [
     ("pocket", "口袋"),
     ("dividends", "配息"),
     ("tools", "工具"),
-    ("skins", "換膚"),
+    ("skins", "外觀主題"),
     ("achievements", "成就"),
     ("report", "月報"),
     ("priceAlerts", "到價提醒"),

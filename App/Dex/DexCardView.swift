@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// ETF 圖鑑卡 (spec 5.6): a light card with an accent edge, number and series, risk stars, the big code and the series
-/// object, five block bars, the 特技 line; under it the series' collection progress, 「PK 比一比」 and 「加入口袋」.
+/// ETF 圖鑑卡 (spec 5.6): the collectible card (`DexCard`); under it the series' collection progress, 「PK 比一比」 and 「加入口袋」.
 /// Swiping left or right (or the ‹ › buttons) moves through the collected cards; with Reduce Motion cards fade.
 struct DexCardView: View {
     let symbol: String
@@ -26,7 +25,8 @@ struct DexCardView: View {
         Page {
             ZStack {
                 if let ranking {
-                    DexCard(fund: fund, facts: ranking.facts, among: ranking.funds)
+                    DexCard(fund: fund, facts: ranking.facts, among: ranking.funds,
+                            held: store.data.holdings.contains { $0.symbol == fund.id })
                         .id(current)
                         .transition(transition)
                 }
@@ -40,9 +40,14 @@ struct DexCardView: View {
             .accessibilityAction(named: "下一張") { move(1, in: deck, from: current) }
             .accessibilityAction(named: "上一張") { move(-1, in: deck, from: current) }
             pager(deck: deck, current: current)
-            Text("\(series.rawValue)系列　已收集 \(progress.got) / \(progress.total)")
-                .skinFont(.mono(12)).skinForeground(\.sub)
-                .frame(maxWidth: .infinity)
+            NavigationLink(value: AppRoute.dexBook) {
+                Text("\(series.rawValue)系列　已收集 \(progress.got) / \(progress.total)　›")
+                    .skinFont(.mono(12)).skinForeground(\.sub)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("打開圖鑑收藏冊")
+            .accessibilityIdentifier("dex-open-book")
             HStack(spacing: 12) {
                 Button("PK 比一比") {
                     do { try store.appendToComparison(current); navigation.push(.comparison) } catch { store.message = error.localizedDescription }
@@ -52,12 +57,20 @@ struct DexCardView: View {
                     .buttonStyle(SkinButtonStyle(primary: true, horizontal: 24, seed: SkinSeed.of("加入口袋")))
             }
             .frame(maxWidth: .infinity)
-            Text("能力條把官方數據換算成 1–10 格：費用越低、上市越久，格數越多；規模與上市時間在全部 ETF 裡排，殖利率與波動在同類型裡排。缺資料顯示「—」。只描述事實，不是評分或推薦。")
+            Text(Self.footnote(DexSnapshot.bundled))
                 .skinFont(.body(11)).skinForeground(\.sub)
+                .accessibilityIdentifier("dex-footnote")
         }
         .task { if ranking == nil { ranking = (store.dexFacts(), store.dexFunds) } }
         .navigationTitle("ETF 圖鑑").navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+    }
+
+    /// How the bars are made and where the numbers come from (spec G5: facts only).
+    static func footnote(_ snapshot: DexSnapshot?) -> String {
+        let data = snapshot.map { "規模、殖利率（近一年配息 ÷ 收盤價）與波動（近一年每日漲跌的年化標準差）取自證交所與櫃買中心公開資料，截至 \($0.asOf)。" } ?? ""
+        return "能力條把官方數據換算成 1–10 格：費用越低、上市越久、規模越大、殖利率越高、波動越大，格數越多；規模與上市時間在全部 ETF 裡排，殖利率與波動在同類型裡排。"
+            + data + "缺資料顯示「—」。只描述事實，不是評分或推薦。"
     }
 
     private var transition: AnyTransition {
@@ -94,82 +107,162 @@ struct DexCardView: View {
     }
 }
 
-/// The card itself. Its paper is the skin's light colour (ink on dark skins, card on light ones) and the 特技 box the
-/// dark one, so the card reads as a printed card on every skin.
-private struct DexCard: View {
+/// The card itself, drawn like a collectible game card (使用者 2026-12-06: the old one was too plain). From the top: the
+/// series emblem, the character's name and the risk pips, the number; a big picture window with the code and the fund
+/// on a dark plate at its foot; five block bars in the series' colour; the 特技 box; the collection line. Each series
+/// has its own colour, like a card game's element. The rim and body follow the skin's own card (rounded, pixel block,
+/// stitched paper, hand-drawn sheet). A fund the user holds is a foil card: a gold rim and a light that sweeps the picture.
+struct DexCard: View {
     let fund: Fund
     let facts: DexFacts
     let among: [Fund]
+    /// The picture window's height. The reveal makes it smaller when the whole card would not fit on the screen.
+    var art: CGFloat = 200
+    /// The user holds this fund.
+    var held = false
     @Environment(\.skin) private var skin
 
     var body: some View {
         let series = DexSeries.of(fund)
+        let hue = Color(rgb: series.hue)
         let stats = Dex.stats(for: fund, among: among, facts: facts)
-        let number = among.filter { DexSeries.of($0) == series }.map(\.id).sorted().firstIndex(of: fund.id).map { $0 + 1 }
-        let paper = skin.lightText ? skin.colors.ink : skin.colors.card
-        let box = skin.lightText ? skin.colors.card : skin.colors.ink
-        let text = skin.onFill(paper)
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 8) {
-                Text(number.map { "No.\(String(format: "%03d", $0))" } ?? "No.—").skinFont(.mono(11)).tracking(1.2)
-                SkinTag(series.rawValue)
-                Spacer(minLength: 4)
-                stars(DexText.riskStars(fund), color: text)
+        let mates = among.filter { DexSeries.of($0) == series }.map(\.id).sorted()
+        let number = mates.firstIndex(of: fund.id).map { $0 + 1 }
+        let text = skin.onFill(skin.colors.card)
+        let content = VStack(spacing: 8) {
+            header(series, hue: hue, number: number, text: text)
+            window(series, hue: hue)
+            VStack(spacing: 6) {
+                ForEach(DexText.bars(stats, fund: fund, facts: facts)) { bar in row(bar, hue: hue, text: text) }
             }
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(fund.id).skinFont(.big(64)).lineLimit(1).minimumScaleFactor(0.5)
-                        .accessibilityIdentifier("dex-code")
-                    Text(fund.name).skinFont(.title(16)).lineLimit(2)
-                }
-                Spacer(minLength: 4)
-                SkinImage(Self.art(series)).frame(width: 84, height: 84).accessibilityHidden(true)
+            .padding(.horizontal, 4)
+            skill(hue: hue, text: text)
+            HStack {
+                Text("存股獸圖鑑")
+                Spacer()
+                Text("\(series.rawValue) \(number.map { String(format: "%03d", $0) } ?? "—") / \(mates.count)")
             }
-            VStack(spacing: 8) {
-                ForEach(DexText.bars(stats, fund: fund, facts: facts)) { bar in row(bar, text: text) }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("特技").skinFont(.title(12)).foregroundStyle(skin.color(\.accent))
-                Text(DexText.skill(fund, fee: AnnualFeeCatalog.bundled?.records[fund.id])).skinFont(.body(13))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(skin.onFill(box))
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color(rgb: box)))
-            .accessibilityElement(children: .combine)
+            .skinFont(.mono(10))
+            .foregroundStyle(text.opacity(0.55))
+            .padding(.horizontal, 4)
+            .accessibilityHidden(true)
         }
         .foregroundStyle(text)
-        .padding(18)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Color(rgb: paper)))
-        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(skin.color(\.accent), lineWidth: 3))
+        .padding(12)
+        framed(content, hue: hue)
     }
 
-    /// Neutral ink, never the accent: these stars are a risk level, and gold would read as "better".
-    private func stars(_ count: Int, color: Color) -> some View {
+    // MARK: Parts
+
+    private func header(_ series: DexSeries, hue: Color, number: Int?, text: Color) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            // The series emblem, like a card game's element mark.
+            ZStack {
+                RegularHexagonShape().fill(hue)
+                SkinImage(Self.art(series)).frame(width: 20, height: 20)
+            }
+            .frame(width: 34, height: 34)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                // The name is in the system font: the names' rare characters are left out of the skin fonts.
+                Text(DexCharacters.name(fund.id) ?? fund.name)
+                    .font(.system(size: 19, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
+                    .accessibilityIdentifier("dex-character-name")
+                HStack(spacing: 5) {
+                    Text(series.rawValue).skinFont(.mono(10))
+                    risk(DexText.riskStars(fund), text: text)
+                }
+                .foregroundStyle(text.opacity(0.7))
+            }
+            Spacer(minLength: 4)
+            // One line: stacked, the pixel font's tall number ran into 「No.」.
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text("No.").skinFont(.mono(9))
+                Text(number.map { String(format: "%03d", $0) } ?? "—").skinFont(.mono(15))
+            }
+            .foregroundStyle(skin.color(\.accent))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(number.map { "\(series.rawValue)第 \($0) 號" } ?? series.rawValue)
+        }
+        .padding(.horizontal, 2)
+    }
+
+    /// The picture fills the window; the series' colour glows up from its foot, and the code and the fund sit on a
+    /// dark plate there, light on dark in every skin (the renders are dark).
+    private func window(_ series: DexSeries, hue: Color) -> some View {
+        let shape = windowShape
+        return ZStack(alignment: .bottom) {
+            Color(rgb: 0x1E1D22)
+            if let asset = DexCharacters.asset(fund.id) {
+                Color.clear
+                    .overlay {
+                        Image(asset).resizable().interpolation(.high).scaledToFill().scaleEffect(1.12, anchor: .center)
+                            .accessibilityLabel(DexCharacters.name(fund.id) ?? fund.id)
+                            .accessibilityIdentifier("dex-character")
+                    }
+                    .clipped()
+            } else {
+                // A fund newer than the bundle: its series' object until it has a character of its own.
+                SkinImage(Self.art(series)).frame(width: 96, height: 96).padding(.bottom, 30).accessibilityHidden(true)
+            }
+            RadialGradient(colors: [hue.opacity(0.55), .clear], center: .bottom, startRadius: 0, endRadius: art * 0.8)
+                .blendMode(.screen)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            if held { DexFoilSheen() }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(fund.id).skinFont(.big(30)).lineLimit(1).minimumScaleFactor(0.5)
+                    .accessibilityIdentifier("dex-code")
+                Text(fund.name).skinFont(.body(12)).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10).padding(.top, 24).padding(.bottom, 7)
+            .background(LinearGradient(colors: [.black.opacity(0), .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: art)
+        .clipShape(shape)
+        .overlay(shape.stroke(hue, lineWidth: 2))
+        .overlay(alignment: .topTrailing) {
+            if held {
+                Text("持有中").font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Color(rgb: 0xFFE08A))
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Capsule().fill(.black.opacity(0.65)))
+                    .overlay(Capsule().strokeBorder(Color(rgb: 0xFFE08A).opacity(0.6), lineWidth: 1))
+                    .padding(8)
+            }
+        }
+    }
+
+    private var windowShape: AnyShape {
+        skin.style.button == .pixelBlock ? AnyShape(Rectangle()) : AnyShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    /// Five pips, neutral, never the accent: a risk level, and gold would read as "better".
+    private func risk(_ count: Int, text: Color) -> some View {
         HStack(spacing: 2) {
-            Text("風險").skinFont(.mono(10)).padding(.trailing, 2)
+            Text("風險").skinFont(.mono(10)).padding(.trailing, 1)
             ForEach(1...5, id: \.self) { i in
-                Image(systemName: i <= count ? "star.fill" : "star").font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(i <= count ? color : color.opacity(0.3))
+                RoundedRectangle(cornerRadius: 1.5).fill(i <= count ? text : text.opacity(0.2)).frame(width: 7, height: 7)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("風險等級 \(fund.riskLevel)，依資產類型粗估，\(count) 顆星，共 5 顆")
+        .accessibilityLabel("風險等級 \(fund.riskLevel)，依資產類型粗估，\(count) 格，共 5 格")
     }
 
-    private func row(_ bar: DexBar, text: Color) -> some View {
-        HStack(spacing: 8) {
-            Text(bar.title).skinFont(.body(12)).frame(minWidth: 60, alignment: .leading)
-            HStack(spacing: 3) {
+    private func row(_ bar: DexBar, hue: Color, text: Color) -> some View {
+        HStack(spacing: 6) {
+            Text(bar.title).skinFont(.body(11)).lineLimit(1).frame(minWidth: 52, alignment: .leading)
+            HStack(spacing: 2) {
                 ForEach(0..<10, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(i < bar.blocks ? skin.color(\.accent) : text.opacity(0.1))
-                        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(text.opacity(0.3), lineWidth: 1))
-                        .frame(maxWidth: .infinity).frame(height: 12)
+                        .fill(i < bar.blocks ? hue : text.opacity(0.1))
+                        .frame(maxWidth: .infinity).frame(height: 8)
                 }
             }
-            Text(bar.value).skinFont(.mono(11)).lineLimit(1).frame(minWidth: 52, alignment: .trailing)
+            Text(bar.value).skinFont(.mono(11)).lineLimit(1).frame(minWidth: 56, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(bar.blocks > 0 ? "\(bar.title) \(bar.blocks) 格，共 10 格" : "\(bar.title) 沒有資料")
@@ -177,7 +270,51 @@ private struct DexCard: View {
         .accessibilityIdentifier("dex-bar-\(bar.id)")
     }
 
-    /// The series' object, drawn in the current skin.
+    private func skill(hue: Color, text: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("特技").skinFont(.title(11)).foregroundStyle(hue)
+            Text(DexText.skill(fund, fee: AnnualFeeCatalog.bundled?.records[fund.id])).skinFont(.body(12))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 9).padding(.leading, 14).padding(.trailing, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(text.opacity(0.07))
+        .overlay(alignment: .leading) { hue.frame(width: 4) }
+        .clipShape(RoundedRectangle(cornerRadius: skin.style.button == .pixelBlock ? 0 : 10))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The skin's own card around it all, with a rim in the series' colour, or gold on a foil card.
+    @ViewBuilder private func framed<V: View>(_ content: V, hue: Color) -> some View {
+        let card = skin.color(\.card)
+        let rim: AnyShapeStyle = held
+            ? AnyShapeStyle(LinearGradient(colors: [Color(rgb: 0xF6D27A), Color(rgb: 0xB8862E), Color(rgb: 0xFBE7A8), Color(rgb: 0x9C6B1E)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing))
+            : AnyShapeStyle(hue)
+        switch skin.style.button {
+        case .hex:
+            content
+                .background(RoundedRectangle(cornerRadius: 20).fill(card))
+                .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(rim, lineWidth: 4))
+        case .pixelBlock:
+            content
+                .background(Rectangle().fill(card).hardShadow(skin.extra(2, or: \.line)))
+                .overlay(Rectangle().strokeBorder(rim, lineWidth: 4))
+        case .paperStitch:
+            content.padding(3)
+                .background(RoundedRectangle(cornerRadius: 16).fill(card).paperShadow())
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(rim, lineWidth: 3))
+                .overlay(StitchSeam(color: skin.color(\.dim), cornerRadius: 12, inset: 6, lineWidth: 1.2))
+        case .sketchBox:
+            let seed = SkinSeed.of(fund.id)
+            content.padding(2)
+                .background(SketchBoxShape(seed: seed, wobble: 2, overshoot: false).fill(card))
+                .overlay(SketchBoxShape(seed: seed, wobble: 2)
+                    .stroke(held ? rim : AnyShapeStyle(skin.color(\.ink)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)))
+        }
+    }
+
+    /// The series' object, drawn in the current skin: its emblem, and the art of a fund that has no character.
     static func art(_ series: DexSeries) -> SkinArtName {
         switch series {
         case .marketCap: return .pocketIcon
@@ -185,5 +322,52 @@ private struct DexCard: View {
         case .bond: return .goal
         case .theme: return .badge
         }
+    }
+}
+
+extension DexSeries {
+    /// The series' own colour on its cards, like an element in a card game. The same in every skin, so a series is
+    /// known at a glance.
+    var hue: UInt32 {
+        switch self {
+        case .marketCap: return 0x4C8DF0
+        case .highDividend: return 0xF06A3C
+        case .bond: return 0x22B3A0
+        case .theme: return 0x9A6BEE
+        }
+    }
+}
+
+/// The foil card's light: a soft rainbow band that sweeps across the picture, then rests, every four seconds. It holds still
+/// under Reduce Motion and UI tests.
+struct DexFoilSheen: View {
+    @Environment(\.motionReduced) private var reduceMotion
+
+    var body: some View {
+        let still = reduceMotion || AmbientMotion.uiTesting
+        TimelineView(.animation(minimumInterval: nil, paused: still)) { context in
+            GeometryReader { g in
+                let phase = still ? 0.45 : Self.phase(context.date.timeIntervalSinceReferenceDate)
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: Color(rgb: 0xFF9AD8).opacity(0.35), location: 0.4),
+                    .init(color: Color(rgb: 0x9AE8FF).opacity(0.45), location: 0.5),
+                    .init(color: Color(rgb: 0xFFF6A0).opacity(0.4), location: 0.6),
+                    .init(color: .clear, location: 1),
+                ], startPoint: .leading, endPoint: .trailing)
+                .frame(width: g.size.width * 0.55, height: g.size.height * 1.8)
+                .rotationEffect(.degrees(20))
+                .position(x: (-0.3 + 1.6 * phase) * g.size.width, y: g.size.height / 2)
+            }
+        }
+        .blendMode(.screen)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Where the band is (0 = off the left edge, 1 = off the right): it crosses in the first 45% of each 4 s, then rests.
+    nonisolated static func phase(_ time: TimeInterval) -> Double {
+        let cycle = time.truncatingRemainder(dividingBy: 4) / 4
+        return min(1, cycle / 0.45)
     }
 }

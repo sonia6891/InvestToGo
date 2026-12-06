@@ -271,7 +271,7 @@ struct DividendsView: View {
 /// - 記一筆配息: when the store reports experience earned by a new dividend record, it waits for the form to close,
 ///   then drops a coin and shows 「記一筆配息 +20 經驗」 on whatever page the viewer is on. Rewards that arrive together
 ///   are shown as one sum; one arriving while the toast is up replaces it and restarts its timer.
-/// - one-line notices from `store.pendingNotice` (「收進圖鑑 +30 經驗」 on a fund's first 詳情), without a coin.
+/// - one-line notices from `store.pendingNotice` (such as a membership lapse), without a coin.
 /// With Reduce Motion the toast and coin only fade.
 struct RewardToast: View {
     @EnvironmentObject var store: PortfolioStore
@@ -312,7 +312,8 @@ struct RewardToast: View {
         let earned = store.pendingReward
         store.pendingReward = 0
         drops += 1
-        show(Self.text(earned), reward: true, seconds: 5)
+        // A slow test machine can take longer than the toast stays just to look for it, so it stays longer there.
+        show(Self.text(earned), reward: true, seconds: AmbientMotion.uiTesting ? 15 : 5)
     }
 
     private func consumeNotice() {
@@ -446,7 +447,8 @@ struct DividendDoneView: View {
         Page {
             if let item = store.data.dividends.first(where: { $0.id == id }) {
                 VStack(spacing: 6) {
-                    Artwork(name: "div-confirm", size: 180)
+                    // The art is 384 px, sharp up to 128 pt at @3x; at 180 pt it was stretched and looked blurry.
+                    Artwork(name: "div-confirm", size: 128)
                     Text("配息已入帳！").font(.title.bold()).foregroundStyle(Palette.ink)
                     Text("此筆配息已依實際入帳金額完成紀錄").font(.subheadline).foregroundStyle(Palette.muted)
                 }.frame(maxWidth: .infinity)

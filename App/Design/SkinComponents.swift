@@ -381,7 +381,11 @@ struct SkinDecor: View {
     @Environment(\.skin) private var skin
     let page: DecorPage
     var drifts: Bool
-    init(page: DecorPage, drifts: Bool = false) { self.page = page; self.drifts = drifts }
+    /// Behind the mascot's stage the black-gold shards step back, so they do not fight the character.
+    var soft: Bool
+    /// How much of the black-gold shards shows when `soft`.
+    static let softRays = 0.22
+    init(page: DecorPage, drifts: Bool = false, soft: Bool = false) { self.page = page; self.drifts = drifts; self.soft = soft }
 
     var body: some View {
         Canvas { context, size in
@@ -393,11 +397,19 @@ struct SkinDecor: View {
             case .pixelStars: pixelStars(&context, frame)
             case .seams: seams(&context, frame)
             case .doodles: doodles(&context, frame)
+            case .stalks: stalks(&context, frame)
             }
         }
+        .opacity(fade)
         .modifier(DecorDrift(enabled: drifts))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// The whole drawing fades at once, so shapes cut out of one another fade once.
+    private var fade: Double {
+        if soft, case .rays = skin.style.decor { return Self.softRays }
+        return 1
     }
 
     /// A slow float: ±2pt across (so the edge shapes never leave a gap) every 11 s, ±4pt up and down every 7 s, in
@@ -493,9 +505,46 @@ struct SkinDecor: View {
         }
     }
 
+    /// Harvest: thin rice stalks with drooping ears rise from the bottom corners of the zone: stems in rice green at the
+    /// opacity of stitch's seam, ears in the skin's gold (`accent`) so they read on the paper. The last 20 points of each
+    /// stem fade out instead of ending flat. The lobby gets three a side, packed against the screen's edge so the
+    /// inner ones (and their ears) stay clear of a two-digit numeral's paper slip, which starts near x 70; other pages
+    /// get one.
+    private func stalks(_ context: inout GraphicsContext, _ f: Frame) {
+        let green = skin.extra(0, or: \.down).opacity(0.55), gold = skin.color(\.accent).opacity(0.9)
+        let base = f.half
+        // (x at the foot, height, lean toward the page's middle), in design points
+        let left: [(CGFloat, CGFloat, CGFloat)] = page == .other ? [(18, 120, 10)] : [(10, 150, 12), (24, 115, 8), (38, 85, 4)]
+        let right: [(CGFloat, CGFloat, CGFloat)] = page == .other ? [(372, 120, -10)] : [(380, 150, -12), (366, 115, -8), (352, 85, -4)]
+        let stroke = StrokeStyle(lineWidth: 2 * f.scale, lineCap: .round)
+        let fade: CGFloat = 20
+        for (x, h, lean) in left + right {
+            let top = CGPoint(x: x + lean, y: base - h)
+            var stem = Path()
+            stem.move(to: f.pt(x, base))
+            stem.addQuadCurve(to: f.pt(top.x, top.y), control: f.pt(x - lean * 0.2, base - h * 0.55))
+            // Clear at the foot, full green 20 points up.
+            let rise = Gradient(stops: [.init(color: green.opacity(0), location: 0), .init(color: green, location: 1)])
+            context.stroke(stem, with: .linearGradient(rise, startPoint: f.pt(x, base), endPoint: f.pt(x, base - fade)), style: stroke)
+            // The ear droops from the tip toward the lean, as a short curve with a few grains along it.
+            let droop: CGFloat = lean > 0 ? 1 : -1
+            var ear = Path()
+            ear.move(to: f.pt(top.x, top.y))
+            ear.addQuadCurve(to: f.pt(top.x + droop * 16, top.y + 22), control: f.pt(top.x + droop * 14, top.y - 8))
+            context.stroke(ear, with: .color(gold), style: StrokeStyle(lineWidth: 3 * f.scale, lineCap: .round))
+            for k in 1...3 {
+                let t = CGFloat(k) / 4
+                let gx = top.x + droop * 16 * t + droop * 3, gy = top.y + 22 * t * t + 2
+                context.fill(Path(ellipseIn: f.rect(gx - 2.5, gy - 4, 5, 8)), with: .color(gold))
+            }
+        }
+    }
+
     /// Sketch: a few pen doodles (star, wave, circle, tick) beside the lobby's stage; every other page stays blank.
     private func doodles(_ context: inout GraphicsContext, _ f: Frame) {
-        guard page == .lobby else { return }
+        // In the lobby itself the side objects stand where these marks are and their names would be crossed; the
+        // skin picker's preview (not `soft`) keeps them.
+        guard page == .lobby, !soft else { return }
         let style = StrokeStyle(lineWidth: 2 * f.scale, lineCap: .round, lineJoin: .round)
         let ink = GraphicsContext.Shading.color(skin.color(\.ink))
         var star = Path()

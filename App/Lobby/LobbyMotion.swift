@@ -57,19 +57,23 @@ enum LobbySignature: Equatable {
 
     func pose(_ progress: Double?) -> Pose {
         guard let p = progress else { return Pose() }
+        // Every move starts and ends at rest *and* at zero speed (a sin(πp) or sin² envelope), so it eases out of
+        // stillness and back into it instead of jumping into motion on its first frame.
+        let envelope = sin(.pi * p)
         switch self {
         case .swing:
-            // Two swings of ±8°, easing out over the second half.
-            return Pose(rotation: 8 * sin(4 * .pi * p) * min(1, 2 * (1 - p)))
+            // Two swings, growing in and dying out, peaking just under ±8°.
+            return Pose(rotation: 8.4 * sin(4 * .pi * p) * envelope)
         case .flip:
             // The stack hops a little while its top coin turns.
-            return Pose(dy: -6 * CGFloat(sin(.pi * p)))
+            return Pose(dy: -6 * CGFloat(envelope * envelope))
         case .hop:
-            // A squash in the first quarter, as if it breathed the coin out.
-            let s = p < 0.25 ? CGFloat(sin(.pi * p / 0.25)) : 0
-            return Pose(scaleX: 1 + 0.08 * s, scaleY: 1 - 0.08 * s)
+            // A squash in the first third, as if it breathed the coin out.
+            let q = sin(.pi * min(p / 0.33, 1))
+            let s = CGFloat(q * q)
+            return Pose(scaleX: 1 + 0.07 * s, scaleY: 1 - 0.07 * s)
         case .blink:
-            return Pose(rotation: 3 * sin(4 * .pi * p) * (1 - p))
+            return Pose(rotation: 3 * sin(4 * .pi * p) * envelope)
         }
     }
 }
@@ -77,8 +81,12 @@ enum LobbySignature: Equatable {
 extension SkinMotion {
     /// The time the skin's motion shows: whole steps for the stepped (pixel) skin, smooth for the others.
     func clock(_ time: Double) -> Double { stepped ? (time * stepsPerSecond).rounded(.down) / stepsPerSecond : time }
-    /// The least time between two redraws of an ambient clock: 1/30 s, or one step of the stepped (pixel) skin.
-    var frameInterval: Double { stepped ? 1 / max(stepsPerSecond, 1) : 1.0 / 30 }
+    /// The least time between two redraws of an always-on clock (the idle bob, particles, breathing): 1/60 s, or one
+    /// step of the stepped (pixel) skin. At 1/30 s a 6pt bob moved in visible jumps.
+    var frameInterval: Double { stepped ? 1 / max(stepsPerSecond, 1) : 1.0 / 60 }
+    /// The same for a short move (a signature move, a shine: under 2 s of every few): the display's full rate, up to
+    /// 120 Hz on ProMotion, since it only runs while the move does.
+    var moveInterval: Double { stepped ? 1 / max(stepsPerSecond, 1) : 1.0 / 120 }
 }
 
 /// Plays a lobby object's signature move on its picture while `enabled`; still otherwise.
@@ -92,7 +100,7 @@ struct SignatureMove: ViewModifier {
         let motion = SkinMotion.of(skin)
         let period = LobbySignature.interval(phase: phase)
         // Redraws only during the move (0.9 s of every 4–6.25 s); at rest nothing changes, so the clock idles.
-        let schedule = MoveSchedule(period: period, offset: -phase * period, duration: LobbySignature.moveDuration, step: motion.frameInterval)
+        let schedule = MoveSchedule(period: period, offset: -phase * period, duration: LobbySignature.moveDuration, step: motion.moveInterval)
         TimelineView(schedule.paused(!enabled)) { timeline in
             let p = enabled ? LobbySignature.progress(time: motion.clock(timeline.date.timeIntervalSinceReferenceDate), phase: phase) : nil
             let pose = signature.pose(p)
@@ -168,7 +176,7 @@ struct HeroShine: View {
 
     var body: some View {
         let motion = SkinMotion.of(skin)
-        let schedule = MoveSchedule(period: Self.interval, offset: 2, duration: Self.duration, step: motion.frameInterval)
+        let schedule = MoveSchedule(period: Self.interval, offset: 2, duration: Self.duration, step: motion.moveInterval)
         TimelineView(schedule.paused(!enabled)) { timeline in
             Canvas { context, size in
                 guard enabled, size.width > 0, let p = Self.progress(time: motion.clock(timeline.date.timeIntervalSinceReferenceDate)) else { return }

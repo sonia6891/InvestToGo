@@ -1,8 +1,8 @@
 import Foundation
 
-// Wires the dex (PocketCore `Dex`, spec 6.4 and G5) to facts the app already keeps: the published annual fees, the
-// official dividend announcements with the latest close, stored price histories and the listing dates. The app has
-// no fund-size source yet, so `aum` stays empty and the 規模 bar shows "—" until one is added.
+// Wires the dex (PocketCore `Dex`, spec 6.4 and G5) to its facts: the published annual fees, the listing dates, and
+// 規模 / 殖利率 / 波動 from the bundled official snapshot (`DexSnapshot`, Scripts/build_dex_facts.py). The snapshot is
+// used even when this phone has fresher quotes or histories for a few funds: every card ranks on the same day's data.
 
 extension PortfolioStore {
     /// The catalogue without duplicate codes: `Dex.stats` ranks unique funds.
@@ -16,18 +16,14 @@ extension PortfolioStore {
         funds.first { $0.id == symbol } ?? Fund(id: symbol, name: name(for: symbol), strategy: .unclassified)
     }
 
-    /// Every fact the five bars rank on, for the whole catalogue (bands are relative, so all funds take part). The
-    /// yield is `trailingYield` (ToolsView), the same figure the comparison page shows.
-    func dexFacts() -> DexFacts {
+    /// Every fact the five bars rank on, for the whole catalogue (bands are relative, so all funds take part).
+    func dexFacts(snapshot: DexSnapshot? = DexSnapshot.bundled) -> DexFacts {
         var facts = DexFacts()
         if let fees = AnnualFeeCatalog.bundled?.records { facts.feeRate = fees.mapValues(\.total) }
         for fund in dexFunds {
-            if let yield = trailingYield(fund.id) { facts.yield[fund.id] = yield }
             if let date = fund.listingDate.flatMap(DataChecks.date) { facts.listed[fund.id] = date }
         }
-        for (symbol, history) in data.histories ?? [:] {
-            if let volatility = (try? PerformanceStats(history))?.volatility { facts.volatility[symbol] = volatility * 100 }
-        }
+        snapshot?.apply(to: &facts)
         return facts
     }
 
@@ -80,13 +76,23 @@ enum DexText {
             let years = GameRules.taipei.dateComponents([.year], from: date, to: now).year ?? 0
             return years >= 1 ? "\(years) 年" : "未滿 1 年"
         }
+        // A fund listed under a year has no year of distributions or prices yet: say so instead of a bare "—".
+        let young = facts.listed[fund.id].map { (GameRules.taipei.dateComponents([.day], from: $0, to: now).day ?? 0) < 365 } ?? false
+        func yearly(_ blocks: Int, _ text: String?) -> String { blocks == 0 && young ? "未滿 1 年" : shown(blocks, text) }
         return [
             DexBar(id: "fee", title: "低費用", blocks: stats.fee, value: shown(stats.fee, facts.feeRate[fund.id].map { "\(decimal($0))%" })),
-            DexBar(id: "size", title: "規模", blocks: stats.size, value: shown(stats.size, facts.aum[fund.id].map { decimal($0) })),
-            DexBar(id: "yield", title: "殖利率", blocks: stats.yield, value: shown(stats.yield, facts.yield[fund.id].map { "\(decimal($0))%" })),
-            DexBar(id: "volatility", title: "波動", blocks: stats.volatility, value: shown(stats.volatility, facts.volatility[fund.id].map { "\(decimal($0))%" })),
+            DexBar(id: "size", title: "規模", blocks: stats.size, value: shown(stats.size, facts.aum[fund.id].map(size))),
+            DexBar(id: "yield", title: "殖利率", blocks: stats.yield, value: yearly(stats.yield, facts.yield[fund.id].map { "\(decimal($0))%" })),
+            DexBar(id: "volatility", title: "波動", blocks: stats.volatility, value: yearly(stats.volatility, facts.volatility[fund.id].map { "\(decimal($0))%" })),
             DexBar(id: "history", title: "上市時間", blocks: stats.history, value: shown(stats.history, listed)),
         ]
+    }
+
+    /// 規模 in 億元 as the card shows it: 2.63 兆, 7,703 億, 44 億, 0.5 億.
+    static func size(_ yi: Double) -> String {
+        if yi >= 10_000 { return String(format: "%.2f 兆", yi / 10_000) }
+        if yi >= 10 { return "\(Int(yi.rounded()).formatted(.number.grouping(.automatic))) 億" }
+        return "\(decimal((yi * 10).rounded() / 10)) 億"
     }
 
     /// 特技: one plain line from the fund's type and its published fee. It says what the fund holds, never who should

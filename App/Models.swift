@@ -8,7 +8,7 @@ import SwiftUI
     /// 記一筆配息 rewards earned but not yet shown, in experience. In memory only: the root-level `RewardToast`
     /// shows them wherever the viewer is once the form has closed, then clears them (ruling R25).
     @Published var pendingReward = 0
-    /// A one-line notice for the same root toast region (e.g. 「收進圖鑑 +30 經驗」), shown once and cleared.
+    /// A one-line notice for the same root toast region (e.g. a membership lapse), shown once and cleared.
     @Published var pendingNotice: String?
     /// A refresh somebody asked for is under way: 更新報價 and 立即更新 say 「更新中…」 and wait.
     @Published var refreshing = false
@@ -44,13 +44,50 @@ import SwiftUI
     lazy var live = LiveFeed(store: self)
     var funds: [Fund] { catalog?.funds ?? [] }
     private let url: URL
+    /// How many times the three side files (`.catalog`, `.official`, `.daily`) have been read from disk; tests only.
+    private(set) var sideFileReads = 0
+    private var sideFileTask: Task<Void, Never>?
+    /// A catalogue fetched on this run has been published: an older cached one must not replace it.
+    private var catalogPublished = false
+    /// Reads the cached catalogue, official dividends and day's closes off the main thread, once, and publishes them.
+    /// `init` no longer does this, so the first screen does not wait for it. Every caller, including concurrent ones,
+    /// awaits the same task. Whatever a refresh has already published wins over the older cached copy.
+    func ensureSideFiles() async {
+        if let running = sideFileTask { await running.value; return }
+        let base = url
+        let task = Task { @MainActor in
+            sideFileReads += 1
+            let loaded = await Task.detached(priority: .userInitiated) { Self.readSideFiles(base) }.value
+            applySideFiles(loaded)
+        }
+        sideFileTask = task
+        await task.value
+    }
+    private struct SideFiles {
+        var catalog: CatalogSnapshot?
+        var official: OfficialDividends?
+        var daily: OpenData.Day?
+    }
+    /// The rules `init` used to apply: a missing or invalid file is skipped.
+    nonisolated private static func readSideFiles(_ base: URL) -> SideFiles {
+        var found = SideFiles()
+        if let bytes = try? Data(contentsOf: base.appendingPathExtension("catalog")), let cached = try? JSONDecoder().decode(CatalogSnapshot.self, from: bytes), (try? cached.validate()) != nil { found.catalog = cached }
+        if let bytes = try? Data(contentsOf: base.appendingPathExtension("official")), let cached = try? JSONDecoder().decode(OfficialDividends.self, from: bytes), cached.since != nil { found.official = cached }
+        if let bytes = try? Data(contentsOf: base.appendingPathExtension("daily")), let cached = try? JSONDecoder().decode(OpenData.Day.self, from: bytes),
+           cached.quotes.allSatisfy({ $0.key == $0.value.symbol && $0.value.isValid }), cached.indices.values.allSatisfy(\.isValid) { found.daily = cached }
+        return found
+    }
+    private func applySideFiles(_ loaded: SideFiles) {
+        if let cached = loaded.catalog, !catalogPublished { catalog = cached }
+        if let cached = loaded.official, cached.isNewer(than: official) { official = overlaid(cached) }
+        if let cached = loaded.daily {
+            if daily == nil { daily = cached }
+            indices.merge(cached.indices) { current, old in current.fetchedAt >= old.fetchedAt ? current : old }
+        }
+    }
     init(url: URL? = nil, reset: Bool = false) {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         self.url = url ?? base.appendingPathComponent("ETFToGo/portfolio.json")
-        if let bytes = try? Data(contentsOf: self.url.appendingPathExtension("catalog")), let cached = try? JSONDecoder().decode(CatalogSnapshot.self, from: bytes), (try? cached.validate()) != nil { catalog = cached }
-        if let bytes = try? Data(contentsOf: self.url.appendingPathExtension("official")), let cached = try? JSONDecoder().decode(OfficialDividends.self, from: bytes), cached.since != nil, cached.isNewer(than: official) { official = cached }
-        if let bytes = try? Data(contentsOf: self.url.appendingPathExtension("daily")), let cached = try? JSONDecoder().decode(OpenData.Day.self, from: bytes),
-           cached.quotes.allSatisfy({ $0.key == $0.value.symbol && $0.value.isValid }), cached.indices.values.allSatisfy(\.isValid) { daily = cached; indices = cached.indices }
         if reset { try? FileManager.default.removeItem(at: self.url); try? FileManager.default.removeItem(at: historiesURL); try? FileManager.default.removeItem(at: componentHistoryURL); try? FileManager.default.removeItem(at: alertsURL) }
         // The alerts first: whether they have a file of their own decides what is done with any still in the records.
         loadAlerts()
@@ -169,11 +206,16 @@ import SwiftUI
     }
 
     private var readFailure = false
+    /// The records file is there but could not be read: a damaged file (「無法讀取既有資料」), or a locked phone
+    /// (`recordsLocked` too). `data` is then empty, so the widget's file is not written from it.
+    var readFailed: Bool { readFailure }
     /// The records could not be opened at launch because the phone was locked (they are saved with complete file
     /// protection). Until `reloadIfLocked` reads them, `data` is empty and nothing can be saved.
     private(set) var recordsLocked = false
     /// Run after `reloadIfLocked` has read the records: what launch does with them (set by the app).
     var onRecordsRead: (PortfolioStore) -> Void = { _ in }
+    /// Called with the records after every save (the widget's file follows them).
+    var onCommit: ((Portfolio) -> Void)?
     /// The file exists but may not be read: the phone is locked, not a damaged file.
     private static func isProtected(_ error: Error) -> Bool {
         let cocoa = error as NSError
@@ -238,6 +280,7 @@ import SwiftUI
         }
         try encoded.write(to: url, options: [.atomic, .completeFileProtection])
         data = next
+        onCommit?(next)
     }
     /// Changes the game progress and saves it with the records; nothing is written when it does not change.
     func updateGame(_ change: (inout GameState) -> Void) throws {
@@ -283,11 +326,18 @@ import SwiftUI
         if next.favorites.contains(symbol) { next.favorites.remove(symbol) } else { next.favorites.insert(symbol) }
         do { try commit(next) } catch { message = error.localizedDescription }
     }
-    func record(_ dividend: Dividend) throws { var next = data; next.dividends.append(dividend); try commit(next) }
+    /// 除息季: a dividend paid in July to September, saved by any flow (or arriving in a backup), unlocks 收成 in the
+    /// same write. No experience, so nothing else changes.
+    private func withDividendSeason(_ next: inout Portfolio, now: Date) {
+        var game = next.game ?? GameState()
+        if game.recordDividendSeason(next, now: now) { next.game = game }
+    }
+    func record(_ dividend: Dividend) throws { var next = data; next.dividends.append(dividend); withDividendSeason(&next, now: Date()); try commit(next) }
     func markPaid(_ dividend: Dividend) throws {
         var next = data
         guard let i = next.dividends.firstIndex(where: { $0.id == dividend.id }) else { return }
         next.dividends[i].status = .paid
+        withDividendSeason(&next, now: Date())
         try commit(next)
     }
     func addToComparison(_ symbol: String) {
@@ -315,6 +365,7 @@ import SwiftUI
                 earned = game.xp - before
             }
         }
+        withDividendSeason(&next, now: now)
         try commit(next)
         if earned > 0 { pendingReward += earned }
     }
@@ -325,13 +376,14 @@ import SwiftUI
         next.dividends[i].status = .paid
         next.dividends[i].source = DividendSource.broker.rawValue
         if next.dividends[i].date > Date() { next.dividends[i].date = Calendar.current.startOfDay(for: Date()) }
+        withDividendSeason(&next, now: Date())
         try commit(next)
         return next.dividends[i]
     }
     /// A buy adds to the holding of the same ETF and broker (re-averaging its cost) or creates one;
     /// a sell reduces it at its average cost, records the realised result and removes it at zero.
     /// With `logBuy` (新增交易紀錄's 儲存紀錄), a buy also records the DCA month and its capped experience in the same write.
-    func applyTrade(_ action: TradeAction, symbol: String, date: Date, shares: Double, amount: Double, broker: String, logBuy: Bool = false, now: Date = Date()) throws {
+    func applyTrade(_ action: TradeAction, symbol: String, date: Date, shares: Double, amount: Double, broker: String, logBuy: Bool = false, now: Date = Date(), quickDCA: QuickDCAPreset? = nil) throws {
         guard action == .buy || action == .sell else { return }
         guard DataChecks.code(symbol) else { throw AppDataError("請輸入正確的 ETF 代號。") }
         guard shares.isFinite, shares > 0, shares <= 1e10, amount.isFinite, amount >= 0, amount <= 1e12 else { throw AppDataError("請填寫股數與成交金額。") }
@@ -364,10 +416,12 @@ import SwiftUI
             _ = game.logBuy(on: date, now: now)
             next.game = game
         }
+        if let quickDCA { next.quickDCA = quickDCA }
         try commit(next)
     }
     func removeTrade(_ trade: Trade) throws { var next = data; next.trades?.removeAll { $0.id == trade.id }; try commit(next) }
     func refreshOfficial() async {
+        await ensureSideFiles()
         guard !officialRefreshing else { return }
         officialRefreshing = true; defer { officialRefreshing = false }
         do {
@@ -377,7 +431,7 @@ import SwiftUI
             fresh.fetchedAt = Date()
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(fresh).write(to: url.appendingPathExtension("official"), options: .atomic)
-            official = fresh; officialMessage = "已更新官方配息資料。"; officialFailed = false
+            official = overlaid(fresh); officialMessage = "已更新官方配息資料。"; officialFailed = false
         } catch {
             officialMessage = error is URLError ? "無法更新官方配息資料，保留原本資料。\(error.localizedDescription)" : error.localizedDescription
             officialFailed = true
@@ -387,13 +441,19 @@ import SwiftUI
     /// Announcements shown on top of the record for this launch only; nothing is saved. `--demo-store`'s 「即將除息」
     /// (`DemoArguments.seedStore`), which is the only caller.
     func showOfficial(_ extra: [String: [OfficialDistribution]]) {
-        var next = official
-        for (symbol, events) in extra {
+        for (symbol, events) in extra { officialExtra[symbol, default: []].append(contentsOf: events) }
+        official = overlaid(official)
+    }
+    /// The demo announcements from `showOfficial`, kept so a later cached or refreshed record cannot wipe them.
+    private var officialExtra: [String: [OfficialDistribution]] = [:]
+    private func overlaid(_ base: OfficialDividends) -> OfficialDividends {
+        var next = base
+        for (symbol, events) in officialExtra {
             var list = next.events[symbol] ?? []
             for event in events where !list.contains(where: { $0.ex == event.ex }) { list.append(event) }
             next.events[symbol] = list
         }
-        official = next
+        return next
     }
     func saveDaily() {
         guard let daily else { return }
@@ -443,6 +503,7 @@ import SwiftUI
         next.favorites.formUnion(incoming.favorites)
         next.combo = incoming.combo ?? next.combo
         next.comparison = incoming.comparison ?? next.comparison
+        next.quickDCA = incoming.quickDCA ?? next.quickDCA
         next.legacyPlan = incoming.legacyPlan ?? next.legacyPlan
         next.legacyPrices = (next.legacyPrices ?? [:]).merging(incoming.legacyPrices ?? [:]) { _, new in new }
         next.legacyDividends = (next.legacyDividends ?? [:]).merging(incoming.legacyDividends ?? [:]) { _, new in new }
@@ -459,6 +520,7 @@ import SwiftUI
         // backup's whole; one that has its own keeps it untouched and the message says so.
         let game = GameState.afterImport(local: data.game, incoming: incoming.game)
         next.game = game.game
+        withDividendSeason(&next, now: Date())
         try saveRecovery()
         try commit(next)
         // The lobby shows the restored numbers as they are, without replaying them (spec 5.3); reset with the records, so a
@@ -476,8 +538,22 @@ import SwiftUI
             try Data(contentsOf: url).write(to: directory.appendingPathComponent("before-import-\(UUID().uuidString).json"), options: [.atomic, .completeFileProtection])
         }
     }
+    /// 雲端同步's first sign-in: the copy about to be replaced (this phone's, or the cloud's), saved in the same
+    /// recovery folder as a backup file that 匯入 reads, 到價提醒 included.
+    func saveRecoveryCopy(_ records: Portfolio, label: String) throws {
+        let directory = url.deletingLastPathComponent().appendingPathComponent("Recovery")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(records).write(to: directory.appendingPathComponent("before-\(label)-\(UUID().uuidString).json"), options: [.atomic, .completeFileProtection])
+    }
+    /// 登出 or 刪除帳號 with 「清除這支手機的資料」: the records and the alerts emptied (caches go with them).
+    func clearAll() throws {
+        try commit(Portfolio())
+        if !alerts.isEmpty { try saveAlerts([]) }
+        LobbyShownStore().reset()
+    }
     /// `automatic` (at launch) skips the three requests when today's list is already on the device; the 立即更新 buttons always fetch.
     func refreshCatalog(automatic: Bool = false) async {
+        await ensureSideFiles()
         guard !catalogRefreshing, !(automatic && catalog?.fetchedDay == DataChecks.day()) else { return }
         catalogRefreshing = true; defer { catalogRefreshing = false }
         do {
@@ -492,7 +568,7 @@ import SwiftUI
             }
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(next).write(to: url.appendingPathExtension("catalog"), options: .atomic)
-            catalog = next; catalogMessage = "已更新上市與上櫃 ETF 名單。"; catalogFailed = false
+            catalog = next; catalogPublished = true; catalogMessage = "已更新上市與上櫃 ETF 名單。"; catalogFailed = false
         } catch { catalogMessage = error.localizedDescription; catalogFailed = true; CrashReporting.capture(error, context: "catalog", offline: Connectivity.shared.offline) }
     }
     /// Saves an ETF's holdings as its current ones and files them in its history (12 newest dates, one per date).
@@ -505,6 +581,7 @@ import SwiftUI
     /// `quiet` (到價提醒's own check, which nobody asked for by hand): the quotes are refreshed and saved the same way,
     /// but nothing is said on screen and nothing is reported, whatever happens.
     func refresh(symbols: [String]? = nil, inline: Bool = false, quiet: Bool = false) async {
+        await ensureSideFiles()
         guard beginRefresh(quiet: quiet) else { return }
         defer { endRefresh(quiet: quiet) }
         if !quiet { message = nil }

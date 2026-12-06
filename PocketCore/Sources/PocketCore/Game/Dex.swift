@@ -9,8 +9,77 @@ enum DexSeries: String, CaseIterable {
     static func of(_ fund: Fund) -> DexSeries {
         if (fund.fundType ?? "").contains("債") || fund.name.contains("債") { return .bond }
         if fund.strategy == .income || ["高股息", "高息", "優息"].contains(where: { fund.name.contains($0) }) { return .highDividend }
-        if fund.strategy == .saving { return .marketCap }
+        if fund.strategy == .saving || tracksBroadMarket(fund) { return .marketCap }
         return .theme
+    }
+
+    /// Index funds of a whole market's large companies (台灣50, 中型100, MSCI 台灣, S&P 500, 日經 225, NASDAQ-100, 滬深
+    /// 300…), by the words their names carry. Not: leveraged or inverse, futures (期…), active funds, and the
+    /// growth / tech / small-cap / property slices of those indexes.
+    static let broadMarketWords = ["台灣50", "台50", "中型100", "摩台", "MSCI台灣", "臺灣加權", "台灣加權", "富櫃50", "公司治理",
+                                   "台精彩50", "S&P500", "標普500", "日經225", "日本東證", "富邦日本", "歐洲50", "富邦歐洲", "道瓊",
+                                   "NASDAQ", "上証", "上證50", "滬深", "深100", "中國A50", "MSCI中國", "恒生國企", "印度", "越南",
+                                   "KOSPI", "世界股票", "全球藍籌", "美國50", "新興市場"]
+    static let sliceWords = ["正2", "反1", "槓桿", "反向", "成長", "生技", "精選", "科技", "地產", "中小", "NASDAQxT"]
+
+    static func tracksBroadMarket(_ fund: Fund) -> Bool {
+        let name = fund.name.replacingOccurrences(of: " ", with: "")
+        guard !name.hasPrefix("期"), !fund.id.hasSuffix("A"), !name.contains("主動") else { return false }
+        return broadMarketWords.contains { name.contains($0) } && !sliceWords.contains { name.contains($0) }
+    }
+
+    /// The bundled catalogue's codes per series: what 收齊 a series means for its achievement. Empty when the
+    /// catalogue is not bundled (the widget).
+    static let bundledCodes: [DexSeries: Set<String>] = {
+        let funds = CatalogSnapshot.bundled()?.funds ?? []
+        return Dictionary(grouping: funds, by: { DexSeries.of($0) }).mapValues { Set($0.map(\.id)) }
+    }()
+}
+
+/// The 規模, 殖利率 and 波動 facts of every ETF from one day's official open data (Scripts/build_dex_facts.py), so each
+/// card ranks on the same footing whatever this phone has downloaded. 規模 is in 億元; 殖利率 is the last 365 days'
+/// cash distributions over the latest close (funds listed a year or more); 波動 is the year's annualised volatility of
+/// daily returns with distributions added back, in %.
+struct DexSnapshot: Codable, Equatable {
+    struct Row: Codable, Equatable {
+        var aum: Double?
+        var holders: Int?
+        var yield: Double?
+        var volatility: Double?
+    }
+    var asOf: String
+    /// The month of the TPEx size report ("202611").
+    var sizeMonth: String
+    var tradingDays: Int
+    var funds: [String: Row]
+
+    var valid: Bool {
+        guard DataChecks.date(asOf) != nil, !funds.isEmpty, tradingDays >= 200 else { return false }
+        func within(_ value: Double?, _ limit: Double) -> Bool {
+            guard let value else { return true }
+            return value.isFinite && value >= 0 && value < limit
+        }
+        for (code, row) in funds {
+            guard DataChecks.code(code), within(row.aum, 1_000_000), within(row.yield, 60), within(row.volatility, 400),
+                  (row.holders ?? 0) >= 0 else { return false }
+        }
+        return true
+    }
+
+    static let bundled: DexSnapshot? = {
+        guard let url = CoreBundle.bundle.url(forResource: "dex-facts", withExtension: "json"), let bytes = try? Data(contentsOf: url),
+              let value = try? JSONDecoder().decode(Self.self, from: bytes), value.valid else { return nil }
+        return value
+    }()
+
+    /// Puts the snapshot's 規模, 殖利率 and 波動 into `facts`.
+    func apply(to facts: inout DexFacts) {
+        for (code, row) in funds {
+            if let aum = row.aum { facts.aum[code] = aum }
+            if let holders = row.holders { facts.holders[code] = holders }
+            if let yield = row.yield { facts.yield[code] = yield }
+            if let volatility = row.volatility { facts.volatility[code] = volatility }
+        }
     }
 }
 
@@ -30,6 +99,8 @@ struct DexFacts {
     var yield: [String: Double] = [:]
     var volatility: [String: Double] = [:]
     var listed: [String: Date] = [:]
+    /// 受益人數 (listed ETFs only), shown beside 規模.
+    var holders: [String: Int] = [:]
 }
 
 enum Dex {
@@ -80,4 +151,25 @@ extension GameState {
         let inSeries = funds.filter { DexSeries.of($0) == s }
         return (inSeries.filter { collected[$0.id] != nil }.count, inSeries.count)
     }
+
+    /// Cards of the bundled catalogue's series `s` collected (the series achievements count these).
+    func collectedInBundled(_ s: DexSeries) -> Int {
+        (DexSeries.bundledCodes[s] ?? []).filter { collected[$0] != nil }.count
+    }
+}
+
+/// Every ETF's game character (Scripts/export_characters.py): its name by code; the art is the asset
+/// "Characters/<code>". A fund listed after this bundle was built has none, and its card shows the series object.
+enum DexCharacters {
+    static let names: [String: String] = {
+        guard let url = CoreBundle.bundle.url(forResource: "dex-characters", withExtension: "json"),
+              let bytes = try? Data(contentsOf: url),
+              let value = try? JSONDecoder().decode([String: String].self, from: bytes) else { return [:] }
+        return value
+    }()
+
+    static func name(_ code: String) -> String? { names[code] }
+
+    /// The asset name of `code`'s character, nil when it has none.
+    static func asset(_ code: String) -> String? { names[code] == nil ? nil : "Characters/\(code)" }
 }

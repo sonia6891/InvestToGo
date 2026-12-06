@@ -45,6 +45,7 @@ extension AppRoute {
         case "skins": return [.feature(.tools), .member, .skins]
         case "detail" where testing: return [.feature(.find), .fundDetail(symbol)]
         case "dex" where testing: return [.feature(.find), .dexCard(symbol)]
+        case "dexBook" where testing: return [.feature(.find), .dexBook]
         case "reminders" where testing: return [.feature(.tools), .reminders]
         case "goalPlanner" where testing: return [.feature(.tools), .goalPlanner]
         case "backtest" where testing: return [.feature(.tools), .backtest]
@@ -56,6 +57,8 @@ extension AppRoute {
         case "sources" where testing: return [.feature(.tools), .sources]
         // 設定 › 隱私與安全, as 口袋's 設定 opens it (App 上鎖).
         case "privacy" where testing: return [.feature(.pocket), .settings, .privacy]
+        // 設定 › 帳號與雲端備份.
+        case "account" where testing: return [.feature(.pocket), .settings, .account]
         default: return nil
         }
     }
@@ -69,6 +72,9 @@ struct LobbyNavigation {
     var open: (Feature) -> Void = { _ in }
     /// Pushes a screen on top of the current one.
     var push: (AppRoute) -> Void = { _ in }
+    /// Straight to a screen inside a feature, with the feature's first screen under it: the bottom bar and one step
+    /// back work as if the viewer had gone there by hand (the lobby's small objects).
+    var openIn: (Feature, AppRoute) -> Void = { _, _ in }
 }
 
 private struct LobbyNavigationKey: EnvironmentKey { static let defaultValue = LobbyNavigation() }
@@ -76,6 +82,7 @@ private struct LobbyNamespaceKey: EnvironmentKey { static let defaultValue: Name
 private struct CelebrateIfDueKey: EnvironmentKey { static let defaultValue: () -> Void = {} }
 private struct ReturningFromKey: EnvironmentKey { static let defaultValue: Feature? = nil }
 private struct LobbyCoveredKey: EnvironmentKey { static let defaultValue = false }
+private struct LobbyModalPendingKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     /// Shows LEVEL×UP when one is due and the lobby is the screen in front (spec 5.4). Set by the root view; the lobby
@@ -94,6 +101,14 @@ extension EnvironmentValues {
     var lobbyCovered: Bool {
         get { self[LobbyCoveredKey.self] }
         set { self[LobbyCoveredKey.self] = newValue }
+    }
+    /// A prompt from the root view is up or about to come up over the lobby (LEVEL×UP, or its wait for a toast): 記一筆
+    /// waits for it and a waiting request opens once it clears. The member-open notes, which the lobby itself presents
+    /// (`AppRouter.memberNoteShowing`), and the app lock screen and its privacy cover (`AppLock.locked`, `covered`)
+    /// join the same predicate, `QuickDCARoute.lobbyFree`.
+    var lobbyModalPending: Bool {
+        get { self[LobbyModalPendingKey.self] }
+        set { self[LobbyModalPendingKey.self] = newValue }
     }
     var lobbyNavigation: LobbyNavigation {
         get { self[LobbyNavigationKey.self] }

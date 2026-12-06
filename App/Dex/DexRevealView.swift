@@ -1,0 +1,208 @@
+import SwiftUI
+
+/// How far the card reveal has got: the card's back, its face, the reward line, then the two buttons.
+enum DexRevealPhase: Int, Comparable {
+    case back, face, reward, buttons
+    static func < (a: DexRevealPhase, b: DexRevealPhase) -> Bool { a.rawValue < b.rawValue }
+}
+
+enum DexReveal {
+    /// UI tests open on the final state; Reduce Motion skips the back and the flip.
+    static func start(reduceMotion: Bool, uiTesting: Bool) -> DexRevealPhase {
+        if uiTesting { return .buttons }
+        return reduceMotion ? .face : .back
+    }
+
+    /// The reward line: the experience paid, or just the fact it was collected once the month's cap is spent.
+    static func rewardText(_ visit: FundVisit) -> String {
+        visit.cardXP > 0 ? "+\(visit.cardXP) 經驗" : "收進圖鑑"
+    }
+
+    /// What VoiceOver reads for the whole moment; with no experience paid there is no trailing reward.
+    static func spoken(_ fund: Fund, visit: FundVisit) -> String {
+        let head = "收進圖鑑：\(fund.id) \(fund.name)"
+        return visit.cardXP > 0 ? "\(head)，\(rewardText(visit))" : head
+    }
+}
+
+/// One card to reveal: the fund's code and what the visit paid.
+struct DexRevealItem: Identifiable, Equatable {
+    let symbol: String
+    let visit: FundVisit
+    var id: String { symbol }
+}
+
+/// The first 詳情 visit of a fund (spec 7): the card's back, a flip to its face, the reward, then 收下 / 看圖鑑.
+/// A tap anywhere while it plays jumps to the final state; the buttons are hidden until then, so that first tap only
+/// skips and 收下 / 看圖鑑 take taps once they show. The two-finger VoiceOver escape does what 收下 does.
+struct DexRevealView: View {
+    let item: DexRevealItem
+    let onAccept: () -> Void
+    let onOpen: () -> Void
+    @EnvironmentObject private var store: PortfolioStore
+    @Environment(\.skin) private var skin
+    @Environment(\.motionReduced) private var reduceMotion
+    @State private var phase: DexRevealPhase
+    /// The catalogue's facts and unique funds, built once in `.task`.
+    @State private var ranking: (facts: DexFacts, funds: [Fund])?
+    @State private var angle = 0.0
+    @State private var showFace: Bool
+    @State private var faceOpacity: Double
+    @State private var skipped = false
+    /// The reward tag's own size before it is scaled up.
+    @State private var tagSize = CGSize.zero
+    /// Opened on a given phase by tests: the facts are then built at render time (ImageRenderer never runs `.task`).
+    private let seeded: Bool
+    @AccessibilityFocusState private var acceptFocused: Bool
+
+    init(item: DexRevealItem, onAccept: @escaping () -> Void, onOpen: @escaping () -> Void) {
+        self.init(item: item, startPhase: nil, onAccept: onAccept, onOpen: onOpen)
+    }
+
+    init(item: DexRevealItem, startPhase: DexRevealPhase?, onAccept: @escaping () -> Void, onOpen: @escaping () -> Void) {
+        self.item = item
+        self.onAccept = onAccept
+        self.onOpen = onOpen
+        seeded = startPhase != nil
+        let start = DexReveal.start(reduceMotion: MotionPreference.forced || UIAccessibility.isReduceMotionEnabled,
+                                    uiTesting: AmbientMotion.uiTesting)
+        let first = startPhase ?? start
+        _phase = State(initialValue: first)
+        _showFace = State(initialValue: first >= .face)
+        // Reduce Motion: the face fades straight in.
+        _faceOpacity = State(initialValue: startPhase == nil && first == .face ? 0 : 1)
+    }
+
+    private func face(_ fund: Fund, _ shown: (facts: DexFacts, funds: [Fund])?, art: CGFloat) -> some View {
+        Group {
+            if let shown {
+                DexCard(fund: fund, facts: shown.facts, among: shown.funds, art: art,
+                        held: store.data.holdings.contains { $0.symbol == fund.id })
+            }
+        }
+        .opacity(faceOpacity)
+        .padding(.horizontal, 20).padding(.vertical, 8)
+    }
+
+    var body: some View {
+        let fund = store.dexFund(item.symbol)
+        let shown = ranking ?? (seeded ? (facts: store.dexFacts(), funds: store.dexFunds) : nil)
+        VStack(spacing: 16) {
+            ZStack {
+                if showFace {
+                    // The whole card at once: full size, or with a smaller character on a short screen or in the taller
+                    // serif skins; only when even that does not fit does it scroll (it looked cut off at the bottom).
+                    ViewThatFits(in: .vertical) {
+                        face(fund, shown, art: 200)
+                        face(fund, shown, art: 140)
+                        ScrollView { face(fund, shown, art: 140) }
+                            .scrollBounceBehavior(.basedOnSize)
+                    }
+                } else {
+                    back
+                }
+            }
+            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The skin's own tag, as LEVEL×UP draws its reason: ink, or a block or seam, never the bare accent on the page
+            // (the sketch skin's pale yellow would not read on paper).
+            SkinTag(DexReveal.rewardText(item.visit))
+                .fixedSize()
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { tagSize = $0 }
+                .scaleEffect(1.5)
+                // scaleEffect takes no layout room, so the frame grows to the scaled height (large text sizes).
+                .frame(height: tagSize.height > 0 ? tagSize.height * 1.5 : nil)
+                .padding(.vertical, 8)
+                .opacity(phase >= .reward ? 1 : 0)
+                .offset(y: phase >= .reward || reduceMotion ? 0 : 8)
+                .accessibilityLabel(DexReveal.spoken(fund, visit: item.visit))
+                .accessibilityIdentifier("dex-reveal-reward")
+            HStack(spacing: 12) {
+                Button("收下", action: onAccept)
+                    .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("收下")))
+                    .accessibilityFocused($acceptFocused)
+                    .accessibilityIdentifier("dex-reveal-accept")
+                Button("看圖鑑", action: onOpen)
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("看圖鑑")))
+                    .accessibilityIdentifier("dex-reveal-open")
+            }
+            .opacity(phase >= .buttons ? 1 : 0)
+            .accessibilityHidden(phase < .buttons)
+            .padding(.bottom, 12)
+        }
+        .padding(.top, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(skin.color(\.page).ignoresSafeArea())
+        // The buttons are children, so their own taps win over this one.
+        .contentShape(Rectangle())
+        .onTapGesture { skip() }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { onAccept() }
+        .accessibilityIdentifier("dex-reveal")
+        .onChange(of: phase) { _, now in if now == .buttons { acceptFocused = true } }
+        .onAppear { if phase == .buttons { acceptFocused = true } }
+        .task { await play() }
+    }
+
+    /// The back of the card: the skin's pattern, its badge and 「ETF 圖鑑」 in its title font.
+    private var back: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 20).fill(skin.color(\.card))
+            SkinDecor(page: .other).clipShape(RoundedRectangle(cornerRadius: 20))
+            VStack(spacing: 14) {
+                SkinImage(.badge).frame(width: 120, height: 120)
+                Text("ETF 圖鑑").skinFont(.title(24)).foregroundStyle(skin.color(\.ink))
+            }
+            RoundedRectangle(cornerRadius: 20).strokeBorder(skin.color(\.accent), lineWidth: 3)
+        }
+        .frame(width: 260, height: 380)
+        .accessibilityHidden(true)
+    }
+
+    /// The final state at once: face shown and settled, reward and buttons visible. Stops the timer's later writes.
+    private func skip() {
+        guard phase < .buttons else { return }
+        skipped = true
+        if ranking == nil { ranking = (store.dexFacts(), store.dexFunds) }
+        withAnimation(.easeOut(duration: 0.2)) {
+            showFace = true; angle = 0; faceOpacity = 1; phase = .buttons
+        }
+    }
+
+    private func play() async {
+        if ranking == nil { ranking = (store.dexFacts(), store.dexFunds) }
+        if AmbientMotion.uiTesting { return }
+        func wait(_ ms: Int) async -> Bool {
+            try? await Task.sleep(for: .milliseconds(ms))
+            return !Task.isCancelled && !skipped
+        }
+        if reduceMotion {
+            guard !skipped else { return }
+            land()
+            withAnimation(.easeOut(duration: 0.25)) { faceOpacity = 1 }
+            guard await wait(250) else { return }
+            withAnimation(.easeOut(duration: 0.25)) { phase = .reward }
+            guard await wait(300) else { return }
+            withAnimation(.easeOut(duration: 0.25)) { phase = .buttons }
+            return
+        }
+        let motion = SkinMotion.of(skin)
+        guard await wait(700) else { return }
+        // Turn the back edge-on, swap to the face in a step of its own, then turn the face the rest of the way.
+        withAnimation(.easeIn(duration: 0.22)) { angle = 90 }
+        guard await wait(230) else { return }
+        var swap = Transaction()
+        swap.disablesAnimations = true
+        withTransaction(swap) { showFace = true; angle = -90 }
+        guard await wait(40) else { return }
+        withAnimation(motion.spring) { angle = 0; phase = .face }
+        land()
+        guard await wait(450) else { return }
+        withAnimation(motion.spring) { phase = .reward }
+        guard await wait(450) else { return }
+        withAnimation(.easeOut(duration: 0.25)) { phase = .buttons }
+    }
+
+    /// The face landing: the skin's own sound and haptic, once.
+    private func land() { ConfirmFeedback.confirm(skin) }
+}

@@ -121,4 +121,59 @@ final class DexTests: XCTestCase {
         XCTAssertEqual(p.got, 1); XCTAssertEqual(p.total, 2)
         XCTAssertEqual(g.seriesProgress(.highDividend, funds: funds).got, 0)
     }
+
+    func testBroadMarketIndexFundsAreMarketCap() {
+        for name in ["元大中型100", "富邦摩台", "元大MSCI台灣", "永豐臺灣加權", "富邦公司治理", "元大S&P500", "國泰日經225(新臺幣)",
+                     "富邦NASDAQ", "中信NASDAQ", "國泰美國道瓊(新臺幣)", "元大歐洲50", "富邦印度", "貝萊德世界股票"] {
+            XCTAssertEqual(DexSeries.of(fund("x", name, .unclassified)), .marketCap, name)
+        }
+        for name in ["期元大道瓊白銀", "群益道瓊美國地產", "復華S&P500成長", "元大納斯達克精選", "富邦科技", "富邦日本正2", "富邦臺灣中小"] {
+            XCTAssertEqual(DexSeries.of(fund("x", name, .unclassified)), .theme, name)
+        }
+        XCTAssertEqual(DexSeries.of(fund("00403A", "主動統一升級50", .unclassified)), .theme, "Active funds are not index funds")
+    }
+
+    func testSnapshotFillsTheThreeBars() throws {
+        let json = #"{"asOf":"2026-12-03","sizeMonth":"202611","tradingDays":240,"funds":{"0050":{"aum":26332,"holders":4121503,"yield":1.61,"volatility":18.2},"00679B":{"aum":1500.5}}}"#
+        let snapshot = try JSONDecoder().decode(DexSnapshot.self, from: Data(json.utf8))
+        XCTAssertTrue(snapshot.valid)
+        var facts = DexFacts()
+        snapshot.apply(to: &facts)
+        XCTAssertEqual(facts.aum["0050"], 26332)
+        XCTAssertEqual(facts.holders["0050"], 4121503)
+        XCTAssertEqual(facts.yield["0050"], 1.61)
+        XCTAssertEqual(facts.volatility["0050"], 18.2)
+        XCTAssertEqual(facts.aum["00679B"], 1500.5)
+        XCTAssertNil(facts.yield["00679B"])
+        var bad = snapshot
+        bad.funds["0050"]?.yield = 99
+        XCTAssertFalse(bad.valid, "A 99% yield is not a fact")
+        bad = snapshot
+        bad.tradingDays = 20
+        XCTAssertFalse(bad.valid, "A month of prices is not a year")
+    }
+
+    func testBundledSnapshotCoversMostOfTheCatalogue() throws {
+        let snapshot = try XCTUnwrap(DexSnapshot.bundled, "dex-facts.json is bundled and valid")
+        let catalogue = try XCTUnwrap(CatalogSnapshot.bundled()).funds
+        let sized = catalogue.filter { snapshot.funds[$0.id]?.aum != nil }.count
+        XCTAssertGreaterThan(Double(sized) / Double(catalogue.count), 0.9, "規模 for nearly every fund")
+        let row = try XCTUnwrap(snapshot.funds["0050"])
+        XCTAssertNotNil(row.aum); XCTAssertNotNil(row.yield); XCTAssertNotNil(row.volatility)
+    }
+
+    func testSeriesAchievementsNeedEveryBundledCard() {
+        let codes = DexSeries.bundledCodes[.marketCap] ?? []
+        XCTAssertGreaterThan(codes.count, 10, "市值型 is a real series, not three funds")
+        let a = Achievements.all.first { $0.id == "dexSeriesMarketCap" }!
+        XCTAssertEqual(a.goal, codes.count)
+        XCTAssertFalse(a.comingSoon)
+        var g = GameState()
+        let now = Date()
+        for code in codes.sorted().dropLast() { _ = g.collect(code, now: now) }
+        XCTAssertEqual(a.progress(g, Portfolio(), now), codes.count - 1)
+        XCTAssertFalse(g.refreshAchievements(Portfolio(), now: now).contains("dexSeriesMarketCap"))
+        _ = g.collect(codes.sorted().last!, now: now)
+        XCTAssertTrue(g.refreshAchievements(Portfolio(), now: now).contains("dexSeriesMarketCap"))
+    }
 }
