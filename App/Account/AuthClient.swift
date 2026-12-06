@@ -15,6 +15,15 @@ enum CloudConfig {
     static var anonKey: String { WorkstationTransport.anonKey }
     static let callbackScheme = "etftogo"
     static let redirect = "etftogo://auth-callback"
+    /// 存股獸's own iOS OAuth client, in the Google Cloud project `sonia-be15a` whose consent screen is named 存股獸.
+    /// (The shared Meow Work project's web client made Google's page say 「喵的，又要上班了」, 使用者 2026-12-07.)
+    /// An iOS client has no secret: Supabase takes its id token because this id is in the Google provider's Client IDs.
+    static let googleClientID = "531486708440-jahlorjnm6g2bjhtfd2d9adjnpsb9aua.apps.googleusercontent.com"
+    /// Every iOS client may send its code back to its own id reversed.
+    static var googleScheme: String {
+        "com.googleusercontent.apps." + googleClientID.replacingOccurrences(of: ".apps.googleusercontent.com", with: "")
+    }
+    static var googleRedirect: String { googleScheme + ":/oauth2redirect" }
 }
 
 /// A signed-in account on this phone.
@@ -127,9 +136,9 @@ enum AuthAPI {
         try await token(grant: "id_token", body: ["provider": "apple", "id_token": idToken, "nonce": nonce], provider: "apple")
     }
 
-    /// The code Supabase's Google page sent back, with the verifier its challenge was made from.
-    static func exchangeCode(_ code: String, verifier: String) async throws -> AuthSession {
-        try await token(grant: "pkce", body: ["auth_code": code, "code_verifier": verifier], provider: "google")
+    /// Sign in with the id token Google gave this phone (and the raw nonce whose SHA-256 the Google page carried).
+    static func signInWithGoogle(idToken: String, nonce: String) async throws -> AuthSession {
+        try await token(grant: "id_token", body: ["provider": "google", "id_token": idToken, "nonce": nonce], provider: "google")
     }
 
     /// A new access token (and a new refresh token: Supabase rotates them).
@@ -153,19 +162,66 @@ enum AuthAPI {
         _ = try? await session.data(for: request)
     }
 
-    /// The page Google sign-in starts on: Supabase's authorize endpoint, coming back to `etftogo://auth-callback`.
-    static func googleURL(challenge: String) -> URL {
-        var parts = URLComponents(url: CloudConfig.base.appendingPathComponent("auth/v1/authorize"), resolvingAgainstBaseURL: false)!
+    /// The page Google sign-in starts on: Google's own, for 存股獸's iOS client, coming back to the client's reversed id.
+    static func googleURL(challenge: String, nonceHash: String) -> URL {
+        var parts = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
         parts.queryItems = [
-            URLQueryItem(name: "provider", value: "google"),
-            URLQueryItem(name: "redirect_to", value: CloudConfig.redirect),
+            URLQueryItem(name: "client_id", value: CloudConfig.googleClientID),
+            URLQueryItem(name: "redirect_uri", value: CloudConfig.googleRedirect),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "scope", value: "openid email profile"),
             URLQueryItem(name: "code_challenge", value: challenge),
-            URLQueryItem(name: "code_challenge_method", value: "s256"),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+            // Supabase hashes the raw nonce and compares it with the id token's, as for Apple.
+            URLQueryItem(name: "nonce", value: nonceHash),
             // Google shows its account chooser every time, as the user's other app does, instead of signing straight
             // into whichever Google account the sheet last used.
             URLQueryItem(name: "prompt", value: "select_account"),
         ]
         return parts.url!
+    }
+
+    private struct GoogleTokens: Decodable { let idToken: String? }
+
+    /// Google's token endpoint: the code for an id token. An iOS client proves itself with the PKCE verifier only.
+    static func googleIDToken(code: String, verifier: String) async throws -> String {
+        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!,
+                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data(formBody([
+            "client_id": CloudConfig.googleClientID,
+            "code": code,
+            "code_verifier": verifier,
+            "grant_type": "authorization_code",
+            "redirect_uri": CloudConfig.googleRedirect,
+        ]).utf8)
+        let bytes: Data
+        let response: URLResponse
+        do { (bytes, response) = try await session.data(for: request) } catch { throw AuthError.offline }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard (200..<300).contains(status) else {
+            if status >= 500 || status == 0 { throw AuthError.offline }
+            let said = (try? decoder.decode(ErrorAnswer.self, from: bytes)).flatMap { $0.errorDescription ?? $0.error }
+            throw AuthError.refused(said ?? "Google 錯誤 \(status)")
+        }
+        guard let token = (try? decoder.decode(GoogleTokens.self, from: bytes))?.idToken, !token.isEmpty else {
+            throw AuthError.refused("Google 沒有回傳登入憑證")
+        }
+        return token
+    }
+
+    /// `application/x-www-form-urlencoded`, every value escaped (a Google code carries 「/」).
+    static func formBody(_ fields: [String: String]) -> String {
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        let pairs: [String] = fields.keys.sorted().map { key in
+            let value: String = fields[key] ?? ""
+            let escaped: String = value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+            return key + "=" + escaped
+        }
+        return pairs.joined(separator: "&")
     }
 
     private struct TokenAnswer: Decodable {

@@ -149,13 +149,11 @@ supabase secrets list --project-ref bpovoxjdqdwhhlfwgpep          # 只看得到
 
 1. **Apple Developer** › Identifiers › `com.sonia.etftogo` › 勾 **Sign in with Apple**（Enable as a primary App ID）› Save。
 2. **Supabase Dashboard** › Authentication › Sign In / Providers › **Apple**：Enable；**Client IDs** 加上 `com.sonia.etftogo`（逗號分隔，原有的保留）。原生登入不需要 Secret Key。
-3. **Google Cloud Console**（OAuth 用戶端所在的專案）：
-   - OAuth 同意畫面：App 名稱「存股獸」、支援信箱、隱私權政策 `https://investtogo.pocketjoystudio.com/privacy/`；範圍只要 `openid`、`email`、`profile`。如果這組用戶端跟別的 App 共用，同意畫面只能有一個名字，由使用者決定。
-   - 憑證 › OAuth 用戶端 ID（類型「網頁應用程式」）› 已授權的重新導向 URI：`https://bpovoxjdqdwhhlfwgpep.supabase.co/auth/v1/callback`。
-4. **Supabase** › Sign In / Providers › **Google**：Enable，填上一步的用戶端 ID 與密鑰（已經有別的 App 的設定就沿用，不要換掉）。
-5. **Supabase** › Authentication › URL Configuration › **Redirect URLs**：加 `etftogo://auth-callback`（原有的保留，Site URL 不改）。
+3. ✅ 2026-12-07 已完成 **Google Cloud 專案 `sonia-be15a`（SONIA）**：同意畫面 App 名稱「存股獸」、支援信箱、首頁與隱私權政策、授權網域 `pocketjoystudio.com`，發布狀態「實際運作中」（只用 `openid`、`email`、`profile`，不用審核）。iOS 用戶端「存股獸 iOS」：`531486708440-jahlorjnm6g2bjhtfd2d9adjnpsb9aua.apps.googleusercontent.com`，套件 `com.sonia.etftogo`，沒有密鑰。（原本借用 Meow Work 專案的網頁用戶端，Google 頁面會寫「喵的，又要上班了」，所以改掉。）
+4. ✅ 2026-12-07 已完成 **Supabase** › Sign In / Providers › **Google** › Client IDs：在最後加上上面的 iOS 用戶端（前面三個是 Meowmoir 的，順序不動，第一個仍是網頁 OAuth 用的）。同日也替 Meowmoir 的網頁用戶端補上 Client Secret（結尾 97GJ），原本是空的。
+5. ✅ 2026-12-07 已完成 **Supabase** › URL Configuration › **Redirect URLs**：加了 `etftogo://auth-callback`。新版 App 不再走這條路，但 TestFlight 3.x 舊版還用它，先留著。
 
-App 端：Google 登入帶 `prompt=select_account`（每次都讓人選帳號）；Apple 登入要求姓名與電子郵件，姓名只拿來當對戰暱稱的建議。
+App 端：Google 登入直接開 Google 自己的頁面（存股獸的 iOS 用戶端、PKCE、nonce），拿 id token 給 Supabase（`grant_type=id_token`），跟 Apple 一樣；帶 `prompt=select_account`（每次都讓人選帳號）。Apple 登入要求姓名與電子郵件，姓名只拿來當對戰暱稱的建議。
 
 確認在第 8 步的實機驗收做（Apple、Google 各登入一次）。
 

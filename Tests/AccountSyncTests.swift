@@ -63,17 +63,27 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertNotEqual(verifier, AuthCrypto.randomString(length: 64))
     }
 
-    func testGoogleStartsOnSupabaseWithPKCE() throws {
-        let url = AuthAPI.googleURL(challenge: "abc")
+    func testGoogleStartsOnGoogleForTheOwnIOSClient() throws {
+        let url = AuthAPI.googleURL(challenge: "abc", nonceHash: "def")
         let parts = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        XCTAssertEqual(parts.host, "bpovoxjdqdwhhlfwgpep.supabase.co")
-        XCTAssertEqual(parts.path, "/auth/v1/authorize")
+        XCTAssertEqual(parts.host, "accounts.google.com")
+        XCTAssertEqual(parts.path, "/o/oauth2/v2/auth")
         let items = Dictionary(uniqueKeysWithValues: (parts.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-        XCTAssertEqual(items["provider"], "google")
-        XCTAssertEqual(items["redirect_to"], "etftogo://auth-callback")
+        XCTAssertEqual(items["client_id"], CloudConfig.googleClientID)
+        XCTAssertTrue(CloudConfig.googleClientID.hasSuffix(".apps.googleusercontent.com"))
+        XCTAssertFalse(CloudConfig.googleClientID.hasPrefix("740139285694-"), "存股獸's own project, not the shared Meow Work one")
+        let reversed = "com.googleusercontent.apps." + CloudConfig.googleClientID.replacingOccurrences(of: ".apps.googleusercontent.com", with: "")
+        XCTAssertEqual(items["redirect_uri"], reversed + ":/oauth2redirect")
+        XCTAssertEqual(items["response_type"], "code")
+        XCTAssertEqual(items["scope"], "openid email profile")
         XCTAssertEqual(items["code_challenge"], "abc")
-        XCTAssertEqual(items["code_challenge_method"], "s256")
+        XCTAssertEqual(items["code_challenge_method"], "S256")
+        XCTAssertEqual(items["nonce"], "def")
         XCTAssertEqual(items["prompt"], "select_account", "Google always opens at its account chooser")
+    }
+
+    func testGoogleTokenFormEscapesTheCode() {
+        XCTAssertEqual(AuthAPI.formBody(["code": "4/0Ab+c d", "a": "x"]), "a=x&code=4%2F0Ab%2Bc%20d")
     }
 
     func testMemoryCloudRefusesAStaleVersion() async throws {

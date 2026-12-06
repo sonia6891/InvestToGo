@@ -85,20 +85,22 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
     }
 }
 
-/// Google through Supabase's own sign-in page in the system's web sheet (no Google SDK), with PKCE: the page sends
-/// back a one-time code to `etftogo://auth-callback`, exchanged with the verifier only this phone has.
+/// Google's own sign-in page in the system's web sheet (no Google SDK), for 存股獸's iOS client, with PKCE: the page
+/// sends a one-time code back to the client's reversed id, Google trades it (with the verifier only this phone has)
+/// for an id token, and Supabase signs in with that token as it does with Apple's.
 final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
     private static var running: GoogleSignIn?
     private var session: ASWebAuthenticationSession?
 
     @MainActor static func start() async throws -> AuthSession {
         let verifier = AuthCrypto.randomString(length: 64)
-        let url = AuthAPI.googleURL(challenge: AuthCrypto.challenge(verifier))
+        let nonce = AuthCrypto.randomString(length: 32)
+        let url = AuthAPI.googleURL(challenge: AuthCrypto.challenge(verifier), nonceHash: AuthCrypto.sha256Hex(nonce))
         let helper = GoogleSignIn()
         running = helper
         defer { running = nil }
         let callback: URL = try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(url: url, callback: .customScheme(CloudConfig.callbackScheme)) { url, error in
+            let session = ASWebAuthenticationSession(url: url, callback: .customScheme(CloudConfig.googleScheme)) { url, error in
                 if let url { continuation.resume(returning: url); return }
                 if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
                     continuation.resume(throwing: AuthError.cancelled)
@@ -108,7 +110,7 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
             }
             session.presentationContextProvider = helper
             // A private browser session: no shared Safari cookies, so the system does not first ask to let the app
-            // use 「supabase.co」 to sign in, and the Google page always starts at its account chooser.
+            // use 「google.com」 to sign in, and the Google page always starts at its account chooser.
             session.prefersEphemeralWebBrowserSession = true
             helper.session = session
             if !session.start() { continuation.resume(throwing: AuthError.refused("無法開啟 Google 登入頁")) }
@@ -118,7 +120,8 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
             let said = items.first { $0.name == "error_description" }?.value ?? items.first { $0.name == "error" }?.value
             throw AuthError.refused(said ?? "Google 沒有回傳登入憑證")
         }
-        return try await AuthAPI.exchangeCode(code, verifier: verifier)
+        let idToken = try await AuthAPI.googleIDToken(code: code, verifier: verifier)
+        return try await AuthAPI.signInWithGoogle(idToken: idToken, nonce: nonce)
     }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {

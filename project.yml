@@ -63,8 +63,8 @@ targets:
         SentryDSN: '$(SENTRY_DSN)'
         # The App Group the widget's file lives in (WidgetFile); the unsigned simulator build may have no container.
         ETFAppGroup: '$(APP_GROUP_ID)'
-        # The widget opens the lobby through etftogo://lobby (AppURL); Google sign-in comes back through
-        # etftogo://auth-callback (ASWebAuthenticationSession catches it, App/Account/ProviderSignIn.swift).
+        # The widget opens the lobby through etftogo://lobby (AppURL). Google sign-in comes back to its iOS client's
+        # reversed id (ASWebAuthenticationSession catches it without a registered scheme, App/Account/ProviderSignIn.swift).
         CFBundleURLTypes:
           - CFBundleURLName: tw.sonia.etftogo
             CFBundleURLSchemes:
