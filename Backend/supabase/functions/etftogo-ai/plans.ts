@@ -28,22 +28,22 @@ export const BUDGET: Record<Kind, number> = {
 
 /**
  * Each input's limit, in characters. The app's own limits are the same numbers: AskPocket and AIPocketContext
- * (問口袋), AICheckupFacts (組合體檢), ProspectusInput (說明書重點), PDFHoldings (集保 PDF), VoiceEntry (語音記帳).
+ * (問怪獸), AICheckupFacts (組合體檢), ProspectusInput (說明書重點), PDFHoldings (集保 PDF), VoiceEntry (語音記帳).
  */
 export const LIMITS = {
-  /** 問口袋: the pocket summary, as JSON. Over it the request is refused. */
+  /** 問怪獸: the pocket summary, as JSON. Over it the request is refused. */
   askPocket: 5_000,
-  /** 問口袋: the last turns kept. Odd, so a conversation that starts and ends with the person keeps both. */
+  /** 問怪獸: the last turns kept. Odd, so a conversation that starts and ends with the person keeps both. */
   askTurns: 11,
-  /** 問口袋: one question of the person's. */
+  /** 問怪獸: one question of the person's. */
   askQuestion: 500,
-  /** 問口袋: one earlier answer (an answer is never longer: see askPlan's shape). */
+  /** 問怪獸: one earlier answer (an answer is never longer: see askPlan's shape). */
   askReply: 1_200,
-  /** 問口袋: all the turns together; the oldest go first. */
+  /** 問怪獸: all the turns together; the oldest go first. */
   askConversation: 6_000,
   /** 組合體檢: the facts, as JSON. Over it the request is refused. */
   checkupFacts: 8_000,
-  /** 口袋戰報: the card, as JSON. Over it the request is refused. */
+  /** 怪獸戰報: the card, as JSON. Over it the request is refused. */
   narrativeCard: 4_000,
   /** 說明書重點: the prospectus text. */
   prospectusText: 24_000,
@@ -130,7 +130,7 @@ const texts = (value: unknown, max: number, length: number): string[] =>
   Array.isArray(value) ? value.map((v) => clip(v, length)).filter((v) => v.length > 0).slice(0, max) : [];
 
 /**
- * 問口袋's conversation as the model gets it: the last LIMITS.askTurns turns, a question cut to askQuestion and an
+ * 問怪獸's conversation as the model gets it: the last LIMITS.askTurns turns, a question cut to askQuestion and an
  * earlier answer to askReply, then the oldest dropped while all of them pass askConversation, and none kept before the
  * person's first question. Null when the last turn is not the person's. The app sends no more than this
  * (AskPocket.history in App/AI/AskPocketView.swift).
@@ -152,7 +152,7 @@ export function conversation(raw: unknown): Turn[] | null {
 }
 
 /**
- * ask — 問口袋.
+ * ask — 問怪獸.
  * input: {"messages":[{"role":"user"|"assistant","content":"…"}] (the last 11 are read, the last one from the user;
  *         see `conversation`),
  *         "pocket":{…the pocket summary the user saw before sending; any JSON object up to 5,000 characters…}}
@@ -166,7 +166,7 @@ function askPlan(input: Json): Plan | null {
   if (pocket.length > LIMITS.askPocket) return null;
   return {
     system: `${RULES}
-使用者在問他自己口袋（持股紀錄）的問題。下面是他按「送出」前看過的口袋摘要（金額是新台幣，weight 是占總市值的比例；
+使用者在問他自己怪獸（持股紀錄）的問題。下面是他按「送出」前看過的怪獸摘要（金額是新台幣，weight 是占總市值的比例；
 有 fundsLeftOut 時，表示另有這麼多檔占比較小的持股沒有列出）。
 只根據這份摘要和一般觀念回答；回答 300 字以內的純文字，不用 Markdown 標題或表格，需要列點時用「・」開頭。
 <data>
@@ -269,7 +269,7 @@ headline 一句話 30 字以內；points 2 到 5 點，每點 60 字以內；ter
 }
 
 /**
- * narrative — 口袋戰報.
+ * narrative — 怪獸戰報.
  * input: {"period":"2026 年 11 月","card":{"dividends":1234,"dcaMonths":1,"reconciles":2,"newDexCards":1,
  *          "level":5,"xpEarned":120,"feeSavings":30,"notes":["…"]}} (numbers may be omitted when unknown;
  *          the card up to 4,000 characters as JSON)
@@ -282,10 +282,10 @@ function narrativePlan(input: Json): Plan | null {
   if (card.length > LIMITS.narrativeCard) return null;
   return {
     system: `${RULES}
-用存股獸（一隻陪人存 ETF 的小怪獸）的口吻，替使用者寫這段期間的「口袋戰報」：像朋友一樣肯定他做到的事
+用存股獸（一隻陪人存 ETF 的小怪獸）的口吻，替使用者寫這段期間的「怪獸戰報」：像朋友一樣肯定他做到的事
 （記帳、定期定額、對帳、收集圖鑑、領到的配息），語氣溫暖有點俏皮。只用 <data> 裡有的數字，沒有的不要提。
 不評論績效好壞、不建議接下來買賣什麼。title 15 字以內；story 150 到 250 字的純文字。`,
-    messages: [{ role: "user", content: `${period} 的口袋紀錄：\n<data>\n${card}\n</data>` }],
+    messages: [{ role: "user", content: `${period} 的怪獸紀錄：\n<data>\n${card}\n</data>` }],
     schema: objectOf({ title: string, story: string }),
     maxTokens: 3000,
     effort: "low",

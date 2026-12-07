@@ -249,10 +249,10 @@ struct ComboItemSheet: View {
     }
 }
 /// Which 組合試算 scenario a person lands on, and which choices wear the member's crown (`MemberFeature.scenarios`:
-/// 基準 is free, the others are 口袋會員's).
+/// 基準 is free, the others are 怪獸會員's).
 enum ComboGate {
     /// Read out on a crowned choice, where the crown itself is only a picture.
-    static let memberOnly = "口袋會員專屬"
+    static let memberOnly = "怪獸會員專屬"
 
     /// A choice other than 基準, shown to someone who is not a member.
     static func crowned(_ scenario: ComboScenario, member: Bool) -> Bool { !member && scenario != .base }
@@ -281,7 +281,7 @@ private struct ScenarioName: View {
         }
     }
 }
-/// A scenario choice in the skin's button shape: the chosen one filled. The crown and the value 口袋會員專屬 mark a
+/// A scenario choice in the skin's button shape: the chosen one filled. The crown and the value 怪獸會員專屬 mark a
 /// choice that is the member's.
 private struct ScenarioChip: View {
     let item: ComboScenario
@@ -439,7 +439,7 @@ struct ComboResultView: View {
             switcher(c, current)
             methodology(c)
         }
-        // A member scenario seen during 口袋會員前 7 天全開 counts for the summary after day 7.
+        // A member scenario seen during 怪獸會員前 7 天全開 counts for the summary after day 7.
         .task(id: current) { if current != .base { membership.noteUse(.scenarios) } }
         .navigationTitle("試算結果").navigationBarTitleDisplayMode(.inline)
     }

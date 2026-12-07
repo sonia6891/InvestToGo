@@ -246,9 +246,9 @@ enum AIDemoAnswers {
         let usage = #""usage":{"month":"2026-12","used":1,"cap":\#(cap)}"#
         switch kind {
         case AIKind.ask.rawValue:
-            return #"{"kind":"ask","output":{"reply":"\#(mark)你的口袋裡市值型占比最高。市值型 ETF 追蹤大型公司組成的指數，成分分散在很多家公司。"},\#(usage)}"#
+            return #"{"kind":"ask","output":{"reply":"\#(mark)你的怪獸裡市值型占比最高。市值型 ETF 追蹤大型公司組成的指數，成分分散在很多家公司。"},\#(usage)}"#
         case AIKind.checkup.rawValue:
-            return #"{"kind":"checkup","output":{"summary":"\#(mark)你的組合以市值型為主。","observations":[{"topic":"concentration","title":"集中度","body":"單一類型占一半以上時，這一類的漲跌會主導整個口袋。"},{"topic":"dividendTiming","title":"配息時間","body":"配息集中在幾個月，其他月份就比較少現金流入。"}]},\#(usage)}"#
+            return #"{"kind":"checkup","output":{"summary":"\#(mark)你的組合以市值型為主。","observations":[{"topic":"concentration","title":"集中度","body":"單一類型占一半以上時，這一類的漲跌會主導整個怪獸。"},{"topic":"dividendTiming","title":"配息時間","body":"配息集中在幾個月，其他月份就比較少現金流入。"}]},\#(usage)}"#
         case AIKind.explainDividend.rawValue:
             return #"{"kind":"explain_dividend","output":{"headline":"\#(mark)這次每股配 1 元","points":["除息日前一天還持有，才領得到這次配息。","發放日會直接匯進你的交割帳戶。"],"terms":[{"term":"除息日","meaning":"這天起買進的股票就領不到這次的配息。"}]},\#(usage)}"#
         case AIKind.narrative.rawValue:

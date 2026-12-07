@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 反查股票 in 找 ETF (口袋會員): 「這檔股票被哪些 ETF 持有」, by turning inside out the holdings saved on this phone
+/// 反查股票 in 找 ETF (怪獸會員): 「這檔股票被哪些 ETF 持有」, by turning inside out the holdings saved on this phone
 /// (`StockLookup`). It can only see the ETFs whose holdings were downloaded here, so it says how many those are and
 /// offers to fetch the held and watched ones that are missing.
 struct StockLookupContent: View {

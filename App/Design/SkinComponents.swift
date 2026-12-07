@@ -23,7 +23,7 @@ struct SkinButtonChrome<Label: View>: View {
     var seed: UInt64
     /// Spreads the button over the full width it is offered (a form's main action), label centred.
     var stretch: Bool
-    /// Black-gold only: a primary hexagon filled with the skin's accent instead of its ink (the dex card's 「加入口袋」,
+    /// Black-gold only: a primary hexagon filled with the skin's accent instead of its ink (the dex card's 「加入怪獸」,
     /// 使用者 2026-12-07). The other skins' primary buttons already fill with their accent, so it changes nothing there.
     var accent: Bool
     let label: Label

@@ -109,7 +109,7 @@ actor ValuationClient {
     }
 }
 
-/// 價值 on a fund's 詳情 (口袋會員): its holdings-weighted 本益比、股價淨值比、殖利率 from the exchanges' tables, and
+/// 價值 on a fund's 詳情 (怪獸會員): its holdings-weighted 本益比、股價淨值比、殖利率 from the exchanges' tables, and
 /// where its own 近 12 個月殖利率 sits in its past. It describes this one fund; it never ranks funds.
 struct FundValueSection: View {
     let fund: Fund

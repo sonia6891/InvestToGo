@@ -431,7 +431,7 @@ final class AIClientTests: XCTestCase {
         XCTAssertEqual(AITool.checkup.route(now: now), .checkup)
         XCTAssertNil(AITool.explainDividend.route(now: now), "白話解讀 opens from a fund's 配息 page")
         XCTAssertEqual(AITool.narrative.route(now: now), .pocketNarrative(YearMonth(year: 2026, month: 11)))
-        XCTAssertEqual(AITool.planLine, "口袋會員全部・問口袋・組合體檢・配息白話解讀・口袋戰報・說明書重點・語音記帳")
+        XCTAssertEqual(AITool.planLine, "怪獸會員全部・問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳")
     }
 
     func testTheDemoAnswersSayTheyAreSamples() async throws {

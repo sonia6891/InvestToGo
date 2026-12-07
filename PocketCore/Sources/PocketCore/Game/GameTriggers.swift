@@ -116,7 +116,7 @@ extension GameState {
         return true
     }
 
-    /// The reward key of a month's 對帳 is this and the month: 「reconciled|2026-11」. 口袋月報 counts them.
+    /// The reward key of a month's 對帳 is this and the month: 「reconciled|2026-11」. 怪獸月報 counts them.
     static let reconciledKey = "reconciled|"
 
     /// Pays `event` the first time `key` is seen, never again.

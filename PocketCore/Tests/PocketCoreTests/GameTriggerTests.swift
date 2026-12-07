@@ -252,7 +252,7 @@ final class GameTriggerTests: XCTestCase {
     // MARK: Coming soon
 
     func testCheckupAndYearReportCountNow() {
-        // 口袋年報 (`recordYearReport`) and 組合體檢 (會員＋AI) are both in the app: nothing is waiting for a feature.
+        // 怪獸年報 (`recordYearReport`) and 組合體檢 (會員＋AI) are both in the app: nothing is waiting for a feature.
         XCTAssertEqual(Set(Achievements.all.filter(\.comingSoon).map(\.id)), [])
         var g = GameState()
         g.count(.checkup); g.count(.exDividendSeason); g.count(.yearReport)

@@ -32,7 +32,7 @@ import UIKit
                 XCTAssertNotNil(UIImage(named: skin.art.image(name)), "\(skin.id) has no \(name.rawValue) art")
             }
             assertDrawn("tag", SkinTag("連續定期定額"), skin)
-            assertDrawn("primary button", SkinButton("加入口袋") {}, skin)
+            assertDrawn("primary button", SkinButton("加入怪獸") {}, skin)
             assertDrawn("secondary button", SkinButton("＋ 加一檔", primary: false) {}, skin)
             assertDrawn("chip on", SkinChip("全部", selected: true) {}, skin)
             assertDrawn("chip off", SkinChip("市值型", selected: false) {}, skin)
@@ -230,7 +230,7 @@ import UIKit
         XCTAssertEqual(SketchCircleShape(seed: 9).path(in: rect).description, SketchCircleShape(seed: 9).path(in: rect).description)
         XCTAssertEqual(SketchLineShape(seed: 9).path(in: rect).description, SketchLineShape(seed: 9).path(in: rect).description)
         XCTAssertNotEqual(SketchLineShape(seed: 9).path(in: rect).description, SketchLineShape(seed: 10).path(in: rect).description)
-        XCTAssertEqual(SkinSeed.of("加入口袋"), SkinSeed.of("加入口袋"))
+        XCTAssertEqual(SkinSeed.of("加入怪獸"), SkinSeed.of("加入怪獸"))
     }
 
     func testHexagonCutIsAFractionOfTheHeight() {

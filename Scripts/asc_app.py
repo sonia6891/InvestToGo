@@ -4,18 +4,18 @@ rename <name>: sets the app's name on every editable App Information localizatio
 subtitle <text>: sets the subtitle (at most 30 characters) the same way; the 1.0 text is in marketing/listing/subtitle.txt.
 testflight [build]: waits for that build (default: the newest) to appear and finish processing, then makes sure every
 internal TestFlight group has it. A just-uploaded build takes a few minutes to show up at all, so name it.
-subscription [review.png]: the 會員＋AI subscription (tw.sonia.etftogo.member.ai.monthly) in 口袋會員's group, as
-Backend/supabase/PRODUCTION_CHECKLIST.md §I step 5 describes it: ranked above 口袋會員, NT$390 in Taiwan and Apple's
-equalized prices wherever 口袋會員 is sold, the same territories, a localization for each of 口袋會員's languages, the
+subscription [review.png]: the 會員＋AI subscription (tw.sonia.etftogo.member.ai.monthly) in 怪獸會員's group, as
+Backend/supabase/PRODUCTION_CHECKLIST.md §I step 5 describes it: ranked above 怪獸會員, NT$390 in Taiwan and Apple's
+equalized prices wherever 怪獸會員 is sold, the same territories, a localization for each of 怪獸會員's languages, the
 review note and, when a picture of the 會員＋AI plan is given, the review screenshot. What is missing is added. Nothing
 is deleted or submitted for review; in the subscriptions already there only the group level is changed, to put
-會員＋AI above 口袋會員, and 會員＋AI's own territories are only ever added to. It can run again at any time. A run
+會員＋AI above 怪獸會員, and 會員＋AI's own territories are only ever added to. It can run again at any time. A run
 that leaves something for the owner to do (listed as warnings) ends with exit 1.
 yearly [ai-yearly.png|-] [pocket-yearly.png|-]: the two 年繳 plans (使用者 2026-12-07,
 docs/2026-12-07-membership-pricing.md) in the same group, after `subscription`: 會員＋AI（年繳）
-(tw.sonia.etftogo.member.ai.yearly, NT$2,990) and 口袋會員（年繳）(tw.sonia.etftogo.member.pocket.yearly, NT$1,290),
+(tw.sonia.etftogo.member.ai.yearly, NT$2,990) and 怪獸會員（年繳）(tw.sonia.etftogo.member.pocket.yearly, NT$1,290),
 each a year long, at the level of its monthly plan (so 月繳 ↔ 年繳 is neither an upgrade nor a downgrade), with
-口袋會員's territories, NT$ prices and Apple's equalized ones, a localization for each of 口袋會員's languages, a
+怪獸會員's territories, NT$ prices and Apple's equalized ones, a localization for each of 怪獸會員's languages, a
 review note and, when given, its review screenshot ("-" for none). The same rules: only what is missing is added,
 nothing is deleted or submitted, and work left for the owner ends with exit 1.
 
@@ -145,7 +145,7 @@ def certificates() -> None:
         print(f"{a.get('certificateType')} · name {a.get('name')} · {issued} · expires {a.get('expirationDate', '')[:10]} · {maker}")
 
 
-# subscription: 會員＋AI beside 口袋會員 (PRODUCTION_CHECKLIST.md §I step 5).
+# subscription: 會員＋AI beside 怪獸會員 (PRODUCTION_CHECKLIST.md §I step 5).
 
 POCKET_PRODUCT = "tw.sonia.etftogo.member.pocket.monthly"
 AI_PRODUCT = "tw.sonia.etftogo.member.ai.monthly"
@@ -156,14 +156,14 @@ V2 = "https://api.appstoreconnect.apple.com/v2/"
 # App Store Connect Help (In-App Purchase information): a display name of 2 to 30 characters, a description of at most
 # 45, review notes of at most 4000. Checked before anything is sent, so a text that is too long costs nothing.
 NAME_LENGTH, DESCRIPTION_LENGTH, REVIEW_NOTE_LENGTH = (2, 30), 45, 4000
-# Display name and description per language. The seven tools go by the app's own names (問口袋、組合體檢、配息白話解讀、
-# 口袋戰報、說明書重點、集保 PDF 匯入、語音記帳), two of them shortened: all seven in full do not fit in 45.
+# Display name and description per language. The seven tools go by the app's own names (問怪獸、組合體檢、配息白話解讀、
+# 怪獸戰報、說明書重點、集保 PDF 匯入、語音記帳), two of them shortened: all seven in full do not fit in 45.
 AI_TEXTS = {
-    "zh-Hant": ("會員＋AI", "口袋會員全部＋AI：問口袋、組合體檢、配息解讀、口袋戰報、說明書重點、集保匯入、語音記帳"),
-    "zh-Hans": ("会员＋AI", "口袋会员全部＋AI：问口袋、组合体检、配息解读、口袋战报、说明书重点、集保导入、语音记账"),
+    "zh-Hant": ("會員＋AI", "怪獸會員全部＋AI：問怪獸、組合體檢、配息解讀、怪獸戰報、說明書重點、集保匯入、語音記帳"),
+    "zh-Hans": ("会员＋AI", "怪兽会员全部＋AI：问怪兽、组合体检、配息解读、怪兽战报、说明书重点、集保导入、语音记账"),
 }
-# English and Japanese call 口袋會員 by its own display name in that language ({pocket}), so the two plans read alike:
-# the first wording that fits is used, with the fallback name when 口袋會員's own is too long.
+# English and Japanese call 怪獸會員 by its own display name in that language ({pocket}), so the two plans read alike:
+# the first wording that fits is used, with the fallback name when 怪獸會員's own is too long.
 AI_TEMPLATES = {
     "en": ("Member + AI", ("Everything in {pocket}, plus 7 AI tools", "All of {pocket}, plus 7 AI tools"), "Pocket Member"),
     "ja": ("メンバー＋AI", ("{pocket}の全機能に、AIツール7種をプラス", "{pocket}の全機能＋AIツール7種"), "ポケット会員"),
@@ -188,28 +188,28 @@ def replace_shot(label: str) -> str:
 
 REPLACE_SHOT = replace_shot("會員＋AI")
 NO_PICTURE = ("審查截圖：還沒有會員＋AI 月繳的截圖，請在 App Store Connect › 會員＋AI › 審查資訊上傳一張。CI 拍的 "
-              "review-member-ai.png（--demo-monthly）是會員＋AI 選在 NT$390／月的會員頁；store-member.png 是口袋會員"
+              "review-member-ai.png（--demo-monthly）是會員＋AI 選在 NT$390／月的會員頁；store-member.png 是怪獸會員"
               "年繳，不能拿來當會員＋AI 的審查截圖。")
 
 # yearly: the two 年繳 plans (使用者 2026-12-07; docs/2026-12-07-membership-pricing.md: NT$1,290 and NT$2,990 a year;
-# 口袋會員's was NT$990 until the owner moved it with the monthly price, 120 → 150, the same day).
+# 怪獸會員's was NT$990 until the owner moved it with the monthly price, 120 → 150, the same day).
 AI_YEARLY_PRODUCT = "tw.sonia.etftogo.member.ai.yearly"
 POCKET_YEARLY_PRODUCT = "tw.sonia.etftogo.member.pocket.yearly"
 # What each language adds to a monthly plan's display name for its yearly one.
 YEARLY_SUFFIX = {"zh-Hant": "（年繳）", "zh-Hans": "（年缴）", "en": " (Yearly)", "ja": "（年額）"}
-# 口袋會員（年繳） in Traditional Chinese when 口袋會員's own localization cannot be read.
-POCKET_YEARLY_ZH = ("口袋會員（年繳）", "回測、目標反推、月報年報、到價提醒、成分重疊、產業分布、全部外觀主題")
+# 怪獸會員（年繳） in Traditional Chinese when 怪獸會員's own localization cannot be read.
+POCKET_YEARLY_ZH = ("怪獸會員（年繳）", "回測、目標反推、月報年報、到價提醒、成分重疊、產業分布、全部外觀主題")
 
 
 def gap(label: str) -> str:
-    """A label as it sits before Chinese: 「會員＋AI 的」, 「口袋會員（年繳）的」."""
+    """A label as it sits before Chinese: 「會員＋AI 的」, 「怪獸會員（年繳）的」."""
     return label + " " if label[-1:].isascii() else label
 
 
 class Plan:
-    """One subscription this script makes beside 口袋會員: its product, how the run names it, its period and Taiwan
+    """One subscription this script makes beside 怪獸會員: its product, how the run names it, its period and Taiwan
     price, its review note, the plan whose level it shares (None: 會員＋AI 月繳, ranked by `order_levels`) and how its
-    display name and description are written from one of 口袋會員's localizations."""
+    display name and description are written from one of 怪獸會員's localizations."""
 
     def __init__(self, product: str, label: str, reference_name: str, period: str, taiwan_price: Decimal,
                  price_setting: str, review_note: str, partner: str | None, ai: bool, no_picture: str):
@@ -226,7 +226,7 @@ class Plan:
         return f"NT${self.taiwan_price:,}"
 
     def texts(self, locale: str, pocket: dict) -> tuple[str, str] | None:
-        """(display name, description) in one of 口袋會員's languages, from 口袋會員's localization `pocket` there."""
+        """(display name, description) in one of 怪獸會員's languages, from 怪獸會員's localization `pocket` there."""
         if self.product == AI_PRODUCT:
             return texts_for(locale, pocket.get("name"))
         suffix = yearly_suffix(locale)
@@ -235,7 +235,7 @@ class Plan:
         if self.ai:
             texts = texts_for(locale, pocket.get("name"))
             return None if texts is None else (texts[0] + suffix, texts[1])
-        # 口袋會員（年繳） is 口袋會員 by the year: its own name with the suffix, and its own description.
+        # 怪獸會員（年繳） is 怪獸會員 by the year: its own name with the suffix, and its own description.
         name, description = (pocket.get("name") or "").strip(), (pocket.get("description") or "").strip()
         if not (name and description):
             return POCKET_YEARLY_ZH if locale == "zh-Hant" else None
@@ -259,16 +259,16 @@ AI_MONTHLY = Plan(AI_PRODUCT, "會員＋AI", AI_REFERENCE_NAME, "ONE_MONTH", AI_
 AI_YEARLY = Plan(AI_YEARLY_PRODUCT, "會員＋AI（年繳）", "會員＋AI（年繳）", "ONE_YEAR", Decimal(2990), "AI_YEARLY.taiwan_price",
                  AI_REVIEW_NOTE + "這是會員＋AI 的年繳方案：內容和月繳相同，一年扣款一次。", AI_PRODUCT, True,
                  yearly_picture("會員＋AI（年繳）", "review-member-ai-yearly.png"))
-POCKET_YEARLY = Plan(POCKET_YEARLY_PRODUCT, "口袋會員（年繳）", "口袋會員（年繳）", "ONE_YEAR", Decimal(1290),
-                     "POCKET_YEARLY.taiwan_price", "口袋會員的年繳方案：內容和口袋會員（月繳）相同，一年扣款一次；"
+POCKET_YEARLY = Plan(POCKET_YEARLY_PRODUCT, "怪獸會員（年繳）", "怪獸會員（年繳）", "ONE_YEAR", Decimal(1290),
+                     "POCKET_YEARLY.taiwan_price", "怪獸會員的年繳方案：內容和怪獸會員（月繳）相同，一年扣款一次；"
                      "App 的會員頁可以切換月繳／年繳。", POCKET_PRODUCT, False,
-                     yearly_picture("口袋會員（年繳）", "store-member.png"))
+                     yearly_picture("怪獸會員（年繳）", "store-member.png"))
 YEARLY = (AI_YEARLY, POCKET_YEARLY)
 PLANS = {plan.product: plan for plan in (AI_MONTHLY, *YEARLY)}
 
 
 def label_of(product: str) -> str:
-    return PLANS[product].label if product in PLANS else "口袋會員"
+    return PLANS[product].label if product in PLANS else "怪獸會員"
 
 
 class Unfinished(ApiError):
@@ -328,7 +328,7 @@ def check_texts(locale: str, name: str, description: str) -> None:
 
 
 def texts_for(locale: str, pocket_name: str | None) -> tuple[str, str] | None:
-    """(display name, description) of 會員＋AI in one of 口袋會員's languages; None for a language with no wording here."""
+    """(display name, description) of 會員＋AI in one of 怪獸會員's languages; None for a language with no wording here."""
     for prefix, texts in AI_TEXTS.items():
         if locale == prefix or locale.startswith(prefix + "-"):
             return texts
@@ -398,8 +398,8 @@ def send_part(operation: dict, data: bytes) -> None:
 
 
 def plan_group(app: str, wanted: list[str]) -> tuple[dict, dict[str, dict]]:
-    """(口袋會員's group, {product id: subscription} of every subscription in it). Only that group: in a group of its
-    own a plan would be sold beside 口袋會員 (both at once) instead of as its upgrade or its other period, so no group
+    """(怪獸會員's group, {product id: subscription} of every subscription in it). Only that group: in a group of its
+    own a plan would be sold beside 怪獸會員 (both at once) instead of as its upgrade or its other period, so no group
     is ever created here, and one of `wanted` already in another group stops the run."""
     found, elsewhere = None, None
     for group in listing(f"apps/{app}/subscriptionGroups?limit=200")[0]:
@@ -409,8 +409,8 @@ def plan_group(app: str, wanted: list[str]) -> tuple[dict, dict[str, dict]]:
         elif elsewhere is None:
             elsewhere = next(((group, p) for p in wanted if p in products), None)
     if found is None:
-        raise ApiError(f"App Store Connect 找不到口袋會員（{POCKET_PRODUCT}）所在的訂閱群組。{gap(label_of(wanted[0]))}要加在同一個群組，"
-                       "所以這裡不建新群組；請確認口袋會員已經建好，而且 ETF_BUNDLE_ID 是正式 App。")
+        raise ApiError(f"App Store Connect 找不到怪獸會員（{POCKET_PRODUCT}）所在的訂閱群組。{gap(label_of(wanted[0]))}要加在同一個群組，"
+                       "所以這裡不建新群組；請確認怪獸會員已經建好，而且 ETF_BUNDLE_ID 是正式 App。")
     if elsewhere is not None:
         group, product = elsewhere
         raise ApiError(f"{label_of(product)}（{product}）已經在另一個群組「{group['attributes'].get('referenceName')}」裡；"
@@ -419,7 +419,7 @@ def plan_group(app: str, wanted: list[str]) -> tuple[dict, dict[str, dict]]:
 
 
 def find_group(app: str) -> tuple[dict, dict, dict | None]:
-    """(口袋會員's group, 口袋會員, 會員＋AI or None)."""
+    """(怪獸會員's group, 怪獸會員, 會員＋AI or None)."""
     group, products = plan_group(app, [AI_PRODUCT])
     return group, products[POCKET_PRODUCT], products.get(AI_PRODUCT)
 
@@ -456,7 +456,7 @@ def set_level(subscription_id: str, level: int, label: str) -> None:
 
 
 def order_levels(group_id: str, ai_id: str, pocket_id: str) -> None:
-    """會員＋AI above 口袋會員 (level 1 is the most service), so moving up takes effect at once and moving down at the
+    """會員＋AI above 怪獸會員 (level 1 is the most service), so moving up takes effect at once and moving down at the
     next renewal. Apple documents neither the level a new subscription gets nor whether setting one moves the others,
     so the levels are read back after each step and checked at the end. Only groupLevel is ever changed."""
     def read() -> tuple[dict, dict]:
@@ -465,14 +465,14 @@ def order_levels(group_id: str, ai_id: str, pocket_id: str) -> None:
                 {s["id"]: s["attributes"].get("name") or s["attributes"].get("productId") for s in subs})
 
     before, names = read()
-    names.update({ai_id: "會員＋AI", pocket_id: "口袋會員"})
+    names.update({ai_id: "會員＋AI", pocket_id: "怪獸會員"})
     if None not in (before.get(ai_id), before.get(pocket_id)) and before[ai_id] < before[pocket_id]:
-        print(f"等級：會員＋AI 第 {before[ai_id]} 級，在口袋會員（第 {before[pocket_id]} 級）之上，不用改。")
+        print(f"等級：會員＋AI 第 {before[ai_id]} 級，在怪獸會員（第 {before[pocket_id]} 級）之上，不用改。")
         return
     target = before.get(pocket_id) or 1
     set_level(ai_id, target, "會員＋AI")
     after, _ = read()
-    # Taken as a plain number, the others stayed where they were and 口袋會員 now shares 會員＋AI's level: it and every
+    # Taken as a plain number, the others stayed where they were and 怪獸會員 now shares 會員＋AI's level: it and every
     # level below move down one, lowest first. Had Apple moved them itself, nothing is left to move.
     level = after.get(ai_id)
     below = [i for i in after if i != ai_id and (before.get(i) or target) >= target]
@@ -481,8 +481,8 @@ def order_levels(group_id: str, ai_id: str, pocket_id: str) -> None:
             set_level(i, after[i] + 1, names[i])
         after, _ = read()
     if None in (after.get(ai_id), after.get(pocket_id)) or after[ai_id] >= after[pocket_id]:
-        raise ApiError(f"等級沒有排好：會員＋AI 第 {after.get(ai_id)} 級、口袋會員第 {after.get(pocket_id)} 級。"
-                       "請在 App Store Connect 的訂閱群組裡把會員＋AI 排到口袋會員上面。")
+        raise ApiError(f"等級沒有排好：會員＋AI 第 {after.get(ai_id)} 級、怪獸會員第 {after.get(pocket_id)} 級。"
+                       "請在 App Store Connect 的訂閱群組裡把會員＋AI 排到怪獸會員上面。")
     others = [i for i in before if i != ai_id and before[i] is not None and after.get(i) is not None]
     if any((before[a] < before[b]) != (after[a] < after[b]) for a in others for b in others):
         print("::warning::群組裡其他訂閱的先後順序變了，請在 App Store Connect 的訂閱群組裡確認。")
@@ -536,15 +536,15 @@ def create_availability(ai_id: str, new_territories: bool, territories: list[str
 
 
 def complete_availability(ai: tuple, territories: list[str], missing: list, label: str = "會員＋AI") -> list[str]:
-    """The plan's own availability, with 口袋會員's territories it lacks added (never one taken away)."""
+    """The plan's own availability, with 怪獸會員's territories it lacks added (never one taken away)."""
     kind, availability_id, _, have = ai
     lacking = [t for t in territories if t not in set(have)]
     if not lacking:
-        print(f"上架地區：{label} 已經有口袋會員的 {len(territories)} 個地區，不動。")
+        print(f"上架地區：{label} 已經有怪獸會員的 {len(territories)} 個地區，不動。")
         return have
     where = f"（App Store Connect › {label} › 上架地區）：{'、'.join(lacking)}"
     if kind != "plan":
-        missing.append(f"{label} 用的是舊式的上架地區，這裡不改；請自己加上口袋會員有、它沒有的地區{where}。")
+        missing.append(f"{label} 用的是舊式的上架地區，這裡不改；請自己加上怪獸會員有、它沒有的地區{where}。")
         return have
     try:
         # The relationship is replaced as a whole: what the plan has, read just now, plus what it lacks.
@@ -552,24 +552,24 @@ def complete_availability(ai: tuple, territories: list[str], missing: list, labe
              {"data": [{"type": "territories", "id": t} for t in have + lacking]})
     except ApiError as error:
         print(f"::warning::{error}")
-        missing.append(f"{label} 補不上這些口袋會員有上架的地區，請自己加{where}。")
+        missing.append(f"{label} 補不上這些怪獸會員有上架的地區，請自己加{where}。")
         return have
-    print(f"上架地區：{label} 原本有 {len(have)} 個地區，補上口袋會員有、它沒有的 {len(lacking)} 個：{'、'.join(lacking)}。")
+    print(f"上架地區：{label} 原本有 {len(have)} 個地區，補上怪獸會員有、它沒有的 {len(lacking)} 個：{'、'.join(lacking)}。")
     return have + lacking
 
 
 def ensure_availability(ai_id: str, pocket_id: str, missing: list, label: str = "會員＋AI") -> list[str]:
-    """The plan's territories: 口袋會員's, set when it has none and added to when it lacks some. Before the prices: a
+    """The plan's territories: 怪獸會員's, set when it has none and added to when it lacks some. Before the prices: a
     price in a territory the subscription is not available in is refused (UNSUPPORTED_TERRITORY)."""
     pocket = availability_of(pocket_id)
     if pocket is None or not pocket[3]:
-        raise ApiError("口袋會員沒有設定上架地區，沒有可以照抄的；請先在 App Store Connect 設好口袋會員的上架地區。")
+        raise ApiError("怪獸會員沒有設定上架地區，沒有可以照抄的；請先在 App Store Connect 設好怪獸會員的上架地區。")
     _, _, new_territories, territories = pocket
     ai = availability_of(ai_id)
     if ai is None:
         try:
             create_availability(ai_id, bool(new_territories), territories)
-            print(f"上架地區：照口袋會員設定 {len(territories)} 個地區，App Store 之後新開的地區{'會' if new_territories else '不會'}自動上架。")
+            print(f"上架地區：照怪獸會員設定 {len(territories)} 個地區，App Store 之後新開的地區{'會' if new_territories else '不會'}自動上架。")
             return territories
         except ApiError as error:
             # 409 is also what an availability that appeared meanwhile gets: that one is read and completed instead.
@@ -747,21 +747,21 @@ def post_localization(ai_id: str, version_id: str | None, attributes: dict) -> s
 
 
 def ensure_localizations(ai_id: str, pocket_id: str, missing: list, plan: Plan = AI_MONTHLY) -> None:
-    """One localization for each of 口袋會員's languages. One already there is never rewritten: only a display name or
+    """One localization for each of 怪獸會員's languages. One already there is never rewritten: only a display name or
     description it left empty is filled in."""
     pocket = localizations_of(pocket_id, versions_of(pocket_id))
     if not pocket:
-        print("本地化：讀不到口袋會員有哪些語言，只加繁體中文。")
+        print("本地化：讀不到怪獸會員有哪些語言，只加繁體中文。")
         pocket = {"zh-Hant": ({"attributes": {}}, "")}
     wanted = []
     for locale in sorted(pocket):
         texts = plan.texts(locale, pocket[locale][0]["attributes"])
         if texts is None:
-            missing.append(f"{locale}：口袋會員有這個語言，這裡沒有{gap(plan.label)}的寫法，請在 App Store Connect 自己加。")
+            missing.append(f"{locale}：怪獸會員有這個語言，這裡沒有{gap(plan.label)}的寫法，請在 App Store Connect 自己加。")
             continue
         try:
             check_texts(locale, *texts)
-        except ApiError as error:  # 口袋會員's own name with 「（年繳）」 may be too long: the owner writes that one
+        except ApiError as error:  # 怪獸會員's own name with 「（年繳）」 may be too long: the owner writes that one
             missing.append(f"{gap(plan.label)}的寫法超出 App Store Connect 的限制：{error}請在 App Store Connect 自己加。")
             continue
         wanted.append((locale, *texts))
@@ -872,7 +872,7 @@ def subscription(screenshot: str | None = None) -> None:
     for locale, (name, description) in AI_TEXTS.items():
         check_texts(locale, name, description)
     group, pocket, ai = find_group(app_id())
-    print(f"訂閱群組「{group['attributes'].get('referenceName')}」：口袋會員第 {pocket['attributes'].get('groupLevel')} 級，"
+    print(f"訂閱群組「{group['attributes'].get('referenceName')}」：怪獸會員第 {pocket['attributes'].get('groupLevel')} 級，"
           f"狀態 {pocket['attributes'].get('state')}。")
     missing: list[str] = []
     ai_id = ensure_subscription(group, ai)
@@ -884,7 +884,7 @@ def subscription(screenshot: str | None = None) -> None:
     report(group["id"], missing, [(AI_MONTHLY, ai_id)])
 
 
-# yearly: 會員＋AI（年繳） and 口袋會員（年繳） beside their monthly plans.
+# yearly: 會員＋AI（年繳） and 怪獸會員（年繳） beside their monthly plans.
 
 def group_levels(group_id: str) -> dict[str, int | None]:
     """{subscription id: group level} of every subscription in the group."""
@@ -895,7 +895,7 @@ def share_level(group_id: str, sid: str, partner_id: str, plan: Plan) -> None:
     """The yearly plan at its monthly plan's level: Apple's guide puts one service's durations on one level, so moving
     between 月繳 and 年繳 is a crossgrade (at the next renewal) and neither plan counts as more service. Only this
     plan's groupLevel is sent; whether a shared level holds is read back, and where Apple moved the others instead it
-    is said, not fought (the order 會員＋AI above 口袋會員 is checked by `check_order`)."""
+    is said, not fought (the order 會員＋AI above 怪獸會員 is checked by `check_order`)."""
     partner = label_of(plan.partner)
     before = group_levels(group_id)
     if before.get(partner_id) is None:
@@ -912,13 +912,13 @@ def share_level(group_id: str, sid: str, partner_id: str, plan: Plan) -> None:
 
 
 def check_order(group_id: str, products: dict[str, str], missing: list) -> None:
-    """Every 會員＋AI plan above every 口袋會員 plan (level 1 is the most service)."""
+    """Every 會員＋AI plan above every 怪獸會員 plan (level 1 is the most service)."""
     levels = group_levels(group_id)
     ai = [levels.get(sid) for product, sid in products.items() if PLANS.get(product) is not None and PLANS[product].ai]
     pocket = [levels.get(sid) for product, sid in products.items() if product in (POCKET_PRODUCT, POCKET_YEARLY_PRODUCT)]
     shown = "、".join(f"{gap(label_of(p))}第 {levels.get(s)} 級" for p, s in products.items())
     if None in ai + pocket or max(ai) >= min(pocket):
-        missing.append(f"等級：會員＋AI 的月繳、年繳都要排在口袋會員的月繳、年繳上面，現在是{shown}；請在 App Store Connect 的訂閱群組裡調整。")
+        missing.append(f"等級：會員＋AI 的月繳、年繳都要排在怪獸會員的月繳、年繳上面，現在是{shown}；請在 App Store Connect 的訂閱群組裡調整。")
         return
     print(f"等級：{shown}。")
 
@@ -930,12 +930,12 @@ def yearly(ai_screenshot: str | None = None, pocket_screenshot: str | None = Non
     for plan in YEARLY:
         if len(plan.review_note) > REVIEW_NOTE_LENGTH:
             raise ApiError(f"{gap(plan.label)}的審查備註最多 {REVIEW_NOTE_LENGTH} 個字。")
-        check_texts("zh-Hant", *plan.texts("zh-Hant", {"name": "口袋會員", "description": POCKET_YEARLY_ZH[1]}))
+        check_texts("zh-Hant", *plan.texts("zh-Hant", {"name": "怪獸會員", "description": POCKET_YEARLY_ZH[1]}))
     group, subs = plan_group(app_id(), [plan.product for plan in YEARLY] + [AI_PRODUCT])
     pocket = subs[POCKET_PRODUCT]
     if AI_PRODUCT not in subs:
         raise ApiError(f"群組裡還沒有會員＋AI 月繳（{AI_PRODUCT}）；年繳排在月繳的等級，請先跑 asc_app.py subscription。")
-    print(f"訂閱群組「{group['attributes'].get('referenceName')}」：口袋會員第 {pocket['attributes'].get('groupLevel')} 級，"
+    print(f"訂閱群組「{group['attributes'].get('referenceName')}」：怪獸會員第 {pocket['attributes'].get('groupLevel')} 級，"
           f"會員＋AI 第 {subs[AI_PRODUCT]['attributes'].get('groupLevel')} 級。")
     missing: list[str] = []
     made: list[tuple[Plan, str]] = []

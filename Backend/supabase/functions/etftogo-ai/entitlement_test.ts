@@ -140,7 +140,7 @@ Deno.test("anything that is not exactly that is refused", async () => {
   const good = await rules(chain);
   const cases: [string, Promise<string | null>][] = [
     ["other product", verifyEntitlement(await makeJws(chain, payload({ productId: "tw.sonia.etftogo.member.pocket.monthly" })), good)],
-    ["口袋會員 yearly", verifyEntitlement(await makeJws(chain, payload({ productId: "tw.sonia.etftogo.member.pocket.yearly" })), good)],
+    ["怪獸會員 yearly", verifyEntitlement(await makeJws(chain, payload({ productId: "tw.sonia.etftogo.member.pocket.yearly" })), good)],
     ["no product", verifyEntitlement(await makeJws(chain, payload({ productId: undefined })), good)],
     ["other bundle", verifyEntitlement(await makeJws(chain, payload({ bundleId: "com.example.other" })), good)],
     ["expired", verifyEntitlement(await makeJws(chain, payload({ expiresDate: NOW - 1 })), good)],

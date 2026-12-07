@@ -60,9 +60,9 @@ final class LobbyShortcutTests: XCTestCase {
         for item in LobbyShortcut.allCases { XCTAssertEqual(item.route.barTitle, expected[item], "\(item)") }
         XCTAssertEqual(AppRoute.settings.barTitle, "設定")
         XCTAssertEqual(AppRoute.skins.barTitle, "外觀主題")
-        // 提醒 and 月報 left the lobby (使用者 2026-12-07); their screens still name themselves from 口袋 and 工具.
+        // 提醒 and 月報 left the lobby (使用者 2026-12-07); their screens still name themselves from 怪獸 and 工具.
         XCTAssertEqual(AppRoute.reminders.barTitle, "提醒中心")
-        XCTAssertEqual(AppRoute.report.barTitle, "口袋月報")
+        XCTAssertEqual(AppRoute.report.barTitle, "怪獸月報")
     }
 
     func testSpokenNamesSayWhatIsNew() {

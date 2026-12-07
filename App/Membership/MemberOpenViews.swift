@@ -1,12 +1,12 @@
 import SwiftUI
 
-// 口袋會員前 7 天全開 (docs/superpowers/specs/2026-11-22-member-open-7-days-design.md), as the lobby shows it, after
+// 怪獸會員前 7 天全開 (docs/superpowers/specs/2026-11-22-member-open-7-days-design.md), as the lobby shows it, after
 // the meow-work app's assets/meow-v4-proopen.js:
-//   · the lobby: one line 「口袋會員全開中・11/29（日）14:30 結束・還剩 N 天」 on every day of the 7, which opens 會員;
+//   · the lobby: one line 「怪獸會員全開中・11/29（日）14:30 結束・還剩 N 天」 on every day of the 7, which opens 會員;
 //   · day 1: one note that the 7 days have started, when they end and that every record stays afterwards;
 //   · day 5: one gentle note of what stays free afterwards;
-//   · after day 7, to a non-member: one sheet of what was used, the App Store's price and 「訂閱口袋會員」;
-//   · 3 days later, once, if still not a member: 「要不要再考慮一下口袋會員？」. Nothing after that.
+//   · after day 7, to a non-member: one sheet of what was used, the App Store's price and 「訂閱怪獸會員」;
+//   · 3 days later, once, if still not a member: 「要不要再考慮一下怪獸會員？」. Nothing after that.
 // The notes come up only over the lobby, once nothing else is over it: never over the opening, onboarding or the lock
 // screen (the lobby is built after them, and the lock is checked again here), LEVEL×UP, a sheet, a purchase or a
 // keyboard (all of which live on other screens), nor while 記一筆 is up or asked for (`QuickDCARoute.busy`; the note
@@ -48,7 +48,7 @@ struct MemberOpenBanner: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(text)
-            .accessibilityHint("打開口袋會員")
+            .accessibilityHint("打開怪獸會員")
             .accessibilityIdentifier("member-open-banner")
         }
     }
@@ -278,9 +278,9 @@ struct MemberOpenNoteSheet: View {
 
     /// The App Store's own price and period (the screenshots' price under `--demo-store`). These sheets come up only
     /// with it; should one ever be up without it, 「…」 while asking and 「—」 after, as the 會員 page does, and the
-    /// button says 「看看口袋會員」 instead of offering to subscribe at no stated price.
+    /// button says 「看看怪獸會員」 instead of offering to subscribe at no stated price.
     private var priceLine: some View {
-        Text("口袋會員 \(price ?? PlanPrice.text(product: nil, loading: membership.loading, demoStore: false))")
+        Text("怪獸會員 \(price ?? PlanPrice.text(product: nil, loading: membership.loading, demoStore: false))")
             .skinFont(.title(16)).skinForeground(\.ink)
             .frame(maxWidth: .infinity)
     }

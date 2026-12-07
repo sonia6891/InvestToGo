@@ -122,7 +122,7 @@ struct DividendCalendarView: View {
             SkinCard { grid(marks, selected: day, today: today) }
             legend
             if let day { dayList(day, items: marks[day] ?? []) }
-            Text("除息與發放日來自交易所公告；發放日與金額以投信公告為準。自選的 ETF 只列出日期，記錄配息請先放進口袋。")
+            Text("除息與發放日來自交易所公告；發放日與金額以投信公告為準。自選的 ETF 只列出日期，記錄配息請先放進怪獸。")
                 .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
         .navigationTitle("配息行事曆").navigationBarTitleDisplayMode(.inline)

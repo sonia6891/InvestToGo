@@ -350,7 +350,7 @@ struct RootView: View {
             if !store.recordsLocked && !store.readFailed { await DCAReminders.sync(reminderInputs) }
             // A new day while the app was away: its check-in.
             checkIn()
-            // 口袋會員前 7 天全開: judged again on every return, wherever the app is (not only over the lobby), so the
+            // 怪獸會員前 7 天全開: judged again on every return, wherever the app is (not only over the lobby), so the
             // tools close at the end on any screen.
             MembershipStore.shared.refreshOpen()
             // 雲端同步: another phone's changes are fetched on the way back (at most every 30 seconds).
@@ -375,7 +375,7 @@ struct RootView: View {
     }
 
     /// LEVEL×UP, when one is due and the lobby is the screen in front (spec 5.4): never over a feature screen, where it
-    /// waits for the next time the lobby is seen, nor over 記一筆 or a 口袋會員全開 note, after which the lobby asks again
+    /// waits for the next time the lobby is seen, nor over 記一筆 or a 怪獸會員全開 note, after which the lobby asks again
     /// (their `onDismiss`).
     /// The lobby calls this once its bar has filled.
     private func celebrateIfDue() {

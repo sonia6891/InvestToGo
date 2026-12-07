@@ -166,7 +166,7 @@ enum ReviewRules {
             free += 1
             guard free >= settle else { continue }
             guard ReviewRules.eligible(state, today: today) else { return false }
-            // One big prompt per launch, and a 口袋會員全開 note that will come up on this launch goes first: then nothing
+            // One big prompt per launch, and a 怪獸會員全開 note that will come up on this launch goes first: then nothing
             // is recorded and a later launch asks. Taken just before the request (the scene was in front a moment ago,
             // in the same busy check).
             guard launchFree(), takeLaunch(), request() else { return false }

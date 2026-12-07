@@ -3,7 +3,7 @@ import SwiftUI
 /// ETF 圖鑑卡 (spec 5.6), as redesigned (使用者 2026-12-07, design/redesign/3-dex-card.png): at the top the series, how
 /// many of it are collected and a thin bar of that, opening the 收藏冊; the collectible card (`DexCard`) with small round
 /// ‹ › buttons over its edges at the picture's middle; three tabs under it, one panel at a time (為什麼長這樣, 特技,
-/// 對戰數值); 「加入口袋」 as the one big button, 「PK 比一比 ›」 a link under it. 「拿去對戰」 and 「訓練」 for a collected
+/// 對戰數值); 「加入怪獸」 as the one big button, 「PK 比一比 ›」 a link under it. 「拿去對戰」 and 「訓練」 for a collected
 /// card moved into the 對戰數值 panel. Swiping left or right (or ‹ ›) moves through the collected cards and stops at
 /// the first and the last; with Reduce Motion cards fade.
 struct DexCardView: View {
@@ -179,7 +179,7 @@ struct DexCardView: View {
         DexBattleInfo.make(code: code, game: game, listed: store.dexFunds.contains { $0.id == code }, series: series)
     }
 
-    /// 「加入口袋」, the one big button (black-gold fills its hexagon with the accent, the mock's yellow), and 「PK 比一比 ›」
+    /// 「加入怪獸」, the one big button (black-gold fills its hexagon with the accent, the mock's yellow), and 「PK 比一比 ›」
     /// as a link under it.
     private func actions(_ current: String) -> some View {
         VStack(spacing: 2) {
@@ -187,11 +187,11 @@ struct DexCardView: View {
                 HStack(spacing: 6) {
                     // The pixel skin's primary button already leads with its own 「▶」.
                     if skin.style.button != .pixelBlock { Text("＋").accessibilityHidden(true) }
-                    Text("加入口袋")
+                    Text("加入怪獸")
                 }
             }
-            .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("加入口袋"), stretch: true, accent: true))
-            .accessibilityLabel("加入口袋")
+            .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("加入怪獸"), stretch: true, accent: true))
+            .accessibilityLabel("加入怪獸")
             .accessibilityIdentifier("dex-add-pocket")
             Button { compare(current) } label: {
                 HStack(spacing: 4) {

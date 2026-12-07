@@ -25,7 +25,7 @@ import Foundation
 /// is under it in the app, `AppRoute.launchStack`: e.g. `coinShop`, `comparison`, `valueAnalysis`, `fundValue`,
 /// `stockLookup`, `industry`, `dcaHistory`, `tradesMonth`, the 會員＋AI screens), `--skip-onboarding`,
 /// `--open splash` and `--open onboarding [--page n]` (`Onboarding.start`), `--offline` and `--reduce-motion`, and
-/// `--member-open <day>` (1–10: which day of 口袋會員前 7 天全開 it is, `MemberOpenDays.uiTestDay`; off without it), and
+/// `--member-open <day>` (1–10: which day of 怪獸會員前 7 天全開 it is, `MemberOpenDays.uiTestDay`; off without it), and
 /// `--demo-nickname` (`MemoryBattleBackend(arguments:)`: the in-memory battle server starts with a nickname set).
 enum DemoArguments {
     /// The cards `--demo-cards` collects: reference battle 1's deck a, and two of its deck b.
@@ -161,12 +161,12 @@ enum DemoArguments {
     static let alertSample: [(symbol: String, above: Bool, price: Double, fired: Bool)] = [
         ("0050", true, 200, false), ("00878", false, 21, false), ("006208", true, 120, true),
     ]
-    /// A second dividend received last month, so 口袋月報 has an amount to show whatever month the pictures are taken in.
+    /// A second dividend received last month, so 怪獸月報 has an amount to show whatever month the pictures are taken in.
     static let lastMonthDividend: (symbol: String, day: Int, amount: Double) = ("0050", 20, 1280)
     /// Ex-dividends announced for the days ahead, for 配息's 「即將除息」: code, days from today and amount per unit.
     static let upcomingSample: [(symbol: String, days: Int, perShare: Double)] = [("00878", 5, 0.55), ("00679B", 12, 0.33)]
 
-    /// `--demo-store`'s game progress, in the real fields the lobby and 口袋月報 read: `storeStreak` months of 定期定額
+    /// `--demo-store`'s game progress, in the real fields the lobby and 怪獸月報 read: `storeStreak` months of 定期定額
     /// up to this one, `storeLevel` with the bar three fifths of the way, all but the last of this month's quests done,
     /// and last month complete (every quest, a 對帳 and two new 圖鑑 cards). The experience of each month is what
     /// `GameRules` pays for those actions; the earlier months share the rest, so `xpByMonth` adds up to `xp`.

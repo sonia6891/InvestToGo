@@ -118,7 +118,7 @@ final class StoreDemoTests: XCTestCase {
         XCTAssertGreaterThan(year.total, 0)
         XCTAssertGreaterThan(year.count, 0)
 
-        // 口袋月報 for the month it opens on. The clock is pinned (as in `testDemoStoreGameIsAYearIn`), one launch in
+        // 怪獸月報 for the month it opens on. The clock is pinned (as in `testDemoStoreGameIsAYearIn`), one launch in
         // each month of a year: which sample dividends fall in 「last month」 depends on the month, so with the real
         // clock this would be a different test every month.
         for month in 0..<12 {

@@ -58,9 +58,9 @@ private extension KeyedDecodingContainer {
     func list<T: Decodable>(_ key: Key, of type: T.Type) -> [T] { ((try? decodeIfPresent([T].self, forKey: key)) ?? nil) ?? [] }
 }
 
-// MARK: - ask (問口袋)
+// MARK: - ask (問怪獸)
 
-/// One line of a 問口袋 conversation. Only `role` and `content` go to the server.
+/// One line of a 問怪獸 conversation. Only `role` and `content` go to the server.
 struct AIChatMessage: Codable, Equatable, Identifiable {
     enum Role: String, Codable { case user, assistant }
     var id = UUID()
@@ -69,7 +69,7 @@ struct AIChatMessage: Codable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey { case role, content }
 }
 
-/// What 問口袋 sends about the pocket: exactly what the screen lists under 「會送出的資料」 before the person sends.
+/// What 問怪獸 sends about the pocket: exactly what the screen lists under 「會送出的資料」 before the person sends.
 /// Without amounts (`amountsIncluded` false) no dollar figure is in it, only codes, names, shares and shares of the
 /// whole.
 struct AIPocketContext: Codable, Equatable {
@@ -123,7 +123,7 @@ struct AIPocketContext: Codable, Equatable {
         var priced: Bool
     }
 
-    /// The pocket as 問口袋 and 組合體檢 send it. Lots of one code (two brokers, 現股 and 融資) are added together.
+    /// The pocket as 問怪獸 and 組合體檢 send it. Lots of one code (two brokers, 現股 and 融資) are added together.
     /// `value` is a lot's worth at the latest price (nil without one); `fund` names its code and series.
     static func make(holdings: [Holding], dividends: [Dividend], fund: (Holding) -> CatalogFund,
                      value: (Holding) -> Double?, amounts: Bool, now: Date) -> AIPocketContext {
@@ -238,7 +238,7 @@ struct AIPocketContext: Codable, Equatable {
 /// The catalogue's fund: inside `AIPocketContext` and `AICheckupFacts` the name `Fund` is their own row.
 typealias CatalogFund = Fund
 
-/// The reply to 問口袋.
+/// The reply to 問怪獸.
 struct AIAskReply: Decodable, Equatable {
     var reply: String
     init(reply: String) { self.reply = reply }
@@ -501,9 +501,9 @@ struct AIDividendExplanation: Decodable, Equatable {
     }
 }
 
-// MARK: - narrative (口袋戰報)
+// MARK: - narrative (怪獸戰報)
 
-/// A month's 口袋月報 card as 口袋戰報 sends it: what the person did, never what the pocket is worth.
+/// A month's 怪獸月報 card as 怪獸戰報 sends it: what the person did, never what the pocket is worth.
 struct AINarrativeInput: Codable, Equatable {
     struct Card: Codable, Equatable {
         /// NT$ received; nil when 顯示領息金額 is off.

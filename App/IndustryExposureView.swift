@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 產業分布 in 持股透視 (口袋會員): what the look-through holdings add up to per industry, by the exchanges' own
+/// 產業分布 in 持股透視 (怪獸會員): what the look-through holdings add up to per industry, by the exchanges' own
 /// industry of each listed company (`ValuationClient.industries`). Stocks the lists do not have (foreign listings,
 /// bonds, futures) are shown together as 未分類, never spread over the others.
 struct IndustryBreakdown: View {

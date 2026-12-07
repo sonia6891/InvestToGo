@@ -1,7 +1,7 @@
 import XCTest
 @testable import ETFToGo
 
-/// 口袋 and 配息's figures (spec 5.7, 5.8), the 記一筆配息 reward and the sample data, without the simulator UI.
+/// 怪獸 and 配息's figures (spec 5.7, 5.8), the 記一筆配息 reward and the sample data, without the simulator UI.
 final class PocketScreenTests: XCTestCase {
     private let calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)

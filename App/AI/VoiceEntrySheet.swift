@@ -154,7 +154,7 @@ enum VoiceEntry {
         [input.transcript.isEmpty ? "你說的內容（轉成的文字）：還沒有" : "你說的內容（轉成的文字）：「\(input.transcript)」",
          "今天的日期：\(input.today)",
          input.funds.isEmpty ? "你持有的 ETF：沒有，代號要說出來" : "你持有的 ETF 代號與名稱，共 \(input.funds.count) 檔，用來對出你說的是哪一檔",
-         "不會送出：錄音、股數與金額以外的口袋資料、帳號名稱與 e-mail"]
+         "不會送出：錄音、股數與金額以外的怪獸資料、帳號名稱與 e-mail"]
     }
 
     /// Words the recognizer should expect: the funds' names and codes.

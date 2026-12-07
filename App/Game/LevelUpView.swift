@@ -8,7 +8,7 @@ struct LevelUpMoment: Identifiable, Equatable {
     let reason: String
     let rewards: [String]
     /// The line about a skin (the one this level opens, or the next one to come), the last of `rewards`; nil when
-    /// there is none. A 口袋會員 already wears every skin, so the screen leaves it out for them (`shown(member:)`).
+    /// there is none. A 怪獸會員 already wears every skin, so the screen leaves it out for them (`shown(member:)`).
     var skinLine: String? = nil
     /// The skin this level opens (its id): the screen offers 「去換上」.
     var unlockedSkin: String? = nil

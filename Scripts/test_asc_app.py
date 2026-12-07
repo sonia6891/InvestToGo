@@ -60,9 +60,9 @@ def decode(point):
 
 
 class FakeASC:
-    """口袋會員 in group G1 of app A1, available in `territories`, with a zh-Hant (and optionally en-US) localization.
+    """怪獸會員 in group G1 of app A1, available in `territories`, with a zh-Hant (and optionally en-US) localization.
     Levels are plain numbers (`shifting=True`: setting one moves the others down, the other way Apple might do it).
-    `plan_api=False` is an App Store Connect without plan availabilities (口袋會員 then has the deprecated kind)."""
+    `plan_api=False` is an App Store Connect without plan availabilities (怪獸會員 then has the deprecated kind)."""
 
     def __init__(self, *, pocket=True, territories=("TWN", "USA", "JPN", "HKG", "SGP"), taiwan_prices=("360", "390.0", "420", "1290.0", "2990.0"),
                  pocket_locales=("zh-Hant",), page_size=2, shifting=False, refuse_full_width=False, refuse_prices=False,
@@ -75,19 +75,19 @@ class FakeASC:
         self.plan_api, self.refuse_plan, self.plan_appears = plan_api, refuse_plan, plan_appears
         self.v2_localizations, self.refuse_upload = v2_localizations, refuse_upload
         self.territories, self.taiwan_prices = list(territories), list(taiwan_prices)
-        self.groups = {"G1": "口袋會員"}
+        self.groups = {"G1": "怪獸會員"}
         self.subs, self.plans, self.old, self.prices, self.versions, self.locs, self.shots = {}, {}, {}, {}, {}, {}, {}
         self.next_id = 0
         if pocket:
-            self.subs["P1"] = {"group": "G1", "attributes": {"productId": asc_app.POCKET_PRODUCT, "name": "口袋會員 月費",
+            self.subs["P1"] = {"group": "G1", "attributes": {"productId": asc_app.POCKET_PRODUCT, "name": "怪獸會員 月費",
                                "state": "READY_TO_SUBMIT", "groupLevel": 1, "subscriptionPeriod": "ONE_MONTH",
-                               "familySharable": False, "reviewNote": "口袋會員的備註"}}
+                               "familySharable": False, "reviewNote": "怪獸會員的備註"}}
             if plan_api:
                 self.plans["PA1"] = {"sub": "P1", "planType": "UPFRONT", "new": pocket_new, "territories": list(territories)}
             else:
                 self.old["OA1"] = {"sub": "P1", "new": pocket_new, "territories": list(territories)}
             self.versions["PV1"] = {"sub": "P1", "state": "APPROVED"}
-            names = {"zh-Hant": "口袋會員", "en-US": "Pocket Member", "ja": "ポケット会員"}
+            names = {"zh-Hant": "怪獸會員", "en-US": "Pocket Member", "ja": "ポケット会員"}
             for locale in pocket_locales:
                 self.locs[self.new("PL")] = {"version": "PV1", "locale": locale, "name": names.get(locale, "Pocket"), "description": "x"}
 
@@ -123,7 +123,7 @@ class FakeASC:
         return [t for v in [*self.plans.values(), *self.old.values()] if v["sub"] == sid for t in v["territories"]]
 
     def equalized(self, sid, adjusted):
-        # JPN's row comes without the relationship; FRA is outside 口袋會員's territories.
+        # JPN's row comes without the relationship; FRA is outside 怪獸會員's territories.
         return [{"type": "subscriptionPricePoints",
                  "id": point_id(sid, t, self.adjusted.get(t, "eq") if adjusted else "eq"),
                  **({} if t == "JPN" else {"relationships": {"territory": {"data": {"type": "territories", "id": t}}}})}
@@ -393,12 +393,12 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual((attrs["name"], attrs["subscriptionPeriod"], attrs["familySharable"], attrs["reviewNote"]),
                          ("會員＋AI 月費", "ONE_MONTH", False, asc_app.AI_REVIEW_NOTE))
         self.assertLess(attrs["groupLevel"], fake.subs["P1"]["attributes"]["groupLevel"])
-        # Availability copied from 口袋會員 (all pages of its territories), then the prices.
+        # Availability copied from 怪獸會員 (all pages of its territories), then the prices.
         plan = fake.ai_plan()
         self.assertEqual((plan["planType"], plan["new"], plan["territories"]), ("UPFRONT", True, fake.territories))
         prices = fake.ai_prices()
         self.assertEqual(prices["TWN"], point_id(ai, "TWN", "390.0"))
-        # Every territory is priced, JPN read from the point's id; nothing outside 口袋會員's territories (FRA) is.
+        # Every territory is priced, JPN read from the point's id; nothing outside 怪獸會員's territories (FRA) is.
         self.assertEqual(set(prices), set(fake.territories))
         self.assertEqual(prices["USA"], point_id(ai, "USA", "eq"))
         locs = fake.ai_locales()
@@ -413,7 +413,7 @@ class SubscriptionTests(unittest.TestCase):
         self.assertIn("都做好了", out)
 
     def test_without_a_picture_nothing_is_uploaded_and_the_run_ends_unfinished(self):
-        # The CI job passes no picture: the App Store screens' store-member.png shows only 口袋會員.
+        # The CI job passes no picture: the App Store screens' store-member.png shows only 怪獸會員.
         fake = FakeASC()
         out = self.unfinished(fake, picture=None)
         self.assertEqual(fake.shots, {})
@@ -489,7 +489,7 @@ class SubscriptionTests(unittest.TestCase):
         out = self.unfinished(fake)
         posted = [decode(b["data"]["relationships"]["subscriptionPricePoint"]["data"]["id"])["t"]
                   for m, r, _, b in fake.calls if (m, r) == ("POST", "v1/subscriptionPrices")]
-        self.assertEqual(posted, ["TWN", "USA", "JPN", "HKG", "SGP"])  # Taiwan first, whatever 口袋會員's order
+        self.assertEqual(posted, ["TWN", "USA", "JPN", "HKG", "SGP"])  # Taiwan first, whatever 怪獸會員's order
         self.assertEqual(set(fake.ai_prices()), {"TWN", "JPN", "HKG", "SGP"})
         self.assertIn("::warning::價格：USA 沒有設成", out)
         self.assertIn("手動訂價：USA", out)
@@ -534,7 +534,7 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(patches, [{"data": [{"type": "territories", "id": t} for t in ("JPN", "FRA", "TWN", "USA", "HKG", "SGP")]}])
         self.assertEqual(fake.plans["PA50"]["new"], False)  # nothing else about its availability changes
         self.assertEqual(set(fake.ai_prices()), {"JPN", "FRA", "TWN", "USA", "HKG", "SGP"})
-        self.assertIn("補上口袋會員有、它沒有的 4 個", out)
+        self.assertIn("補上怪獸會員有、它沒有的 4 個", out)
         self.assertNotIn(("POST", "v1/subscriptionPlanAvailabilities"), fake.writes())
 
     def test_an_availability_with_no_territories_is_filled(self):
@@ -609,16 +609,16 @@ class SubscriptionTests(unittest.TestCase):
             with self.subTest(shifting=shifting):
                 fake = FakeASC(shifting=shifting)
                 fake.subs["P2"] = {"group": "G1", "attributes": {"productId": "tw.sonia.etftogo.member.pocket.yearly",
-                                                                 "groupLevel": 1, "name": "口袋會員 年費"}}
+                                                                 "groupLevel": 1, "name": "怪獸會員 年費"}}
                 out = self.run_with(fake)
                 level = {sid: s["attributes"]["groupLevel"] for sid, s in fake.subs.items()}
                 ai = fake.ai()
                 self.assertEqual(level[ai], 1)
                 self.assertLess(level[ai], level["P1"])
-                # 口袋會員's yearly plan keeps sharing 口袋會員's level.
+                # 怪獸會員's yearly plan keeps sharing 怪獸會員's level.
                 self.assertEqual(level["P1"], level["P2"])
                 self.assertNotIn("先後順序變了", out)
-                # Nothing but groupLevel is sent for 口袋會員.
+                # Nothing but groupLevel is sent for 怪獸會員.
                 for method, route, _, body in fake.calls:
                     if method == "PATCH" and route in ("v1/subscriptions/P1", "v1/subscriptions/P2"):
                         self.assertEqual(set(body["data"]["attributes"]), {"groupLevel"})
@@ -699,7 +699,7 @@ class SubscriptionTests(unittest.TestCase):
             self.assertIsNotNone(asc_app.texts_for(language, "A pocket plan name far too long to fit in forty-five"))
             asc_app.check_texts(language, *asc_app.texts_for(language, None))
         # The seven tools are all named in Traditional Chinese.
-        for tool in ("問口袋", "組合體檢", "配息", "口袋戰報", "說明書重點", "集保", "語音記帳"):
+        for tool in ("問怪獸", "組合體檢", "配息", "怪獸戰報", "說明書重點", "集保", "語音記帳"):
             self.assertIn(tool, asc_app.AI_TEXTS["zh-Hant"][1])
         self.assertLessEqual(len(asc_app.AI_REVIEW_NOTE), 4000)
         self.assertIsNone(asc_app.texts_for("ko", "포켓"))
@@ -712,7 +712,7 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(set(fake.ai_locales()), {"zh-Hant"})
         self.assertIn("::warning::還沒完成：ko", out)
 
-    # yearly: 會員＋AI（年繳） and 口袋會員（年繳） (使用者 2026-12-07).
+    # yearly: 會員＋AI（年繳） and 怪獸會員（年繳） (使用者 2026-12-07).
 
     def run_yearly(self, fake, ai=True, pocket=True):
         """(what it printed, the ApiError it ended with or None). True for a picture of the right size, None for none."""
@@ -734,7 +734,7 @@ class SubscriptionTests(unittest.TestCase):
         return output.getvalue(), ended
 
     def with_monthly(self, **options):
-        """A group where `subscription` already ran: 口袋會員 and 會員＋AI by the month."""
+        """A group where `subscription` already ran: 怪獸會員 and 會員＋AI by the month."""
         fake = FakeASC(**options)
         self.run_with(fake)
         return fake
@@ -747,18 +747,18 @@ class SubscriptionTests(unittest.TestCase):
         self.assertIsNone(ended, out)
         ai, pocket = fake.sid(asc_app.AI_YEARLY_PRODUCT), fake.sid(asc_app.POCKET_YEARLY_PRODUCT)
         for sid, name, note in ((ai, "會員＋AI（年繳）", asc_app.AI_YEARLY.review_note),
-                                (pocket, "口袋會員（年繳）", asc_app.POCKET_YEARLY.review_note)):
+                                (pocket, "怪獸會員（年繳）", asc_app.POCKET_YEARLY.review_note)):
             attrs = fake.subs[sid]["attributes"]
             self.assertEqual(fake.subs[sid]["group"], "G1")
             self.assertEqual((attrs["name"], attrs["subscriptionPeriod"], attrs["familySharable"], attrs["reviewNote"]),
                              (name, "ONE_YEAR", False, note))
-        # Each at its monthly plan's level, 會員＋AI above 口袋會員; the monthly plans themselves are not written to.
+        # Each at its monthly plan's level, 會員＋AI above 怪獸會員; the monthly plans themselves are not written to.
         self.assertEqual(fake.level(asc_app.AI_YEARLY_PRODUCT), fake.level(asc_app.AI_PRODUCT))
         self.assertEqual(fake.level(asc_app.POCKET_YEARLY_PRODUCT), fake.level(asc_app.POCKET_PRODUCT))
         self.assertLess(fake.level(asc_app.AI_PRODUCT), fake.level(asc_app.POCKET_PRODUCT))
         self.assertEqual(json.dumps({s: fake.subs[s] for s in ("P1", fake.ai())}, sort_keys=True), monthly)
         self.assertFalse(any(r in ("v1/subscriptions/P1", f"v1/subscriptions/{fake.ai()}") for _, r in fake.writes(before)))
-        # NT$2,990 and NT$1,290 in Taiwan, Apple's equalized prices in 口袋會員's other territories.
+        # NT$2,990 and NT$1,290 in Taiwan, Apple's equalized prices in 怪獸會員's other territories.
         self.assertEqual(fake.prices_of(asc_app.AI_YEARLY_PRODUCT)["TWN"], point_id(ai, "TWN", "2990.0"))
         self.assertEqual(fake.prices_of(asc_app.POCKET_YEARLY_PRODUCT)["TWN"], point_id(pocket, "TWN", "1290.0"))
         for product in (asc_app.AI_YEARLY_PRODUCT, asc_app.POCKET_YEARLY_PRODUCT):
@@ -769,9 +769,9 @@ class SubscriptionTests(unittest.TestCase):
             "zh-Hant": ("會員＋AI（年繳）", asc_app.AI_TEXTS["zh-Hant"][1]),
             "en-US": ("Member + AI (Yearly)", "Everything in Pocket Member, plus 7 AI tools"),
             "ja": ("メンバー＋AI（年額）", "ポケット会員の全機能に、AIツール7種をプラス")})
-        # 口袋會員 by the year: 口袋會員's own name with the period, and its own description.
+        # 怪獸會員 by the year: 怪獸會員's own name with the period, and its own description.
         self.assertEqual(fake.locales_of(asc_app.POCKET_YEARLY_PRODUCT), {
-            "zh-Hant": ("口袋會員（年繳）", "x"), "en-US": ("Pocket Member (Yearly)", "x"), "ja": ("ポケット会員（年額）", "x")})
+            "zh-Hant": ("怪獸會員（年繳）", "x"), "en-US": ("Pocket Member (Yearly)", "x"), "ja": ("ポケット会員（年額）", "x")})
         shots = {fake.shots[s]["sub"]: (fake.shots[s]["fileName"], fake.shots[s]["state"]) for s in fake.shots}
         self.assertEqual(shots[ai], ("review-member-ai-yearly.png", "COMPLETE"))
         self.assertEqual(shots[pocket], ("store-member.png", "COMPLETE"))
@@ -790,7 +790,7 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(fake.writes(before), [])
         self.assertEqual(json.dumps([fake.subs, fake.plans, fake.prices, fake.versions, fake.locs], sort_keys=True), snapshot)
         self.assertIn("同在第", out)
-        # And `subscription` after it still finds 會員＋AI above 口袋會員.
+        # And `subscription` after it still finds 會員＋AI above 怪獸會員.
         before = len(fake.calls)
         self.run_with(fake)
         self.assertEqual(fake.writes(before), [])
@@ -807,7 +807,7 @@ class SubscriptionTests(unittest.TestCase):
         out, ended = self.run_yearly(fake, ai=None, pocket=None)
         self.assertIsInstance(ended, asc_app.Unfinished, out)
         self.assertIn("::warning::還沒完成：審查截圖：還沒有會員＋AI（年繳）的截圖", out)
-        self.assertIn("::warning::還沒完成：審查截圖：還沒有口袋會員（年繳）的截圖", out)
+        self.assertIn("::warning::還沒完成：審查截圖：還沒有怪獸會員（年繳）的截圖", out)
         self.assertIn("review-member-ai-yearly.png", out)
         self.assertEqual(len(fake.shots), 1, "only the monthly plan's")
         # Everything else is done.
@@ -834,7 +834,7 @@ class SubscriptionTests(unittest.TestCase):
         self.assertIn("NT$1,290", str(ended))
         self.assertIn("NT$1250", str(ended))
         self.assertIn("NT$1300", str(ended))
-        self.assertIn("口袋會員（年繳）", str(ended))
+        self.assertIn("怪獸會員（年繳）", str(ended))
         self.assertIn("POCKET_YEARLY.taiwan_price", str(ended))
         self.assertEqual(fake.prices_of(asc_app.POCKET_YEARLY_PRODUCT), {})
 
@@ -855,14 +855,14 @@ class SubscriptionTests(unittest.TestCase):
 
     def test_yearly_wordings(self):
         for plan in asc_app.YEARLY:
-            name, description = plan.texts("zh-Hant", {"name": "口袋會員", "description": "x"})
+            name, description = plan.texts("zh-Hant", {"name": "怪獸會員", "description": "x"})
             self.assertTrue(name.endswith("（年繳）"), name)
             asc_app.check_texts("zh-Hant", name, description)
             self.assertIsNone(plan.texts("ko", {"name": "포켓", "description": "x"}))
             self.assertEqual(plan.period, "ONE_YEAR")
             self.assertEqual(plan.partner, asc_app.AI_PRODUCT if plan.ai else asc_app.POCKET_PRODUCT)
         self.assertEqual(asc_app.AI_YEARLY.texts("zh-Hans", {})[0], "会员＋AI（年缴）")
-        # Without 口袋會員's own wording, Traditional Chinese still has one.
+        # Without 怪獸會員's own wording, Traditional Chinese still has one.
         self.assertEqual(asc_app.POCKET_YEARLY.texts("zh-Hant", {}), asc_app.POCKET_YEARLY_ZH)
         asc_app.check_texts("zh-Hant", *asc_app.POCKET_YEARLY_ZH)
         self.assertIsNone(asc_app.POCKET_YEARLY.texts("en-US", {}))
@@ -876,7 +876,7 @@ class SubscriptionTests(unittest.TestCase):
         out, ended = self.run_yearly(fake)
         self.assertIsInstance(ended, asc_app.Unfinished, out)
         self.assertEqual(set(fake.locales_of(asc_app.POCKET_YEARLY_PRODUCT)), {"zh-Hant"})
-        self.assertIn("口袋會員（年繳）的寫法超出 App Store Connect 的限制", out)
+        self.assertIn("怪獸會員（年繳）的寫法超出 App Store Connect 的限制", out)
 
     def test_point_ids_carry_their_territory(self):
         self.assertEqual(asc_app.point_territory(point_id("S1", "USA", "10")), "USA")

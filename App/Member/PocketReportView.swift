@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What 口袋月報 remembers on the phone, outside the records.
+/// What 怪獸月報 remembers on the phone, outside the records.
 enum ReportSettings {
     /// 顯示領息金額: on until it is switched off.
     static let showDividendsKey = "reportShowDividends"
@@ -14,7 +14,7 @@ enum ReportSettings {
     }
 }
 
-/// FEE-SAVINGS: what 三檔比較 notes for 口袋月報. Each time the comparison opens with funds the person picked, the held
+/// FEE-SAVINGS: what 三檔比較 notes for 怪獸月報. Each time the comparison opens with funds the person picked, the held
 /// ones among them are set against the lowest-fee other fund compared (`FeeSavings.estimate`), at what they are worth
 /// then, and the estimates are kept under `FeeSavings.key` (a synced setting). Nothing is noted for funds not held,
 /// without a price in dollars, or without a published fee rate.
@@ -47,20 +47,20 @@ enum ReportTab: String, CaseIterable, Identifiable {
     /// The small line over the card's period.
     var heading: String {
         switch self {
-        case .month: return "口袋月報"
-        case .year: return "口袋年報"
+        case .month: return "怪獸月報"
+        case .year: return "怪獸年報"
         case .yearToDate: return "今年到目前"
         }
     }
 }
 
-/// 口袋月報／年報 (spec 5.5, 口袋會員): one card of what the person did and received in a period. It never shows what
+/// 怪獸月報／年報 (spec 5.5, 怪獸會員): one card of what the person did and received in a period. It never shows what
 /// the holdings are worth, what they cost or what they gained, so it can be shared; the dividend amount can be left
 /// off too. 「分享」 hands the system share sheet a picture of the card, drawn on the phone.
 struct PocketReportView: View {
     @EnvironmentObject private var store: PortfolioStore
     @Environment(\.skin) private var skin
-    /// For 口袋戰報 (會員＋AI) under a 月報, listed only when it leads to the tool or to a plan on sale.
+    /// For 怪獸戰報 (會員＋AI) under a 月報, listed only when it leads to the tool or to a plan on sale.
     @ObservedObject private var membership = MembershipStore.shared
     @State private var tab = ReportTab.month
     /// The month and the year on screen; they start at the last ones that have ended.
@@ -96,13 +96,13 @@ struct PocketReportView: View {
 
     var body: some View {
         Page {
-            ToolPageHeader(code: "REPORT", title: "口袋月報／年報", subtitle: "這段時間領了多少息、做到哪些習慣")
+            ToolPageHeader(code: "REPORT", title: "怪獸月報／年報", subtitle: "這段時間領了多少息、做到哪些習慣")
             MemberLock(.report) { report } preview: { preview }
             Text("只整理你記下的領息與習慣，不含市值與損益。圖片在手機上產生，不會上傳。")
                 .skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("report-note")
         }
-        .navigationTitle("口袋月報／年報").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("怪獸月報／年報").navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: Member
@@ -117,7 +117,7 @@ struct PocketReportView: View {
         ReportCardView(card: card, heading: drawn.heading, isMonth: drawn.isMonth, showDividends: showDividends)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("report-card")
-            // A member opening a past year's 年報 counts toward 口袋年報 (once per year: `recordYearReport`).
+            // A member opening a past year's 年報 counts toward 怪獸年報 (once per year: `recordYearReport`).
             .task(id: tab == .year ? year : nil) {
                 guard tab == .year, year < YearMonth(now).year else { return }
                 try? store.updateGame { _ = $0.recordYearReport(year: year) }
@@ -136,9 +136,9 @@ struct PocketReportView: View {
                 .map { (drawn: drawn, image: Image(uiImage: $0)) }
         }
         if tab == .month && membership.showsAITools {
-            // The same month, told back as a short story by 存股獸 (口袋戰報).
-            NavigationLink(value: AppRoute.pocketNarrative(month)) { Text("口袋戰報") }
-                .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("口袋戰報"), stretch: true))
+            // The same month, told back as a short story by 存股獸 (怪獸戰報).
+            NavigationLink(value: AppRoute.pocketNarrative(month)) { Text("怪獸戰報") }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("怪獸戰報"), stretch: true))
                 .accessibilityIdentifier("report-narrative")
         }
     }
@@ -214,7 +214,7 @@ struct PocketReportView: View {
 /// current skin. Dividends received, habits kept, cards collected and the level; never market value, cost or returns.
 struct ReportCardView: View {
     let card: ReportCard
-    /// 「口袋月報」, 「口袋年報」 or 「今年到目前」.
+    /// 「怪獸月報」, 「怪獸年報」 or 「今年到目前」.
     let heading: String
     /// A month's card says whether there was a 定期定額; a longer one counts the months.
     let isMonth: Bool

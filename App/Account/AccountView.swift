@@ -105,10 +105,10 @@ struct AccountView: View {
         }
     }
 
-    /// MANAGE-SUB: Apple's own subscription page, where 口袋會員 is cancelled or changed.
+    /// MANAGE-SUB: Apple's own subscription page, where 怪獸會員 is cancelled or changed.
     private var subscriptionSection: some View {
         SkinSection("會員訂閱") {
-            SkinFormRow("口袋會員", subtitle: membership.isMember ? "訂閱中・可在這裡取消或更改" : "取消或更改訂閱") {
+            SkinFormRow("怪獸會員", subtitle: membership.isMember ? "訂閱中・可在這裡取消或更改" : "取消或更改訂閱") {
                 Button { managing = true } label: { Text("管理訂閱") }
                     .buttonStyle(SkinButtonStyle(primary: false, seed: 6))
                     .accessibilityIdentifier("account-manage-subscription")

@@ -8,7 +8,7 @@ enum Feature: String, CaseIterable, Hashable {
         switch self {
         case .find: return "找 ETF"
         case .dividends: return "配息"
-        case .pocket: return "口袋"
+        case .pocket: return "怪獸"
         case .tools: return "工具"
         case .achievements: return "成就"
         }
@@ -55,7 +55,7 @@ extension AppRoute {
         case "exposure" where testing: return [.feature(.tools), .exposure]
         case "backup" where testing: return [.feature(.tools), .backup]
         case "sources" where testing: return [.feature(.tools), .sources]
-        // 設定 › 隱私與安全, as 口袋's 設定 opens it (App 上鎖).
+        // 設定 › 隱私與安全, as 怪獸's 設定 opens it (App 上鎖).
         case "privacy" where testing: return [.feature(.pocket), .settings, .privacy]
         // 設定 › 帳號與雲端備份.
         case "account" where testing: return [.feature(.pocket), .settings, .account]
@@ -106,7 +106,7 @@ extension AppRoute {
         case .cardTraining: return "訓練"
         case .reminders: return "提醒中心"
         case .notices: return "通知中心"
-        case .report: return "口袋月報"
+        case .report: return "怪獸月報"
         case .member: return "會員"
         case .skins: return "外觀主題"
         case .settings: return "設定"
@@ -197,7 +197,7 @@ extension EnvironmentValues {
 }
 
 /// A feature's first screen. Pulling down from its top third returns to the lobby (spec 4.3), but only while its
-/// list is scrolled to the top (ruling R21), so scrolling back up never leaves the page; 口袋 pulls to refresh
+/// list is scrolled to the top (ruling R21), so scrolling back up never leaves the page; 怪獸 pulls to refresh
 /// instead and has no pull-to-lobby. It zooms out of the lobby object that opened it, or fades with Reduce Motion.
 struct FeatureScreen: View {
     let feature: Feature
@@ -247,7 +247,7 @@ struct FeatureScreen: View {
 }
 
 extension Feature {
-    /// 口袋 pulls down to refresh prices, so pulling down there never leaves for the lobby (ruling R21).
+    /// 怪獸 pulls down to refresh prices, so pulling down there never leaves for the lobby (ruling R21).
     var pullsToLobby: Bool { self != .pocket }
 }
 

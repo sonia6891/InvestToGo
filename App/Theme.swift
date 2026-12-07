@@ -296,7 +296,7 @@ struct Artwork: View {
         }
     }
     /// The skin picture that stands in for a legacy Art name. Neighbours in the lobby's row (the bulb for 通知中心,
-    /// the calendar for 口袋月報) get different roles from the skin objects beside them (徽章, 鈴鐺, 皇冠), and the
+    /// the calendar for 怪獸月報) get different roles from the skin objects beside them (徽章, 鈴鐺, 皇冠), and the
     /// strategy pictures get no crown or anything else that reads as "better".
     static func skinRole(_ name: String) -> SkinArtName? {
         switch name {

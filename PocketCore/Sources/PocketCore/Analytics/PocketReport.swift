@@ -1,6 +1,6 @@
 import Foundation
 
-/// The stretch of time one 口袋月報／年報 covers (spec 5.5), in Taipei months like the rest of the game layer.
+/// The stretch of time one 怪獸月報／年報 covers (spec 5.5), in Taipei months like the rest of the game layer.
 enum ReportPeriod: Equatable {
     /// One calendar month.
     case month(YearMonth)
@@ -122,7 +122,7 @@ enum PocketReport {
         return months.filter { $0 <= current }.min()
     }
 
-    /// Whether the lobby says 「上個月的口袋月報出爐了」 now: to a member, once for each month that has ended, and
+    /// Whether the lobby says 「上個月的怪獸月報出爐了」 now: to a member, once for each month that has ended, and
     /// only when the records reach back to that month (someone who started this month has no report of the last).
     /// `seen` is the month (「2026-10」) whose report was last announced, empty when none was.
     static func noticeDue(now: Date, seen: String, isMember: Bool, portfolio: Portfolio) -> Bool {
@@ -135,7 +135,7 @@ enum PocketReport {
     static func noticeMonth(now: Date) -> YearMonth { YearMonth(now).previous() }
 }
 
-/// One 三檔比較 estimate for 口袋月報 (spec 11-13 §5.5 「費用比較省下的金額」). On `day` the held `symbol`'s yearly fees
+/// One 三檔比較 estimate for 怪獸月報 (spec 11-13 §5.5 「費用比較省下的金額」). On `day` the held `symbol`'s yearly fees
 /// came to about `amount` dollars less than they would at `against`'s fee rate, `against` being the lowest-fee other
 /// fund in the same comparison: the yearly 內扣費用率 difference times what was held then. An estimate, and labelled
 /// so; it says nothing about which fund is better, only what the published fee rates differ by.

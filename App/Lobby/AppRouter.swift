@@ -12,7 +12,7 @@ import Foundation
     /// 記一筆 is on screen, from the moment it opens until it has gone. Other prompts (LEVEL×UP, the member-open notes,
     /// the rating sheet) wait for it; it waits in turn for LEVEL×UP, a note and the app lock (`QuickDCARoute.lobbyFree`).
     @Published private(set) var quickDCAShowing = false
-    /// A 口袋會員全開 note is over the lobby, from the moment it is chosen (about to present) until its sheet has gone:
+    /// A 怪獸會員全開 note is over the lobby, from the moment it is chosen (about to present) until its sheet has gone:
     /// 記一筆 waits for it, and a waiting request opens once it has gone.
     @Published private(set) var memberNoteShowing = false
     /// A battle challenge's link (`etftogo://battle?code=…`): the root view opens its accept screen once the app is
@@ -53,7 +53,7 @@ enum QuickDCARoute: Equatable {
     case drop
 
     /// The lobby can take 記一筆: it is in front, nothing covers it or is about to (LEVEL×UP, or its wait for a
-    /// toast; a 口袋會員全開 note, `note`; the app lock screen or its privacy cover, `locked`), no replay is playing, and
+    /// toast; a 怪獸會員全開 note, `note`; the app lock screen or its privacy cover, `locked`), no replay is playing, and
     /// the sheet is not still closing.
     static func lobbyFree(onScreen: Bool, covered: Bool, modalPending: Bool, note: Bool, locked: Bool, replaying: Bool,
                           closing: Bool) -> Bool {
@@ -69,7 +69,7 @@ enum QuickDCARoute: Equatable {
     }
 
     /// 記一筆 is up or asked for (a tap, or a tapped reminder, on its way to the sheet). The prompts that come up by
-    /// themselves give way to it: a 口袋會員全開 note waits (later in this launch if `LaunchPrompt` is still free,
+    /// themselves give way to it: a 怪獸會員全開 note waits (later in this launch if `LaunchPrompt` is still free,
     /// otherwise the next), and the rating sheet is held ("quickDCA") and asks again once it is released. 記一筆 is
     /// asked for by the person, so it never takes `LaunchPrompt` itself.
     static func busy(showing: Bool, requested: Bool) -> Bool { showing || requested }
@@ -78,7 +78,7 @@ enum QuickDCARoute: Equatable {
     /// reminder, or one tapped after 記一筆 was used, never invites a second buy.
     static func skipsLogged(fromReminder: Bool, logged: Bool) -> Bool { fromReminder && logged }
 
-    /// A 口袋會員全開 note has gone. Its button went to 會員 (`toMember`): a 記一筆 request that waited for it is
+    /// A 怪獸會員全開 note has gone. Its button went to 會員 (`toMember`): a 記一筆 request that waited for it is
     /// dropped, since the person chose to go elsewhere (ruling, merge follow-up M5); otherwise it is kept and opens now.
     static func keepsRequest(afterNoteToMember toMember: Bool) -> Bool { !toMember }
 }

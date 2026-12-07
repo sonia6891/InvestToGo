@@ -4,7 +4,7 @@ import SwiftUI
 /// 工具; nobody found them). Each opens its screen straight from the lobby, on its own with the lobby one step back
 /// (`LobbyNavigation.openFromLobby`). 使用者 2026-12-07 (the lobby redesign, 「基本上都可以」): two a side, their names as
 /// plain text under the rings: 圖鑑 over 成就 on the left (成就 is the fifth feature, drawn by the lobby itself), 通知 over
-/// 會員 on the right. 提醒 and 月報 left the lobby: 提醒中心 is in 口袋's list and in 工具, 口袋月報 in 工具 (and the lobby's
+/// 會員 on the right. 提醒 and 月報 left the lobby: 提醒中心 is in 怪獸's list and in 工具, 怪獸月報 in 工具 (and the lobby's
 /// own 「月報出爐了」 card). 對戰 (spec 5.3「入口：大廳加一個「對戰」入口」) stays in the lobby, on the 每日 card, beside the
 /// training points it spends.
 enum LobbyShortcut: String, CaseIterable, Hashable {

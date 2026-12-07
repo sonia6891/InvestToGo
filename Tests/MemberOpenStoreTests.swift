@@ -1,7 +1,7 @@
 import XCTest
 @testable import ETFToGo
 
-/// 口袋會員前 7 天全開 through `MembershipStore`'s one gate: every member feature opens and closes with the 7 days, by
+/// 怪獸會員前 7 天全開 through `MembershipStore`'s one gate: every member feature opens and closes with the 7 days, by
 /// an injected clock and an in-memory vault.
 @MainActor final class MemberOpenStoreTests: XCTestCase {
     private final class Clock {

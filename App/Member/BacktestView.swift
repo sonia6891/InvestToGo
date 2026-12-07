@@ -177,7 +177,7 @@ enum BacktestForm {
     }
 }
 
-/// 回測 (spec 5.6, 口袋會員): 1–3 ETFs bought every month from N years ago, on real past prices.
+/// 回測 (spec 5.6, 怪獸會員): 1–3 ETFs bought every month from N years ago, on real past prices.
 struct BacktestView: View {
     @EnvironmentObject private var store: PortfolioStore
     @Environment(\.skin) private var skin

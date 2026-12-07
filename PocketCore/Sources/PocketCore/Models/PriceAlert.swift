@@ -1,6 +1,6 @@
 import Foundation
 
-/// 到價提醒 (口袋會員): one price to watch for one code. It fires once, is then switched off with the time it fired, and
+/// 到價提醒 (怪獸會員): one price to watch for one code. It fires once, is then switched off with the time it fired, and
 /// can be switched on again by hand.
 struct PriceAlert: Codable, Identifiable, Equatable {
     var id = UUID()

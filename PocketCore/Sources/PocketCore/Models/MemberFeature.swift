@@ -1,6 +1,6 @@
 import Foundation
 
-/// The 口袋會員 features: each member screen is wrapped in `MemberLock` with its feature, which supplies the lock card's
+/// The 怪獸會員 features: each member screen is wrapped in `MemberLock` with its feature, which supplies the lock card's
 /// title and pitch. `valueAnalysis`, `reverseLookup` and `industry` are for the research screens being added (spec
 /// 11-11 P4, P5); 會員's tool list shows a feature only once it has a screen to open (`MemberTools`), so a case here
 /// promises nothing by itself.
@@ -14,7 +14,7 @@ enum MemberFeature: String, CaseIterable, Codable {
         case .activeTracking: return "主動式追蹤"
         case .scenarios: return "多情境試算"
         case .goalPlanner: return "存錢目標反推"
-        case .report: return "口袋月報／年報"
+        case .report: return "怪獸月報／年報"
         case .backtest: return "回測"
         case .priceAlerts: return "到價提醒"
         case .valueAnalysis: return "ETF 價值分析"

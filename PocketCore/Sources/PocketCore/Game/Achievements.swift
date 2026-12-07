@@ -20,7 +20,7 @@ let checkupDoneGoal = 1
 let dexCollectorGoal = 10
 /// Ex-dividend season theme unlocked. Source: spec 6.5 除息季限定外觀主題.
 let exDividendSkinGoal = 1
-/// Year reports opened. Source: spec 6.5 口袋年報.
+/// Year reports opened. Source: spec 6.5 怪獸年報.
 let yearReportGoal = 1
 /// Number of paid dividend records (a count, not an amount). Source: spec 6.5 累計領息里程碑 (controller ruling).
 let dividendMilestoneGoal = 12
@@ -108,9 +108,9 @@ enum Achievements {
                     detail: "在圖鑑收集 \(dexCollectorGoal) 張卡。") { g, _, _ in g.collected.count },
         Achievement(id: "exDividendSkin", title: "除息季限定外觀主題", goal: exDividendSkinGoal,
                     detail: "記一筆 7–9 月發放的配息。") { g, _, _ in g.counter(.exDividendSeason) },
-        // 年報 is in the app (口袋月報's 年報 tab): opening a finished year's report counts (`recordYearReport`).
-        Achievement(id: "yearReport", title: "口袋年報", goal: yearReportGoal,
-                    detail: "打開一份已經過完那一年的口袋年報。") { g, _, _ in g.counter(.yearReport) },
+        // 年報 is in the app (怪獸月報's 年報 tab): opening a finished year's report counts (`recordYearReport`).
+        Achievement(id: "yearReport", title: "怪獸年報", goal: yearReportGoal,
+                    detail: "打開一份已經過完那一年的怪獸年報。") { g, _, _ in g.counter(.yearReport) },
         Achievement(id: "dividendMilestone", title: "累計領息里程碑", goal: dividendMilestoneGoal,
                     detail: "累計記到 \(dividendMilestoneGoal) 筆已入帳的配息。") { _, p, _ in p.dividends.filter { $0.status == .paid }.count }
     ]
@@ -177,7 +177,7 @@ extension GameState {
 }
 
 extension GameState {
-    /// A member opened the 年報 of `year`, a year already over: counts toward 口袋年報 once per year. True only the
+    /// A member opened the 年報 of `year`, a year already over: counts toward 怪獸年報 once per year. True only the
     /// first time for that year.
     @discardableResult mutating func recordYearReport(year: Int) -> Bool {
         guard rewardKeys.insert("yearReport|\(year)").inserted else { return false }

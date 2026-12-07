@@ -15,7 +15,7 @@ enum GoalPlannerSettings {
     }
 }
 
-/// 存錢目標反推 (spec 5.x, 口袋會員): from a target amount back to the monthly amount, in three scenarios.
+/// 存錢目標反推 (spec 5.x, 怪獸會員): from a target amount back to the monthly amount, in three scenarios.
 struct GoalPlannerView: View {
     @Environment(\.skin) private var skin
     @AppStorage(GoalPlannerSettings.targetKey) private var targetText = "3000000"

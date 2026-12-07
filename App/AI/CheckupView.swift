@@ -38,7 +38,7 @@ private struct CheckupContent: View {
         let facts = self.facts
         VStack(alignment: .leading, spacing: 16) {
             if facts.funds.isEmpty {
-                Text("先在口袋記下持有的 ETF，就能做組合體檢。").skinFont(.body(13)).skinForeground(\.sub)
+                Text("先在怪獸記下持有的 ETF，就能做組合體檢。").skinFont(.body(13)).skinForeground(\.sub)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 if let result { CheckupResultView(result: result) }

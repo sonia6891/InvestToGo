@@ -59,7 +59,7 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(MemberPage.offer(monthly: pocket.0, yearly: pocket.1, period: .monthly, yearlyAvailable: true), pocket.0)
     }
 
-    /// The page opens on the plan held: 會員＋AI before 口袋會員, 年繳 before 月繳.
+    /// The page opens on the plan held: 會員＋AI before 怪獸會員, 年繳 before 月繳.
     func testTheHeldPlan() {
         XCTAssertNil(MemberPage.heldProduct([]))
         XCTAssertEqual(MemberPage.heldProduct([MembershipProducts.pocketMonthly]), MembershipProducts.pocketMonthly)
@@ -84,7 +84,7 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(Set(MembershipProducts.all), Set(MembershipProducts.pocket + MembershipProducts.ai))
     }
 
-    /// Either 會員＋AI product opens the AI tools; either 口袋會員 product makes a member without them.
+    /// Either 會員＋AI product opens the AI tools; either 怪獸會員 product makes a member without them.
     @MainActor func testYearlyProductsCountLikeMonthlyOnes() {
         let store = MembershipStore()
         store.demoMember = false
@@ -141,26 +141,26 @@ final class MemberPageTests: XCTestCase {
 
     /// A purchase named by plan and period. There is no App Store trial, so never 「免費試用」.
     func testBuyTitle() {
-        XCTAssertEqual(MemberPage.buyTitle(plan: "口袋會員", yearly: true, owned: false), "訂閱口袋會員・年繳")
+        XCTAssertEqual(MemberPage.buyTitle(plan: "怪獸會員", yearly: true, owned: false), "訂閱怪獸會員・年繳")
         XCTAssertEqual(MemberPage.buyTitle(plan: "會員＋AI", yearly: false, owned: false), "訂閱會員＋AI・月繳")
-        XCTAssertEqual(MemberPage.buyTitle(plan: "口袋會員", yearly: true, owned: true), "目前方案")
-        XCTAssertEqual(MemberPage.buyTitle(plan: "口袋會員", yearly: true, owned: false, pending: true), "下期起改為口袋會員・年繳",
+        XCTAssertEqual(MemberPage.buyTitle(plan: "怪獸會員", yearly: true, owned: true), "目前方案")
+        XCTAssertEqual(MemberPage.buyTitle(plan: "怪獸會員", yearly: true, owned: false, pending: true), "下期起改為怪獸會員・年繳",
                        "Already bought, from the next renewal")
-        XCTAssertEqual(MemberPage.buyTitle(plan: "口袋會員", yearly: true, owned: true, pending: true), "目前方案")
+        XCTAssertEqual(MemberPage.buyTitle(plan: "怪獸會員", yearly: true, owned: true, pending: true), "目前方案")
         for yearly in [true, false] {
-            XCTAssertFalse(MemberPage.buyTitle(plan: "口袋會員", yearly: yearly, owned: false).contains("試用"))
+            XCTAssertFalse(MemberPage.buyTitle(plan: "怪獸會員", yearly: yearly, owned: false).contains("試用"))
         }
     }
 
-    /// 月繳 → 年繳 (and 會員＋AI → 口袋會員) start at the next renewal, so StoreKit still holds the old plan after the
+    /// 月繳 → 年繳 (and 會員＋AI → 怪獸會員) start at the next renewal, so StoreKit still holds the old plan after the
     /// purchase: the page says the change went through. A new member, an upgrade, or the plan already held: nothing.
     func testChangeNotice() {
         XCTAssertEqual(MemberPage.changeNotice(bought: MembershipProducts.pocketYearly, owned: [MembershipProducts.pocketMonthly]),
-                       "已改成口袋會員・年繳，下一期開始生效；這一期照舊。")
+                       "已改成怪獸會員・年繳，下一期開始生效；這一期照舊。")
         XCTAssertEqual(MemberPage.changeNotice(bought: MembershipProducts.aiMonthly, owned: [MembershipProducts.aiYearly]),
                        "已改成會員＋AI・月繳，下一期開始生效；這一期照舊。")
         XCTAssertEqual(MemberPage.changeNotice(bought: MembershipProducts.pocketMonthly, owned: [MembershipProducts.aiMonthly]),
-                       "已改成口袋會員・月繳，下一期開始生效；這一期照舊。")
+                       "已改成怪獸會員・月繳，下一期開始生效；這一期照舊。")
         XCTAssertNil(MemberPage.changeNotice(bought: MembershipProducts.pocketYearly, owned: []), "A new member")
         XCTAssertNil(MemberPage.changeNotice(bought: MembershipProducts.aiMonthly, owned: [MembershipProducts.aiMonthly]),
                      "An upgrade is held at once")
@@ -169,16 +169,16 @@ final class MemberPageTests: XCTestCase {
 
     /// Price, period and auto-renewal beside the purchase (App Review 3.1.2).
     func testFinePrint() {
-        XCTAssertEqual(MemberPage.finePrint(plan: "口袋會員", price: "NT$1,290 / 年"), "口袋會員 NT$1,290 / 年。" + MemberOpenCopy.renews)
-        XCTAssertEqual(MemberPage.finePrint(plan: "口袋會員", price: nil), MemberOpenCopy.renews, "No price yet: the renewal line alone")
+        XCTAssertEqual(MemberPage.finePrint(plan: "怪獸會員", price: "NT$1,290 / 年"), "怪獸會員 NT$1,290 / 年。" + MemberOpenCopy.renews)
+        XCTAssertEqual(MemberPage.finePrint(plan: "怪獸會員", price: nil), MemberOpenCopy.renews, "No price yet: the renewal line alone")
     }
 
-    // MARK: 口袋會員前 7 天全開
+    // MARK: 怪獸會員前 7 天全開
 
     func testOpenBannerSaysTheRealDaysLeft() {
         let day2 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 2, daysLeft: 6)
         XCTAssertEqual(MemberPage.openBanner(day2, open: true, member: false, demoMember: false, answered: true),
-                       "新朋友前 7 天，口袋會員全部打開・還剩 6 天")
+                       "新朋友前 7 天，怪獸會員全部打開・還剩 6 天")
         let day7 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 7, daysLeft: 1)
         XCTAssertEqual(MemberPage.openBanner(day7, open: true, member: false, demoMember: false, answered: true)?.hasSuffix("還剩 1 天"), true)
         XCTAssertNil(MemberPage.openBanner(day2, open: true, member: true, demoMember: false, answered: true), "Not for members")
@@ -208,7 +208,7 @@ final class MemberPageTests: XCTestCase {
 
     // MARK: 三種方案比一比
 
-    /// Every locked 口袋會員 feature is in exactly one row, so the table says what is really locked.
+    /// Every locked 怪獸會員 feature is in exactly one row, so the table says what is really locked.
     func testTheTableCoversEveryLockedFeatureOnce() {
         let features = MemberPage.compareRows.flatMap(\.features)
         XCTAssertEqual(features.count, Set(features).count, "No feature twice")
@@ -217,8 +217,8 @@ final class MemberPageTests: XCTestCase {
             XCTAssertFalse(row.free, "\(row.title) is locked for the free plan")
             XCTAssertTrue(row.pocket && row.ai, "\(row.title) comes with both paid plans")
         }
-        XCTAssertTrue(MemberPage.compareRows.allSatisfy { !$0.pocket || $0.ai }, "會員＋AI has everything 口袋會員 has")
-        XCTAssertTrue(MemberPage.compareRows.allSatisfy { !$0.free || $0.pocket }, "口袋會員 has everything the free plan has")
+        XCTAssertTrue(MemberPage.compareRows.allSatisfy { !$0.pocket || $0.ai }, "會員＋AI has everything 怪獸會員 has")
+        XCTAssertTrue(MemberPage.compareRows.allSatisfy { !$0.free || $0.pocket }, "怪獸會員 has everything the free plan has")
     }
 
     /// Without 會員＋AI on the page (not on sale here), nothing on the table names it or what only it has.
@@ -226,21 +226,21 @@ final class MemberPageTests: XCTestCase {
         let rows = MemberPage.rows(showsAI: false)
         XCTAssertEqual(rows.count, MemberPage.compareRows.count - 1)
         XCTAssertTrue(rows.allSatisfy { $0.free || $0.pocket })
-        XCTAssertEqual(MemberPage.columns(showsAI: false), ["免費", "口袋"])
+        XCTAssertEqual(MemberPage.columns(showsAI: false), ["免費", "怪獸"])
         XCTAssertEqual(MemberPage.compareTitle(showsAI: false), "兩種方案比一比")
         for row in rows {
             let words = row.title + MemberPage.speech(row, showsAI: false)
             XCTAssertFalse(words.contains("會員＋AI") || words.contains("AI"), words)
         }
         XCTAssertEqual(MemberPage.rows(showsAI: true), MemberPage.compareRows)
-        XCTAssertEqual(MemberPage.columns(showsAI: true), ["免費", "口袋", "＋AI"])
+        XCTAssertEqual(MemberPage.columns(showsAI: true), ["免費", "怪獸", "＋AI"])
         XCTAssertEqual(MemberPage.compareTitle(showsAI: true), "三種方案比一比")
     }
 
     func testRowsAreReadOut() {
         let row = MemberPage.compareRows[1]
-        XCTAssertEqual(MemberPage.speech(row, showsAI: true), "回測・目標反推：免費沒有，口袋會員有，會員＋AI 有")
-        XCTAssertEqual(MemberPage.speech(row, showsAI: false), "回測・目標反推：免費沒有，口袋會員有")
+        XCTAssertEqual(MemberPage.speech(row, showsAI: true), "回測・目標反推：免費沒有，怪獸會員有，會員＋AI 有")
+        XCTAssertEqual(MemberPage.speech(row, showsAI: false), "回測・目標反推：免費沒有，怪獸會員有")
     }
 
     /// The free line names 除息提醒 (free) rather than 提醒 (到價提醒 is a member's).

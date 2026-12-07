@@ -13,7 +13,7 @@ final class LevelUpTests: XCTestCase {
         XCTAssertEqual(moment.level, 5)
     }
 
-    /// A 口袋會員 wears every skin already: no line about one opening or still to come, and nothing to put on.
+    /// A 怪獸會員 wears every skin already: no line about one opening or still to come, and nothing to put on.
     func testMembersHearNothingAboutSkins() {
         let game = GameState()
         let sketch = Skins.named("sketch")

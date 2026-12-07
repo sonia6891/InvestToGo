@@ -44,9 +44,9 @@ struct LobbyView: View {
     @Environment(\.lobbyNavigation) private var navigation
     @Environment(\.lobbyNamespace) private var namespace
     @ObservedObject private var membership = MembershipStore.shared
-    /// The month (「2026-10」) whose 口袋月報 the lobby last announced; each month is announced once.
+    /// The month (「2026-10」) whose 怪獸月報 the lobby last announced; each month is announced once.
     @AppStorage(ReportSettings.seenMonthKey) private var reportSeenMonth = ""
-    /// 「上個月的口袋月報出爐了」 is on screen: from the moment it is due until it is opened or the app is closed.
+    /// 「上個月的怪獸月報出爐了」 is on screen: from the moment it is due until it is opened or the app is closed.
     @State private var reportNotice = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.motionReduced) private var reduceMotion
@@ -106,7 +106,7 @@ struct LobbyView: View {
 
     /// Something covers the lobby, so its motion pauses (motion spec §6「被蓋住（全螢幕畫面、表單）時暫停」,
     /// AMBIENT-COVERED): LEVEL×UP or 解鎖成就, the app lock or its privacy cover, 記一筆 (until it has gone), a
-    /// 口袋會員全開 note, a plate's explanation, or 「你用哪一家券商？」.
+    /// 怪獸會員全開 note, a plate's explanation, or 「你用哪一家券商？」.
     private var hidden: Bool {
         LobbyCover.hides(covered: covered, locked: appLock.locked || appLock.covered, sheet: quickDCA || sheetUp,
                          note: router.memberNoteShowing, info: info != nil || pickingBroker)
@@ -117,12 +117,12 @@ struct LobbyView: View {
         let hero = LobbyHero.of(game, now: now, records: store.data)
         let call = LobbyDCACall.of(game, records: store.data, now: now)
         let ambient = self.ambient
-        // Notices not opened yet, as 口袋's bell counts them.
+        // Notices not opened yet, as 怪獸's bell counts them.
         let unreadNotices = AppNotice.unreadCount(store, readNotices: readNotices)
         ScrollView {
             VStack(spacing: 10) {
                 topBar(game, hero: hero, ambient: ambient)
-                // 口袋會員前 7 天全開: on every day of the 7, at the top, so everyone knows (nothing outside them).
+                // 怪獸會員前 7 天全開: on every day of the 7, at the top, so everyone knows (nothing outside them).
                 MemberOpenBanner()
                 LobbyStage(ambient: ambient, decoration: LobbyDecorLook(game), line: call.bubble(locked: store.recordsLocked))
                     .marksSpot(in: Self.space) { spots[.numeral] = $0 }
@@ -171,7 +171,7 @@ struct LobbyView: View {
         .modifier(FadeInWithReducedMotion())
         .background(skin.color(\.page).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        // 口袋會員前 7 天全開's notes, each once, only while the lobby is in front with nothing over it or about to be
+        // 怪獸會員前 7 天全開's notes, each once, only while the lobby is in front with nothing over it or about to be
         // (記一筆 up or asked for is checked by the notes themselves, live, from `AppRouter`).
         .modifier(MemberOpenNotes(ready: onScreen && !covered && !modalPending && !replayer.playing && game.levelUpDue == nil && !store.recordsLocked))
         // Decided each time the lobby comes up, and again once StoreKit has said whether this is a member.
@@ -191,7 +191,7 @@ struct LobbyView: View {
         .onChange(of: store.recordsLocked) { _, _ in presentQuickDCA() }
         .onChange(of: replayer.playing) { _, playing in if !playing { presentQuickDCA() } }
         .onChange(of: modalPending) { _, pending in if !pending { presentQuickDCAAfterCover() } }
-        // A 口袋會員全開 note has gone (its sheet's onDismiss): a request that waited for it opens now. After the same
+        // A 怪獸會員全開 note has gone (its sheet's onDismiss): a request that waited for it opens now. After the same
         // short wait as a cover, so a note whose button went to 會員 has taken the lobby off screen first.
         // What was earned meanwhile is replayed then (LEVEL×UP waited for the note too).
         .onChange(of: router.memberNoteShowing) { _, up in if !up { arrive(lead: 0.15); presentQuickDCAAfterCover() } }
@@ -256,7 +256,7 @@ struct LobbyView: View {
 
     /// The one way 記一筆 opens, for the lobby's button and a tapped reminder alike (final review I2): a request
     /// (`router.quickDCARequested`) opens the sheet once the lobby is free (`lobbyFree`), so it is never up together
-    /// with LEVEL×UP, a 口袋會員全開 note, the app lock or a replay, then the request is cleared. While the records are locked the
+    /// with LEVEL×UP, a 怪獸會員全開 note, the app lock or a replay, then the request is cleared. While the records are locked the
     /// request waits, and the sheet opens once they are read (`onChange(of: store.recordsLocked)`): never records over
     /// the lock. Nothing is saved by this; the person still taps 「記好了」. It never takes `LaunchPrompt`: it is asked
     /// for by the person, and only keeps the prompts that come by themselves away while it is up (`QuickDCARoute.busy`).
@@ -360,7 +360,7 @@ struct LobbyView: View {
         DispatchQueue.main.async { opened = true }
     }
 
-    // MARK: 口袋月報 notice
+    // MARK: 怪獸月報 notice
 
     /// Shows the notice when last month's report has not been announced yet (members whose records reach back to
     /// that month), and records the month at once, so it is announced a single time.
@@ -378,7 +378,7 @@ struct LobbyView: View {
             SkinCard {
                 HStack(spacing: 10) {
                     MemberCrown().frame(width: 22, height: 22)
-                    Text("上個月的口袋月報出爐了").skinFont(.title(14)).fixedSize(horizontal: false, vertical: true)
+                    Text("上個月的怪獸月報出爐了").skinFont(.title(14)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
                     Text("看看 ›").skinFont(.mono(12)).skinForeground(\.sub)
                 }
@@ -387,7 +387,7 @@ struct LobbyView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("上個月的口袋月報出爐了，打開看看")
+        .accessibilityLabel("上個月的怪獸月報出爐了，打開看看")
         .accessibilityIdentifier("lobby-report-notice")
     }
 
@@ -541,7 +541,7 @@ struct LobbyView: View {
 
     // MARK: Dock and side objects
 
-    /// 找 ETF, 配息, 口袋 and 工具 in a row along the bottom, under a thin line in the skin's own divider (使用者
+    /// 找 ETF, 配息, 怪獸 and 工具 in a row along the bottom, under a thin line in the skin's own divider (使用者
     /// 2026-12-07), on the same page-coloured backing as `GameBottomBar`.
     private func dock(ambient: Bool) -> some View {
         VStack(spacing: 8) {
@@ -637,7 +637,7 @@ struct LobbyView: View {
     }
 
     /// The worn skin's name, which opens 外觀主題, and a labelled 設定 plate beside it (SETTINGS-REACH): settings,
-    /// the account, the lock and 資料更新 in one tap from the lobby, not only behind 口袋's unlabelled gear. At the foot of
+    /// the account, the lock and 資料更新 in one tap from the lobby, not only behind 怪獸's unlabelled gear. At the foot of
     /// the lobby since 使用者 2026-12-07 (the redesign took the code-like 「SKN 001 · 黑金」 line from under the level
     /// badge), and in words rather than the skin's code.
     private var footer: some View {

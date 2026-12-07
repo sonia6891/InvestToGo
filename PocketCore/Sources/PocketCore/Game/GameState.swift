@@ -55,7 +55,7 @@ struct GameState: Codable, Equatable {
     /// so deleting a record and adding it again, or repeating an action, earns nothing (ruling R34).
     var rewardKeys: Set<String> = []
     /// Experience earned in each Taipei month, "2026-11" -> points, from the day this was first recorded (`award`);
-    /// months before that have no entry, so 口袋月報 leaves the figure out rather than showing 0.
+    /// months before that have no entry, so 怪獸月報 leaves the figure out rather than showing 0.
     var xpByMonth: [String: Int] = [:]
     /// The one-time migrations already run on this progress (`GameMigration.current`); 0 in saves made before them.
     var migration = 0

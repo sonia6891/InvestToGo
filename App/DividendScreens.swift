@@ -231,7 +231,7 @@ struct DividendsView: View {
             .skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
             .padding(.bottom, 4)
             if items.isEmpty {
-                Text(store.data.holdings.isEmpty ? "口袋裡有 ETF 後，這裡會列出它的除息日。" : "口袋裡的 ETF 目前沒有已公告的除息。")
+                Text(store.data.holdings.isEmpty ? "怪獸裡有 ETF 後，這裡會列出它的除息日。" : "怪獸裡的 ETF 目前沒有已公告的除息。")
                     .skinFont(.body(12)).skinForeground(\.sub)
                     .padding(.vertical, 10)
             }

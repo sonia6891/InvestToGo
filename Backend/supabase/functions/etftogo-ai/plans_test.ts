@@ -84,7 +84,7 @@ Deno.test("long text is cut to its limit, not refused", () => {
 });
 
 Deno.test("a JSON object over its limit is refused, as before; at its limit it is taken", () => {
-  const question = [{ role: "user", content: "我的口袋哪一類最多？" }];
+  const question = [{ role: "user", content: "我的怪獸哪一類最多？" }];
   assert(PLANS.ask({ messages: question, pocket: objectOfLength(LIMITS.askPocket) }) !== null, "pocket at its limit");
   assertEquals(PLANS.ask({ messages: question, pocket: objectOfLength(LIMITS.askPocket + 1) }), null, "pocket over");
   assert(PLANS.checkup({ facts: objectOfLength(LIMITS.checkupFacts) }) !== null, "facts at their limit");

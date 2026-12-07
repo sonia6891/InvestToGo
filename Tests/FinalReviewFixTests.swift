@@ -41,7 +41,7 @@ final class FinalReviewFixTests: XCTestCase {
         XCTAssertEqual(ComboGate.preselected(saved: .conservative, member: true), .conservative)
         XCTAssertEqual(ComboGate.preselected(saved: .optimistic, member: true), .optimistic)
         XCTAssertEqual(ComboGate.preselected(saved: .stress, member: true), .base, "壓力測試 is not one of the three offered there")
-        XCTAssertEqual(ComboGate.memberOnly, "口袋會員專屬")
+        XCTAssertEqual(ComboGate.memberOnly, "怪獸會員專屬")
     }
 
     // MARK: A6. Game progress in a backup
@@ -250,7 +250,7 @@ final class FinalReviewFixTests: XCTestCase {
         XCTAssertEqual(MemberView.Plan.shown(upcoming: true), MemberView.Plan.allCases, "會員＋AI is still in the code")
         XCTAssertFalse(MemberView.Plan.shown().contains { $0.comingSoon })
         XCTAssertFalse(Achievements.shown().contains { $0.comingSoon })
-        // 口袋會員's own line promises nothing that is not in the app.
+        // 怪獸會員's own line promises nothing that is not in the app.
         XCTAssertFalse(MemberView.Plan.pocket.detail.contains("AI"))
     }
 }

@@ -1,19 +1,19 @@
 import SwiftUI
 
-/// 問口袋 (會員＋AI): a chat about the person's own pocket. Before anything is sent, 「會送出的資料」 lists every line
+/// 問怪獸 (會員＋AI): a chat about the person's own pocket. Before anything is sent, 「會送出的資料」 lists every line
 /// the request carries; amounts can be left out. The conversation lives only on this screen and is gone when it closes.
 struct AskPocketView: View {
     var body: some View {
         Page {
-            ToolPageHeader(code: "AI×ASK", title: "問口袋", subtitle: "問問自己的持股、類型占比和配息")
+            ToolPageHeader(code: "AI×ASK", title: "問怪獸", subtitle: "問問自己的持股、類型占比和配息")
             AIGate(.ask) { AskPocketChat() }
             AIDisclaimer()
         }
-        .navigationTitle("問口袋").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("問怪獸").navigationBarTitleDisplayMode(.inline)
     }
 }
 
-/// The rules of a 問口袋 request, kept out of the view so tests can read them.
+/// The rules of a 問怪獸 request, kept out of the view so tests can read them.
 enum AskPocket {
     /// The longest question the box takes, in UTF-16 units as the server counts (LIMITS.askQuestion).
     static let questionLimit = 500
@@ -40,7 +40,7 @@ enum AskPocket {
         return recent
     }
     /// Ready-made questions for an empty conversation: about concepts and the person's own records, never a pick.
-    static let suggestions = ["我的口袋哪一類占比最高？", "近一年的配息集中在哪幾個月？", "什麼是市值型 ETF？"]
+    static let suggestions = ["我的怪獸哪一類占比最高？", "近一年的配息集中在哪幾個月？", "什麼是市值型 ETF？"]
 }
 
 private struct AskPocketChat: View {
@@ -64,7 +64,7 @@ private struct AskPocketChat: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if store.data.holdings.isEmpty {
-                Text("口袋裡還沒有持股紀錄，可以先問觀念，例如「什麼是除息？」。").skinFont(.body(13)).skinForeground(\.sub)
+                Text("怪獸裡還沒有持股紀錄，可以先問觀念，例如「什麼是除息？」。").skinFont(.body(13)).skinForeground(\.sub)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(messages) { message in ChatBubble(message: message) }
@@ -84,7 +84,7 @@ private struct AskPocketChat: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SkinField("問問你的口袋…", text: $draft, identifier: "ask-field", focus: $typing, doneBar: false)
+            SkinField("問問你的怪獸…", text: $draft, identifier: "ask-field", focus: $typing, doneBar: false)
                 .submitLabel(.send)
                 .onSubmit(send)
             Button(action: send) { Text("送出") }

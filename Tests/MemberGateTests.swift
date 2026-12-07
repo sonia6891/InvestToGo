@@ -26,7 +26,7 @@ final class MemberGateTests: XCTestCase {
     /// MEMBER-PAGE-TOOLS: 會員 lists only the tools that have a screen to open, and the plan card says the same list,
     /// so a feature added to `MemberFeature` before its screen exists is neither promised nor shown.
     @MainActor func testMemberToolsListOnlyWhatOpens() {
-        XCTAssertEqual(MemberTools.listed, MemberFeature.allCases, "Every 口袋會員 tool has a screen now")
+        XCTAssertEqual(MemberTools.listed, MemberFeature.allCases, "Every 怪獸會員 tool has a screen now")
         XCTAssertEqual(MemberTools.route(.scenarios), AppRoute.combo)
         XCTAssertEqual(MemberTools.route(.overlap), AppRoute.exposure)
         // The research screens (spec 11-11 P4, P5): 產業分布 and 成分股反查 open their own pages, 價值分析 a page to
@@ -49,7 +49,7 @@ final class MemberGateTests: XCTestCase {
         XCTAssertFalse(MembershipStore.demoAI(from: ["--ui-testing", "--demo-member"]))
     }
 
-    /// 口袋會員 (and 口袋會員前 7 天全開) do not open the AI tools; 會員＋AI opens them and every 口袋會員 tool too.
+    /// 怪獸會員 (and 怪獸會員前 7 天全開) do not open the AI tools; 會員＋AI opens them and every 怪獸會員 tool too.
     @MainActor func testOnlyTheAIPlanOpensTheAITools() {
         let store = MembershipStore()
         store.demoMember = false

@@ -2428,7 +2428,7 @@ VIEWS.holdings = () => {
       <button type="button" class="btn primary block" data-act="push" data-view="combo">${icon("calc")}個股 + ETF 組合試算${icon("right")}</button>
       <p class="note row" style="justify-content:center;gap:4px"><span class="st-ic" style="transform:scale(.75)">${icon("info")}</span>行情更新不等於券商持股同步</p>
       <div class="card tight">${toolRow("交易紀錄", "買進、賣出、調整與匯入", "swap", "push", 'data-view="trades"', "var(--orange)")}${toolRow("資產配置", "類型、產業分佈與持股透視", "pie", "push", 'data-view="alloc"', "var(--purple)")}</div>`
-    : `<div class="card">${empty("👜", "把股票與 ETF 放進口袋", "選擇股票或 ETF，填入股數與總成本，之後就能持續追蹤。")}<button type="button" class="btn primary block" data-act="push" data-view="holdingForm">${icon("plus")}新增持有</button></div>`;
+    : `<div class="card">${empty("👜", "把股票與 ETF 放進怪獸", "選擇股票或 ETF，填入股數與總成本，之後就能持續追蹤。")}<button type="button" class="btn primary block" data-act="push" data-view="holdingForm">${icon("plus")}新增持有</button></div>`;
   return {
     hideHeader: true,
     body: `<div class="page-top"><h1 class="grow">我的持有</h1><button type="button" class="pill-btn" data-act="push" data-view="holdingForm">${icon("plus")}新增持有</button></div>

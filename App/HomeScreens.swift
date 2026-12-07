@@ -17,7 +17,7 @@ enum AppRoute: Hashable {
     case plan, goal, calculator, comparison, exposure, backup, broker, connection, reminders
     /// 會員 and 換膚, opened from 工具 (spec 5.10, 5.13).
     case member, skins, goalPlanner, backtest, activeTracking
-    /// 口袋月報／年報, from 工具 and from the lobby's notice at the start of a month.
+    /// 怪獸月報／年報, from 工具 and from the lobby's notice at the start of a month.
     case report
     /// 到價提醒; `priceAlert` opens it with the form filled in for a code (「設到價提醒」 on a fund's 詳情).
     case priceAlerts, priceAlert(String)
@@ -32,14 +32,14 @@ enum AppRoute: Hashable {
     /// 配息行事曆, one holding's 配息紀錄, and one Taipei month's trades (定投紀錄's ticked month).
     case dividendCalendar, holdingDividends(UUID), tradesMonth(YearMonth)
     case combo, comboAdding(String), comboSettings, comboResult, trades, allocation
-    /// 會員＋AI's screens: 問口袋, 組合體檢, a fund's 配息白話解讀, one month's 口袋戰報, and 會員 opened on the 會員＋AI plan.
+    /// 會員＋AI's screens: 問怪獸, 組合體檢, a fund's 配息白話解讀, one month's 怪獸戰報, and 會員 opened on the 會員＋AI plan.
     case askPocket, checkup, dividendExplain(String), pocketNarrative(YearMonth), memberAI
     /// 說明書重點 and 語音記帳 (會員＋AI, App/AI), and 集保 PDF 匯入 from 備份與雲端 (its rules work for everyone; only
     /// its fallback asks the AI).
     case prospectus, holdingsPDF, voiceEntry
     /// 金幣商店 from 工具箱 (the lobby's coin sheet opens the same screen inside the sheet).
     case coinShop
-    /// 口袋會員's research tools as 會員's tool list opens them: 成分股反查 on a page of its own, 持股透視 on its
+    /// 怪獸會員's research tools as 會員's tool list opens them: 成分股反查 on a page of its own, 持股透視 on its
     /// 產業分布 tab, and 價值分析's page to choose a fund, whose 詳情 then opens on its 價值 tab (`fundValue`).
     case stockLookup, industry, valueAnalysis, fundValue(String)
 }
@@ -215,7 +215,7 @@ struct AppNotice: Identifiable {
         if notice.id.hasPrefix("app-"), let startedDay, notice.day < startedDay { return false }
         return true
     }
-    /// The count on the lobby's 通知 object and 口袋's bell.
+    /// The count on the lobby's 通知 object and 怪獸's bell.
     @MainActor static func unreadCount(_ store: PortfolioStore, readNotices: String, defaults: UserDefaults = .standard) -> Int {
         let read = readIDs(readNotices), started = startedDay(defaults)
         return all(store).filter { isUnread($0, read: read, startedDay: started) }.count
@@ -375,7 +375,7 @@ struct OverviewView: View {
     }
     private func value(_ h: Holding, useValue: Bool) -> Double { useValue ? (store.marketValue(of: h) ?? 0) : h.cost }
 
-    /// 報酬與配息 at a glance (the promise on 口袋's link): cost, value, the unrealized and the total return with dividends.
+    /// 報酬與配息 at a glance (the promise on 怪獸's link): cost, value, the unrealized and the total return with dividends.
     private func summaryCard(_ summary: PortfolioSummary) -> some View {
         SkinSection("報酬與配息") {
             SkinFormRow("投入成本") { amount(summary.cost) }

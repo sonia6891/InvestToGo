@@ -8,10 +8,10 @@ enum AITool: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .ask: return "問口袋"
+        case .ask: return "問怪獸"
         case .checkup: return "組合體檢"
         case .explainDividend: return "配息公告白話解讀"
-        case .narrative: return "口袋戰報"
+        case .narrative: return "怪獸戰報"
         }
     }
 
@@ -20,17 +20,17 @@ enum AITool: String, CaseIterable, Identifiable {
         case .ask: return "直接用問的，看懂自己的持股、類型占比與配息"
         case .checkup: return "看看集中度、成分重疊、費用與配息月份"
         case .explainDividend: return "把官方配息公告說成白話，用語一併解釋"
-        case .narrative: return "存股獸把這個月的口袋月報寫成一段小故事"
+        case .narrative: return "存股獸把這個月的怪獸月報寫成一段小故事"
         }
     }
 
     /// The name on the plan line, shorter than the title.
     var short: String {
         switch self {
-        case .ask: return "問口袋"
+        case .ask: return "問怪獸"
         case .checkup: return "組合體檢"
         case .explainDividend: return "配息白話解讀"
-        case .narrative: return "口袋戰報"
+        case .narrative: return "怪獸戰報"
         }
     }
 
@@ -44,11 +44,11 @@ enum AITool: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 會員＋AI's line on its plan card: everything 口袋會員 has, then the AI tools, 說明書重點 and 語音記帳 included
+    /// 會員＋AI's line on its plan card: everything 怪獸會員 has, then the AI tools, 說明書重點 and 語音記帳 included
     /// (`AIDocTool`), so the plan names every tool it opens.
     static var planLine: String {
         // Typed up front so the chained `+` has one overload to pick.
-        let names: [String] = ["口袋會員全部"] + allCases.map(\.short) + AIDocTool.allCases.map(\.short)
+        let names: [String] = ["怪獸會員全部"] + allCases.map(\.short) + AIDocTool.allCases.map(\.short)
         return names.joined(separator: MemberTools.separator)
     }
 }
@@ -65,7 +65,7 @@ enum AICopy {
 
 /// The door of every 會員＋AI screen: the tool itself for a 會員＋AI subscriber (or `--demo-ai`), otherwise what the
 /// tool does and the way to the plan. Unlike `MemberLock` there is no sample beneath: an AI answer is never faked,
-/// and 口袋會員前 7 天全開 does not open these (each answer costs a model call).
+/// and 怪獸會員前 7 天全開 does not open these (each answer costs a model call).
 struct AIGate<Content: View>: View {
     @ObservedObject private var membership = MembershipStore.shared
     @Environment(\.lobbyNavigation) private var navigation

@@ -1,7 +1,7 @@
 import Foundation
 
-// 口袋會員前 7 天全開 (docs/superpowers/specs/2026-11-22-member-open-7-days-design.md), after the meow-work app's
-// 「前 7 天 PRO 全部免費開放」: every 口袋會員 tool is open for 7 × 24 h from the first open of the app on this phone.
+// 怪獸會員前 7 天全開 (docs/superpowers/specs/2026-11-22-member-open-7-days-design.md), after the meow-work app's
+// 「前 7 天 PRO 全部免費開放」: every 怪獸會員 tool is open for 7 × 24 h from the first open of the app on this phone.
 // No payment and no store offer is involved, nothing renews and nothing counts down by the second. This file holds the
 // days and the notes; `MembershipStore` opens its one gate with them, and the lobby shows them.
 
@@ -58,9 +58,9 @@ enum MemberOpenNote: String, CaseIterable, Identifiable {
     case day1
     /// A gentle reminder of what stays free afterwards.
     case day5
-    /// After day 7, to a non-member: what was used, the price and 「訂閱口袋會員」.
+    /// After day 7, to a non-member: what was used, the price and 「訂閱怪獸會員」.
     case ended
-    /// Three days after that, once: 「要不要再考慮一下口袋會員？」. Nothing after it.
+    /// Three days after that, once: 「要不要再考慮一下怪獸會員？」. Nothing after it.
     case again
     var id: String { rawValue }
 
@@ -288,32 +288,32 @@ enum MemberOpenCopy {
         return "\(c.month ?? 0)/\(c.day ?? 0)（\(weekday)）" + String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
     }
 
-    /// The lobby's line on every day of the 7: 「口袋會員全開中・11/29（日）14:30 結束・還剩 6 天」. nil outside them.
+    /// The lobby's line on every day of the 7: 「怪獸會員全開中・11/29（日）14:30 結束・還剩 6 天」. nil outside them.
     static func banner(_ info: MemberOpenInfo, timeZone: TimeZone = .current) -> String? {
         guard info.active, let end = info.end else { return nil }
-        return "口袋會員全開中・\(endText(end, timeZone: timeZone)) 結束・還剩 \(info.daysLeft) 天"
+        return "怪獸會員全開中・\(endText(end, timeZone: timeZone)) 結束・還剩 \(info.daysLeft) 天"
     }
 
-    static let day1Title = "前 7 天，口袋會員全部免費開放"
+    static let day1Title = "前 7 天，怪獸會員全部免費開放"
     static func day1Ends(_ end: String) -> String { "到 \(end) 結束" }
     static let noPayment = "不用付款、不會自動扣款。"
-    static let day1Lead = "這 7 天，所有口袋會員工具和全部外觀主題都能用。"
-    static let day1After = "7 天後，只有口袋會員工具會再鎖起來；你記下的紀錄和做好的設定都會留著。"
-    static func day5Title(_ daysLeft: Int) -> String { "口袋會員全開還剩 \(daysLeft) 天" }
+    static let day1Lead = "這 7 天，所有怪獸會員工具和全部外觀主題都能用。"
+    static let day1After = "7 天後，只有怪獸會員工具會再鎖起來；你記下的紀錄和做好的設定都會留著。"
+    static func day5Title(_ daysLeft: Int) -> String { "怪獸會員全開還剩 \(daysLeft) 天" }
     static let day5Lead = "7 天過後會回到免費版，不會自動收費。免費版一樣可以："
-    static let day5After = "你的資料都會保留。想繼續用全部工具，可以看看口袋會員。"
+    static let day5After = "你的資料都會保留。想繼續用全部工具，可以看看怪獸會員。"
     /// What stays free afterwards (the 會員 page's free plan, said as a list).
     static let free = ["記帳與庫存", "配息紀錄與除息提醒", "ETF 圖鑑與找 ETF", "定期定額連續紀錄與任務"]
-    static let endedTitle = "7 天的口袋會員全開結束了"
-    static let endedUsed = "這 7 天你用過這些口袋會員工具："
+    static let endedTitle = "7 天的怪獸會員全開結束了"
+    static let endedUsed = "這 7 天你用過這些怪獸會員工具："
     static let endedNone = "現在回到免費版：記帳、配息、提醒和圖鑑照常可以用。"
-    static let endedKept = "你用口袋會員工具做好的存錢目標、到價提醒和月報設定都保留著，訂閱後馬上回來；到價提醒在那之前先暫停檢查。"
-    static let againTitle = "要不要再考慮一下口袋會員？"
+    static let endedKept = "你用怪獸會員工具做好的存錢目標、到價提醒和月報設定都保留著，訂閱後馬上回來；到價提醒在那之前先暫停檢查。"
+    static let againTitle = "要不要再考慮一下怪獸會員？"
     static let againLead = "這幾天你用免費版。如果想念這些工具，隨時可以回來："
     static let againKept = "你的資料都還在，訂閱後馬上回來。"
     static let renews = "訂閱會自動續訂，可隨時在 App Store 的訂閱設定取消；價格以 App Store 顯示為準。"
-    static let subscribe = "訂閱口袋會員"
-    static let look = "看看口袋會員"
+    static let subscribe = "訂閱怪獸會員"
+    static let look = "看看怪獸會員"
     static let start = "開始用"
     static let gotIt = "知道了"
     static let stayFree = "先用免費版"
@@ -322,7 +322,7 @@ enum MemberOpenCopy {
     /// The tools 「再考慮」 names when none was opened in the 7 days.
     static let againDefault: [MemberFeature] = [.backtest, .goalPlanner, .priceAlerts]
     /// The notice when a 外觀主題 worn during the 7 days goes back to 黑金 at their end.
-    static let skinNotice = "口袋會員全開結束，外觀主題已換回黑金"
+    static let skinNotice = "怪獸會員全開結束，外觀主題已換回黑金"
     /// The summary's line when the worn 外觀主題 went back to 黑金 at the end (the notice itself is under the sheet).
     static let endedSkin = "你穿的外觀主題已換回黑金，訂閱後可以再換上。"
 

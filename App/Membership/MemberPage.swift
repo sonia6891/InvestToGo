@@ -37,7 +37,7 @@ enum MemberPage {
     /// the page first opens.
     static func showsPlansFirst(_ arguments: [String]) -> Bool { DemoArguments.has("--demo-store", in: arguments) }
 
-    /// The plan this Apple ID holds, to open the page on (會員＋AI before 口袋會員, 年繳 before 月繳).
+    /// The plan this Apple ID holds, to open the page on (會員＋AI before 怪獸會員, 年繳 before 月繳).
     static func heldProduct(_ owned: Set<String>) -> String? {
         [MembershipProducts.aiYearly, MembershipProducts.aiMonthly, MembershipProducts.pocketYearly, MembershipProducts.pocketMonthly]
             .first { owned.contains($0) }
@@ -61,7 +61,7 @@ enum MemberPage {
     }
 
     /// The store pictures' prices (`--demo-store`), the ones set for Taiwan in App Store Connect (使用者 2026-12-07:
-    /// 口袋會員 NT$150 a month and NT$1,290 a year, was 120 / 990). A real launch never shows them: StoreKit's products
+    /// 怪獸會員 NT$150 a month and NT$1,290 a year, was 120 / 990). A real launch never shows them: StoreKit's products
     /// always win.
     static var demoQuotes: [String: Quote] {
         [MembershipProducts.pocketMonthly: Quote(display: "NT$150", price: 150, currency: "TWD", period: "月"),
@@ -111,12 +111,12 @@ enum MemberPage {
     }
 
     /// After a purchase the App Store accepted: what to say when the plan bought is not yet the one held. 月繳 ↔ 年繳 of
-    /// the same plan (one group level, Scripts/asc_app.py `yearly`) and 會員＋AI → 口袋會員 take effect at the next
+    /// the same plan (one group level, Scripts/asc_app.py `yearly`) and 會員＋AI → 怪獸會員 take effect at the next
     /// renewal, so StoreKit still reports the old plan and the page would otherwise look as if nothing happened. nil
     /// when the plan bought is held now (a new member, or an upgrade, which is immediate) or nothing is held.
     static func changeNotice(bought: String, owned: Set<String>) -> String? {
         guard !owned.contains(bought), !owned.isEmpty, MembershipProducts.all.contains(bought) else { return nil }
-        let plan = MembershipProducts.ai.contains(bought) ? "會員＋AI" : "口袋會員"
+        let plan = MembershipProducts.ai.contains(bought) ? "會員＋AI" : "怪獸會員"
         let period = MembershipProducts.yearly.contains(bought) ? Period.yearly.title : Period.monthly.title
         return "已改成\(plan)・\(period)，下一期開始生效；這一期照舊。"
     }
@@ -128,14 +128,14 @@ enum MemberPage {
         return "\(plan) \(price)。\(MemberOpenCopy.renews)"
     }
 
-    // MARK: 口袋會員前 7 天全開
+    // MARK: 怪獸會員前 7 天全開
 
     /// The banner while the app's own 7 days run for someone who is not a member (it is not an App Store trial: nothing
     /// to cancel, nothing charged). nil before StoreKit has answered (a member would see it flash), for members and the
     /// store pictures, and outside the 7 days.
     static func openBanner(_ info: MemberOpenInfo, open: Bool, member: Bool, demoMember: Bool, answered: Bool) -> String? {
         guard open, info.active, info.daysLeft > 0, !member, !demoMember, answered else { return nil }
-        return "新朋友前 \(MemberOpenInfo.days) 天，口袋會員全部打開・還剩 \(info.daysLeft) 天"
+        return "新朋友前 \(MemberOpenInfo.days) 天，怪獸會員全部打開・還剩 \(info.daysLeft) 天"
     }
 
     /// The banner's second line: when the 7 days end, and that they end by themselves.
@@ -171,11 +171,11 @@ enum MemberPage {
         let free: Bool
         let pocket: Bool
         let ai: Bool
-        /// The 口袋會員 features the row stands for (`MemberLock`), so the table says what is really locked.
+        /// The 怪獸會員 features the row stands for (`MemberLock`), so the table says what is really locked.
         let features: [MemberFeature]
     }
 
-    /// Every 口袋會員 feature is in exactly one row (Tests/MemberPageTests.swift checks it against `MemberFeature`).
+    /// Every 怪獸會員 feature is in exactly one row (Tests/MemberPageTests.swift checks it against `MemberFeature`).
     /// The mock's 持股重疊 is the app's 成分重疊; 主動式追蹤, 多情境試算, 價值分析 and 成分股反查 are locked too, so
     /// they have rows of their own.
     static let compareRows: [CompareRow] = [
@@ -187,7 +187,7 @@ enum MemberPage {
         CompareRow(title: "主動式追蹤・多情境試算", free: false, pocket: true, ai: true, features: [.activeTracking, .scenarios]),
         CompareRow(title: "價值分析・成分股反查", free: false, pocket: true, ai: true, features: [.valueAnalysis, .reverseLookup]),
         CompareRow(title: "全部外觀主題", free: false, pocket: true, ai: true, features: []),
-        CompareRow(title: "AI 問口袋・白話解讀・語音記帳", free: false, pocket: false, ai: true, features: []),
+        CompareRow(title: "AI 問怪獸・白話解讀・語音記帳", free: false, pocket: false, ai: true, features: []),
     ]
 
     /// The rows shown: without 會員＋AI on the page, nothing only it has.
@@ -195,14 +195,14 @@ enum MemberPage {
         showsAI ? compareRows : compareRows.filter { $0.free || $0.pocket }
     }
 
-    static func columns(showsAI: Bool) -> [String] { showsAI ? ["免費", "口袋", "＋AI"] : ["免費", "口袋"] }
+    static func columns(showsAI: Bool) -> [String] { showsAI ? ["免費", "怪獸", "＋AI"] : ["免費", "怪獸"] }
 
     static func compareTitle(showsAI: Bool) -> String { showsAI ? "三種方案比一比" : "兩種方案比一比" }
 
-    /// What VoiceOver reads for a row: 「回測・目標反推：免費沒有，口袋會員有，會員＋AI 有」.
+    /// What VoiceOver reads for a row: 「回測・目標反推：免費沒有，怪獸會員有，會員＋AI 有」.
     static func speech(_ row: CompareRow, showsAI: Bool) -> String {
         func say(_ has: Bool) -> String { has ? "有" : "沒有" }
-        var parts = ["免費\(say(row.free))", "口袋會員\(say(row.pocket))"]
+        var parts = ["免費\(say(row.free))", "怪獸會員\(say(row.pocket))"]
         if showsAI { parts.append("會員＋AI \(say(row.ai))") }
         return "\(row.title)：" + parts.joined(separator: "，")
     }

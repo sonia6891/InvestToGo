@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Filters from the design: market, management, theme, industry, distribution frequency, asset class and structure,
-/// and for 口袋會員 two bands on published figures: 近一年殖利率 (the bundled 圖鑑 facts) and 年度總費用率 (the
+/// and for 怪獸會員 two bands on published figures: 近一年殖利率 (the bundled 圖鑑 facts) and 年度總費用率 (the
 /// bundled annual fees). A band only narrows the list; no band is put forward over another.
 struct FundFilter: Equatable {
     var markets: Set<String> = []
@@ -77,7 +77,7 @@ enum FilterGroup: CaseIterable {
         case .fee: return "年度總費用率"
         }
     }
-    /// 口袋會員's criteria.
+    /// 怪獸會員's criteria.
     var memberOnly: Bool { self == .yield || self == .fee }
     /// Where a member criterion's figures come from.
     var note: String? {
@@ -186,7 +186,7 @@ struct SkinSheetHeader: View {
 
 /// 找 ETF (spec 5.4): title with the skin's magnifier, then 找 ETF (the search box, series chips 全部、市值型、高股息、
 /// 債券、主題 and the list: code in the big numeral font, name, price and the day's move as ▲/▼ with a percentage, and
-/// the 自選 star) or 反查股票 (口袋會員: which ETFs hold a stock).
+/// the 自選 star) or 反查股票 (怪獸會員: which ETFs hold a stock).
 struct DiscoverView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin
@@ -200,7 +200,7 @@ struct DiscoverView: View {
     /// 更多條件: the full filter sheet, on top of the series.
     @State private var filter = FundFilter()
     @State private var showFilter = false
-    /// 「看看口袋會員」 was tapped on the filter sheet: 會員 opens once the sheet has gone.
+    /// 「看看怪獸會員」 was tapped on the filter sheet: 會員 opens once the sheet has gone.
     @State private var memberAfterFilter = false
     @FocusState private var searchFocused: Bool
     private var funds: [Fund] {
@@ -366,7 +366,7 @@ struct FavoriteStar: View {
         .accessibilityLabel(on ? "取消自選 \(symbol)" : "加入自選 \(symbol)")
     }
 }
-/// 完整分類: every filter group from the design, and 口袋會員's two bands (a lock line for anyone else).
+/// 完整分類: every filter group from the design, and 怪獸會員's two bands (a lock line for anyone else).
 struct FilterSheet: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin
@@ -375,7 +375,7 @@ struct FilterSheet: View {
     @Binding var filter: FundFilter
     /// The series chip chosen under the search field: 「查看 n 檔結果」 counts what the list will show, inside it.
     var series: DexSeries? = nil
-    /// 「看看口袋會員」 on a locked criterion: the caller closes the sheet and opens 會員.
+    /// 「看看怪獸會員」 on a locked criterion: the caller closes the sheet and opens 會員.
     var openMember: () -> Void = {}
     static func count(_ funds: [Fund], filter: FundFilter, series: DexSeries?, frequency: (String) -> String?) -> Int {
         funds.filter { (series == nil || DexSeries.of($0) == series) && filter.matches($0, frequency: frequency($0.id)) }.count
@@ -418,9 +418,9 @@ struct FilterSheet: View {
     }
     private func locked(_ group: FilterGroup) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("口袋會員可以依\(group.title)篩選。").skinFont(.body(12)).skinForeground(\.sub)
-            Button("看看口袋會員") { openMember(); dismiss() }
-                .buttonStyle(SkinButtonStyle(primary: false, horizontal: 16, seed: SkinSeed.of("篩選看看口袋會員")))
+            Text("怪獸會員可以依\(group.title)篩選。").skinFont(.body(12)).skinForeground(\.sub)
+            Button("看看怪獸會員") { openMember(); dismiss() }
+                .buttonStyle(SkinButtonStyle(primary: false, horizontal: 16, seed: SkinSeed.of("篩選看看怪獸會員")))
         }
     }
     private func actions(_ count: Int) -> some View {
@@ -624,7 +624,7 @@ struct WatchlistView: View {
 }
 
 /// ETF 詳情 (spec 5.5): the big code, name, series tag, price and move; tabs 走勢／持股／配息／價值／資訊; the skin's
-/// trend line with 1月／3月／1年／5年／全部 and six facts; 「加入口袋」 and 「用 0050 試算定期定額」. The first visit
+/// trend line with 1月／3月／1年／5年／全部 and six facts; 「加入怪獸」 and 「用 0050 試算定期定額」. The first visit
 /// collects the fund's dex card (spec 6.4) and plays the card reveal once.
 struct FundDetail: View {
     @EnvironmentObject var store: PortfolioStore
@@ -727,7 +727,7 @@ struct FundDetail: View {
             HStack {
                 Text(updatedText).skinFont(.mono(10)).skinForeground(\.sub)
                 Spacer(minLength: 8)
-                // 口袋會員's 到價提醒 with this code filled in; anyone else lands on its lock.
+                // 怪獸會員's 到價提醒 with this code filled in; anyone else lands on its lock.
                 NavigationLink(value: AppRoute.priceAlert(fund.id)) {
                     Text("設到價提醒").skinFont(.mono(11)).skinForeground(\.ink).frame(minHeight: 44).contentShape(Rectangle())
                 }
@@ -746,8 +746,8 @@ struct FundDetail: View {
     /// The main button and the DCA link, kept above the game bar.
     private var actions: some View {
         VStack(spacing: 0) {
-            NavigationLink(value: AppRoute.holdingForm(id: nil, symbol: fund.id)) { Text("加入口袋") }
-                .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("加入口袋")))
+            NavigationLink(value: AppRoute.holdingForm(id: nil, symbol: fund.id)) { Text("加入怪獸") }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("加入怪獸")))
             NavigationLink(value: AppRoute.comboAdding(fund.id)) {
                 Text("→ 用 \(fund.id) 試算定期定額 ←").skinFont(.mono(11)).skinForeground(\.sub)
                     .frame(minHeight: 44).contentShape(Rectangle())

@@ -12,7 +12,7 @@ final class MemberFeatureTests: XCTestCase {
 
     /// The lock card's title is the page's own title.
     func testReportTitleMatchesThePage() {
-        XCTAssertEqual(MemberFeature.report.title, "口袋月報／年報")
+        XCTAssertEqual(MemberFeature.report.title, "怪獸月報／年報")
     }
 
     /// The pitch names the scenarios the page offers, every one of them.

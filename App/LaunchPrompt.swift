@@ -1,6 +1,6 @@
 import Foundation
 
-/// One big prompt per launch: whatever comes up by itself over the app (a 口袋會員全開 note, Apple's rating prompt)
+/// One big prompt per launch: whatever comes up by itself over the app (a 怪獸會員全開 note, Apple's rating prompt)
 /// takes this first, and only one of them gets it in a process's life (a launch is the process's life, however long
 /// it stays in the background). Nothing is kept: the next cold launch starts free again.
 ///

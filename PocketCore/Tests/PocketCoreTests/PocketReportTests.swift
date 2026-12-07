@@ -1,7 +1,7 @@
 import XCTest
 @testable import PocketCore
 
-/// 口袋月報／年報 (spec 5.5): what a card counts for a period, and when the lobby announces a new one.
+/// 怪獸月報／年報 (spec 5.5): what a card counts for a period, and when the lobby announces a new one.
 final class PocketReportTests: XCTestCase {
     private func date(_ y: Int, _ m: Int, _ d: Int, hour: Int = 12) -> Date {
         GameRules.taipei.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!

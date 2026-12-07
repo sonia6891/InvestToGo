@@ -73,7 +73,7 @@ struct HoldingChangeList: View {
     }
 }
 
-/// 主動式追蹤 (spec 5.3, 口袋會員): the active ETFs that are held or in the favourites, each with what changed between
+/// 主動式追蹤 (spec 5.3, 怪獸會員): the active ETFs that are held or in the favourites, each with what changed between
 /// the two newest days of holdings kept on the phone. A member's list refreshes itself quietly when the screen opens
 /// (`HoldingsClient` asks each company at most once a Taipei day).
 struct ActiveTrackingView: View {
@@ -254,7 +254,7 @@ struct HoldingChangesSection: View {
                 Button { navigation.push(.member) } label: {
                     HStack(spacing: 8) {
                         MemberCrown().frame(width: 18, height: 18)
-                        Text("口袋會員可以看前後兩次持股的變化").skinFont(.body(14)).foregroundStyle(skin.color(\.ink))
+                        Text("怪獸會員可以看前後兩次持股的變化").skinFont(.body(14)).foregroundStyle(skin.color(\.ink))
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                         Text("›").skinFont(.title(17)).foregroundStyle(skin.color(\.sub)).accessibilityHidden(true)

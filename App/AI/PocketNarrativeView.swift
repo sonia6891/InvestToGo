@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 口袋戰報 (會員＋AI): a month's 口袋月報 card, told back as a short story by 存股獸. Only the card's own figures go
+/// 怪獸戰報 (會員＋AI): a month's 怪獸月報 card, told back as a short story by 存股獸. Only the card's own figures go
 /// (what the person did and received, never what the pocket is worth); the dividend sum only with 包含領息金額 on.
 /// The 費用比較 estimate is left out, so the story never sets one fund against another.
 struct PocketNarrativeView: View {
@@ -12,11 +12,11 @@ struct PocketNarrativeView: View {
 
     var body: some View {
         Page {
-            ToolPageHeader(code: "AI×STORY", title: "口袋戰報", subtitle: "存股獸把一個月的口袋月報寫成小故事")
+            ToolPageHeader(code: "AI×STORY", title: "怪獸戰報", subtitle: "存股獸把一個月的怪獸月報寫成小故事")
             AIGate(.narrative) { NarrativeContent(month: $month) }
             AIDisclaimer()
         }
-        .navigationTitle("口袋戰報").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("怪獸戰報").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -24,7 +24,7 @@ private struct NarrativeContent: View {
     @EnvironmentObject private var store: PortfolioStore
     @Environment(\.skin) private var skin
     @Binding var month: YearMonth
-    /// Starts as 口袋月報's 顯示領息金額, so someone who hides the amount there is not asked to send it here.
+    /// Starts as 怪獸月報's 顯示領息金額, so someone who hides the amount there is not asked to send it here.
     @State private var includeDividends = UserDefaults.standard.object(forKey: ReportSettings.showDividendsKey) as? Bool ?? true
     /// The stories written while the screen is open, by month; gone when it closes.
     @State private var stories: [YearMonth: AINarrative] = [:]
@@ -67,7 +67,7 @@ private struct NarrativeContent: View {
         }
     }
 
-    /// 「‹ 2026 年 10 月 ›」, as 口袋月報's: back to the first month with a record, forward to the last that ended.
+    /// 「‹ 2026 年 10 月 ›」, as 怪獸月報's: back to the first month with a record, forward to the last that ended.
     private var stepper: some View {
         let earliest = PocketReport.earliestMonth(store.data, now: now)
         let canGoBack = earliest.map { $0 < month } ?? false

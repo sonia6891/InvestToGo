@@ -6,7 +6,7 @@ import UserNotifications
 // MARK: - 工具箱
 
 /// One way into a tool: its name (the same as the title of the screen it opens), a line under it, where it goes, and
-/// its UI-test id. `member` marks a 口袋會員 tool with the crown.
+/// its UI-test id. `member` marks a 怪獸會員 tool with the crown.
 private struct ToolLink {
     let title: String
     let subtitle: String
@@ -23,7 +23,7 @@ private struct ToolGroup {
 }
 
 /// 工具箱 (spec 5.9): two columns of cards, each with the skin's own object; the last, 會員・外觀主題, in the main colour.
-/// The other tools follow in groups (試算, 研究比較, 紀錄與通知, 會員工具, AI 助手, 資料與備份); 口袋會員's wear the crown.
+/// The other tools follow in groups (試算, 研究比較, 紀錄與通知, 會員工具, AI 助手, 資料與備份); 怪獸會員's wear the crown.
 struct ToolsView: View {
     @Environment(\.skin) private var skin
     @ObservedObject private var membership = MembershipStore.shared
@@ -45,7 +45,7 @@ struct ToolsView: View {
         ToolGroup(code: "RESEARCH", title: "研究比較", links: [
             ToolLink(title: "持股透視", subtitle: "成分與集中度", route: .exposure, id: "tool-exposure"),
             ToolLink(title: "我的自選", subtitle: "收藏的 ETF 一次看", route: .watchlist, id: "tool-watchlist"),
-            // 口袋會員's research tools, two taps from the lobby like every other tool; 會員's list opens the same pages.
+            // 怪獸會員's research tools, two taps from the lobby like every other tool; 會員's list opens the same pages.
             ToolLink(title: MemberFeature.valueAnalysis.title, subtitle: MemberFeature.valueAnalysis.pitch, route: .valueAnalysis, id: "tool-value", member: true),
             ToolLink(title: MemberFeature.reverseLookup.title, subtitle: MemberFeature.reverseLookup.pitch, route: .stockLookup, id: "tool-stock-lookup", member: true),
             ToolLink(title: MemberFeature.industry.title, subtitle: MemberFeature.industry.pitch, route: .industry, id: "tool-industry", member: true),
@@ -59,7 +59,7 @@ struct ToolsView: View {
             ToolLink(title: "回測", subtitle: "幾年前開始每月投，現在是多少", route: .backtest, id: "tool-backtest", member: true),
             ToolLink(title: "主動式追蹤", subtitle: "主動式 ETF 新增、剔除了哪些持股", route: .activeTracking, id: "tool-active-tracking", member: true),
             ToolLink(title: "到價提醒", subtitle: "價格到了你設定的數字就通知", route: .priceAlerts, id: "tool-price-alerts", member: true),
-            ToolLink(title: "口袋月報／年報", subtitle: "領息與習慣整理成一張可分享的卡", route: .report, id: "tool-report", member: true),
+            ToolLink(title: "怪獸月報／年報", subtitle: "領息與習慣整理成一張可分享的卡", route: .report, id: "tool-report", member: true),
         ]),
         ToolGroup(code: "DATA", title: "資料與備份", links: [
             ToolLink(title: "備份與雲端", subtitle: "雲端同步、備份檔與復原副本", route: .backup, id: "tool-backup"),
@@ -322,7 +322,7 @@ struct ComparisonView: View {
     private var pickerShown: Binding<Bool> {
         Binding(get: { picking != nil }, set: { if !$0 { picking = nil } })
     }
-    /// 三檔比較 with at least two funds the user picked counts toward 省費達人 (once a day) and adds 口袋月報's
+    /// 三檔比較 with at least two funds the user picked counts toward 省費達人 (once a day) and adds 怪獸月報's
     /// 費用比較 estimate (FEE-SAVINGS): when the page appears and again after each pick, so a first pick counts at once.
     private func countComparison() {
         guard ComparisonDefaults.picked(store.data.comparison) else { return }
@@ -837,7 +837,7 @@ struct ReminderCenterView: View {
     private var priceSection: some View {
         SkinSection("到價提醒") { priceAlertRow }
     }
-    /// The way to 到價提醒, a 口袋會員 tool (crowned for others), with how many alerts are on.
+    /// The way to 到價提醒, a 怪獸會員 tool (crowned for others), with how many alerts are on.
     private var priceAlertRow: some View {
         let member = membership.has(.priceAlerts)
         let active = store.alerts.filter(\.enabled).count
@@ -849,7 +849,7 @@ struct ReminderCenterView: View {
                         Text("到價提醒").skinFont(.title(15)).skinForeground(\.ink)
                         if !member { MemberCrown().frame(width: 18, height: 18) }
                     }
-                    Text(member ? line : "口袋會員專屬・\(line)").skinFont(.body(12)).skinForeground(\.sub)
+                    Text(member ? line : "怪獸會員專屬・\(line)").skinFont(.body(12)).skinForeground(\.sub)
                 }
                 Spacer(minLength: 0)
                 Text("›").skinFont(.title(18)).skinForeground(\.sub).accessibilityHidden(true)

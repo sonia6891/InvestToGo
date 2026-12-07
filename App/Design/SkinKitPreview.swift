@@ -74,7 +74,7 @@ struct SkinKitPreview: View {
             .skinForeground(\.ink)
             HStack(spacing: 12) { SkinTag("連續定期定額"); SkinTag("找 ETF"); SkinTag("市值型") }
             VStack(spacing: 14) {
-                SkinButton("加入口袋") {}
+                SkinButton("加入怪獸") {}
                 SkinButton("＋ 加一檔", primary: false) {}
             }
             .frame(maxWidth: .infinity)

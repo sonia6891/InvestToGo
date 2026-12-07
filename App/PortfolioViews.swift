@@ -15,7 +15,7 @@ extension PortfolioStore {
         return SellCosts.net(gross, stock: !isETF(holding.symbol), bond: fund(for: holding).assetKind == "債券", rate: SellCosts.rate(for: holding.broker))
     }
 }
-/* ---------- 口袋 pieces (spec 5.7) ---------- */
+/* ---------- 怪獸 pieces (spec 5.7) ---------- */
 /// The pocket's figures: each holding's value, its share of the total and its gain on cost. Only holdings with a TWD
 /// price are added up; the others count in `missing` and stay in the list without a value.
 struct PocketSummary {
@@ -606,7 +606,7 @@ struct HoldingDetailView: View {
 }
 
 /// 新增持有 / 編輯持有. The code comes from the shared FundPickerField (code or name); a holding kept from before the
-/// app was ETF-only (「非 ETF（舊紀錄）」) can still be saved under its own code. Deleting goes back to 口袋, since the
+/// app was ETF-only (「非 ETF（舊紀錄）」) can still be saved under its own code. Deleting goes back to 怪獸, since the
 /// detail page under the form no longer has a holding to show.
 struct HoldingFormView: View {
     @EnvironmentObject var store: PortfolioStore
@@ -697,7 +697,7 @@ struct HoldingFormView: View {
         SellCosts.remember(feeRate, for: broker)
         do { try store.save(h, logBuy: existing == nil); ConfirmFeedback.confirm(SkinStore.shared.skin); dismiss() } catch { self.error = error.localizedDescription }
     }
-    /// Back to 口袋's list: the detail page under this form would only say the holding is gone.
+    /// Back to 怪獸's list: the detail page under this form would only say the holding is gone.
     private func deleteHolding() {
         guard let existing else { return }
         do {

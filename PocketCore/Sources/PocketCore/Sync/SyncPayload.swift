@@ -39,7 +39,7 @@ enum SyncSettings {
         .init(key: "backtest.reinvest", kind: .bool),
         .init(key: "reportShowDividends", kind: .bool),
         .init(key: "reportSeenMonth", kind: .string),
-        // 口袋月報's 費用比較 estimates (`FeeSavings`), so a new phone's report has them too.
+        // 怪獸月報's 費用比較 estimates (`FeeSavings`), so a new phone's report has them too.
         .init(key: "report.feeSavings", kind: .data),
         .init(key: "onboarded", kind: .bool),
         .init(key: "onboarding.monthly", kind: .int),

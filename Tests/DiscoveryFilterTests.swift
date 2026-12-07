@@ -38,7 +38,7 @@ final class DiscoveryFilterTests: XCTestCase {
         XCTAssertFalse(filter.isEmpty)
     }
 
-    /// Every group of 完整分類 turns its first option on and clears it again; only the two bands are 口袋會員's.
+    /// Every group of 完整分類 turns its first option on and clears it again; only the two bands are 怪獸會員's.
     func testEveryGroupTogglesAndClears() {
         for group in FilterGroup.allCases {
             var filter = FundFilter()

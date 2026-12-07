@@ -63,7 +63,7 @@ struct ComponentsContent: View {
             DetailRows(rows: [DetailRow("資料日期", snapshot.date), DetailRow("揭露股票權重", "\(decimal(snapshot.totalWeight))%"),
                               DetailRow("前十大合計", "\(decimal(topTen))%")])
         }
-        // Active ETFs only: what changed between the two newest days (口袋會員; the holdings themselves stay free).
+        // Active ETFs only: what changed between the two newest days (怪獸會員; the holdings themselves stay free).
         if store.isETF(symbol), store.dexFund(symbol).isActive { HoldingChangesSection(symbol: symbol) }
         SkinSection("全部持股", subtitle: "\(sorted.count) 檔，依權重排列") {
             LazyVStack(spacing: 0) {
@@ -178,7 +178,7 @@ private struct OverlapPair: Identifiable {
     var id: String { "\(left)|\(right)" }
 }
 
-/// 持股透視: 持股集中度 (free), 重疊成分 and 產業分布 (口袋會員), and how far each held ETF's holdings have come.
+/// 持股透視: 持股集中度 (free), 重疊成分 and 產業分布 (怪獸會員), and how far each held ETF's holdings have come.
 struct ExposureView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin

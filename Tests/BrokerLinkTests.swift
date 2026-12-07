@@ -45,13 +45,13 @@ final class BrokerLinkTests: XCTestCase {
         }
     }
 
-    /// Alphabetical by the name's Hanyu Pinyin, so no broker (口袋 included) comes first on purpose.
+    /// Alphabetical by the name's Hanyu Pinyin, so no broker (口袋證券 included) comes first on purpose.
     func testTheListIsInPinyinOrderAndNotLedByAnyChoice() {
         let keys = BrokerApps.all.map(\.pinyin)
         XCTAssertEqual(keys, keys.sorted())
         for key in keys { XCTAssertTrue(key.allSatisfy { $0.isASCII && $0.isLowercase }, key) }
         XCTAssertEqual(BrokerApps.all.first?.name, "第一金證券")
-        XCTAssertNotEqual(BrokerApps.all.first?.key, "pocket", "口袋 is not put first")
+        XCTAssertNotEqual(BrokerApps.all.first?.key, "pocket", "口袋證券 is not put first")
         XCTAssertNotNil(BrokerApps.broker("pocket"), "口袋證券 is listed, in its alphabetical place")
     }
 

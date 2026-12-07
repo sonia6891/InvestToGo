@@ -5,14 +5,14 @@ import StoreKit
 /// the plans and D10 leaves the yearly price open), so they live here, in one place, until App Store Connect has them.
 enum MembershipProducts {
     static let pocketMonthly = "tw.sonia.etftogo.member.pocket.monthly"
-    /// 會員＋AI (spec 2026-11-11 §7, decided 2026-12-06): everything 口袋會員 has, plus the AI tools (`AITool`). Its
+    /// 會員＋AI (spec 2026-11-11 §7, decided 2026-12-06): everything 怪獸會員 has, plus the AI tools (`AITool`). Its
     /// subscriber is a member too (`all`), and the Edge Function `etftogo-ai` checks this product's signed transaction.
     static let aiMonthly = "tw.sonia.etftogo.member.ai.monthly"
-    /// 年繳 (使用者 2026-12-07, docs/2026-12-07-membership-pricing.md): 口袋會員 NT$1,290 and 會員＋AI NT$2,990 a year in
+    /// 年繳 (使用者 2026-12-07, docs/2026-12-07-membership-pricing.md): 怪獸會員 NT$1,290 and 會員＋AI NT$2,990 a year in
     /// Taiwan, in the same subscription group as the monthly plans (Scripts/asc_app.py `yearly` adds them).
     static let pocketYearly = "tw.sonia.etftogo.member.pocket.yearly"
     static let aiYearly = "tw.sonia.etftogo.member.ai.yearly"
-    /// 口袋會員's two periods, and 會員＋AI's (both open the AI tools; `etftogo-ai` takes either).
+    /// 怪獸會員's two periods, and 會員＋AI's (both open the AI tools; `etftogo-ai` takes either).
     static let pocket = [pocketMonthly, pocketYearly]
     static let ai = [aiMonthly, aiYearly]
     /// The plans billed once a year.
@@ -26,7 +26,7 @@ enum MembershipProducts {
 
 /// What a plan's price slot says.
 enum PlanPrice {
-    /// The price the App Store screenshots show for 口袋會員 where StoreKit has no product to ask (the CI simulator): the
+    /// The price the App Store screenshots show for 怪獸會員 where StoreKit has no product to ask (the CI simulator): the
     /// one set for Taiwan in App Store Connect (使用者 2026-12-07: NT$150 a month, was 120). Only `--demo-store` ever
     /// shows it.
     static let demoStore = "NT$150 / 月"
@@ -60,13 +60,13 @@ enum PlanPrice {
     @Published private(set) var owned: Set<String> = []
     var isMember: Bool { !owned.isEmpty }
     /// The plans the held subscriptions renew into (the App Store's renewal info, `autoRenewPreference`): a plan
-    /// bought here that starts at the next renewal (月繳 ↔ 年繳, 會員＋AI → 口袋會員) is in it before it is in `owned`.
+    /// bought here that starts at the next renewal (月繳 ↔ 年繳, 會員＋AI → 怪獸會員) is in it before it is in `owned`.
     @Published private(set) var renewsTo: Set<String> = []
     /// `--ui-testing --demo-member` (or `--demo-store`, which implies it): every member feature open without a purchase
     /// (UI tests, screenshots).
     var demoMember = MembershipStore.demoMember(from: ProcessInfo.processInfo.arguments)
     /// Whether this person may use a member feature. Reads `owned` and `open`, so views observing the store redraw on
-    /// a change. The one gate: 口袋會員前 7 天全開 opens every member feature through it, exactly as a membership does.
+    /// a change. The one gate: 怪獸會員前 7 天全開 opens every member feature through it, exactly as a membership does.
     func has(_ feature: MemberFeature) -> Bool { isMember || demoMember || openNow }
     nonisolated static func demoMember(from args: [String]) -> Bool { DemoArguments.has("--demo-member", in: args) }
 
@@ -78,7 +78,7 @@ enum PlanPrice {
     /// `--demo-store` (screenshots of the AI tools are taken on purpose, never by accident).
     var demoAI = MembershipStore.demoAI(from: ProcessInfo.processInfo.arguments)
     nonisolated static func demoAI(from args: [String]) -> Bool { DemoArguments.has("--demo-ai", in: args) }
-    /// Whether the AI tools open. 口袋會員前 7 天全開 does not open them: each answer is a paid model call, and the
+    /// Whether the AI tools open. 怪獸會員前 7 天全開 does not open them: each answer is a paid model call, and the
     /// server asks for the 會員＋AI subscription itself.
     var hasAI: Bool { isAIMember || demoAI }
     /// The App Store has one of 會員＋AI's products (and so its price) for this storefront.
@@ -94,7 +94,7 @@ enum PlanPrice {
     }
     /// The 會員＋AI plan card is on the 會員 page: on sale, or already held (to show 「目前方案」).
     var showsAIPlan: Bool { aiOnSale || isAIMember || demoAIPlan }
-    /// The ways into the AI tools (工具箱, 會員, a fund's 配息 page, 口袋月報) are shown: they lead to a tool or to a plan
+    /// The ways into the AI tools (工具箱, 會員, a fund's 配息 page, 怪獸月報) are shown: they lead to a tool or to a plan
     /// that can be bought, never to a dead end.
     var showsAITools: Bool { aiOnSale || hasAI }
 
@@ -116,7 +116,7 @@ enum PlanPrice {
         && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
     static let lapseNotice = "會員已到期，已換回黑金"
 
-    // MARK: 口袋會員前 7 天全開 (docs/superpowers/specs/2026-11-22-member-open-7-days-design.md)
+    // MARK: 怪獸會員前 7 天全開 (docs/superpowers/specs/2026-11-22-member-open-7-days-design.md)
 
     /// The 7 days on this phone (`MemberOpenDays.forLaunch`); tests set their own.
     var memberOpen: MemberOpenDays { didSet { refreshOpen() } }
@@ -169,14 +169,14 @@ enum PlanPrice {
     @Published private(set) var skinBackAtEnd = false
 
     /// UI tests and screenshots: the summary and 「再考慮」 come up without the App Store's price (the CI simulator has
-    /// no products), showing 「口袋會員 —」 and 「看看口袋會員」. A real launch never shows them without a price.
+    /// no products), showing 「怪獸會員 —」 and 「看看怪獸會員」. A real launch never shows them without a price.
     var sellsWithoutPriceForUITests = ProcessInfo.processInfo.arguments.contains("--ui-testing")
     /// Unit tests only: stands in for whether the App Store's product has loaded (a `Product` cannot be made in a test).
     var planPriceLoadedForTests: Bool?
-    /// The App Store has given 口袋會員's monthly price.
+    /// The App Store has given 怪獸會員's monthly price.
     var planPriceLoaded: Bool { planPriceLoadedForTests ?? (products[MembershipProducts.pocketMonthly] != nil) }
 
-    /// A 口袋會員全開 note would really come up on this launch once the lobby is free: day 1's or day 5's is due, or
+    /// A 怪獸會員全開 note would really come up on this launch once the lobby is free: day 1's or day 5's is due, or
     /// the summary or 「再考慮」 is due and the price has loaded (or the UI-testing bypass applies). A due note that
     /// cannot show (offline at day 8) does not count, so it never holds back another prompt (`LaunchPrompt`).
     var memberOpenNoteWaiting: Bool {
@@ -214,7 +214,7 @@ enum PlanPrice {
         do {
             let found = try await Product.products(for: MembershipProducts.sold)
             products = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            // Only 口袋會員 missing is a failure worth 「再試一次」: without 會員＋AI's products its card is just left off,
+            // Only 怪獸會員 missing is a failure worth 「再試一次」: without 會員＋AI's products its card is just left off,
             // and without the yearly ones the page offers 月繳 alone.
             failed = !MembershipProducts.pocket.contains { products[$0] != nil }
         } catch {
@@ -322,7 +322,7 @@ enum PlanPrice {
 }
 
 /// 會員 (spec 5.10, redesigned 使用者 2026-12-07: design/redesign/4-member.png, priced by
-/// docs/2026-12-07-membership-pricing.md): the mascot and 口袋會員, 口袋會員前 7 天全開 while it runs, 會員多了什麼,
+/// docs/2026-12-07-membership-pricing.md): the mascot and 怪獸會員, 怪獸會員前 7 天全開 while it runs, 會員多了什麼,
 /// 月繳／年繳, the plan cards, 三種方案比一比, and the main button with the renewal line, restore, terms and privacy.
 /// 外觀主題 opens from 會員多了什麼's 外觀 row, since membership is what unlocks the skins; members find their tools
 /// further down. The pieces' words and sums are in `MemberPage`.
@@ -359,12 +359,12 @@ struct MemberView: View {
         var title: String {
             switch self {
             case .free: return "免費"
-            case .pocket: return "口袋會員"
+            case .pocket: return "怪獸會員"
             case .ai: return "會員＋AI"
             }
         }
         /// Only what this build delivers (ruling R33): the free plan names no limit the app does not enforce, and
-        /// 口袋會員 only what membership really gates: the tools listed on this page (`MemberTools`) and the skins
+        /// 怪獸會員 only what membership really gates: the tools listed on this page (`MemberTools`) and the skins
         /// (`Skins.isUnlocked`). Read out as a plan card's hint.
         var detail: String {
             switch self {
@@ -376,7 +376,7 @@ struct MemberView: View {
         /// Not for sale yet: no price, no buy button. 會員＋AI is sold since its tools are in the app (`Upcoming.aiPlan`).
         var comingSoon: Bool { self == .ai && !Upcoming.aiPlan }
         /// The plans there are. 會員＋AI only when `aiOffered` (the App Store has its product, or the Apple ID holds
-        /// it), so a storefront without it shows 口袋會員 alone with no 「—」 price and no dead button. With
+        /// it), so a storefront without it shows 怪獸會員 alone with no 「—」 price and no dead button. With
         /// `Upcoming.visible` everything written is listed. 免費 is in the table, not on a card.
         static func shown(upcoming: Bool = Upcoming.visible, aiOffered: Bool = false) -> [Plan] {
             if upcoming { return allCases }
@@ -415,7 +415,7 @@ struct MemberView: View {
             }
             // A member opens on the plan they hold, so 「目前方案」 is what they see first.
             .onChange(of: membership.owned, initial: true) { _, held in selectHeld(held) }
-            .alert("口袋會員", isPresented: Binding(get: { membership.message != nil }, set: { if !$0 { membership.message = nil } })) {
+            .alert("怪獸會員", isPresented: Binding(get: { membership.message != nil }, set: { if !$0 { membership.message = nil } })) {
                 Button("知道了", role: .cancel) { membership.message = nil }
             } message: { Text(membership.message ?? "") }
     }
@@ -472,7 +472,7 @@ struct MemberView: View {
             // The mascot breathes and hops on the skin's own clock, and stands still with Reduce Motion.
             MascotMotion().frame(width: 90, height: 90)
             VStack(alignment: .leading, spacing: 6) {
-                Text("口袋會員").skinFont(.title(30)).skinForeground(\.ink)
+                Text("怪獸會員").skinFont(.title(30)).skinForeground(\.ink)
                     .accessibilityAddTraits(.isHeader)
                 Text(MemberPage.subtitle).skinFont(.body(13)).skinForeground(\.sub)
                     .fixedSize(horizontal: false, vertical: true)
@@ -484,7 +484,7 @@ struct MemberView: View {
         }
     }
 
-    /// 口袋會員前 7 天全開 while it runs for someone who is not a member. The app's own days, not an App Store trial.
+    /// 怪獸會員前 7 天全開 while it runs for someone who is not a member. The app's own days, not an App Store trial.
     @ViewBuilder private var openBanner: some View {
         if let line = MemberPage.openBanner(membership.open, open: membership.openNow, member: membership.isMember,
                                             demoMember: membership.demoMember, answered: membership.answered || Self.uiTesting) {
@@ -509,8 +509,8 @@ struct MemberView: View {
         }
     }
 
-    /// The line under 口袋會員 for a member (the 7 days have their own banner): a member's, the 7 days' while they run
-    /// (口袋會員前 7 天全開), else the plan's own.
+    /// The line under 怪獸會員 for a member (the 7 days have their own banner): a member's, the 7 days' while they run
+    /// (怪獸會員前 7 天全開), else the plan's own.
     static func tag(member: Bool, open: MemberOpenInfo?, ai: Bool = false) -> String {
         if member && ai { return "你是會員＋AI・全部外觀主題已解鎖" }
         if member { return "你是會員・全部外觀主題已解鎖" }
@@ -771,8 +771,8 @@ struct MemberView: View {
         .background(skin.color(\.page))
     }
 
-    /// The plan the buttons act on: the selected one, or 口袋會員 while 會員＋AI is selected but not on the page (免費
-    /// has no card: it stands for 口袋會員 too).
+    /// The plan the buttons act on: the selected one, or 怪獸會員 while 會員＋AI is selected but not on the page (免費
+    /// has no card: it stands for 怪獸會員 too).
     private var chosen: Plan {
         if plan == .free || (plan == .ai && !membership.showsAIPlan) { return .pocket }
         return plan
@@ -795,7 +795,7 @@ struct MemberView: View {
     }
 
     /// Opens on the plan and period this Apple ID holds, until the person picks one themselves. Coming from an AI tool
-    /// (`initialPlan` .ai), a 口袋會員 subscriber stays on 會員＋AI.
+    /// (`initialPlan` .ai), a 怪獸會員 subscriber stays on 會員＋AI.
     private func selectHeld(_ held: Set<String>) {
         guard !picked, let id = MemberPage.heldProduct(held) else { return }
         let tier: Plan = MembershipProducts.ai.contains(id) ? .ai : .pocket
@@ -870,9 +870,9 @@ struct MemberView: View {
         }
     }
 
-    /// 口袋會員工具 (MEMBER-PAGE-TOOLS): during the 7 days and for members, every tool with its pitch, each opening it.
+    /// 怪獸會員工具 (MEMBER-PAGE-TOOLS): during the 7 days and for members, every tool with its pitch, each opening it.
     private var toolList: some View {
-        SkinSection("口袋會員工具", subtitle: "點一下就打開") {
+        SkinSection("怪獸會員工具", subtitle: "點一下就打開") {
             ForEach(Array(MemberTools.listed.enumerated()), id: \.element) { index, feature in
                 if index > 0 { SkinDivider(seed: UInt64(index)) }
                 toolRow(feature)
@@ -943,8 +943,8 @@ struct MemberView: View {
     }
 }
 
-/// The 口袋會員 tools that have a screen in this build, in `MemberFeature` order, and where each opens. The 會員 page
-/// lists them and 口袋會員's plan line is made from them, so the two cannot drift apart (MEMBER-PAGE-TOOLS).
+/// The 怪獸會員 tools that have a screen in this build, in `MemberFeature` order, and where each opens. The 會員 page
+/// lists them and 怪獸會員's plan line is made from them, so the two cannot drift apart (MEMBER-PAGE-TOOLS).
 enum MemberTools {
     /// The screen a feature opens; nil would keep it off the list and off the plan line. 價值分析 lives on each fund's
     /// 詳情, so its route is a page to choose the fund; 成分股反查 and 產業分布 open their own screens (the same ones
@@ -986,7 +986,7 @@ enum MemberTools {
     /// belong to the main actor).
     static let separator = "・"
 
-    /// 口袋會員's line: the listed tools, then the skins.
+    /// 怪獸會員's line: the listed tools, then the skins.
     static var planLine: String {
         (listed.map(short) + ["全部外觀主題"]).joined(separator: separator)
     }

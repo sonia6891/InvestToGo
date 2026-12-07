@@ -7,7 +7,7 @@ import UIKit
 // only while the lobby's `ambient` gate is open (`AmbientMotion.allowed`), so `--ui-testing`, Reduce Motion and Low
 // Power Mode see the lobby at rest.
 
-/// A lobby object's signature move, every 4–7 s: 找 ETF swings, 配息's top coin flips, 口袋 squashes and a coin hops
+/// A lobby object's signature move, every 4–7 s: 找 ETF swings, 配息's top coin flips, 怪獸 squashes and a coin hops
 /// out of it, 工具 lights a key.
 enum LobbySignature: Equatable {
     case swing, flip, hop, blink
@@ -254,7 +254,7 @@ extension View {
 enum LobbyOpening {
     /// Whether the very first frame already shows the final state (no opening will play).
     static var skippedAtLaunch: Bool { AmbientMotion.uiTesting || MotionPreference.forced || UIAccessibility.isReduceMotionEnabled }
-    /// When each object starts its pop: 找 ETF, 配息, 口袋, 工具 in reading order, 0.06 s apart.
+    /// When each object starts its pop: 找 ETF, 配息, 怪獸, 工具 in reading order, 0.06 s apart.
     static func delay(_ feature: Feature) -> Double { LobbySignature.phase(feature) * 4 * 0.06 }
     /// When the numeral starts its drop.
     static let numeralDelay = 0.08

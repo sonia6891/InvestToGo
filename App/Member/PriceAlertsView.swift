@@ -1,7 +1,7 @@
 import SwiftUI
 import UserNotifications
 
-/// 到價提醒 (spec 5.7, 口袋會員): one price to watch per alert, 高於 or 低於. An alert fires once and is switched off; its
+/// 到價提醒 (spec 5.7, 怪獸會員): one price to watch per alert, 高於 or 低於. An alert fires once and is switched off; its
 /// switch turns it on again. Prices are checked when the app is opened and when iOS runs the background check.
 struct PriceAlertsView: View {
     @EnvironmentObject private var store: PortfolioStore

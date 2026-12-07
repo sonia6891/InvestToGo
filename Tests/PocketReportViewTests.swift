@@ -2,7 +2,7 @@ import XCTest
 import SwiftUI
 @testable import ETFToGo
 
-/// 口袋月報／年報 in the app: the route, the periods it opens on, the picture that is shared and what UI tests reset.
+/// 怪獸月報／年報 in the app: the route, the periods it opens on, the picture that is shared and what UI tests reset.
 final class PocketReportViewTests: XCTestCase {
     private let now = GameRules.taipei.date(from: DateComponents(year: 2026, month: 11, day: 14, hour: 12))!
     private let card = ReportCard(title: "2026 年 10 月", dividends: 3_200, dcaMonths: 1, reconciles: 1, newDexCards: 2, level: 5, xpEarned: 180,
@@ -26,7 +26,7 @@ final class PocketReportViewTests: XCTestCase {
     @MainActor func testPictureIsDrawnInTheSkinItIsHanded() throws {
         XCTAssertEqual(Skins.all.count, 5)
         for skin in Skins.all {
-            let image = try XCTUnwrap(PocketReportView.picture(of: card, heading: "口袋月報", isMonth: true, showDividends: true, skin: skin), skin.id)
+            let image = try XCTUnwrap(PocketReportView.picture(of: card, heading: "怪獸月報", isMonth: true, showDividends: true, skin: skin), skin.id)
             XCTAssertEqual(image.size.width, 360, skin.id)
             XCTAssertEqual(image.scale, 3, skin.id)
             XCTAssertGreaterThan(image.size.height, 200, skin.id)
@@ -39,8 +39,8 @@ final class PocketReportViewTests: XCTestCase {
     /// 顯示領息金額 off: the amount is left out of the picture altogether, so the card is shorter by that block.
     @MainActor func testPictureWithoutTheDividendAmountIsShorter() throws {
         let skin = Skins.named("blackgold")
-        let with = try XCTUnwrap(PocketReportView.picture(of: card, heading: "口袋月報", isMonth: true, showDividends: true, skin: skin))
-        let without = try XCTUnwrap(PocketReportView.picture(of: card, heading: "口袋月報", isMonth: true, showDividends: false, skin: skin))
+        let with = try XCTUnwrap(PocketReportView.picture(of: card, heading: "怪獸月報", isMonth: true, showDividends: true, skin: skin))
+        let without = try XCTUnwrap(PocketReportView.picture(of: card, heading: "怪獸月報", isMonth: true, showDividends: false, skin: skin))
         XCTAssertLessThan(without.size.height, with.size.height - 30)
         XCTAssertEqual(without.size.width, with.size.width)
     }
@@ -48,7 +48,7 @@ final class PocketReportViewTests: XCTestCase {
     /// A card with nothing in it is still a card.
     @MainActor func testEmptyCardIsDrawn() throws {
         let empty = PocketReport.make(.month(YearMonth(year: 2026, month: 10)), portfolio: Portfolio(), now: now)
-        XCTAssertNotNil(PocketReportView.picture(of: empty, heading: "口袋月報", isMonth: true, showDividends: true, skin: Skins.named("voxel")))
+        XCTAssertNotNil(PocketReportView.picture(of: empty, heading: "怪獸月報", isMonth: true, showDividends: true, skin: Skins.named("voxel")))
     }
 
     /// What the store saves when a buy is logged carries the month the experience was earned in; the file reads

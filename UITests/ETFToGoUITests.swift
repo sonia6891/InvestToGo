@@ -265,7 +265,7 @@ final class ETFToGoUITests: XCTestCase {
         let pages: [(String, XCUIElement, String)] = [
             ("lobby-find", app.textFields["fund-search"], "找 ETF"),
             ("lobby-dividends", app.buttons["dividends-log"], "配息"),
-            ("lobby-pocket", app.buttons["pocket-add"], "口袋"),
+            ("lobby-pocket", app.buttons["pocket-add"], "怪獸"),
             ("lobby-tools", app.buttons["tool-backup"], "工具"),
             ("lobby-achievements", app.buttons["bar-title"], "成就"),
         ]
@@ -288,7 +288,7 @@ final class ETFToGoUITests: XCTestCase {
         let app = launch(["--demo-streak", "12", "--open", "find"])
         XCTAssertTrue(app.textFields["fund-search"].waitForExistence(timeout: 10))
         waitForLabel(app.buttons["bar-title"], "找 ETF")
-        let titles = ["dividends": "配息", "pocket": "口袋", "tools": "工具", "achievements": "成就", "find": "找 ETF"]
+        let titles = ["dividends": "配息", "pocket": "怪獸", "tools": "工具", "achievements": "成就", "find": "找 ETF"]
         for feature in ["dividends", "pocket", "tools", "achievements", "find"] {
             app.buttons["bar-title"].tap()
             let disc = app.buttons["quick-\(feature)"]
@@ -414,7 +414,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["dex-bar-fee"].label.hasPrefix("低費用"))
         XCTAssertTrue(app.descendants(matching: .any)["dex-bar-history"].label.hasPrefix("上市時間"))
         XCTAssertTrue(app.buttons["PK 比一比"].exists)
-        XCTAssertTrue(app.buttons["加入口袋"].exists)
+        XCTAssertTrue(app.buttons["加入怪獸"].exists)
         // 0050's own game character tops the card.
         let character = app.descendants(matching: .any)["dex-character"]
         XCTAssertTrue(character.waitForExistence(timeout: 5), "The card shows the fund's character")
@@ -562,7 +562,7 @@ final class ETFToGoUITests: XCTestCase {
         }
     }
 
-    // MARK: 口袋 and 配息 (spec 5.7, 5.8)
+    // MARK: 怪獸 and 配息 (spec 5.7, 5.8)
 
     /// Ruling R15: a newbie's pocket and dividends show the object, one sentence and one button, never NT$ 0.
     func testNewbiePocketAndDividendsHaveNoZeroHero() {
@@ -700,7 +700,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["quick-dca-save"].isEnabled, "Nothing can be saved for it")
     }
 
-    /// 口袋 and 配息 with sample holdings in each skin, to compare with the canvas. A loss is shown honestly: ▼ and
+    /// 怪獸 and 配息 with sample holdings in each skin, to compare with the canvas. A loss is shown honestly: ▼ and
     /// its size, spoken as 下跌.
     func testPocketAndDividendsInEverySkin() {
         for id in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
@@ -709,7 +709,7 @@ final class ETFToGoUITests: XCTestCase {
             XCTAssertTrue(total.waitForExistence(timeout: 10), "\(id): the pocket shows its total")
             XCTAssertTrue(total.label.hasPrefix("NT$ "), "\(id): the total is in NT$: \(total.label)")
             XCTAssertNotEqual(total.label, "NT$ —", "\(id): the sample holdings are priced")
-            XCTAssertTrue(app.staticTexts["我的口袋 · 4 檔"].exists, "\(id): the pocket counts its ETFs")
+            XCTAssertTrue(app.staticTexts["我的怪獸 · 4 檔"].exists, "\(id): the pocket counts its ETFs")
             let loss = app.staticTexts["pocket-change-00679B"]
             XCTAssertTrue(loss.waitForExistence(timeout: 5), "\(id): the losing holding is listed")
             XCTAssertTrue((loss.value as? String ?? "").hasPrefix("▼ "), "\(id): a loss shows ▼: \(String(describing: loss.value))")
@@ -1050,7 +1050,7 @@ final class ETFToGoUITests: XCTestCase {
         let locked = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'achievement-' AND value MATCHES %@", "^[0-9]+ / [0-9]+$"))
         XCTAssertGreaterThan(locked.count, 0, "A locked achievement shows its progress as numbers")
-        // Nothing on the wall says 「即將推出」 (App Review, guideline 2.1); 口袋年報 and 體檢完成 (組合體檢 is in the app)
+        // Nothing on the wall says 「即將推出」 (App Review, guideline 2.1); 怪獸年報 and 體檢完成 (組合體檢 is in the app)
         // are on it, and so is 除息季限定外觀主題. The count is out of the nineteen that can be reached
         // (11 habits, 4 series, 4 battle).
         XCTAssertTrue(app.staticTexts["achievements-count"].label.hasSuffix(" / 19"), app.staticTexts["achievements-count"].label)
@@ -1363,7 +1363,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(filled.waitForExistence(timeout: 5), "A member lands on the form")
         XCTAssertEqual(filled.value as? String, "0050", "The form starts with this fund's code")
     }
-    /// 口袋月報／年報 is a member feature: a non-member sees the lock; a member sees the three tabs and the card, with
+    /// 怪獸月報／年報 is a member feature: a non-member sees the lock; a member sees the three tabs and the card, with
     /// the dividend amount on it until 顯示領息金額 is switched off. Nothing is downloaded here.
     func testReportLockAndMember() {
         let app = launch(["--demo-pocket", "--open", "report"])
@@ -1438,12 +1438,12 @@ final class ETFToGoUITests: XCTestCase {
             app.buttons[tab].tap()
         }
         XCTAssertTrue(app.descendants(matching: .any)["member-lock-\(feature)"].waitForExistence(timeout: 10), "A non-member sees the \(feature) lock on \(route)", file: file, line: line)
-        XCTAssertTrue(app.buttons["看看口袋會員"].exists, "The lock has 「看看口袋會員」", file: file, line: line)
+        XCTAssertTrue(app.buttons["看看怪獸會員"].exists, "The lock has 「看看怪獸會員」", file: file, line: line)
         XCTAssertTrue(app.staticTexts["示意畫面，非真實資料"].exists, "The lock card says the preview below it is a sample", file: file, line: line)
         XCTAssertFalse(shown(app).exists, "A non-member does not see \(route) itself", file: file, line: line)
         app.terminate()
     }
-    // MARK: 口袋會員前 7 天全開 (docs/superpowers/specs/2026-11-22-member-open-7-days-design.md)
+    // MARK: 怪獸會員前 7 天全開 (docs/superpowers/specs/2026-11-22-member-open-7-days-design.md)
 
     /// Day 2 of the 7 (`--member-open 2`): the lobby's line says when they end and how many days are left, opens 會員,
     /// and a member tool opens without its lock card. Day 2 has no note over the lobby.
@@ -1451,7 +1451,7 @@ final class ETFToGoUITests: XCTestCase {
         let app = launch(["--member-open", "2"])
         let banner = app.buttons["member-open-banner"]
         XCTAssertTrue(banner.waitForExistence(timeout: 10), "The lobby has the 7 days' line")
-        XCTAssertTrue(banner.label.hasPrefix("口袋會員全開中・"), banner.label)
+        XCTAssertTrue(banner.label.hasPrefix("怪獸會員全開中・"), banner.label)
         XCTAssertTrue(banner.label.contains(" 結束・"), "The end is said with its time: \(banner.label)")
         XCTAssertTrue(banner.label.hasSuffix("還剩 6 天"), banner.label)
         capture(app, "member-open-banner")
@@ -1465,16 +1465,16 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(tool.descendants(matching: .any)["member-lock-backtest"].exists, "with no lock card")
     }
 
-    /// Day 8 (`--member-open 8`): the summary sheet comes up over the lobby with its main button (「看看口袋會員」 here: the
-    /// simulator has no App Store price; a real launch shows it only with the price and 「訂閱口袋會員」), the line is gone, and
+    /// Day 8 (`--member-open 8`): the summary sheet comes up over the lobby with its main button (「看看怪獸會員」 here: the
+    /// simulator has no App Store price; a real launch shows it only with the price and 「訂閱怪獸會員」), the line is gone, and
     /// the member tool is locked again.
     func testMemberOpenEnds() {
         let app = launch(["--member-open", "8"])
         let summary = app.descendants(matching: .any)["member-open-summary"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 10), "The summary sheet comes up after day 7")
-        XCTAssertTrue(app.staticTexts["7 天的口袋會員全開結束了"].exists)
+        XCTAssertTrue(app.staticTexts["7 天的怪獸會員全開結束了"].exists)
         XCTAssertTrue(app.buttons["member-open-subscribe"].exists, "with its main button")
-        XCTAssertEqual(app.buttons["member-open-subscribe"].label, "看看口袋會員", "no App Store price here: not 訂閱口袋會員")
+        XCTAssertEqual(app.buttons["member-open-subscribe"].label, "看看怪獸會員", "no App Store price here: not 訂閱怪獸會員")
         XCTAssertTrue(app.buttons["先用免費版"].exists, "and a way to close it")
         capture(app, "member-open-summary")
         app.buttons["先用免費版"].tap()
@@ -1521,7 +1521,7 @@ final class ETFToGoUITests: XCTestCase {
     /// there, and picking one leads to its lock card, never to 基準's figures passed off as the answer; a member gets
     /// the scenario's own figures and sees no crown.
     func testScenarioPickedInSettingsOpensOnIt() {
-        let lock = "member-lock-scenarios", crown = "口袋會員專屬"
+        let lock = "member-lock-scenarios", crown = "怪獸會員專屬"
         let app = launch(["--open", "tools"])
         openComboSettings(app)
         let picked = app.buttons["combo-scenario-conservative"]
@@ -1553,7 +1553,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertNotEqual(member.buttons["壓力測試"].value as? String, crown)
     }
     /// App Review's pictures of the plans (native-ui.yml: review-member-ai, review-member-ai-yearly and store-member,
-    /// which is also 口袋會員（年繳）'s) are a plain launch and a screenshot, with no scrolling: the plan cards being sold
+    /// which is also 怪獸會員（年繳）'s) are a plain launch and a screenshot, with no scrolling: the plan cards being sold
     /// must be on screen there, above the main button's block (PRODUCTION_CHECKLIST.md §I steps 5 and 5a).
     func testStorePicturesShowThePlanCards() {
         let launches: [(arguments: [String], cards: [String])] = [

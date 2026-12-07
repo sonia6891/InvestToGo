@@ -100,8 +100,8 @@ jobs:
           blank() {
             build/venv/bin/python -c 'import sys; from PIL import Image, ImageStat; im = Image.open(sys.argv[1]).convert("L"); w, h = im.size; sys.exit(0 if ImageStat.Stat(im.crop((0, h // 8, w, h))).stddev[0] < 3 else 1)' "$1"
           }
-          # screen id → launch arguments after --open (開機 引導1 大廳 找ETF 詳情 圖鑑卡 口袋 配息 工具 換膚 成就 月報
-          # 到價提醒). The last two are 口袋會員 pages, opened as a member: their cards are `Card`/`Palette` rather than
+          # screen id → launch arguments after --open (開機 引導1 大廳 找ETF 詳情 圖鑑卡 怪獸 配息 工具 換膚 成就 月報
+          # 到價提醒). The last two are 怪獸會員 pages, opened as a member: their cards are `Card`/`Palette` rather than
           # `SkinCard`, and these shots are where that is judged in every skin.
           SCREENS="splash onboarding lobby find detail dex pocket dividends tools skins achievements report priceAlerts"
           # Rows in the global-constraints order, as the skinKit loop.
@@ -230,7 +230,7 @@ jobs:
         run: |
           set -euo pipefail
           xcrun simctl install "$DEVICE" build/DerivedData/Build/Products/Debug-iphonesimulator/ETFToGo.app
-          # The 口袋會員 pictures are checked by the step after the upload. One that is still the launch screen (a
+          # The 怪獸會員 pictures are checked by the step after the upload. One that is still the launch screen (a
           # flat frame) or was not written is taken again here, twice at most.
           settle() {
             for RETRY in 1 2; do
@@ -276,7 +276,7 @@ jobs:
             sleep 5
             xcrun simctl io "$DEVICE" screenshot "build/screens/screen-$SCREEN-reduce-motion.png"
           done
-          # 口袋會員 pages as a member (--demo-member), each as `--open` shows it. --demo-pocket: 月報 and 持股透視 have
+          # 怪獸會員 pages as a member (--demo-member), each as `--open` shows it. --demo-pocket: 月報 and 持股透視 have
           # holdings and dividends to show; --demo-active: 主動式追蹤 has a fund with two days of holdings.
           for SCREEN in goalPlanner backtest priceAlerts activeTracking report exposure; do
             SEED=""
@@ -355,10 +355,10 @@ jobs:
             xcrun simctl io "$DEVICE" screenshot "build/screens/screen-lock-$SKIN.png" || true
           done
           xcrun simctl terminate "$DEVICE" tw.sonia.etftogo.uireview || true
-      # 口袋會員前 7 天全開 (2026-11-22 design): the lobby's line on day 2 (`--member-open 2`) and the summary after day 7
+      # 怪獸會員前 7 天全開 (2026-11-22 design): the lobby's line on day 2 (`--member-open 2`) and the summary after day 7
       # (`--member-open 8`) in every 外觀主題, and day 1's and day 5's notes. Their own step, so the screens above are
       # untouched.
-      - name: Capture 口袋會員全開 in every skin
+      - name: Capture 怪獸會員全開 in every skin
         timeout-minutes: 5
         continue-on-error: true
         env:
@@ -425,7 +425,7 @@ jobs:
           name: ETFToGo-screens
           path: build/screens/
           retention-days: 14
-      # The check that the 口袋會員 pictures were captured comes after the tests (below, beside the App Store pictures'
+      # The check that the 怪獸會員 pictures were captured comes after the tests (below, beside the App Store pictures'
       # check): a lost screenshot must fail the job, but not before the tests have run and left their results.
       - name: Verify calculations, persistence, search and editing
         env:
@@ -475,7 +475,7 @@ jobs:
           # App Review's pictures of 會員＋AI (PRODUCTION_CHECKLIST.md §I steps 5 and 5a): the 會員 page with that plan
           # chosen, at its Taiwan price (`--demo-ai-plan`), by the month (`--demo-monthly`: NT$390) and by the year
           # (NT$2,990; the page opens on 年繳). Not store pages, so not named store-*: `screens.py collect` and the App
-          # Store pages leave them out; the asc-subscription job uploads them. 口袋會員（年繳）'s is store-member.png.
+          # Store pages leave them out; the asc-subscription job uploads them. 怪獸會員（年繳）'s is store-member.png.
           # Under --demo-store the 會員 page opens with 月繳／年繳 and the plan cards at the top (MemberPage.showsPlansFirst),
           # so these pictures show the plan being sold above the main button (UI test testStorePicturesShowThePlanCards).
           for REVIEW in "review-member-ai --demo-monthly" "review-member-ai-yearly"; do
@@ -516,7 +516,7 @@ jobs:
           retention-days: 14
       - name: Check the member screens were captured
         # The capture step near the top may fail without failing the job (continue-on-error), and a failed launch there
-        # drops every later picture. These eight are the evidence for the 口袋會員 pages: one that is missing, or a flat
+        # drops every later picture. These eight are the evidence for the 怪獸會員 pages: one that is missing, or a flat
         # single-colour frame, fails the job here. After the tests, the Release compile and the App Store pictures, so
         # a lost screenshot never costs the run its test results; a job that gets this far green still ends red here.
         run: |
@@ -564,8 +564,8 @@ jobs:
             ETFToGo.xcodeproj/
             App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
   # 會員＋AI in App Store Connect (PRODUCTION_CHECKLIST.md §I step 5), only when the run is started with asc_subscription
-  # ticked: Scripts/asc_app.py subscription adds what is missing beside 口袋會員, then `yearly` the two 年繳 plans (5a). Nothing is deleted or submitted for
-  # review; in the subscriptions already there only the group level changes, to put 會員＋AI above 口袋會員. Same API
+  # ticked: Scripts/asc_app.py subscription adds what is missing beside 怪獸會員, then `yearly` the two 年繳 plans (5a). Nothing is deleted or submitted for
+  # review; in the subscriptions already there only the group level changes, to put 會員＋AI above 怪獸會員. Same API
   # key as the TestFlight workflow (Admin role). Only after `core` passed, so a broken asc_app.py never writes.
   # The review screenshot is review-member-ai.png from the simulator job's store screens (the 會員 page with 會員＋AI
   # chosen at NT$390, `--demo-ai-plan --demo-monthly`; review-member-ai-yearly.png and store-member.png for 年繳), uploaded only if it is there, not blank and an App Store size: once attached a
@@ -633,7 +633,7 @@ jobs:
           fi
           "$PY" Scripts/asc_app.py subscription "${ARGS[@]}"
       - name: Create the 年繳 plans in App Store Connect
-        # 會員＋AI（年繳） and 口袋會員（年繳） (PRODUCTION_CHECKLIST.md §I step 5a), after 會員＋AI by the month: even when
+        # 會員＋AI（年繳） and 怪獸會員（年繳） (PRODUCTION_CHECKLIST.md §I step 5a), after 會員＋AI by the month: even when
         # that step ended red with only work left for the owner, as long as 會員＋AI exists (asc_app.py yearly checks).
         if: ${{ !cancelled() }}
         run: |
