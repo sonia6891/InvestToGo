@@ -597,6 +597,9 @@ struct SettingsView: View {
     @ObservedObject private var account = AccountStore.shared
     @ObservedObject private var sync = CloudSync.shared
     @State private var feeRates: [String: FeeRate] = [:]
+    /// The broker app the lobby's 「打開我的券商」 opens, and its picker (a long press on the button changes it too).
+    @AppStorage(BrokerApps.chosenKey) private var brokerKey = ""
+    @State private var pickingBroker = false
     var body: some View {
         Page {
             // 外觀主題 replaces the 淺色／深色 picker, which nothing read: the skin decides light or dark (APPEARANCE-PICKER).
@@ -608,6 +611,7 @@ struct SettingsView: View {
                 SkinFormRow("音效") { Toggle("音效", isOn: $skins.soundOn).toggleStyle(SkinToggleStyle(showsLabel: false)).accessibilityIdentifier("settings-sound") }
             }
             feeSection
+            brokerSection
             SkinSection { accountLink }
                 .accessibilityIdentifier("settings-account")
             SkinSection {
@@ -623,6 +627,22 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("設定").navigationBarTitleDisplayMode(.inline)
+        // Here a pick is only remembered, not opened: the lobby's button opens it (see App/Lobby/BrokerLink.swift).
+        .sheet(isPresented: $pickingBroker) { BrokerPickerSheet { _ in } }
+    }
+    /// 我的券商 App: which broker 「打開我的券商」 opens, and a way to change or forget it.
+    private var brokerSection: some View {
+        let broker = BrokerApps.broker(brokerKey)
+        return SkinSection(footer: BrokerApps.settingsNote) {
+            Button { pickingBroker = true } label: {
+                SkinLinkLabel(icon: "arrow.up.forward.app", title: BrokerApps.settingsTitle,
+                              subtitle: broker.map { "\($0.name)・\($0.app)" } ?? "還沒選，第一次按「打開我的券商」時會問你")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(BrokerApps.settingsTitle)：\(broker?.name ?? "還沒選")")
+            .accessibilityHint(BrokerApps.changeTitle)
+            .accessibilityIdentifier("settings-broker-app")
+        }
     }
     private var accountLink: some View {
         let row = SyncRow.of(provider: account.session?.providerName, status: sync.status, pending: sync.pending, synced: sync.lastSynced != nil)

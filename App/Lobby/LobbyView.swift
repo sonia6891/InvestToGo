@@ -33,7 +33,8 @@ struct LobbyHero: Equatable {
 /// The navigation root (spec 4.2; laid out anew 2026-12-05, and again 2026-12-07 from the approved redesign mock,
 /// 「基本上都可以」): level, experience, coins and the streak on plates along the top; the mascot on its pedestal
 /// (`LobbyStage`), with a bubble over its head while this month's DCA is not on record and two small objects on each
-/// side (`LobbyShortcut`); one big 「記一筆本月定投」 under the stage, with what it earns; this month's quests as a compact
+/// side (`LobbyShortcut`); one big 「記一筆本月定投」 under the stage, with what it earns, and a smaller 「打開我的券商」 under
+/// that (`OpenBrokerButton`, which only opens the person's own broker app); this month's quests as a compact
 /// card of chips; the 每日 card (with 對戰); 外觀主題 and 設定 at the foot; and the four feature objects in a row pinned to
 /// the bottom. The skin's decoration lives only in the stage's zone. On a short screen (iPhone SE) the page scrolls
 /// under the pinned row, as before.
@@ -72,6 +73,9 @@ struct LobbyView: View {
     @ObservedObject private var seen = AchievementSeen.shared
     /// The level or coin plate's explanation is open (LOBBY-PLATES).
     @State private var info: LobbyInfo?
+    /// 「你用哪一家券商？」 is up (`OpenBrokerButton`): the lobby waits for it as it does for a plate's explanation.
+    @State private var pickingBroker = false
+    @Environment(\.openURL) private var openURL
     @Environment(\.celebrateIfDue) private var celebrateIfDue
     @Environment(\.returningFrom) private var returningFrom
     /// The replay of what was earned since the lobby was last seen (spec 5.3).
@@ -102,10 +106,10 @@ struct LobbyView: View {
 
     /// Something covers the lobby, so its motion pauses (motion spec §6「被蓋住（全螢幕畫面、表單）時暫停」,
     /// AMBIENT-COVERED): LEVEL×UP or 解鎖成就, the app lock or its privacy cover, 記一筆 (until it has gone), a
-    /// 口袋會員全開 note, or a plate's explanation.
+    /// 口袋會員全開 note, a plate's explanation, or 「你用哪一家券商？」.
     private var hidden: Bool {
         LobbyCover.hides(covered: covered, locked: appLock.locked || appLock.covered, sheet: quickDCA || sheetUp,
-                         note: router.memberNoteShowing, info: info != nil)
+                         note: router.memberNoteShowing, info: info != nil || pickingBroker)
     }
 
     var body: some View {
@@ -221,6 +225,11 @@ struct LobbyView: View {
             }
             .presentationDetents(Self.detents(item))
         }
+        // 「打開我的券商」 with no broker remembered yet: the one picked is remembered and opened (only opened: see
+        // BrokerLink.swift). 記一筆 and the replay wait for it like any sheet.
+        .sheet(isPresented: $pickingBroker, onDismiss: { arrive(lead: 0.15); presentQuickDCAAfterCover() }) {
+            BrokerPickerSheet { broker in if let url = broker?.url { openURL(url) } }
+        }
         // Asked for but never on screen: let go, so 記一筆 (and the prompts that wait for it) are not stuck for the launch.
         .task(id: quickDCA) {
             guard quickDCA else { return }
@@ -241,7 +250,7 @@ struct LobbyView: View {
 
     /// The lobby can take 記一筆 now (`QuickDCARoute.lobbyFree`).
     private var lobbyFree: Bool {
-        QuickDCARoute.lobbyFree(onScreen: onScreen, covered: covered, modalPending: modalPending, note: router.memberNoteShowing || info != nil,
+        QuickDCARoute.lobbyFree(onScreen: onScreen, covered: covered, modalPending: modalPending, note: router.memberNoteShowing || info != nil || pickingBroker,
                                 locked: appLock.locked || appLock.covered, replaying: replayer.playing, closing: sheetUp && !quickDCA)
     }
 
@@ -292,7 +301,7 @@ struct LobbyView: View {
     /// once. Nothing to replay: LEVEL×UP right away, if one is due. Reduce Motion and `--ui-testing` show the final
     /// numbers at once and go straight to LEVEL×UP.
     private func arrive(lead: Double) {
-        guard onScreen, !covered, !quickDCA, !sheetUp, !router.memberNoteShowing, info == nil, !replayer.playing, !store.recordsLocked else { return }
+        guard onScreen, !covered, !quickDCA, !sheetUp, !router.memberNoteShowing, info == nil, !pickingBroker, !replayer.playing, !store.recordsLocked else { return }
         let game = store.data.game ?? GameState(), date = Date()
         let order = Quests.forMonth(YearMonth(date), habit: game.habit ?? .dca, isNewbie: game.isNewbie).map(\.id)
         let snapshot = LobbySnapshot.of(game, records: store.data, now: date)
@@ -686,6 +695,10 @@ struct LobbyView: View {
             Text(call.noteShown(locked: locked)).skinFont(.body(12)).skinForeground(\.sub)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            // Smaller, in the skin's secondary button (使用者 2026-12-07): open the broker, buy, come back, 記一筆. It
+            // only opens the person's own broker app, never an order, and no 「推薦」 wording may join it here.
+            OpenBrokerButton(picking: $pickingBroker)
+                .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 2)

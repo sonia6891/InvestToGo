@@ -219,6 +219,28 @@ final class ETFToGoUITests: XCTestCase {
         }
     }
 
+    /// 「打開我的券商」 (使用者 2026-12-07): with no broker remembered it asks 「你用哪一家券商？」 first; 「其他（不記住）」 only
+    /// closes, so the next tap asks again. Picking a broker would leave the app for the App Store, so no test taps one.
+    func testOpenBrokerAsksWhichBrokerFirst() {
+        let app = launch(["--demo-streak", "3", "--quiet-toasts"])
+        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "The lobby is up")
+        let open = app.buttons["lobby-open-broker"]
+        for _ in 0..<2 {
+            _ = open.waitForExistence(timeout: 5)
+            for _ in 0..<4 where !(open.exists && open.isHittable) { app.swipeUp() }
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: open)
+            XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "打開我的券商 can be tapped")
+            open.tap()
+            let other = app.buttons["broker-pick-other"]
+            XCTAssertTrue(app.buttons["broker-pick-pocket"].waitForExistence(timeout: 5), "The picker lists the brokers")
+            XCTAssertTrue(app.buttons["broker-pick-cathay"].exists)
+            capture(app, "broker-picker")
+            for _ in 0..<6 where !(other.exists && other.isHittable) { app.swipeUp() }
+            other.tap()
+            XCTAssertTrue(other.waitForNonExistence(timeout: 5), "其他（不記住） closes the picker")
+        }
+    }
+
     /// The 連續定投 widget's tiles in the app (the unsigned build may have no App Group container): running, broken and newbie.
     func testWidgetPreviewStates() {
         let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--reset", "--skip-onboarding", "--open", "widgetPreview"]; app.launch()
