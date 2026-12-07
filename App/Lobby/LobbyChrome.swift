@@ -147,3 +147,194 @@ struct LobbyBadge: View {
 
     static let size: CGFloat = 17
 }
+
+/// The coin on the coin plate and in the coin sheet (使用者 2026-12-07, the lobby redesign: it borrowed 配息's picture):
+/// a disc in the skin's main colour with a darker rim and a small star stamped in the middle, in the skin's own
+/// outline: a ringed disc (black-gold), a stepped disc with an ink edge (pixel), a disc with a sewn seam (stitch,
+/// harvest), a hand-drawn circle (sketch). Give it a square frame; decorative, so VoiceOver skips it.
+struct LobbyCoin: View {
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        GeometryReader { g in
+            let side = min(g.size.width, g.size.height)
+            ZStack {
+                face(side)
+                LobbySparkle().fill(skin.onFill(skin.colors.accent).opacity(0.55))
+                    .frame(width: side * 0.44, height: side * 0.44)
+            }
+            .frame(width: side, height: side)
+            .position(x: g.size.width / 2, y: g.size.height / 2)
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func face(_ side: CGFloat) -> some View {
+        let accent = skin.color(\.accent)
+        switch skin.style.button {
+        case .hex:
+            ZStack {
+                Circle().fill(accent)
+                Circle().strokeBorder(Color.black.opacity(0.3), lineWidth: max(1, side * 0.09))
+                Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1).padding(side * 0.18)
+            }
+        case .pixelBlock:
+            ZStack {
+                SteppedFrameShape(step: side * 0.25).fill(accent)
+                SteppedFrameShape(step: side * 0.25).stroke(skin.color(\.ink), lineWidth: max(1, side * 0.08))
+            }
+        case .paperStitch:
+            ZStack {
+                Circle().fill(accent).paperShadow(opacity: 0.2, x: 1, y: 1)
+                StitchSeam(color: skin.color(\.card), cornerRadius: 0, inset: side * 0.14, lineWidth: 1, circle: true)
+            }
+        case .sketchBox:
+            ZStack {
+                SketchCircleShape(seed: 41).fill(accent)
+                SketchCircleShape(seed: 41).stroke(skin.color(\.ink), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            }
+        }
+    }
+}
+
+/// What the mascot says over its head (使用者 2026-12-07, the lobby redesign): a speech bubble whose tail points down at
+/// the head. Light on a dark page (the skin's ink, the words in its page colour), the card colour on a light one; a
+/// rounded bubble (black-gold), a block with a hard shadow (pixel), sewn paper (stitch, harvest), a hand-drawn box with
+/// an ink outline (sketch).
+struct LobbyBubble: View {
+    @Environment(\.skin) private var skin
+    let text: String
+
+    /// How far below the top of the stage's zone the bubble starts.
+    static let top: CGFloat = 2
+    /// The bubble with its tail at the largest text size it grows to: it ends above the side columns
+    /// (`LobbyShortcut.top`) and well inside the stage's zone.
+    static let height: CGFloat = 36
+    static let tail = CGSize(width: 14, height: 7)
+
+    var body: some View {
+        let fill = skin.lightText ? skin.color(\.ink) : skin.color(\.card)
+        let edge: Color? = skin.style.button == .sketchBox ? skin.color(\.ink) : nil
+        VStack(spacing: -1.5) {
+            Text(text).skinFont(.title(13))
+                .foregroundStyle(skin.lightText ? skin.color(\.page) : skin.color(\.ink))
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background { backing(fill) }
+            // Drawn after the bubble, so its fill covers the bubble's edge where they join.
+            ZStack {
+                BubbleTail().fill(fill)
+                if let edge { BubbleTail(open: true).stroke(edge, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)) }
+            }
+            .frame(width: Self.tail.width, height: Self.tail.height)
+        }
+        .fixedSize()
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+
+    @ViewBuilder private func backing(_ fill: Color) -> some View {
+        switch skin.style.button {
+        case .hex:
+            RoundedRectangle(cornerRadius: 12).fill(fill)
+        case .pixelBlock:
+            Rectangle().fill(fill).hardShadow(skin.extra(2, or: \.line), offset: 3)
+        case .paperStitch:
+            ZStack {
+                RoundedRectangle(cornerRadius: 10).fill(fill).paperShadow()
+                StitchSeam(color: skin.color(\.accent), cornerRadius: 10, inset: 3, lineWidth: 1.2)
+            }
+        case .sketchBox:
+            ZStack {
+                SketchBoxShape(seed: 77, wobble: 1.4, overshoot: false).fill(fill)
+                SketchBoxShape(seed: 77, wobble: 1.4)
+                    .stroke(skin.color(\.ink), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+}
+
+/// A speech bubble's tail: a small triangle pointing down. `open` leaves out the top edge, for the outline.
+struct BubbleTail: Shape {
+    var open = false
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        if !open { path.closeSubpath() }
+        return path
+    }
+}
+
+/// The lobby's big 記一筆 button (使用者 2026-12-07, the lobby redesign), the full width it is offered. Black-gold draws
+/// it as a long gold hexagon with deep-cut ends (its usual primary is cream); the other skins' primary button is
+/// already in their main colour, so it is theirs. `primary` false is the calm done state: the skin's secondary button.
+struct LobbyCallStyle: ButtonStyle {
+    var primary = true
+    @Environment(\.skin) private var skin
+    @Environment(\.motionReduced) private var reduceMotion
+
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        if primary, skin.style.button == .hex {
+            configuration.label
+                .skinFont(.title(17)).tracking(2)
+                .foregroundStyle(skin.onFill(skin.colors.accent))
+                .lineLimit(2).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 34).padding(.vertical, 15)
+                .background(HexagonShape(cut: 0.5).fill(skin.color(\.accent)))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .scaleEffect(pressed && !reduceMotion ? 0.96 : 1)
+                .opacity(pressed && reduceMotion ? 0.7 : 1)
+                .animation(.easeOut(duration: 0.1), value: pressed)
+        } else {
+            SkinButtonChrome(primary: primary, pressed: pressed, seed: SkinSeed.of("記一筆本月定投"), stretch: true) {
+                configuration.label
+            }
+        }
+    }
+}
+
+/// One of 本月任務's chips (使用者 2026-12-07, the lobby redesign): a done quest is filled in the skin's main colour
+/// with a ✓, one still to do is an outline in the dim colour. In the skin's chip shapes (`SkinChip`): a hexagon
+/// (black-gold, the done one outlined in gold on a faint gold fill), a block (pixel), sewn paper (stitch, harvest), a
+/// hand-drawn box (sketch).
+struct QuestChipFace: View {
+    @Environment(\.skin) private var skin
+    let title: String
+    let done: Bool
+
+    var body: some View {
+        let accent = skin.color(\.accent), filled = skin.onFill(skin.colors.accent)
+        let label = Text(done ? "✓ \(title)" : title).skinFont(.title(12)).lineLimit(1)
+        switch skin.style.button {
+        case .hex:
+            label.foregroundStyle(done ? accent : skin.color(\.ink))
+                .padding(.horizontal, 13).padding(.vertical, 6)
+                .background(HexagonShape().fill(done ? accent.opacity(0.16) : skin.color(\.page)))
+                .overlay(HexagonShape().strokeBorder(done ? accent : skin.color(\.dim), lineWidth: 1.5))
+        case .pixelBlock:
+            label.foregroundStyle(done ? filled : skin.color(\.sub))
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Rectangle().fill(done ? accent : Color.clear).hardShadow(done ? skin.extra(2, or: \.line) : .clear, offset: 3))
+                .overlay(Rectangle().strokeBorder(done ? Color.clear : skin.color(\.dim), lineWidth: 2))
+        case .paperStitch:
+            label.foregroundStyle(done ? filled : skin.color(\.sub))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 8).fill(done ? accent : skin.color(\.card)).paperShadow())
+                .overlay(StitchSeam(color: done ? skin.color(\.card) : skin.color(\.dim), cornerRadius: 8, inset: 3, lineWidth: 1.2))
+        case .sketchBox:
+            let seed = SkinSeed.of(title)
+            label.foregroundStyle(done ? skin.color(\.ink) : skin.color(\.sub))
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(SketchBoxShape(seed: seed, wobble: 1.4, overshoot: false).fill(done ? accent : Color.clear))
+                .overlay(SketchBoxShape(seed: seed, wobble: 1.4)
+                    .stroke(done ? skin.color(\.ink) : skin.color(\.dim), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)))
+        }
+    }
+}

@@ -7,13 +7,17 @@ import SwiftUI
 /// floor. The mascot is moved so its feet, not its picture, stand in the middle of the pedestal's top, across and in
 /// depth (its tail is on the left). The mascot is the 3D one (`Mascot3D`, 使用者 2026-12-07) when its clips are in the
 /// bundle, and the flat picture (`MascotMotion`) otherwise.
-/// Decorative; the streak is read from the top bar. A decoration bought in 金幣商店 sits behind the pedestal and the
-/// mascot (`LobbyDecoration`), so it never covers them.
+/// Decorative, but for the bubble's line, which VoiceOver reads; the streak is read from the top bar. A decoration
+/// bought in 金幣商店 sits behind the pedestal and the mascot (`LobbyDecoration`), so it never covers them.
 struct LobbyStage: View {
     /// The mascot breathes and hops only while the lobby is idle and in front.
     var ambient = false
     /// The lobby decoration worn from 金幣商店; nil for the bare stage.
     var decoration: LobbyDecorLook? = nil
+    /// What the mascot says in a bubble over its head (使用者 2026-12-07, the lobby redesign: 「這個月還沒定投喔！」 while
+    /// this month's DCA is not on record); nil for none. At the top of the zone, in front of the decoration and behind
+    /// the mascot, so at the top of a hop its horns pass in front of the bubble, never under it.
+    var line: String? = nil
     @Environment(\.skin) private var skin
     @Environment(\.motionReduced) private var reduceMotion
 
@@ -68,6 +72,8 @@ struct LobbyStage: View {
 
     var body: some View {
         let motion = SkinMotion.of(skin)
+        // What VoiceOver hears of the stage: the mascot's line, if it has one.
+        let spoken: String = line.map { "存股獸：" + $0 } ?? ""
         // Alive while the lobby is idle: the rays turn slowly and the sparkles twinkle. Still otherwise.
         return TimelineView(.animation(minimumInterval: motion.frameInterval, paused: !ambient)) { timeline in
             // A pause freezes the stage where it is; with Reduce Motion or under UI tests it rests and never moves.
@@ -86,6 +92,12 @@ struct LobbyStage: View {
                     .mask(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 40, endRadius: Self.height / 2))
                 // Behind everything that stands on the stage; it moves with the stage's own clock and rests with it.
                 if let decoration { LobbyDecoration(look: decoration, time: time, still: still) }
+                if let line {
+                    LobbyBubble(text: line)
+                        .padding(.top, LobbyBubble.top)
+                        .frame(width: 300, height: Self.height, alignment: .top)
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
+                }
                 LobbyPedestal(accent: skin.color(\.accent))
                     .frame(width: Self.pedestalWidth, height: Self.pedestalTop + Self.pedestalDepth)
                     .padding(.bottom, Self.pedestalLift)
@@ -114,12 +126,18 @@ struct LobbyStage: View {
                 }
             }
             .frame(height: Self.height)
+            // The bubble pops in over the head and out when the month is on record (a fade with Reduce Motion).
+            .animation(reduceMotion ? .easeOut(duration: 0.2) : motion.spring, value: line)
             .scaleEffect(Self.fit(width: zone.size.width), anchor: .bottom)
             .frame(width: zone.size.width, height: Self.height)
             }
             .frame(height: Self.height)
         }
-        .accessibilityHidden(true)
+        // Decorative, but for what the mascot says: VoiceOver reads the bubble's line as the stage's one element, and
+        // skips the stage when there is none (the stage's pieces themselves are never read).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityHidden(line == nil)
     }
 }
 

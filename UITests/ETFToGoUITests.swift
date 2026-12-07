@@ -175,17 +175,20 @@ final class ETFToGoUITests: XCTestCase {
         }
     }
 
-    /// LOBBY-BAR-TITLE in every skin: each round object beside the mascot, and the 設定 plate, opens its own screen on
-    /// its own; the bar names that screen (never 「找 ETF」 or 「工具」), and 大廳 comes straight back.
+    /// LOBBY-BAR-TITLE in every skin: each round object beside the mascot, 對戰 on the 每日 card and the 設定 plate at the
+    /// foot (使用者 2026-12-07 lobby redesign) open their own screen on their own; the bar names that screen (never
+    /// 「找 ETF」 or 「工具」), and 大廳 comes straight back. Top to bottom, so the page only ever scrolls further down.
     func testLobbyObjectsNameTheirScreensInEverySkin() {
-        let objects: [(String, String)] = [("lobby-side-dex", "圖鑑"), ("lobby-side-battle", "對戰"), ("lobby-side-reminders", "提醒中心"),
-                       ("lobby-side-notices", "通知中心"), ("lobby-side-report", "口袋月報"), ("lobby-side-member", "會員"),
-                       ("lobby-settings", "設定")]
+        let objects: [(String, String)] = [("lobby-side-dex", "圖鑑"), ("lobby-side-notices", "通知中心"), ("lobby-side-member", "會員"),
+                       ("lobby-battle", "對戰"), ("lobby-settings", "設定")]
         for id in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
             let app = launch(["--demo-streak", "3", "--quiet-toasts", "--skin", id])
             XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "\(id): the lobby is up")
             for (entry, title) in objects {
                 let button = app.buttons[entry]
+                // 對戰 and 設定 sit further down the page, under the quests.
+                _ = button.waitForExistence(timeout: 10)
+                for _ in 0..<4 where !(button.exists && button.isHittable) { app.swipeUp() }
                 let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)
                 XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "\(id): \(entry) can be tapped")
                 button.tap()
@@ -300,8 +303,9 @@ final class ETFToGoUITests: XCTestCase {
 
     func testNewbieLobby() {
         let app = launch([])
-        XCTAssertTrue(app.staticTexts["今天開始"].waitForExistence(timeout: 10), "A newbie starts today")
-        XCTAssertTrue(app.staticTexts["設定第一筆定投"].exists, "The newbie quest is listed")
+        // The streak plate reads 「今天開始」 (使用者 2026-12-07 lobby redesign); its VoiceOver label says it in full.
+        XCTAssertTrue(app.descendants(matching: .any)["第 1 個月，今天開始"].waitForExistence(timeout: 10), "A newbie starts today")
+        XCTAssertTrue(app.descendants(matching: .any)["lobby-quest-firstPlanSet"].exists, "The newbie quest is listed")
         XCTAssertFalse(app.descendants(matching: .any)["連續定投 0 個月"].exists, "Never a bare 0")
         sleep(1); capture(app, "lobby-newbie")
     }
