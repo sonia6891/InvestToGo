@@ -193,9 +193,10 @@ final class MemberPageTests: XCTestCase {
                        "No card, and a plan is needed afterwards")
     }
 
-    // MARK: 會員多了什麼
+    // MARK: 怪獸會員幫你做什麼
 
     @MainActor func testPerks() {
+        XCTAssertEqual(MemberPage.perksTitle, "怪獸會員幫你做什麼", "No free version to compare with: not 會員多了什麼")
         let perks = MemberPage.perks(themes: 5)
         XCTAssertEqual(perks.map(\.title), ["看懂", "規劃", "回顧", "提醒", "外觀"])
         XCTAssertEqual(Set(perks.map(\.id)).count, perks.count)
@@ -220,8 +221,20 @@ final class MemberPageTests: XCTestCase {
         }
         XCTAssertTrue(MemberPage.compareRows.allSatisfy { !$0.pocket || $0.ai }, "會員＋AI has everything 怪獸會員 has")
         let basics = MemberPage.compareRows.first
-        XCTAssertEqual(basics?.title, "記帳・配息・圖鑑・對戰")
+        XCTAssertEqual(basics?.title, "基本功能", "Named as what both plans have, not a bare list that reads like a free tier")
+        XCTAssertEqual(basics?.detail, "記帳・配息・圖鑑・對戰")
         XCTAssertEqual(basics.map { $0.pocket && $0.ai }, true, "both plans have what every user used to have")
+        XCTAssertEqual(MemberPage.compareRows.count, 8, "As short as the approved mock's table")
+    }
+
+    /// 主動式追蹤, 多情境試算, 價值分析 and 成分股反查 share one row, named under it.
+    func testTheResearchToolsShareARow() throws {
+        let research = try XCTUnwrap(MemberPage.compareRows.first { $0.title == "更多研究工具" })
+        XCTAssertEqual(research.features, [.activeTracking, .scenarios, .valueAnalysis, .reverseLookup])
+        XCTAssertEqual(research.detail, "主動式追蹤・多情境試算・價值分析・成分股反查")
+        XCTAssertEqual(MemberPage.speech(research, showsAI: false),
+                       "更多研究工具，主動式追蹤・多情境試算・價值分析・成分股反查：怪獸會員有")
+        XCTAssertTrue(MemberPage.compareRows.filter { $0.detail != nil }.allSatisfy { !$0.detail!.isEmpty })
     }
 
     /// Without 會員＋AI on the page (not on sale here), nothing on the table names it or what only it has.

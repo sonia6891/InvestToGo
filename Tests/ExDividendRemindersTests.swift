@@ -148,6 +148,7 @@ final class ExDividendRemindersTests: XCTestCase {
         XCTAssertEqual(DividendReminders.paymentLimit(exOn: false), DividendReminders.limit)
         XCTAssertEqual(DividendReminders.paymentLimit(exOn: true) + ExDividendReminders.limit, DividendReminders.limit)
         XCTAssertGreaterThan(DividendReminders.paymentLimit(exOn: true), 0)
-        XCTAssertLessThanOrEqual(DividendReminders.limit + 24, 64, "With the debit-day reminders' 24, under iOS's 64")
+        XCTAssertLessThanOrEqual(DividendReminders.limit + 24 + 1, 64,
+                                 "With the debit-day reminders' 24 and 年繳續訂提醒, under iOS's 64")
     }
 }

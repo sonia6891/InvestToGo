@@ -146,7 +146,11 @@ enum MemberPage {
     /// The banner's second line: when the 3 days end, that no card is bound, and that a plan is needed afterwards.
     static func openEnds(_ end: String) -> String { "到 \(end) 結束；不用綁卡，到期後要訂閱才能繼續使用。" }
 
-    // MARK: 會員多了什麼
+    // MARK: 怪獸會員幫你做什麼
+
+    /// The perks' heading. The approved mock's 「會員多了什麼」 compared with a free version, which is gone since the 3
+    /// days end in the paywall (2026-12-08), so it says what the plan does instead.
+    static let perksTitle = "怪獸會員幫你做什麼"
 
     struct Perk: Identifiable, Equatable {
         let id: String
@@ -177,19 +181,23 @@ enum MemberPage {
         let ai: Bool
         /// The 怪獸會員 features the row stands for (`MemberLock`), so the table says what is really locked.
         let features: [MemberFeature]
+        /// A smaller second line naming what the row holds, for a row whose title is a group (基本功能, 更多研究工具).
+        var detail: String? = nil
     }
 
     /// Every 怪獸會員 feature is in exactly one row (Tests/MemberPageTests.swift checks it against `MemberFeature`).
-    /// The mock's 持股重疊 is the app's 成分重疊; 主動式追蹤, 多情境試算, 價值分析 and 成分股反查 are locked too, so
-    /// they have rows of their own.
+    /// The mock's 持股重疊 is the app's 成分重疊. The first row is 基本功能, which both plans have (with no free version a
+    /// row of bare 記帳・配息 read like one); 主動式追蹤, 多情境試算, 價值分析 and 成分股反查 are locked too and share
+    /// one row, 更多研究工具, so the table stays as short as the approved mock's (design/redesign/4-member.png).
     static let compareRows: [CompareRow] = [
-        CompareRow(title: "記帳・配息・圖鑑・對戰", pocket: true, ai: true, features: []),
+        CompareRow(title: "基本功能", pocket: true, ai: true, features: [], detail: "記帳・配息・圖鑑・對戰"),
         CompareRow(title: "回測・目標反推", pocket: true, ai: true, features: [.backtest, .goalPlanner]),
         CompareRow(title: "月報年報", pocket: true, ai: true, features: [.report]),
         CompareRow(title: "到價提醒", pocket: true, ai: true, features: [.priceAlerts]),
         CompareRow(title: "成分重疊・產業分布", pocket: true, ai: true, features: [.overlap, .industry]),
-        CompareRow(title: "主動式追蹤・多情境試算", pocket: true, ai: true, features: [.activeTracking, .scenarios]),
-        CompareRow(title: "價值分析・成分股反查", pocket: true, ai: true, features: [.valueAnalysis, .reverseLookup]),
+        CompareRow(title: "更多研究工具", pocket: true, ai: true,
+                   features: [.activeTracking, .scenarios, .valueAnalysis, .reverseLookup],
+                   detail: "主動式追蹤・多情境試算・價值分析・成分股反查"),
         CompareRow(title: "全部外觀主題", pocket: true, ai: true, features: []),
         CompareRow(title: "AI 問怪獸・白話解讀・語音記帳", pocket: false, ai: true, features: []),
     ]
@@ -204,12 +212,14 @@ enum MemberPage {
     /// Two paid plans are compared; with 怪獸會員 alone the table says what it has.
     static func compareTitle(showsAI: Bool) -> String { showsAI ? "兩種方案比一比" : "怪獸會員有什麼" }
 
-    /// What VoiceOver reads for a row: 「AI 問怪獸・白話解讀・語音記帳：怪獸會員沒有，會員＋AI 有」.
+    /// What VoiceOver reads for a row: 「AI 問怪獸・白話解讀・語音記帳：怪獸會員沒有，會員＋AI 有」, and a group's
+    /// contents after its title: 「基本功能，記帳・配息・圖鑑・對戰：…」.
     static func speech(_ row: CompareRow, showsAI: Bool) -> String {
         func say(_ has: Bool) -> String { has ? "有" : "沒有" }
         var parts = ["怪獸會員\(say(row.pocket))"]
         if showsAI { parts.append("會員＋AI \(say(row.ai))") }
-        return "\(row.title)：" + parts.joined(separator: "，")
+        let name = row.detail.map { "\(row.title)，\($0)" } ?? row.title
+        return "\(name)：" + parts.joined(separator: "，")
     }
 
     // MARK: Colours

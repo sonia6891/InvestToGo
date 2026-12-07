@@ -222,19 +222,32 @@ enum PlanPrice {
         }
     }
 
-    /// What the held subscriptions renew into, from the group's status (any of its products gives the whole group's).
-    /// Left as it was when the App Store cannot be asked.
+    /// What the held subscriptions renew into, from the group's status (any of its products gives the whole group's),
+    /// and the 年繳續訂提醒 that follows from it (`YearlyRenewalReminder`: a plan in good standing that renews into a
+    /// yearly one, at the end of its current period). Left as it was when the App Store cannot be asked.
     private func readRenewals() async {
         guard let info = products.values.first(where: { $0.subscription != nil })?.subscription else { return }
-        guard let statuses = try? await info.status else { return }
+        renewalReads += 1
+        let read = renewalReads
+        // A newer read started while this one waited for the App Store: its answer is the one that counts.
+        guard let statuses = try? await info.status, read == renewalReads else { return }
         var next: Set<String> = []
+        var renewals: [YearlyRenewalReminder.Renewal] = []
         for status in statuses {
             guard case .verified(let renewal) = status.renewalInfo, renewal.willAutoRenew,
                   let id = renewal.autoRenewPreference, MembershipProducts.all.contains(id) else { continue }
             next.insert(id)
+            if status.state == .subscribed, case .verified(let transaction) = status.transaction,
+               transaction.revocationDate == nil, let end = transaction.expirationDate {
+                renewals.append(YearlyRenewalReminder.Renewal(product: id, date: end))
+            }
         }
         renewsTo = next
+        await YearlyRenewalReminder.sync(YearlyRenewalReminder.pick(renewals)) { [weak self] in self?.renewalReads == read }
     }
+
+    /// Counts `readRenewals` runs, so one overtaken by a newer run drops its answer.
+    private var renewalReads = 0
 
     func refreshMembership() async {
         var held: Set<String> = []
@@ -321,9 +334,9 @@ enum PlanPrice {
 }
 
 /// 會員 (spec 5.10, redesigned 使用者 2026-12-07: design/redesign/4-member.png, priced by
-/// docs/2026-12-07-membership-pricing.md): the mascot and 怪獸會員, 前 3 天全開 while it runs, 會員多了什麼,
+/// docs/2026-12-07-membership-pricing.md): the mascot and 怪獸會員, 前 3 天全開 while it runs, 怪獸會員幫你做什麼,
 /// 月繳／年繳, the plan cards, the table of what each plan has, and the main button with the renewal line, restore,
-/// terms and privacy. 外觀主題 opens from 會員多了什麼's 外觀 row, since membership is what unlocks the skins; members
+/// terms and privacy. 外觀主題 opens from 怪獸會員幫你做什麼's 外觀 row, since membership is what unlocks the skins; members
 /// find their tools further down. The pieces' words and sums are in `MemberPage`.
 ///
 /// `lockedOut` (`PaywallView`, after the 3 days, docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md):
@@ -561,14 +574,14 @@ struct MemberView: View {
         }
     }
 
-    // MARK: 會員多了什麼
+    // MARK: 怪獸會員幫你做什麼
 
     /// The skin's accent for a title on a card, or its ink where the accent would not read (`MemberPage.accentText`).
     private var accentText: Color { Color(rgb: MemberPage.accentText(skin.colors)) }
 
     private var perks: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionHeading(title: "會員多了什麼")
+            SectionHeading(title: MemberPage.perksTitle)
             ForEach(MemberPage.perks(themes: ThemeCount.count)) { perk in
                 // On the paywall 外觀 is only said: 外觀主題 would be a way past it.
                 if perk.id == MemberPage.skinsPerk && !lockedOut {
@@ -765,9 +778,15 @@ struct MemberView: View {
 
     private func compareRow(_ row: MemberPage.CompareRow, showsAI: Bool, index: Int) -> some View {
         HStack(spacing: 0) {
-            Text(row.title).skinFont(.body(13)).skinForeground(\.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.title).skinFont(.body(13)).skinForeground(\.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = row.detail {
+                    Text(detail).skinFont(.body(11)).skinForeground(\.sub)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             CompareMark(on: row.pocket).frame(width: Self.columnWidth)
             if showsAI { CompareMark(on: row.ai).frame(width: Self.columnWidth) }
         }

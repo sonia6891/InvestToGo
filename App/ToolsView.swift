@@ -645,8 +645,9 @@ struct GoalView: View {
 enum DividendReminders {
     static let key = "dividendReminders"
     /// The dividend reminders' share of the 64 pending notifications iOS allows, leaving room for the twelve months of
-    /// debit-day reminders. While 除息提醒 is on it takes `ExDividendReminders.limit` of these.
-    static let limit = 40
+    /// debit-day reminders (24) and the 年繳續訂提醒 (1, `YearlyRenewalReminder`). While 除息提醒 is on it takes
+    /// `ExDividendReminders.limit` of these.
+    static let limit = 39
     private static let prefix = "dividend-"
 
     /// How many payment-day reminders may be pending.

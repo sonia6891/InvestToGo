@@ -55,12 +55,13 @@ extension PortfolioStore {
 /// says to); any other notification is not shown over the open app.
 /// Tapping a reminder that asks for 記一筆 (`route` = `quickDCA`) asks the lobby to open it; a tapped 到價提醒
 /// (`route` = `priceAlerts`) opens its list (PRICE-ALERT-TAP); a tapped 除息提醒 (`route` = `dividendCalendar`) opens
-/// 配息行事曆.
+/// 配息行事曆; a tapped 年繳續訂提醒 (`route` = `member`) opens 會員, where 管理訂閱 is.
 final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationRouter()
 
     /// The prefixes of the app's own reminders; "dividend-" is `DividendReminders`' (配息入帳提醒).
-    static let ownPrefixes = [PriceAlertMonitor.notificationPrefix, DCAReminderPlan.prefix, "dividend-", ExDividendReminders.prefix]
+    static let ownPrefixes = [PriceAlertMonitor.notificationPrefix, DCAReminderPlan.prefix, "dividend-", ExDividendReminders.prefix,
+                              YearlyRenewalReminder.id]
 
     static func presentation(for identifier: String) -> UNNotificationPresentationOptions {
         ownPrefixes.contains { identifier.hasPrefix($0) } ? [.banner, .list, .sound] : []
@@ -75,6 +76,7 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
         switch userInfo["route"] as? String {
         case "priceAlerts": return .priceAlerts
         case "dividendCalendar": return .dividendCalendar
+        case "member": return .member
         default: return nil
         }
     }

@@ -10,6 +10,7 @@ final class NotificationRouterTests: XCTestCase {
         XCTAssertEqual(NotificationRouter.presentation(for: "dca-reminder-eve-2026-12"), [.banner, .list, .sound])
         XCTAssertEqual(NotificationRouter.presentation(for: "dividend-ABC"), [.banner, .list, .sound])
         XCTAssertEqual(NotificationRouter.presentation(for: ExDividendReminders.prefix + "2026-12-18"), [.banner, .list, .sound])
+        XCTAssertEqual(NotificationRouter.presentation(for: YearlyRenewalReminder.id), [.banner, .list, .sound])
         XCTAssertEqual(NotificationRouter.presentation(for: "someone-else"), [])
     }
 
@@ -35,6 +36,13 @@ final class NotificationRouterTests: XCTestCase {
         XCTAssertFalse(NotificationRouter.wantsQuickDCA(ExDividendReminders.userInfo))
         XCTAssertEqual(AppRoute.dividendCalendar.notificationFeature, .dividends)
         XCTAssertEqual(AppRoute.priceAlerts.notificationFeature, .tools)
+    }
+
+    /// A tapped 年繳續訂提醒 opens 會員, where 管理訂閱 is.
+    func testYearlyRenewalReminderOpensMember() {
+        XCTAssertEqual(NotificationRouter.route(YearlyRenewalReminder.userInfo), .member)
+        XCTAssertFalse(NotificationRouter.wantsQuickDCA(YearlyRenewalReminder.userInfo))
+        XCTAssertEqual(AppRoute.member.notificationFeature, .tools)
     }
 
     func testPriceAlertCarriesItsRoute() {

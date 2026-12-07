@@ -30,8 +30,8 @@ struct ExDividendReminderRequest: Equatable {
 enum ExDividendReminders {
     static let key = "exDividendReminders"
     static let prefix = "exdiv-"
-    /// Its share of the dividend reminders' 40 (`DividendReminders.limit`); the payment-day reminders take the rest
-    /// while this one is on, so both together stay under iOS's 64 with the DCA reminders' 24.
+    /// Its share of the dividend reminders' 39 (`DividendReminders.limit`); the payment-day reminders take the rest
+    /// while this one is on, so both together stay under iOS's 64 with the DCA reminders' 24 and 年繳續訂提醒.
     static let limit = 16
     static let hour = 9
     /// What a tapped 除息提醒 carries: `NotificationRouter.route` reads it and the root view opens 配息行事曆 under 配息,
