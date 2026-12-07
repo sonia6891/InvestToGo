@@ -6,22 +6,23 @@ import XCTest
 final class MemberPageTests: XCTestCase {
     // MARK: 月繳／年繳
 
-    /// 「省 X%」 is 1 − yearly ÷ (12 × monthly), rounded down: NT$990 against NT$120 a month saves 31.25%, NT$2,990
-    /// against NT$390 saves 36.1%.
+    /// 「省 X%」 is 1 − yearly ÷ (12 × monthly), rounded down: NT$1,290 against NT$150 a month saves 28.33%, NT$2,990
+    /// against NT$390 saves 36.1% (使用者 2026-12-07; the old 990 against 120 saved 31.25%).
     func testSavePercentIsRoundedDown() {
+        XCTAssertEqual(MemberPage.savePercent(monthly: 150, yearly: 1290), 28)
         XCTAssertEqual(MemberPage.savePercent(monthly: 120, yearly: 990), 31)
         XCTAssertEqual(MemberPage.savePercent(monthly: 390, yearly: 2990), 36)
         XCTAssertNil(MemberPage.savePercent(monthly: 100, yearly: 1199), "Under 1% rounds down to nothing")
         XCTAssertNil(MemberPage.savePercent(monthly: 100, yearly: 1200), "A year at twelve months saves nothing")
         XCTAssertNil(MemberPage.savePercent(monthly: 100, yearly: 1500), "Nor does a dearer year")
-        XCTAssertNil(MemberPage.savePercent(monthly: 0, yearly: 990))
-        XCTAssertNil(MemberPage.savePercent(monthly: 120, yearly: 0))
+        XCTAssertNil(MemberPage.savePercent(monthly: 0, yearly: 1290))
+        XCTAssertNil(MemberPage.savePercent(monthly: 150, yearly: 0))
     }
 
     func testPeriodTitles() {
-        XCTAssertEqual(MemberPage.periodTitle(.yearly, save: 31), "年繳 省 31%")
+        XCTAssertEqual(MemberPage.periodTitle(.yearly, save: 28), "年繳 省 28%")
         XCTAssertEqual(MemberPage.periodTitle(.yearly, save: nil), "年繳", "Nothing to compare: no figure")
-        XCTAssertEqual(MemberPage.periodTitle(.monthly, save: 31), "月繳")
+        XCTAssertEqual(MemberPage.periodTitle(.monthly, save: 28), "月繳")
         XCTAssertEqual(MemberPage.Period.allCases, [.monthly, .yearly])
     }
 
@@ -105,8 +106,8 @@ final class MemberPageTests: XCTestCase {
 
     /// 「一年，約每月 N 元」: a year's price over 12, to the dollar.
     func testPerMonthLine() {
-        let pocket = MemberPage.Quote(display: "NT$990", price: 990, currency: "TWD", period: "年")
-        XCTAssertEqual(MemberPage.perMonth(pocket), "一年，約每月 83 元", "82.5 rounds to 83")
+        let pocket = MemberPage.Quote(display: "NT$1,290", price: 1290, currency: "TWD", period: "年")
+        XCTAssertEqual(MemberPage.perMonth(pocket), "一年，約每月 108 元", "107.5 rounds to 108")
         let ai = MemberPage.Quote(display: "NT$2,990", price: 2990, currency: "TWD", period: "年")
         XCTAssertEqual(MemberPage.perMonth(ai), "一年，約每月 249 元")
         let dollars = MemberPage.Quote(display: "$29.99", price: Decimal(string: "29.99")!, currency: "USD", period: "年")
@@ -127,7 +128,13 @@ final class MemberPageTests: XCTestCase {
         XCTAssertTrue(quotes.values.allSatisfy { $0.currency == "TWD" })
         let save = MemberPage.savePercent(monthly: quotes[MembershipProducts.pocketMonthly]!.price,
                                           yearly: quotes[MembershipProducts.pocketYearly]!.price)
-        XCTAssertEqual(save, 31, "The pricing document's 省 31%")
+        XCTAssertEqual(save, 28, "The pricing document's 省 28% (NT$1,290 against 12 × NT$150)")
+        let saveAI = MemberPage.savePercent(monthly: quotes[MembershipProducts.aiMonthly]!.price,
+                                            yearly: quotes[MembershipProducts.aiYearly]!.price)
+        XCTAssertEqual(saveAI, 36)
+        XCTAssertEqual(quotes[MembershipProducts.pocketMonthly]?.slot, "NT$150 / 月")
+        XCTAssertEqual(quotes[MembershipProducts.pocketYearly]?.slot, "NT$1,290 / 年")
+        XCTAssertEqual(quotes[MembershipProducts.pocketYearly].flatMap(MemberPage.perMonth), "一年，約每月 108 元")
     }
 
     // MARK: The button and its fine print
@@ -162,7 +169,7 @@ final class MemberPageTests: XCTestCase {
 
     /// Price, period and auto-renewal beside the purchase (App Review 3.1.2).
     func testFinePrint() {
-        XCTAssertEqual(MemberPage.finePrint(plan: "口袋會員", price: "NT$990 / 年"), "口袋會員 NT$990 / 年。" + MemberOpenCopy.renews)
+        XCTAssertEqual(MemberPage.finePrint(plan: "口袋會員", price: "NT$1,290 / 年"), "口袋會員 NT$1,290 / 年。" + MemberOpenCopy.renews)
         XCTAssertEqual(MemberPage.finePrint(plan: "口袋會員", price: nil), MemberOpenCopy.renews, "No price yet: the renewal line alone")
     }
 

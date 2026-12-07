@@ -64,7 +64,7 @@ class FakeASC:
     Levels are plain numbers (`shifting=True`: setting one moves the others down, the other way Apple might do it).
     `plan_api=False` is an App Store Connect without plan availabilities (口袋會員 then has the deprecated kind)."""
 
-    def __init__(self, *, pocket=True, territories=("TWN", "USA", "JPN", "HKG", "SGP"), taiwan_prices=("360", "390.0", "420", "990.0", "2990.0"),
+    def __init__(self, *, pocket=True, territories=("TWN", "USA", "JPN", "HKG", "SGP"), taiwan_prices=("360", "390.0", "420", "1290.0", "2990.0"),
                  pocket_locales=("zh-Hant",), page_size=2, shifting=False, refuse_full_width=False, refuse_prices=False,
                  refuse_price_in=None, no_equalization=(), adjusted=None, no_adjusted=False, plan_api=True,
                  pocket_new=True, refuse_plan=None, plan_appears=False, v2_localizations=None, refuse_upload=False):
@@ -758,9 +758,9 @@ class SubscriptionTests(unittest.TestCase):
         self.assertLess(fake.level(asc_app.AI_PRODUCT), fake.level(asc_app.POCKET_PRODUCT))
         self.assertEqual(json.dumps({s: fake.subs[s] for s in ("P1", fake.ai())}, sort_keys=True), monthly)
         self.assertFalse(any(r in ("v1/subscriptions/P1", f"v1/subscriptions/{fake.ai()}") for _, r in fake.writes(before)))
-        # NT$2,990 and NT$990 in Taiwan, Apple's equalized prices in 口袋會員's other territories.
+        # NT$2,990 and NT$1,290 in Taiwan, Apple's equalized prices in 口袋會員's other territories.
         self.assertEqual(fake.prices_of(asc_app.AI_YEARLY_PRODUCT)["TWN"], point_id(ai, "TWN", "2990.0"))
-        self.assertEqual(fake.prices_of(asc_app.POCKET_YEARLY_PRODUCT)["TWN"], point_id(pocket, "TWN", "990.0"))
+        self.assertEqual(fake.prices_of(asc_app.POCKET_YEARLY_PRODUCT)["TWN"], point_id(pocket, "TWN", "1290.0"))
         for product in (asc_app.AI_YEARLY_PRODUCT, asc_app.POCKET_YEARLY_PRODUCT):
             self.assertEqual(set(fake.prices_of(product)), set(fake.territories))
             plan = next(v for v in fake.plans.values() if v["sub"] == fake.sid(product))
@@ -826,12 +826,14 @@ class SubscriptionTests(unittest.TestCase):
                    and r != f"v1/subscriptions/{fake.ai()}"}
         self.assertEqual(patched, {f"v1/subscriptions/{fake.sid(p)}" for p in (asc_app.AI_YEARLY_PRODUCT, asc_app.POCKET_YEARLY_PRODUCT)})
 
-    def test_yearly_without_a_990_point_fails_naming_it(self):
-        fake = self.with_monthly(taiwan_prices=("390.0", "2990.0", "960", "1000"))
+    def test_yearly_without_a_1290_point_fails_naming_it(self):
+        fake = self.with_monthly(taiwan_prices=("390.0", "2990.0", "1250", "1300"))
         out, ended = self.run_yearly(fake)
         self.assertIsNotNone(ended, out)
         self.assertNotIsInstance(ended, asc_app.Unfinished)
-        self.assertIn("NT$990", str(ended))
+        self.assertIn("NT$1,290", str(ended))
+        self.assertIn("NT$1250", str(ended))
+        self.assertIn("NT$1300", str(ended))
         self.assertIn("口袋會員（年繳）", str(ended))
         self.assertIn("POCKET_YEARLY.taiwan_price", str(ended))
         self.assertEqual(fake.prices_of(asc_app.POCKET_YEARLY_PRODUCT), {})
@@ -864,7 +866,7 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(asc_app.POCKET_YEARLY.texts("zh-Hant", {}), asc_app.POCKET_YEARLY_ZH)
         asc_app.check_texts("zh-Hant", *asc_app.POCKET_YEARLY_ZH)
         self.assertIsNone(asc_app.POCKET_YEARLY.texts("en-US", {}))
-        self.assertEqual((asc_app.AI_YEARLY.price_text, asc_app.POCKET_YEARLY.price_text), ("NT$2,990", "NT$990"))
+        self.assertEqual((asc_app.AI_YEARLY.price_text, asc_app.POCKET_YEARLY.price_text), ("NT$2,990", "NT$1,290"))
         for plan in asc_app.YEARLY:
             self.assertLessEqual(len(plan.review_note), asc_app.REVIEW_NOTE_LENGTH)
 

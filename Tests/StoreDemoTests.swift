@@ -158,10 +158,10 @@ final class StoreDemoTests: XCTestCase {
 
     /// The price slot: the App Store's price whenever it has one; without one only `--demo-store` shows a figure.
     func testPriceSlot() {
-        XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: true), "NT$120 / 月")
-        XCTAssertEqual(PlanPrice.text(product: nil, loading: true, demoStore: true), "NT$120 / 月", "Never 「…」 in a store picture")
-        XCTAssertEqual(PlanPrice.text(product: "NT$150 / 月", loading: false, demoStore: true), "NT$150 / 月", "A real product's price wins")
-        XCTAssertEqual(PlanPrice.text(product: "NT$150 / 月", loading: false, demoStore: false), "NT$150 / 月")
+        XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: true), "NT$150 / 月")
+        XCTAssertEqual(PlanPrice.text(product: nil, loading: true, demoStore: true), "NT$150 / 月", "Never 「…」 in a store picture")
+        XCTAssertEqual(PlanPrice.text(product: "NT$170 / 月", loading: false, demoStore: true), "NT$170 / 月", "A real product's price wins")
+        XCTAssertEqual(PlanPrice.text(product: "NT$170 / 月", loading: false, demoStore: false), "NT$170 / 月")
         XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: false), "—", "A real launch never shows a made-up price")
         XCTAssertEqual(PlanPrice.text(product: nil, loading: true, demoStore: false), "…")
         XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: true, demoPrice: PlanPrice.demoStoreAI), "NT$390 / 月",

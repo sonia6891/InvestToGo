@@ -13,7 +13,7 @@ is deleted or submitted for review; in the subscriptions already there only the 
 that leaves something for the owner to do (listed as warnings) ends with exit 1.
 yearly [ai-yearly.png|-] [pocket-yearly.png|-]: the two 年繳 plans (使用者 2026-12-07,
 docs/2026-12-07-membership-pricing.md) in the same group, after `subscription`: 會員＋AI（年繳）
-(tw.sonia.etftogo.member.ai.yearly, NT$2,990) and 口袋會員（年繳）(tw.sonia.etftogo.member.pocket.yearly, NT$990),
+(tw.sonia.etftogo.member.ai.yearly, NT$2,990) and 口袋會員（年繳）(tw.sonia.etftogo.member.pocket.yearly, NT$1,290),
 each a year long, at the level of its monthly plan (so 月繳 ↔ 年繳 is neither an upgrade nor a downgrade), with
 口袋會員's territories, NT$ prices and Apple's equalized ones, a localization for each of 口袋會員's languages, a
 review note and, when given, its review screenshot ("-" for none). The same rules: only what is missing is added,
@@ -191,7 +191,8 @@ NO_PICTURE = ("審查截圖：還沒有會員＋AI 月繳的截圖，請在 App 
               "review-member-ai.png（--demo-monthly）是會員＋AI 選在 NT$390／月的會員頁；store-member.png 是口袋會員"
               "年繳，不能拿來當會員＋AI 的審查截圖。")
 
-# yearly: the two 年繳 plans (使用者 2026-12-07; docs/2026-12-07-membership-pricing.md: NT$990 and NT$2,990 a year).
+# yearly: the two 年繳 plans (使用者 2026-12-07; docs/2026-12-07-membership-pricing.md: NT$1,290 and NT$2,990 a year;
+# 口袋會員's was NT$990 until the owner moved it with the monthly price, 120 → 150, the same day).
 AI_YEARLY_PRODUCT = "tw.sonia.etftogo.member.ai.yearly"
 POCKET_YEARLY_PRODUCT = "tw.sonia.etftogo.member.pocket.yearly"
 # What each language adds to a monthly plan's display name for its yearly one.
@@ -258,7 +259,7 @@ AI_MONTHLY = Plan(AI_PRODUCT, "會員＋AI", AI_REFERENCE_NAME, "ONE_MONTH", AI_
 AI_YEARLY = Plan(AI_YEARLY_PRODUCT, "會員＋AI（年繳）", "會員＋AI（年繳）", "ONE_YEAR", Decimal(2990), "AI_YEARLY.taiwan_price",
                  AI_REVIEW_NOTE + "這是會員＋AI 的年繳方案：內容和月繳相同，一年扣款一次。", AI_PRODUCT, True,
                  yearly_picture("會員＋AI（年繳）", "review-member-ai-yearly.png"))
-POCKET_YEARLY = Plan(POCKET_YEARLY_PRODUCT, "口袋會員（年繳）", "口袋會員（年繳）", "ONE_YEAR", Decimal(990),
+POCKET_YEARLY = Plan(POCKET_YEARLY_PRODUCT, "口袋會員（年繳）", "口袋會員（年繳）", "ONE_YEAR", Decimal(1290),
                      "POCKET_YEARLY.taiwan_price", "口袋會員的年繳方案：內容和口袋會員（月繳）相同，一年扣款一次；"
                      "App 的會員頁可以切換月繳／年繳。", POCKET_PRODUCT, False,
                      yearly_picture("口袋會員（年繳）", "store-member.png"))

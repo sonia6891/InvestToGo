@@ -8,7 +8,7 @@ enum MembershipProducts {
     /// 會員＋AI (spec 2026-11-11 §7, decided 2026-12-06): everything 口袋會員 has, plus the AI tools (`AITool`). Its
     /// subscriber is a member too (`all`), and the Edge Function `etftogo-ai` checks this product's signed transaction.
     static let aiMonthly = "tw.sonia.etftogo.member.ai.monthly"
-    /// 年繳 (使用者 2026-12-07, docs/2026-12-07-membership-pricing.md): 口袋會員 NT$990 and 會員＋AI NT$2,990 a year in
+    /// 年繳 (使用者 2026-12-07, docs/2026-12-07-membership-pricing.md): 口袋會員 NT$1,290 and 會員＋AI NT$2,990 a year in
     /// Taiwan, in the same subscription group as the monthly plans (Scripts/asc_app.py `yearly` adds them).
     static let pocketYearly = "tw.sonia.etftogo.member.pocket.yearly"
     static let aiYearly = "tw.sonia.etftogo.member.ai.yearly"
@@ -27,13 +27,14 @@ enum MembershipProducts {
 /// What a plan's price slot says.
 enum PlanPrice {
     /// The price the App Store screenshots show for 口袋會員 where StoreKit has no product to ask (the CI simulator): the
-    /// one set for Taiwan in App Store Connect. Only `--demo-store` ever shows it.
-    static let demoStore = "NT$120 / 月"
+    /// one set for Taiwan in App Store Connect (使用者 2026-12-07: NT$150 a month, was 120). Only `--demo-store` ever
+    /// shows it.
+    static let demoStore = "NT$150 / 月"
     /// 會員＋AI's price in the same pictures (`--demo-ai-plan`): the one set for Taiwan in App Store Connect
     /// (PRODUCTION_CHECKLIST.md §I step 5).
     static let demoStoreAI = "NT$390 / 月"
-    /// The two yearly plans in the same pictures (使用者 2026-12-07: NT$990 and NT$2,990 a year).
-    static let demoStoreYearly = "NT$990 / 年"
+    /// The two yearly plans in the same pictures (使用者 2026-12-07: NT$1,290 and NT$2,990 a year).
+    static let demoStoreYearly = "NT$1,290 / 年"
     static let demoStoreAIYearly = "NT$2,990 / 年"
     /// `product` is the App Store's own price and period, nil until it has answered. Without one a real launch shows
     /// 「…」 while asking and 「—」 after; `--demo-store` shows the screenshots' price (`demoPrice`, the plan's own)
@@ -683,7 +684,7 @@ struct MemberView: View {
         }
     }
 
-    /// 「一年，約每月 83 元」 under a yearly price.
+    /// 「一年，約每月 108 元」 under a yearly price.
     private func perMonthLine(_ id: String?) -> String? {
         guard let id, MembershipProducts.yearly.contains(id), let quote = quote(id) else { return nil }
         return MemberPage.perMonth(quote)

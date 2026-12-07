@@ -47,7 +47,7 @@ enum MemberPage {
 
     /// A price as the page shows it: the App Store's own text and number, its currency and billing period.
     struct Quote {
-        /// 「NT$990」, `Product.displayPrice`.
+        /// 「NT$1,290」, `Product.displayPrice`.
         var display: String
         var price: Decimal
         /// ISO 4217, 「TWD」.
@@ -56,16 +56,17 @@ enum MemberPage {
         var period: String
         /// Writes an amount in the product's own currency format; nil for the store pictures (always TWD).
         var format: ((Decimal) -> String)? = nil
-        /// What a price slot says: 「NT$990 / 年」.
+        /// What a price slot says: 「NT$1,290 / 年」.
         var slot: String { "\(display) / \(period)" }
     }
 
-    /// The store pictures' prices (`--demo-store`), the ones set for Taiwan in App Store Connect. A real launch never
-    /// shows them: StoreKit's products always win.
+    /// The store pictures' prices (`--demo-store`), the ones set for Taiwan in App Store Connect (使用者 2026-12-07:
+    /// 口袋會員 NT$150 a month and NT$1,290 a year, was 120 / 990). A real launch never shows them: StoreKit's products
+    /// always win.
     static var demoQuotes: [String: Quote] {
-        [MembershipProducts.pocketMonthly: Quote(display: "NT$120", price: 120, currency: "TWD", period: "月"),
+        [MembershipProducts.pocketMonthly: Quote(display: "NT$150", price: 150, currency: "TWD", period: "月"),
          MembershipProducts.aiMonthly: Quote(display: "NT$390", price: 390, currency: "TWD", period: "月"),
-         MembershipProducts.pocketYearly: Quote(display: "NT$990", price: 990, currency: "TWD", period: "年"),
+         MembershipProducts.pocketYearly: Quote(display: "NT$1,290", price: 1290, currency: "TWD", period: "年"),
          MembershipProducts.aiYearly: Quote(display: "NT$2,990", price: 2990, currency: "TWD", period: "年")]
     }
 
@@ -80,13 +81,13 @@ enum MemberPage {
         return percent > 0 ? percent : nil
     }
 
-    /// The switch's titles: 「月繳」, 「年繳 省 31%」 (or 「年繳」 when there is nothing to compare).
+    /// The switch's titles: 「月繳」, 「年繳 省 28%」 (or 「年繳」 when there is nothing to compare).
     static func periodTitle(_ period: Period, save: Int?) -> String {
         guard period == .yearly, let save else { return period.title }
         return "\(period.title) 省 \(save)%"
     }
 
-    /// Under a yearly price: 「一年，約每月 83 元」 in Taiwan dollars (rounded to the dollar), the product's own currency
+    /// Under a yearly price: 「一年，約每月 108 元」 in Taiwan dollars (rounded to the dollar), the product's own currency
     /// format elsewhere. nil when it cannot be written.
     static func perMonth(_ quote: Quote) -> String? {
         let month = quote.price / 12
