@@ -14,4 +14,13 @@
 
 `compare.png` 是四張加上 iOS 圓角、大小尺寸並排的對照。
 
-目前 App 圖標採用 **C 金六角徽章**（`C-gold-hex.png`）。
+## 2026-12-04 改名「存股獸」：吉祥物圖示
+
+`mascot-1.png`～`mascot-4.png` 是四個吉祥物候選（`mascot-compare.png` 並排），使用者選了 **1 口袋小獸**。
+`D-mascot.png` 是由它裁成半身（臉、卡牌、口袋）的 1024 px 圖示，小尺寸也看得清楚。
+
+之後使用者決定圖標不用角色圖，改成「ETF＋獸角」的浮雕標誌：`horn-1.png`～`horn-4.png` 四個候選（`horn-compare.png`），選了 **4**（T 的橫槓兩端彎成牛角）。
+`E-etf-horns.png` 是它放大 1.16 倍、讓字更滿的 1024 px 版本。
+
+目前 App 圖標採用 **E ETF 牛角**（`E-etf-horns.png`）；之前用過 C 金六角徽章（`C-gold-hex.png`），D 口袋小獸（`D-mascot.png`）沒有採用。
+開機與登入頁用同一隻的去背圖（`App/Assets.xcassets/Mascot.imageset`）。
