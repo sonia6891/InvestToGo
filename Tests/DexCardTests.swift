@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import XCTest
 @testable import ETFToGo
@@ -152,5 +153,143 @@ final class DexCardTests: XCTestCase {
         XCTAssertTrue(DexBattleButtons.shows(collected: collected, code: "0050"))
         XCTAssertFalse(DexBattleButtons.shows(collected: collected, code: "0056"))
         XCTAssertFalse(DexBattleButtons.shows(collected: [:], code: "0050"))
+    }
+
+    // MARK: The redesigned screen (使用者 2026-12-07, design/redesign/3-dex-card.png)
+
+    private let adviceWords = ["推薦", "建議", "最好", "必買", "適合", "值得", "首選"]
+
+    /// ‹ and › stop where the deck stops (it does not wrap): no ‹ on the first card, no › on the last.
+    func testArrowsHideWhereTheDeckStops() {
+        let alone = DexPager.arrows(index: 0, count: 1)
+        XCTAssertFalse(alone.previous); XCTAssertFalse(alone.next)
+        let first = DexPager.arrows(index: 0, count: 3)
+        XCTAssertFalse(first.previous); XCTAssertTrue(first.next)
+        let middle = DexPager.arrows(index: 1, count: 3)
+        XCTAssertTrue(middle.previous); XCTAssertTrue(middle.next)
+        let last = DexPager.arrows(index: 2, count: 3)
+        XCTAssertTrue(last.previous); XCTAssertFalse(last.next)
+        XCTAssertEqual(DexPager.pageText(index: 0, count: 359), "第 1 張，共 359 張")
+    }
+
+    /// The header's bar is the series' collected share, never past full and empty when there is nothing to collect.
+    func testHeaderBarIsTheCollectedShare() {
+        XCTAssertEqual(DexPager.collected(got: 3, total: 50), 0.06, accuracy: 0.0001)
+        XCTAssertEqual(DexPager.collected(got: 50, total: 50), 1)
+        XCTAssertEqual(DexPager.collected(got: 0, total: 0), 0)
+        XCTAssertEqual(DexPager.collected(got: 7, total: 5), 1, "Never overfills the bar")
+    }
+
+    func testThreeTabsInTheApprovedOrder() {
+        XCTAssertEqual(DexCardPanel.allCases, [.story, .skill, .battle])
+        XCTAssertEqual(DexCardPanel.allCases.map(\.title), ["為什麼長這樣", "特技", "對戰數值"])
+        for word in adviceWords { XCTAssertFalse(DexCardPanel.noStory.contains(word), word) }
+    }
+
+    /// 特技 spells the card's line out as facts: how it picks, what and where it holds, the fee in parts, holders,
+    /// listing day, fund house and rough risk. Nothing says who should buy it.
+    func testSkillFactsArePlainFacts() {
+        let fee = AnnualFeeCatalog.bundled?.records["0050"]
+        let funds = [
+            Fund(id: "0050", name: "元大台灣50", strategy: .saving, fundType: "國內成分證券指數股票型基金", listingDate: "2003-06-30"),
+            Fund(id: "00631L", name: "元大台灣50正2", strategy: .risk),
+            Fund(id: "00679B", name: "元大美債20年", strategy: .unclassified, fundType: "國外成分證券指數股票型基金(債券)"),
+            Fund(id: "00400A", name: "主動國泰動能高息", strategy: .income),
+        ]
+        for fund in funds {
+            for withFee in [true, false] {
+                let rows = DexText.skillFacts(fund, fee: withFee ? fee : nil, holders: 1200)
+                XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "\(fund.id): one row per fact")
+                XCTAssertEqual(Array(rows.map(\.id).prefix(3)), ["style", "asset", "region"])
+                XCTAssertEqual(rows.last?.id, "risk")
+                for row in rows {
+                    XCTAssertFalse(row.value.isEmpty, "\(fund.id) \(row.id)")
+                    for word in adviceWords { XCTAssertFalse(row.value.contains(word), "\(fund.id) \(row.id): 「\(row.value)」 has \(word)") }
+                }
+            }
+        }
+        let plain = DexText.skillFacts(funds[0], fee: nil, holders: nil)
+        XCTAssertEqual(plain.first { $0.id == "style" }?.value, "被動式：照指數的規則買進持股")
+        XCTAssertEqual(plain.first { $0.id == "fee" }?.value, "年度費用尚未公布")
+        XCTAssertEqual(plain.first { $0.id == "listed" }?.value, "2003/06/30")
+        XCTAssertEqual(plain.first { $0.id == "issuer" }?.value, "元大投信")
+        XCTAssertNil(plain.first { $0.id == "holders" }, "No holders known: no row")
+        XCTAssertNil(plain.first { $0.id == "structure" }, "An ordinary fund has no 結構 row")
+        let held = DexText.skillFacts(funds[0], fee: nil, holders: 4_121_503)
+        XCTAssertEqual(held.first { $0.id == "holders" }?.value, "\(4_121_503.formatted(.number.grouping(.automatic))) 人")
+        XCTAssertEqual(DexText.skillFacts(funds[1], fee: nil, holders: nil).first { $0.id == "structure" }?.value, "槓桿型")
+        XCTAssertEqual(DexText.skillFacts(funds[3], fee: nil, holders: nil).first { $0.id == "style" }?.value, "主動式：由經理人挑選持股")
+        XCTAssertNil(DexText.skillFacts(funds[1], fee: nil, holders: nil).first { $0.id == "listed" }, "No listing day: no row")
+        if let fee {
+            let value = DexText.skillFacts(funds[0], fee: fee, holders: nil).first { $0.id == "fee" }?.value ?? ""
+            XCTAssertTrue(value.hasPrefix("\(String(fee.year)) 年總費用率 \(decimal(fee.total))%"), value)
+            XCTAssertTrue(value.contains("經理費") && value.contains("保管費"), value)
+        }
+    }
+
+    /// 對戰數值 is the card as the battle rules take it into a deck: its training, not the fund's data. A card not
+    /// collected shows level 1; a code the catalogue does not list has none.
+    func testBattleInfoIsTheDeckCard() throws {
+        var game = GameState()
+        let fresh = try XCTUnwrap(DexBattleInfo.make(code: "0050", game: game, listed: true, series: .marketCap))
+        XCTAssertFalse(fresh.collected)
+        XCTAssertEqual(fresh.card.level, 1)
+        XCTAssertEqual(BattleStat.allCases.map { fresh.card.alloc.value($0) }, [10, 10, 30, 10])
+        XCTAssertEqual(fresh.moves, [BattleMoves.primary(for: "0050")])
+        XCTAssertFalse(fresh.enhanced)
+        XCTAssertNil(DexBattleInfo.make(code: "0050", game: game, listed: false, series: .marketCap), "Not in the catalogue: none")
+        XCTAssertNil(DexBattleInfo.make(code: "AB-1", game: game, listed: true, series: .theme), "Not a fund code: none")
+
+        game.collected["0050"] = now
+        game.cardTraining["0050"] = CardTraining(level: 5, alloc: StatAllocation(atk: 3, hp: 1))
+        let trained = try XCTUnwrap(DexBattleInfo.make(code: "0050", game: game, listed: true, series: .marketCap))
+        XCTAssertTrue(trained.collected)
+        XCTAssertEqual(trained.card, game.deckCard(code: "0050", order: 1, series: .marketCap))
+        XCTAssertEqual(trained.card.alloc.value(.atk), 16)
+        XCTAssertEqual(trained.card.alloc.value(.hp), 36)
+        XCTAssertTrue(trained.enhanced, "Level 5 moves are the enhanced ones")
+        for word in adviceWords {
+            XCTAssertFalse(DexBattleInfo.notCollected.contains(word))
+            XCTAssertFalse(DexBattleInfo.unavailable.contains(word))
+        }
+    }
+
+    func testTypeLineFollowsTheWheel() {
+        XCTAssertEqual(DexBattleInfo.typeLine(.marketCap), "市值型剋主題、被債券剋。剋到對方傷害 ×1.5，被剋 ×0.75。")
+        for series in DexSeries.allCases {
+            XCTAssertEqual(DexBattleInfo.beatenBy(series).counters, series, series.rawValue)
+            XCTAssertNotEqual(DexBattleInfo.beatenBy(series), series)
+        }
+    }
+
+    func testStatBarsAreAShareOfTheMost() {
+        XCTAssertEqual(DexBattleInfo.fraction(.atk, value: 10), 10.0 / 28, accuracy: 0.0001)
+        XCTAssertEqual(DexBattleInfo.fraction(.hp, value: 84), 1, accuracy: 0.0001, "Every point of a level-10 card in 體")
+        XCTAssertEqual(DexBattleInfo.fraction(.spd, value: 999), 1, "A damaged number never overfills the bar")
+        XCTAssertEqual(DexBattleInfo.fraction(.def, value: -3), 0)
+    }
+
+    /// The new pieces under the card, in every skin's shapes.
+    @MainActor func testPanelsRenderInEverySkin() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let store = PortfolioStore(url: directory.appendingPathComponent("p.json"))
+        let fund = Fund(id: "0050", name: "元大台灣50", strategy: .saving, listingDate: "2003-06-30")
+        let info = DexBattleInfo.make(code: "0050", game: GameState(), listed: true, series: .marketCap)
+        for skin in Skins.all {
+            let views: [(String, AnyView)] = [
+                ("tabs", AnyView(DexPanelPicker(selection: .constant(.skill)))),
+                ("skill", AnyView(DexSkillPanel(fund: fund, holders: 4_121_503))),
+                ("battle", AnyView(DexBattlePanel(code: "0050", series: .marketCap, info: info))),
+                ("no battle", AnyView(DexBattlePanel(code: "0050", series: .marketCap, info: nil))),
+                ("arrow", AnyView(DexArrowFace(symbol: "chevron.left", seed: 1))),
+            ]
+            for (name, view) in views {
+                let renderer = ImageRenderer(content: view.frame(width: 360).environmentObject(store).environment(\.skin, skin))
+                renderer.scale = 1
+                XCTAssertNotNil(renderer.uiImage, "\(skin.id) \(name) did not render")
+            }
+        }
     }
 }

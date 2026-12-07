@@ -66,6 +66,15 @@ struct DexBar: Identifiable, Equatable {
     let value: String
 }
 
+/// One line of the 「特技」 tab: a fact's name and the fact.
+struct DexFactRow: Identifiable, Equatable {
+    /// "style", "asset", "region", "structure", "fee", "holders", "listed", "issuer", "risk"; the UI identifier is
+    /// "dex-skill-<id>".
+    let id: String
+    let title: String
+    let value: String
+}
+
 /// The card's words. Facts only: no total score, no recommendation (spec G5 and the copy rule).
 enum DexText {
     /// The fee and history bars are named for what more blocks means (lower fee, longer listed), so a long bar reads
@@ -110,6 +119,30 @@ enum DexText {
         if fund.isActive { kind = "由經理人主動挑選持股；" + kind }
         let cost = fee.map { "\(String($0.year)) 年總費用率 \(decimal($0.total))%" } ?? "年度費用尚未公布"
         return "\(kind)；\(cost)。"
+    }
+
+    /// The 「特技」 tab under the card (使用者 2026-12-07: the fund's skill in plain words): what the 特技 line says,
+    /// spelled out as facts. How it picks its holdings, what and where it holds, leveraged or inverse, the published fee
+    /// in its parts, 受益人數, the listing day, the fund house and the rough risk by asset type. A fact this phone does
+    /// not have is left out, except the fee, which says it is not published yet. Never who should buy it.
+    static func skillFacts(_ fund: Fund, fee: AnnualExpense?, holders: Int?) -> [DexFactRow] {
+        var rows = [
+            DexFactRow(id: "style", title: "選股方式", value: fund.isActive ? "主動式：由經理人挑選持股" : "被動式：照指數的規則買進持股"),
+            DexFactRow(id: "asset", title: "投資標的", value: fund.assetClass),
+            DexFactRow(id: "region", title: "投資地區", value: fund.region),
+        ]
+        if fund.structure != "一般型" { rows.append(DexFactRow(id: "structure", title: "結構", value: fund.structure)) }
+        let cost = fee.map { "\(String($0.year)) 年總費用率 \(decimal($0.total))%（經理費 \(decimal($0.management))%、保管費 \(decimal($0.custody))%）" }
+        rows.append(DexFactRow(id: "fee", title: "年度費用", value: cost ?? "年度費用尚未公布"))
+        if let holders, holders > 0 {
+            rows.append(DexFactRow(id: "holders", title: "受益人數", value: "\(holders.formatted(.number.grouping(.automatic))) 人"))
+        }
+        if let listed = fund.listingDate, DataChecks.date(listed) != nil {
+            rows.append(DexFactRow(id: "listed", title: "上市日期", value: listed.replacingOccurrences(of: "-", with: "/")))
+        }
+        if let issuer = fund.issuer { rows.append(DexFactRow(id: "issuer", title: "發行投信", value: issuer)) }
+        rows.append(DexFactRow(id: "risk", title: "風險", value: "依資產類型粗估，" + fund.riskSentence))
+        return rows
     }
 
     /// 星等 as a labelled fact: the rough risk level by asset type (`Fund.riskLevel`), out of five.

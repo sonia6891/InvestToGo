@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// ETF 圖鑑卡 (spec 5.6): the collectible card (`DexCard`); under it the character's story (`DexStoryView`), the series'
-/// collection progress, 「PK 比一比」 and 「加入口袋」, and for a collected card 「拿去對戰」 and 「訓練」.
-/// Swiping left or right (or the ‹ › buttons) moves through the collected cards; with Reduce Motion cards fade.
+/// ETF 圖鑑卡 (spec 5.6), as redesigned (使用者 2026-12-07, design/redesign/3-dex-card.png): at the top the series, how
+/// many of it are collected and a thin bar of that, opening the 收藏冊; the collectible card (`DexCard`) with small round
+/// ‹ › buttons over its edges at the picture's middle; three tabs under it, one panel at a time (為什麼長這樣, 特技,
+/// 對戰數值); 「加入口袋」 as the one big button, 「PK 比一比 ›」 a link under it. 「拿去對戰」 and 「訓練」 for a collected
+/// card moved into the 對戰數值 panel. Swiping left or right (or ‹ ›) moves through the collected cards and stops at
+/// the first and the last; with Reduce Motion cards fade.
 struct DexCardView: View {
     let symbol: String
     @EnvironmentObject private var store: PortfolioStore
@@ -15,55 +18,22 @@ struct DexCardView: View {
     /// The catalogue's facts and unique funds, built once when the screen appears (they rank the whole catalogue, so
     /// they are not rebuilt on every swipe).
     @State private var ranking: (facts: DexFacts, funds: [Fund])?
+    /// The tab under the card; it stays as the user swipes.
+    @State private var panel: DexCardPanel = .story
 
     var body: some View {
         let current = swiped ?? symbol
         let deck = store.dexDeck(opened: symbol, showing: current)
         let fund = store.dexFund(current)
         let series = DexSeries.of(fund)
-        let funds = ranking?.funds ?? []
-        let progress = (store.data.game ?? GameState()).seriesProgress(series, funds: funds)
+        let game = store.data.game ?? GameState()
+        let progress = game.seriesProgress(series, funds: ranking?.funds ?? [])
         Page {
-            ZStack {
-                if let ranking {
-                    DexCard(fund: fund, facts: ranking.facts, among: ranking.funds,
-                            held: store.data.holdings.contains { $0.symbol == fund.id },
-                            cosmeticFrame: CardFrameLook(store.data.game ?? GameState()))
-                        .id(current)
-                        .transition(transition)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 200)
-            .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
-                let dx = value.translation.width
-                guard abs(dx) > 60, abs(dx) > abs(value.translation.height) else { return }
-                move(dx < 0 ? 1 : -1, in: deck, from: current)
-            })
-            .accessibilityAction(named: "下一張") { move(1, in: deck, from: current) }
-            .accessibilityAction(named: "上一張") { move(-1, in: deck, from: current) }
-            pager(deck: deck, current: current)
-            if let story = DexCharacters.story(current) {
-                DexStoryView(name: DexCharacters.name(current) ?? fund.name, story: story).id(current)
-            }
-            NavigationLink(value: AppRoute.dexBook) {
-                Text("\(series.rawValue)系列　已收集 \(progress.got) / \(progress.total)　›")
-                    .skinFont(.mono(12)).skinForeground(\.sub)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("打開圖鑑收藏冊")
-            .accessibilityIdentifier("dex-open-book")
-            HStack(spacing: 12) {
-                Button("PK 比一比") {
-                    do { try store.appendToComparison(current); navigation.push(.comparison) } catch { store.message = error.localizedDescription }
-                }
-                .buttonStyle(SkinButtonStyle(primary: false, horizontal: 20, seed: SkinSeed.of("PK 比一比")))
-                NavigationLink(value: AppRoute.holdingForm(id: nil, symbol: current)) { Text("加入口袋") }
-                    .buttonStyle(SkinButtonStyle(primary: true, horizontal: 24, seed: SkinSeed.of("加入口袋")))
-            }
-            .frame(maxWidth: .infinity)
-            // 「拿去對戰」 and 「訓練」, for a collected card only (contract 2026-12-06 §C.5).
-            DexBattleButtons(code: current)
+            seriesHeader(series, got: progress.got, total: progress.total)
+            cardStack(fund, current: current, deck: deck)
+            DexPanelPicker(selection: $panel)
+            panelView(fund, current: current, series: series, game: game)
+            actions(current)
             Text(Self.footnote(DexSnapshot.bundled))
                 .skinFont(.body(11)).skinForeground(\.sub)
                 .accessibilityIdentifier("dex-footnote")
@@ -80,10 +50,156 @@ struct DexCardView: View {
             + data + "缺資料顯示「—」。只描述事實，不是評分或推薦。"
     }
 
+    // MARK: Parts
+
+    /// 「市值型系列　已收集 3 / 50」 and a thin bar of it; the whole line opens the 收藏冊 (where the old 「›」 went).
+    private func seriesHeader(_ series: DexSeries, got: Int, total: Int) -> some View {
+        NavigationLink(value: AppRoute.dexBook) {
+            HStack(spacing: 10) {
+                Text("\(series.rawValue)系列").skinFont(.title(15)).foregroundStyle(skin.color(\.ink))
+                    .lineLimit(1).fixedSize()
+                Text("已收集 \(got) / \(total)").skinFont(.mono(12)).foregroundStyle(skin.color(\.sub))
+                    .lineLimit(1).fixedSize()
+                Spacer(minLength: 12)
+                // The pixel bar needs room for its frame and one row of blocks.
+                SkinBar(value: DexPager.collected(got: got, total: total), height: skin.style.button == .pixelBlock ? 10 : 5,
+                        label: "收集進度")
+                    .frame(width: 110)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(series.rawValue)系列，已收集 \(got) / \(total)")
+        .accessibilityHint("打開圖鑑收藏冊")
+        .accessibilityIdentifier("dex-open-book")
+    }
+
+    /// The card, swiped or stepped with the round buttons over its edges at the middle of its picture (`DexArtBoundsKey`).
+    private func cardStack(_ fund: Fund, current: String, deck: [String]) -> some View {
+        let index = deck.firstIndex(of: current) ?? 0
+        return ZStack {
+            if let ranking {
+                DexCard(fund: fund, facts: ranking.facts, among: ranking.funds,
+                        held: store.data.holdings.contains { $0.symbol == fund.id },
+                        cosmeticFrame: CardFrameLook(store.data.game ?? GameState()))
+                    .id(current)
+                    .transition(transition)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 200)
+        .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
+            let dx = value.translation.width
+            guard abs(dx) > 60, abs(dx) > abs(value.translation.height) else { return }
+            move(dx < 0 ? 1 : -1, in: deck, from: current)
+        })
+        .accessibilityAction(named: "下一張") { move(1, in: deck, from: current) }
+        .accessibilityAction(named: "上一張") { move(-1, in: deck, from: current) }
+        .overlayPreferenceValue(DexArtBoundsKey.self) { anchor in
+            GeometryReader { proxy in
+                if let anchor {
+                    arrows(midY: proxy[anchor].midY, width: proxy.size.width, index: index, deck: deck, current: current)
+                }
+            }
+        }
+    }
+
+    /// ‹ over the left edge and › over the right, each hidden where the deck stops (it does not wrap).
+    private func arrows(midY: CGFloat, width: CGFloat, index: Int, deck: [String], current: String) -> some View {
+        let shown = DexPager.arrows(index: index, count: deck.count)
+        let page = DexPager.pageText(index: index, count: deck.count)
+        return ZStack {
+            if shown.previous {
+                arrow("chevron.left", label: "上一張", id: "dex-previous", page: page) { move(-1, in: deck, from: current) }
+                    .position(x: 0, y: midY)
+            }
+            if shown.next {
+                arrow("chevron.right", label: "下一張", id: "dex-next", page: page) { move(1, in: deck, from: current) }
+                    .position(x: width, y: midY)
+            }
+        }
+    }
+
+    private func arrow(_ symbol: String, label: String, id: String, page: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            DexArrowFace(symbol: symbol, seed: SkinSeed.of(id))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(label)
+        .accessibilityValue(page)
+        .accessibilityIdentifier(id)
+    }
+
+    /// The chosen tab's panel.
+    @ViewBuilder private func panelView(_ fund: Fund, current: String, series: DexSeries, game: GameState) -> some View {
+        switch panel {
+        case .story:
+            if let story = DexCharacters.story(current) {
+                DexStoryView(name: DexCharacters.name(current) ?? fund.name, story: story, heading: false).id(current)
+            } else {
+                SkinCard {
+                    Text(DexCardPanel.noStory).skinFont(.body(14)).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("dex-story")
+                }
+            }
+        case .skill:
+            DexSkillPanel(fund: fund, holders: ranking?.facts.holders[fund.id]).id(current)
+        case .battle:
+            DexBattlePanel(code: current, series: series, info: battleInfo(current, game: game, series: series)).id(current)
+        }
+    }
+
+    private func battleInfo(_ code: String, game: GameState, series: DexSeries) -> DexBattleInfo? {
+        DexBattleInfo.make(code: code, game: game, listed: store.dexFunds.contains { $0.id == code }, series: series)
+    }
+
+    /// 「加入口袋」, the one big button, and 「PK 比一比 ›」 as a link under it.
+    private func actions(_ current: String) -> some View {
+        VStack(spacing: 2) {
+            NavigationLink(value: AppRoute.holdingForm(id: nil, symbol: current)) {
+                HStack(spacing: 6) {
+                    // The pixel skin's primary button already leads with its own 「▶」.
+                    if skin.style.button != .pixelBlock { Text("＋").accessibilityHidden(true) }
+                    Text("加入口袋")
+                }
+            }
+            .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("加入口袋"), stretch: true))
+            .accessibilityLabel("加入口袋")
+            .accessibilityIdentifier("dex-add-pocket")
+            Button { compare(current) } label: {
+                HStack(spacing: 4) {
+                    Text("PK 比一比")
+                    Text("›").accessibilityHidden(true)
+                }
+                .skinFont(.title(14))
+                .foregroundStyle(linkColor)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("PK 比一比")
+            .accessibilityIdentifier("dex-compare")
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// A text link in the accent; the sketch skin's highlighter yellow does not read as text on white, so its pen ink.
+    private var linkColor: Color {
+        skin.style.button == .sketchBox ? skin.color(\.ink) : skin.color(\.accent)
+    }
+
     private var transition: AnyTransition {
         guard !reduceMotion else { return .opacity }
         return .asymmetric(insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
                            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
+    }
+
+    // MARK: Actions
+
+    private func compare(_ current: String) {
+        do { try store.appendToComparison(current); navigation.push(.comparison) } catch { store.message = error.localizedDescription }
     }
 
     private func move(_ step: Int, in deck: [String], from current: String) {
@@ -91,45 +207,142 @@ struct DexCardView: View {
         forward = step > 0
         withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .snappy(duration: 0.3)) { swiped = deck[i + step] }
     }
+}
 
-    private func pager(deck: [String], current: String) -> some View {
-        let index = deck.firstIndex(of: current) ?? 0
-        return HStack(spacing: 16) {
-            pageButton("‹", label: "上一張", enabled: index > 0) { move(-1, in: deck, from: current) }
-            Text("\(index + 1) / \(deck.count)").skinFont(.mono(12)).skinForeground(\.sub)
-                .accessibilityLabel("第 \(index + 1) 張，共 \(deck.count) 張")
-            pageButton("›", label: "下一張", enabled: index < deck.count - 1) { move(1, in: deck, from: current) }
-        }
-        .frame(maxWidth: .infinity)
+/// The deck's ‹ › and the header's bar, as plain numbers for the tests.
+enum DexPager {
+    /// Which of ‹ and › show: the deck stops at its first and last card, so there is no ‹ on the first and no › on the last.
+    static func arrows(index: Int, count: Int) -> (previous: Bool, next: Bool) {
+        (index > 0, index < count - 1)
     }
 
-    private func pageButton(_ glyph: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(glyph).skinFont(.title(20)).foregroundStyle(skin.color(enabled ? \.ink : \.dim))
-                .frame(width: 44, height: 44).contentShape(Rectangle())
+    /// What VoiceOver says with ‹ and › (the 「1 / 359」 line under the card is gone).
+    static func pageText(index: Int, count: Int) -> String { "第 \(index + 1) 張，共 \(count) 張" }
+
+    /// The series' collected share for the header's bar, 0 while the series has nothing to collect.
+    static func collected(got: Int, total: Int) -> Double {
+        guard total > 0 else { return 0 }
+        return min(1, max(0, Double(got) / Double(total)))
+    }
+}
+
+/// Where the card's picture window is, so the ‹ › buttons sit at its middle whatever the header's text size.
+struct DexArtBoundsKey: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        // While one card slides out and the next in, the first one reported wins.
+        if value == nil { value = nextValue() }
+    }
+}
+
+/// A small round button face with a chevron, in the skin's shapes: a dark disc on the dark skins, the page's paper on the
+/// light ones, a square block in pixel, a pen circle in sketch.
+struct DexArrowFace: View {
+    let symbol: String
+    let seed: UInt64
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        let chevron = Image(systemName: symbol).font(.system(size: 13, weight: .bold)).foregroundStyle(skin.color(\.ink))
+        switch skin.style.button {
+        case .hex, .paperStitch:
+            chevron.frame(width: 32, height: 32)
+                .background(Circle().fill(skin.color(\.page).opacity(0.92)))
+                .overlay(Circle().strokeBorder(skin.color(\.dim), lineWidth: 1))
+        case .pixelBlock:
+            chevron.frame(width: 30, height: 30)
+                .background(Rectangle().fill(skin.color(\.page)).hardShadow(skin.extra(2, or: \.line), offset: 2))
+                .overlay(Rectangle().strokeBorder(skin.color(\.ink), lineWidth: 2))
+        case .sketchBox:
+            chevron.frame(width: 32, height: 32)
+                .background(SketchCircleShape(seed: seed).fill(skin.color(\.card)))
+                .overlay(SketchCircleShape(seed: seed).stroke(skin.color(\.ink), style: StrokeStyle(lineWidth: 1.8, lineCap: .round)))
+        }
+    }
+}
+
+/// The three tabs under the card (使用者 2026-12-07).
+enum DexCardPanel: String, CaseIterable, Hashable {
+    case story, skill, battle
+
+    var title: String {
+        switch self {
+        case .story: return "為什麼長這樣"
+        case .skill: return "特技"
+        case .battle: return "對戰數值"
+        }
+    }
+
+    /// A fund listed after this bundle was built has no character, so no story yet.
+    static let noStory = "這檔 ETF 比這版圖鑑新，還沒有自己的角色，卡上先畫它系列的圖案。"
+}
+
+/// The tabs: in black-gold a pill in the accent on a dark rounded track, as the mock draws them; the other skins' own
+/// filled segments (`SkinSegmented`), which mark the chosen one in their accent too. Each tab is 44pt tall.
+struct DexPanelPicker: View {
+    @Binding var selection: DexCardPanel
+    @Environment(\.skin) private var skin
+    @Environment(\.motionReduced) private var reduceMotion
+    @Namespace private var pill
+
+    var body: some View {
+        if skin.style.button == .hex {
+            HStack(spacing: 4) {
+                ForEach(DexCardPanel.allCases, id: \.self) { panel in tab(panel) }
+            }
+            .padding(.horizontal, 4)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(skin.color(\.card)))
+        } else {
+            SkinSegmented(DexCardPanel.allCases, selection: $selection, look: .filled, title: { $0.title },
+                          identifier: { "dex-tab-\($0.rawValue)" })
+        }
+    }
+
+    private func tab(_ panel: DexCardPanel) -> some View {
+        let on = panel == selection
+        return Button { choose(panel) } label: {
+            Text(panel.title).skinFont(.title(13)).lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(on ? skin.onFill(skin.colors.accent) : skin.color(\.sub))
+                .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background {
+                    if on { Capsule().fill(skin.color(\.accent)).matchedGeometryEffect(id: "pill", in: pill) }
+                }
+                // The pill is 36pt; its tap area reaches the track's full 44pt.
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(label)
+        .accessibilityLabel(panel.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("dex-tab-\(panel.rawValue)")
+    }
+
+    private func choose(_ panel: DexCardPanel) {
+        guard panel != selection else { return }
+        withAnimation(reduceMotion ? nil : SkinMotion.of(skin).spring) { selection = panel }
     }
 }
 
 /// Under the card (使用者 2026-12-07): why the character looks the way it does, from its fund's facts, and three tags of
-/// those facts. Facts only, like the card's bars.
+/// those facts. Facts only, like the card's bars. Under the tab 「為什麼長這樣」 the tab names it, so no heading there.
 struct DexStoryView: View {
     let name: String
     let story: CharacterStory
+    var heading = true
     @Environment(\.skin) private var skin
 
     var body: some View {
         SkinCard {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    SkinHeadingMark()
-                    // The name is in the system font, as on the card: its rare characters are not in the skin fonts.
-                    Text("\(name)為什麼長這樣").font(.system(size: 15, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                if heading {
+                    HStack(spacing: 8) {
+                        SkinHeadingMark()
+                        // The name is in the system font, as on the card: its rare characters are not in the skin fonts.
+                        Text("\(name)為什麼長這樣").font(.system(size: 15, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .accessibilityAddTraits(.isHeader)
                 }
-                .accessibilityAddTraits(.isHeader)
                 Text(story.why).font(.system(size: 14)).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("dex-story")
@@ -148,6 +361,145 @@ struct DexStoryView: View {
         }
     }
 }
+
+/// 「特技」: the card's 特技 line, then what the fund is in plain facts (`DexText.skillFacts`): how it picks, what and where
+/// it holds, its published fee in parts, its holders, listing day, fund house and rough risk. Facts only, never advice.
+struct DexSkillPanel: View {
+    let fund: Fund
+    /// 受益人數 from the bundled snapshot, when it has it.
+    let holders: Int?
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        let fee = AnnualFeeCatalog.bundled?.records[fund.id]
+        SkinCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(DexText.skill(fund, fee: fee)).skinFont(.body(14)).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("dex-skill")
+                SkinDivider(seed: 5)
+                ForEach(DexText.skillFacts(fund, fee: fee, holders: holders)) { row in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(row.title).skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
+                            .frame(width: 64, alignment: .leading)
+                        Text(row.value).skinFont(.body(13))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("dex-skill-\(row.id)")
+                }
+            }
+        }
+    }
+}
+
+/// 「對戰數值」: the card as it goes into a battle deck (`GameState.deckCard`): its level, 攻守體速, series matchup and
+/// moves, then 「拿去對戰」 and 「訓練」 for a collected card (moved here from under the card). Game rules only, never
+/// fund data; `info` nil says plainly that the card has none.
+struct DexBattlePanel: View {
+    let code: String
+    let series: DexSeries
+    let info: DexBattleInfo?
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 10) {
+                if let info {
+                    numbers(info)
+                    DexBattleButtons(code: code)
+                } else {
+                    Text(DexBattleInfo.unavailable).skinFont(.body(14)).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("dex-battle-none")
+                }
+                BattleDisclaimer()
+            }
+        }
+    }
+
+    @ViewBuilder private func numbers(_ info: DexBattleInfo) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("Lv\(info.card.level)").skinFont(.big(26)).accessibilityIdentifier("dex-battle-level")
+            Text("/ \(Training.maxLevel)").skinFont(.mono(12)).foregroundStyle(skin.color(\.sub)).accessibilityHidden(true)
+            Spacer(minLength: 8)
+            SkinTag(series.rawValue)
+        }
+        if !info.collected {
+            Text(DexBattleInfo.notCollected).skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        ForEach(BattleStat.allCases, id: \.self) { stat in statRow(stat, value: info.card.alloc.value(stat)) }
+        SkinDivider(seed: 9)
+        VStack(alignment: .leading, spacing: 3) {
+            Text("相剋").skinFont(.title(13))
+            Text(DexBattleInfo.typeLine(series)).skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        ForEach(info.moves, id: \.self) { move in
+            VStack(alignment: .leading, spacing: 3) {
+                Text("招式・\(move.name)").skinFont(.title(13))
+                Text(info.enhanced ? move.enhancedSummary : move.summary).skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+        }
+        if info.card.lv10 == .boost {
+            Text("Lv10：相剋加成 ×1.7").skinFont(.body(12))
+        }
+    }
+
+    private func statRow(_ stat: BattleStat, value: Int) -> some View {
+        HStack(spacing: 8) {
+            Text(stat.label).skinFont(.title(13)).frame(width: 22, alignment: .leading)
+            SkinBar(value: DexBattleInfo.fraction(stat, value: value), tint: Color(rgb: series.hue), height: 10, label: stat.label)
+            Text("\(value)").skinFont(.mono(13)).frame(minWidth: 30, alignment: .trailing)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(stat.label) \(value)")
+        .accessibilityIdentifier("dex-battle-\(stat.rawValue)")
+    }
+}
+
+/// What the 對戰數值 tab shows of a card: the card as the battle rules take it into a deck, and whether it is collected.
+struct DexBattleInfo: Equatable {
+    let card: DeckCard
+    let collected: Bool
+
+    /// The moves it brings: its own, plus the second at level 10 when it learnt it.
+    var moves: [BattleMove] { BattleMoves.moves(for: card) }
+    /// From `Training.enhanceLevel` its moves are stronger.
+    var enhanced: Bool { card.level >= Training.enhanceLevel }
+
+    /// nil when the card can not fight: only funds the catalogue lists, with a valid code, go into a deck
+    /// (`BattleDeck.candidates`). A card not collected shows its level-1 numbers.
+    static func make(code: String, game: GameState, listed: Bool, series: DexSeries) -> DexBattleInfo? {
+        guard listed, DataChecks.code(code) else { return nil }
+        return DexBattleInfo(card: game.deckCard(code: code, order: 1, series: series), collected: game.collected[code] != nil)
+    }
+
+    /// The series that beats `series` on the type wheel.
+    static func beatenBy(_ series: DexSeries) -> DexSeries {
+        DexSeries.allCases.first { $0.counters == series } ?? series
+    }
+
+    /// 「市值型剋主題、被債券剋。」 and what that does: a game rule only.
+    static func typeLine(_ series: DexSeries) -> String {
+        "\(series.rawValue)剋\(series.counters.rawValue)、被\(beatenBy(series).rawValue)剋。剋到對方傷害 ×1.5，被剋 ×0.75。"
+    }
+
+    /// A stat's value as a share of the most it can reach (every point of a level-10 card in it).
+    static func fraction(_ stat: BattleStat, value: Int) -> Double {
+        let most = stat.base + stat.perPoint * (Training.maxLevel - 1)
+        guard most > 0 else { return 0 }
+        return min(1, max(0, Double(value) / Double(most)))
+    }
+
+    static let notCollected = "還沒收集這張卡：收集後才能訓練、放進牌組。下面是 Lv1 的起始數值。"
+    static let unavailable = "這張卡沒有對戰數值：只有目前 ETF 清單上的卡能放進牌組。"
+}
+
 
 /// The card itself, drawn like a collectible game card (使用者 2026-12-06: the old one was too plain). From the top: the
 /// series emblem, the character's name and the risk pips, the number; a big picture window with the code and the fund
@@ -277,6 +629,8 @@ struct DexCard: View {
                     .padding(8)
             }
         }
+        // Where the picture is, for the dex card's ‹ › buttons (`DexArtBoundsKey`); nothing else reads it.
+        .anchorPreference(key: DexArtBoundsKey.self, value: .bounds) { $0 }
     }
 
     private var windowShape: AnyShape {
