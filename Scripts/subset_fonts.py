@@ -26,7 +26,8 @@ Character set kept (each font keeps only the glyphs it has of these):
   * an insurance list: the first INSURANCE characters of Scripts/common-chars.txt (most frequent first), for fund
     names that arrive at runtime. INSURANCE has to keep the 4,000,000 byte size gate green, counting the two
     unmodified fonts. The battle and training text (2026-12-06) left about 3 KB to spare; since the daily-quiz bank is
-    drawn in the system font and the test sources are skipped, 50 leaves about 86 KB to spare (3,913,400 bytes).
+    drawn in the system font and the test sources are skipped, 50 leaves about 69 KB to spare (3,930,964 bytes, 2026-12-07,
+    after 怪獸 and the redesign text; dex-character-stories.json is drawn in the system font like dex-characters.json).
 
 Needs fontTools (pyftsubset). `--check` needs only fontTools and the repo.
 """
@@ -134,7 +135,7 @@ SCAN_SUFFIXES = {".swift", ".json", ".strings", ".stringsdict", ".xcstrings", ".
 # characters (鹮, 鷸, 麝…) that would push the subsets over the size gate, and so do the daily quiz's questions, choices
 # and explanations (quiz-bank.json, drawn in the system font by App/Battle/DailyCard.swift). The nickname blocklist is
 # never drawn at all.
-SYSTEM_FONT_FILES = {"dex-characters.json", "nickname-blocklist.json", "quiz-bank.json"}
+SYSTEM_FONT_FILES = {"dex-characters.json", "dex-character-stories.json", "nickname-blocklist.json", "quiz-bank.json"}
 # Test sources are never drawn: their strings (sample names, rejected nicknames) are not the app's text.
 SKIP_DIRS = {"Tests"}
 
