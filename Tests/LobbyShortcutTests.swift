@@ -81,13 +81,20 @@ final class LobbyShortcutTests: XCTestCase {
         XCTAssertEqual(Set(icons).count, icons.count, "each has its own picture")
     }
 
+    /// Top to bottom, left column first: 圖鑑, then 成就 under it, then 通知 and 會員 (review: 成就 kept its old first slot
+    /// and popped in under 圖鑑 before it).
     func testTheyPopInAfterTheBigObjectsOneByOne() {
         let big = [Feature.find, .dividends, .pocket, .tools].map(LobbyOpening.delay).max() ?? 0
-        let delays = (LobbyShortcut.left + LobbyShortcut.right).map(\.openingDelay)
+        let left = LobbyShortcut.left.map(\.openingDelay) + [LobbyShortcut.achievementsDelay]
+        let delays = left + LobbyShortcut.right.map(\.openingDelay)
         XCTAssertGreaterThan(LobbyShortcut.firstDelay, big)
-        XCTAssertGreaterThan(delays[0], LobbyShortcut.firstDelay)
+        XCTAssertEqual(delays.first ?? 0, LobbyShortcut.firstDelay, accuracy: 1e-9, "圖鑑, at the top of the left column, is the first")
+        XCTAssertGreaterThan(LobbyShortcut.achievementsDelay, LobbyShortcut.dex.openingDelay, "成就 pops in after 圖鑑 above it")
         XCTAssertEqual(delays, delays.sorted())
         XCTAssertEqual(Set(delays).count, delays.count)
+        for (earlier, later) in zip(delays, delays.dropFirst()) {
+            XCTAssertEqual(later - earlier, LobbyShortcut.popStep, accuracy: 1e-9)
+        }
     }
 
     func testSparklesStayInsideTheStage() {

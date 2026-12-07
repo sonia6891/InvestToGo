@@ -618,7 +618,7 @@ struct LobbyView: View {
             ConfirmFeedback.confirm(skin)
             navigation.open(.achievements)
         } label: {
-            roundObject(.skin(.achievements), title: Feature.achievements.title, badge: LobbyShortcut.badgeText(fresh), delay: LobbyShortcut.firstDelay)
+            roundObject(.skin(.achievements), title: Feature.achievements.title, badge: LobbyShortcut.badgeText(fresh), delay: LobbyShortcut.achievementsDelay)
         }
         .buttonStyle(PressableStyle())
         .modifier(ZoomSource(feature: .achievements, namespace: namespace))
@@ -680,9 +680,10 @@ struct LobbyView: View {
                 .disabled(locked)
                 .opacity(locked ? 0.4 : 1)
                 .accessibilityLabel(call.logged ? "本月已定投，再記一筆" : "記一筆本月定投")
-                .accessibilityHint(call.logged ? "加碼也能再記一筆" : "這個月還沒定投")
+                .accessibilityHint(locked ? LobbyDCACall.reading : (call.logged ? "加碼也能再記一筆" : "這個月還沒定投"))
                 .accessibilityIdentifier(call.logged ? "lobby-quick-dca-again" : "lobby-quick-dca")
-            Text(call.note).skinFont(.body(12)).skinForeground(\.sub)
+            // While the records are locked they read as empty: a newbie's reward and streak would show, so it waits.
+            Text(call.noteShown(locked: locked)).skinFont(.body(12)).skinForeground(\.sub)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }

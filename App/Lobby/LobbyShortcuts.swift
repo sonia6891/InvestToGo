@@ -91,12 +91,19 @@ enum LobbyShortcut: String, CaseIterable, Hashable {
     /// The feature it belongs to (圖鑑 and 對戰 to 找 ETF, the rest to 工具): where its screen is also reached by hand.
     var parent: Feature { self == .dex || self == .battle ? .find : .tools }
 
-    /// When 成就, the first of the round objects, pops in during the opening: after the four big ones.
+    /// When the first of the round objects, 圖鑑 at the top of the left column, pops in during the opening: after the
+    /// four big ones.
     static let firstDelay = 0.24
-    /// When this one pops in: after 成就, 0.04 s apart, left column first. 對戰 is on the 每日 card and has no pop.
+    /// The gap between two round objects popping in.
+    static let popStep = 0.04
+    /// When 成就, under 圖鑑 in the left column (drawn by the lobby itself), pops in: right after the left column's own.
+    static var achievementsDelay: Double { firstDelay + Double(left.count) * popStep }
+    /// When this one pops in: top to bottom, 0.04 s apart, the left column (圖鑑, then 成就) before the right (通知, then
+    /// 會員). 對戰 is on the 每日 card and has no pop.
     var openingDelay: Double {
-        let order = Self.left + Self.right
-        return Self.firstDelay + Double((order.firstIndex(of: self) ?? 0) + 1) * 0.04
+        if let index = Self.left.firstIndex(of: self) { return Self.firstDelay + Double(index) * Self.popStep }
+        let index = Self.right.firstIndex(of: self) ?? 0
+        return Self.achievementsDelay + Double(index + 1) * Self.popStep
     }
 }
 
@@ -113,9 +120,16 @@ struct LobbyDCACall: Equatable {
     var next: Int
     /// The streak as the records stand.
     var streak: Int
+    /// The DCA is this player's to keep (使用者 2026-12-07, 「全部吧」 on the review): 本月定投 is one of this month's quests
+    /// (always so for the 定期定額 habit), or a streak is running that a month without a buy would break. Someone who
+    /// picked 存配息 or a saving goal, with no streak and no 定投 quest this month, is not nagged by the bubble.
+    var asks: Bool
 
     /// The line over the mascot's head while this month's DCA is not on record.
     static let reminder = "這個月還沒定投喔！"
+    /// The line under the button while the records are still locked: they read as empty until then, so the reward and
+    /// the streak would be a newbie's, not this player's.
+    static let reading = "讀取紀錄中…"
 
     static func of(_ game: GameState, records: Portfolio, now: Date) -> LobbyDCACall {
         let month = YearMonth(now)
@@ -123,9 +137,11 @@ struct LobbyDCACall: Equatable {
         var after = game
         _ = after.logBuy(on: now, now: now)
         let standing = game.standingMonths(records: records, now: now)
+        let streak = GameState.streak(months: standing, now: now)
+        let quest = Quests.forMonth(month, habit: game.habit ?? .dca, isNewbie: game.isNewbie).contains { $0.trigger == .dcaLogged }
         return LobbyDCACall(logged: records.dcaLogged(in: month), reward: max(0, after.xp - game.xp),
                             next: GameState.streak(months: standing.union([month]), now: now),
-                            streak: GameState.streak(months: standing, now: now))
+                            streak: streak, asks: quest || streak > 0)
     }
 
     /// The button's words.
@@ -137,9 +153,13 @@ struct LobbyDCACall: Equatable {
         return reward > 0 ? "完成後 +\(reward) XP・連續第 \(next) 個月" : "完成後連續第 \(next) 個月"
     }
 
-    /// What the mascot says over its head: only while this month's DCA is not on record, and never while the records are
-    /// still locked (they would read as empty).
-    func bubble(locked: Bool) -> String? { logged || locked ? nil : Self.reminder }
+    /// The small grey line as the lobby shows it: 「讀取紀錄中…」 while the records are still locked (they would read as
+    /// empty, so the numbers would be a newbie's), `note` otherwise.
+    func noteShown(locked: Bool) -> String { locked ? Self.reading : note }
+
+    /// What the mascot says over its head: only while this month's DCA is not on record and is this player's to keep
+    /// (`asks`), and never while the records are still locked (they would read as empty).
+    func bubble(locked: Bool) -> String? { logged || locked || !asks ? nil : Self.reminder }
 }
 
 /// A quest's short name on its chip (使用者 2026-12-07, the lobby redesign): the card shows three small chips; VoiceOver

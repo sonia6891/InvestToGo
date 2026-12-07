@@ -89,6 +89,53 @@ final class LobbyRedesignTests: XCTestCase {
         XCTAssertEqual(call.bubble(locked: false), LobbyDCACall.reminder)
     }
 
+    /// While the records are locked they read as empty (review): the line under the button says it is reading, not a
+    /// newbie's reward and first month, and the mascot says nothing.
+    func testLockedRecordsShowNoNewbieNumbers() {
+        let call = LobbyDCACall.of(GameState(), records: Portfolio(), now: now)
+        XCTAssertEqual(call.noteShown(locked: true), LobbyDCACall.reading)
+        XCTAssertFalse(call.noteShown(locked: true).contains("XP"))
+        XCTAssertFalse(call.noteShown(locked: true).contains("連續"))
+        XCTAssertEqual(call.noteShown(locked: false), call.note)
+        XCTAssertNil(call.bubble(locked: true))
+    }
+
+    /// 使用者 2026-12-07 (「全部吧」 on the review): someone who picked 存配息, with no streak running and no 定投 among this
+    /// month's quests, is not nagged over the mascot's head; the big button still invites. A running streak, or a month
+    /// whose quests ask for the DCA, brings the bubble back.
+    func testTheBubbleFollowsWhetherTheDCAIsThisPlayersToKeep() {
+        // A month whose 存配息 quests leave out 本月定投.
+        var m = month
+        while Quests.forMonth(m, habit: .dividends, isNewbie: false).contains(where: { $0.trigger == .dcaLogged }) { m = m.previous() }
+        let day = GameRules.taipei.date(from: DateComponents(year: m.year, month: m.month, day: 12, hour: 12))!
+        var game = GameState()
+        game.habit = .dividends
+        game.dcaMonths = [YearMonth(year: m.year - 2, month: m.month)]
+        var records = Portfolio()
+        records.game = game
+        let quiet = LobbyDCACall.of(game, records: records, now: day)
+        XCTAssertFalse(quiet.logged)
+        XCTAssertEqual(quiet.streak, 0)
+        XCTAssertFalse(quiet.asks)
+        XCTAssertNil(quiet.bubble(locked: false), "No 定投 quest and no streak: no nagging")
+        XCTAssertEqual(quiet.title, "＋ 記一筆本月定投", "The button still invites")
+
+        var running = game
+        running.dcaMonths = months(3, endingIn: m.previous())
+        records.game = running
+        let streak = LobbyDCACall.of(running, records: records, now: day)
+        XCTAssertTrue(streak.asks)
+        XCTAssertEqual(streak.bubble(locked: false), LobbyDCACall.reminder, "A running streak is worth a reminder")
+
+        // A month whose 存配息 quests include 本月定投.
+        var asked = month
+        while !Quests.forMonth(asked, habit: .dividends, isNewbie: false).contains(where: { $0.trigger == .dcaLogged }) { asked = asked.previous() }
+        let askedDay = GameRules.taipei.date(from: DateComponents(year: asked.year, month: asked.month, day: 12, hour: 12))!
+        game.dcaMonths = [YearMonth(year: asked.year - 2, month: asked.month)]
+        records.game = game
+        XCTAssertEqual(LobbyDCACall.of(game, records: records, now: askedDay).bubble(locked: false), LobbyDCACall.reminder)
+    }
+
     // MARK: Top bar
 
     func testTheStreakPlateNeverShowsABareZero() {
