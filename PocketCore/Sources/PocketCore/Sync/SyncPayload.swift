@@ -57,6 +57,8 @@ enum SyncSettings {
         .init(key: "pocket.sound", kind: .bool),
         .init(key: "netMarketValue", kind: .bool),
         .init(key: "brokerFeeRates", kind: .data),
+        // The broker app the lobby's 「打開我的券商」 opens (BrokerApps.chosenKey, App/Lobby/BrokerLink.swift): its key only.
+        .init(key: "brokerApp.chosen", kind: .string),
     ]
     /// Never synced, whatever is added to `all` later: a test holds the two lists apart.
     static let neverSynced: Set<String> = [

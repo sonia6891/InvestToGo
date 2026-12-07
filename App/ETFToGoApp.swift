@@ -25,6 +25,7 @@ import UserNotifications
         LobbyShownStore.reset(args)
         BacktestSettings.reset(args)
         GoalPlannerSettings.reset(args)
+        BrokerApps.reset(args)
         // Someone upgrading with records on the phone has started already: no first-launch flow for them.
         Onboarding.adoptExisting(store.data)
         // One-time migrations of the game progress: DCA months backfilled from the records, with no experience.
