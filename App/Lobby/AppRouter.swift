@@ -22,7 +22,7 @@ import Foundation
     /// then clears it. Like `challengeCode`, it waits for the root view, so never over the lock or the sign-in.
     @Published var requestedRoute: AppRoute?
     /// Form screens on top of the stack (持有、配息、交易 and 組合試算's 設定): the bottom bar steps aside while one is
-    /// up, so 「‹ 大廳」 and the quick pick never throw away what is half typed (they have their own back button).
+    /// up, so 「大廳」 and the quick pick never throw away what is half typed (they have their own back button).
     @Published private(set) var formsOnTop = 0
 
     func quickDCAOpened() { quickDCAShowing = true }

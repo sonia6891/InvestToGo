@@ -583,7 +583,7 @@ struct LobbyView: View {
     }
 
     /// A tap plays the skin's confirm and opens the object's screen straight from the lobby: the bar names it, and
-    /// 「‹ 大廳」 or a swipe back returns here (LOBBY-BAR-TITLE).
+    /// 「大廳」 or a swipe back returns here (LOBBY-BAR-TITLE).
     private func shortcut(_ item: LobbyShortcut, badge count: Int) -> some View {
         Button {
             ConfirmFeedback.confirm(skin)

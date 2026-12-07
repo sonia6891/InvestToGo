@@ -174,7 +174,7 @@ struct LaunchGate: View {
 }
 
 /// The lobby is the navigation root; every feature is pushed above it (spec 4.1). Feature screens share the bottom
-/// bar: 「‹ 大廳」, the quick pick, the page name.
+/// bar: 「大廳」, the quick pick, the page name.
 struct RootView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.scenePhase) private var phase
@@ -185,7 +185,7 @@ struct RootView: View {
     /// The feature at the bottom of the stack; nil in the lobby and on screens pushed straight from it.
     @State private var feature: Feature?
     /// A screen opened straight from the lobby (圖鑑, 對戰, 通知, 設定…, `LobbyNavigation.openFromLobby`): the bar shows
-    /// its own name and 「‹ 大廳」 and a swipe back lead to the lobby (LOBBY-BAR-TITLE).
+    /// its own name and 「大廳」 and a swipe back lead to the lobby (LOBBY-BAR-TITLE).
     @State private var rootRoute: AppRoute?
     /// The 解鎖成就 moment on screen (ACH-UNLOCK): over the lobby only, never together with LEVEL×UP.
     @State private var unlock: AchievementUnlockMoment?
@@ -269,9 +269,10 @@ struct RootView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            // Not over a form (FORM-DISCARD): 「‹ 大廳」 and the quick pick would drop what is half typed.
+            // Not over a form (FORM-DISCARD): 大廳, 上一頁 and the quick pick would drop what is half typed.
             if !path.isEmpty, router.formsOnTop == 0, let title = barTitle {
-                GameBottomBar(title: title, onLobby: navigation.toLobby, onPick: navigation.open)
+                GameBottomBar(title: title, onLobby: navigation.toLobby, onPick: navigation.open,
+                              onBack: path.count > 1 ? { move { path.removeLast() } } : nil)
                     .ignoresSafeArea(.keyboard)
             }
         }

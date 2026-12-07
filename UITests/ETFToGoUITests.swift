@@ -31,10 +31,10 @@ final class ETFToGoUITests: XCTestCase {
     private func launch(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--reset", "--skip-onboarding"] + arguments; app.launch(); return app
     }
-    /// Switches feature with the bottom bar's quick pick.
+    /// Switches feature with the bottom bar's quick pick (the page name on the right).
     private func quickPick(_ app: XCUIApplication, _ feature: String, file: StaticString = #filePath, line: UInt = #line) {
-        let button = app.buttons["bar-quick"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "The bottom bar has the quick-pick button", file: file, line: line)
+        let button = app.buttons["bar-title"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "The bottom bar has the page name that opens the quick pick", file: file, line: line)
         button.tap()
         let disc = app.buttons["quick-\(feature)"]
         XCTAssertTrue(disc.waitForExistence(timeout: 5), "quick-\(feature) pops out", file: file, line: line)
@@ -105,7 +105,7 @@ final class ETFToGoUITests: XCTestCase {
         app.buttons["home-search"].tap()
         let search = app.textFields["fund-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5), "The pocket's search opens 找 ETF")
-        waitForLabel(app.staticTexts["bar-title"], "找 ETF")
+        waitForLabel(app.buttons["bar-title"], "找 ETF")
         let done = app.buttons["完成搜尋"]
         XCTAssertTrue(done.waitForExistence(timeout: 5), "The search focuses the field")
         done.tap()
@@ -176,7 +176,7 @@ final class ETFToGoUITests: XCTestCase {
     }
 
     /// LOBBY-BAR-TITLE in every skin: each round object beside the mascot, and the 設定 plate, opens its own screen on
-    /// its own; the bar names that screen (never 「找 ETF」 or 「工具」), and 「‹ 大廳」 comes straight back.
+    /// its own; the bar names that screen (never 「找 ETF」 or 「工具」), and 大廳 comes straight back.
     func testLobbyObjectsNameTheirScreensInEverySkin() {
         let objects: [(String, String)] = [("lobby-side-dex", "圖鑑"), ("lobby-side-battle", "對戰"), ("lobby-side-reminders", "提醒中心"),
                        ("lobby-side-notices", "通知中心"), ("lobby-side-report", "口袋月報"), ("lobby-side-member", "會員"),
@@ -189,10 +189,10 @@ final class ETFToGoUITests: XCTestCase {
                 let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)
                 XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "\(id): \(entry) can be tapped")
                 button.tap()
-                waitForLabel(app.staticTexts["bar-title"], title)
+                waitForLabel(app.buttons["bar-title"], title)
                 if entry == "lobby-side-dex" { capture(app, "lobby-dex-\(id)") }
                 app.buttons["bar-lobby"].tap()
-                XCTAssertTrue(app.buttons["bar-lobby"].waitForNonExistence(timeout: 5), "\(id) \(entry): 「‹ 大廳」 returns to the lobby")
+                XCTAssertTrue(app.buttons["bar-lobby"].waitForNonExistence(timeout: 5), "\(id) \(entry): 大廳 returns to the lobby")
             }
             sleep(1); capture(app, "lobby-objects-\(id)")
             app.terminate()
@@ -242,16 +242,16 @@ final class ETFToGoUITests: XCTestCase {
             ("lobby-dividends", app.buttons["dividends-log"], "配息"),
             ("lobby-pocket", app.buttons["pocket-add"], "口袋"),
             ("lobby-tools", app.buttons["tool-backup"], "工具"),
-            ("lobby-achievements", app.staticTexts["bar-title"], "成就"),
+            ("lobby-achievements", app.buttons["bar-title"], "成就"),
         ]
         for (entry, marker, title) in pages {
             let button = app.buttons[entry]
             XCTAssertTrue(button.waitForExistence(timeout: 5), "\(entry) is in the lobby")
             button.tap()
             XCTAssertTrue(marker.waitForExistence(timeout: 5), "\(entry) opens its page")
-            waitForLabel(app.staticTexts["bar-title"], title)
+            waitForLabel(app.buttons["bar-title"], title)
             app.buttons["bar-lobby"].tap()
-            XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "\(entry): ‹ 大廳 returns to the lobby")
+            XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "\(entry): 大廳 returns to the lobby")
             XCTAssertTrue(app.buttons["bar-lobby"].waitForNonExistence(timeout: 5), "\(entry): the lobby has no bottom bar")
         }
         app.descendants(matching: .any)["連續定投 12 個月"].tap()
@@ -262,20 +262,40 @@ final class ETFToGoUITests: XCTestCase {
     func testQuickPickSwitchesEveryFeature() {
         let app = launch(["--demo-streak", "12", "--open", "find"])
         XCTAssertTrue(app.textFields["fund-search"].waitForExistence(timeout: 10))
-        waitForLabel(app.staticTexts["bar-title"], "找 ETF")
+        waitForLabel(app.buttons["bar-title"], "找 ETF")
         let titles = ["dividends": "配息", "pocket": "口袋", "tools": "工具", "achievements": "成就", "find": "找 ETF"]
         for feature in ["dividends", "pocket", "tools", "achievements", "find"] {
-            app.buttons["bar-quick"].tap()
+            app.buttons["bar-title"].tap()
             let disc = app.buttons["quick-\(feature)"]
             XCTAssertTrue(disc.waitForExistence(timeout: 5), "quick-\(feature) pops out")
             if feature == "dividends" { sleep(1); capture(app, "quick-pick-open") }
             disc.tap()
-            waitForLabel(app.staticTexts["bar-title"], titles[feature]!)
+            waitForLabel(app.buttons["bar-title"], titles[feature]!)
         }
-        app.buttons["bar-quick"].tap()
+        app.buttons["bar-title"].tap()
         for feature in titles.keys { XCTAssertTrue(app.buttons["quick-\(feature)"].waitForExistence(timeout: 5), "quick-\(feature) is shown") }
-        app.buttons["bar-quick"].tap()
+        app.buttons["bar-title"].tap()
         for feature in titles.keys { XCTAssertTrue(app.buttons["quick-\(feature)"].waitForNonExistence(timeout: 5), "quick-\(feature) folds away") }
+    }
+
+    /// The bottom bar (使用者 2026-12-07): no 「上一頁」 on a feature's first page; one level down it goes back one screen,
+    /// and the middle button, with its house and 「大廳」, goes home.
+    func testBottomBarBackAndHome() {
+        let app = launch(["--open", "find"])
+        let search = app.textFields["fund-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["bar-back"].exists, "No 上一頁 on 找 ETF's first page")
+        search.tap(); search.typeText("0050
+")
+        let row = app.staticTexts["元大台灣50"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "0050 is listed"); row.tap()
+        acceptDexReveal(app)
+        let back = app.buttons["bar-back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "上一頁 on the detail"); back.tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "上一頁 returns to 找 ETF")
+        waitForLabel(app.buttons["bar-title"], "找 ETF")
+        app.buttons["bar-lobby"].tap()
+        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "大廳 goes home")
     }
 
     func testNewbieLobby() {
@@ -328,7 +348,7 @@ final class ETFToGoUITests: XCTestCase {
         let app = launch(["--open", "find"])
         let search = app.textFields["fund-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10))
-        waitForLabel(app.staticTexts["bar-title"], "找 ETF")
+        waitForLabel(app.buttons["bar-title"], "找 ETF")
 
         // 高股息 leaves only high-dividend funds, and every row shows its move as an arrow plus a percentage.
         app.buttons["高股息"].tap()
@@ -498,7 +518,7 @@ final class ETFToGoUITests: XCTestCase {
             XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "\(id): the lobby opens")
             sleep(2); capture(app, "lobby-\(id)")
             app.buttons["lobby-find"].tap()
-            XCTAssertTrue(app.buttons["bar-quick"].waitForExistence(timeout: 5)); app.buttons["bar-quick"].tap()
+            XCTAssertTrue(app.buttons["bar-title"].waitForExistence(timeout: 5)); app.buttons["bar-title"].tap()
             XCTAssertTrue(app.buttons["quick-pocket"].waitForExistence(timeout: 5)); sleep(1); capture(app, "quickpick-\(id)")
             app.terminate()
         }
@@ -984,7 +1004,7 @@ final class ETFToGoUITests: XCTestCase {
         let app = launch(["--demo-streak", "12", "--open", "achievements"])
         let punch = app.descendants(matching: .any)["achievement-dcaPunchCard"]
         XCTAssertTrue(punch.waitForExistence(timeout: 10), "定期定額打卡 is on the wall")
-        waitForLabel(app.staticTexts["bar-title"], "成就")
+        waitForLabel(app.buttons["bar-title"], "成就")
         let unlocked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH '已解鎖 '"), object: punch)
         XCTAssertEqual(XCTWaiter().wait(for: [unlocked], timeout: 5), .completed, "Twelve months unlock 定期定額打卡: \(String(describing: punch.value))")
         let value = punch.value as? String ?? ""
@@ -1124,8 +1144,8 @@ final class ETFToGoUITests: XCTestCase {
         find.tap()
         let search = app.textFields["fund-search"]
         assertReachable(app, search, "The search field")
-        XCTAssertTrue(app.buttons["bar-lobby"].isHittable, "‹ 大廳 can be tapped")
-        XCTAssertTrue(app.buttons["bar-quick"].isHittable, "The quick pick can be tapped")
+        XCTAssertTrue(app.buttons["bar-lobby"].isHittable, "大廳 can be tapped")
+        XCTAssertTrue(app.buttons["bar-title"].isHittable, "The quick pick can be tapped")
         sleep(1); capture(app, "largest-text-find")
         search.tap(); search.typeText("0050\n")
         let row = app.staticTexts["元大台灣50"]
@@ -1136,7 +1156,7 @@ final class ETFToGoUITests: XCTestCase {
         sleep(1); capture(app, "largest-text-detail")
         assertReachable(app, app.buttons["走勢"], "走勢")
         assertReachable(app, app.buttons["資訊"], "資訊")
-        XCTAssertTrue(app.buttons["bar-lobby"].isHittable, "‹ 大廳 can be tapped on the detail")
+        XCTAssertTrue(app.buttons["bar-lobby"].isHittable, "大廳 can be tapped on the detail")
     }
 
     /// Whether any pixel of the screenshot is within ±6 of the colour on every channel.

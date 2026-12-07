@@ -15,7 +15,7 @@ import SwiftUI
 // marked seen once it is on screen. The two that sell come up only once the App Store has given the price
 // (`MembershipStore.memberOpenNoteWaiting`): without it the note waits for a later launch.
 
-/// To 會員 the way `--open member` stacks it: above 工具, so the bottom bar's 「‹ 大廳」 leads back.
+/// To 會員 the way `--open member` stacks it: above 工具, so the bottom bar's 「大廳」 leads back.
 enum MemberOpenRoute {
     static func toMember(_ navigation: LobbyNavigation) {
         navigation.open(.tools)

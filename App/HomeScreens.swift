@@ -136,7 +136,7 @@ extension View {
     }
 }
 /// Room for the game bar under every pushed screen. A form (持有、配息、交易、組合試算's 設定) instead counts itself
-/// on screen, and the bar steps aside while it is up (FORM-DISCARD): 「‹ 大廳」 and the quick pick would throw away what
+/// on screen, and the bar steps aside while it is up (FORM-DISCARD): 「大廳」 and the quick pick would throw away what
 /// is half typed, and the form has its own back button. No room is kept where no bar is drawn.
 private struct GameBarRoom: ViewModifier {
     let form: Bool
