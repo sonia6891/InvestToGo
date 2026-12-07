@@ -305,7 +305,8 @@ enum DexCardPanel: String, CaseIterable, Hashable {
 /// The tabs: in black-gold a pill in the accent on a dark rounded track, as the mock draws them; the other skins' own
 /// filled segments (`SkinSegmented`), which mark the chosen one in their accent too. Each tab is at least 44pt tall.
 /// 使用者 2026-12-07: the three tabs share the track equally and each name is centred in its tab, the long
-/// 「為什麼長這樣」 too (`SegmentLayout`); at the accessibility text sizes a name wraps onto centred lines.
+/// 「為什麼長這樣」 too (`SegmentLayout`); a name that does not fit shrinks, and at the accessibility text sizes, if
+/// shrinking is not enough, wraps onto centred lines.
 struct DexPanelPicker: View {
     @Binding var selection: DexCardPanel
     @Environment(\.skin) private var skin

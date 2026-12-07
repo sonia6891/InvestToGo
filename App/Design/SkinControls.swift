@@ -20,7 +20,8 @@ enum SkinSegmentedLook: Equatable {
 
 /// How segments share their row (使用者 2026-12-07: on 圖鑑's tabs the long 「為什麼長這樣」 hugged the left of its
 /// pill). Every segment gets the same width, the row's width less the gaps shared equally, whatever its label, and its
-/// label is centred in it; a label that does not fit shrinks, and at the accessibility text sizes wraps, never cut.
+/// label is centred in it; a label that does not fit shrinks first, down to `minimumScale`, and only at the
+/// accessibility text sizes, when even that is too wide, wraps onto centred lines. It is never cut.
 enum SegmentLayout {
     /// Each column's width when `count` columns with `spacing` between them share `width`; never below 0.
     static func columnWidth(_ width: CGFloat, count: Int, spacing: CGFloat) -> CGFloat {
@@ -33,17 +34,63 @@ enum SegmentLayout {
         CGFloat(index) * (column + spacing) + column / 2
     }
 
-    /// The lines a segment's label may take: one (shrinking to 70% first) up to the largest standard text size, up to
-    /// three at the accessibility sizes, where even shrunk a long label would be cut off.
+    /// The lines a segment's label may take: one up to the largest standard text size, up to three at the
+    /// accessibility sizes, where even shrunk to `minimumScale` a long label would be cut off.
     static func lines(_ typeSize: DynamicTypeSize) -> Int { typeSize.isAccessibilitySize ? 3 : 1 }
+
+    /// The smallest a label shrinks to (`minimumScaleFactor`) before it wraps or, on one line, is cut.
+    static let minimumScale: CGFloat = 0.7
+
+    /// The width a one-line label of `natural` width is taken to need when it may shrink: a little more than
+    /// `minimumScale` of it, so a label that only just fits shrunk wraps instead of being cut by rounding (the text
+    /// shrinks in steps and its glyphs do not scale exactly with the font).
+    static func shrunkWidth(_ natural: CGFloat) -> CGFloat { natural * shrunkScale }
+
+    /// `shrunkWidth` as a factor of the natural width.
+    static var shrunkScale: CGFloat { minimumScale + 0.05 }
 }
 
 extension View {
-    /// A segment's label (`SegmentLayout`): it shrinks to 70% before it wraps or is cut, and it is centred even when
-    /// shrunk or wrapped. A `Text` that has shrunk takes its whole column and draws its lines from the leading edge
-    /// unless told to centre them, which is what pushed 「為什麼長這樣」 to the left of its pill.
-    func segmentLabel(_ typeSize: DynamicTypeSize) -> some View {
-        lineLimit(SegmentLayout.lines(typeSize)).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+    /// A segment's label (`SegmentLayout`), centred even when shrunk or wrapped (a `Text` that has shrunk takes its
+    /// whole column and draws its lines from the leading edge unless told to centre them, which is what pushed
+    /// 「為什麼長這樣」 to the left of its pill). Up to the largest standard size it is one line that shrinks to 70%. At
+    /// the accessibility sizes it shrinks first too and wraps only when 70% would still not fit one line: a bare
+    /// `lineLimit(3)` would wrap first and shrink only past three lines, leaving 「對戰數」／「值」 where a shrunk
+    /// 「對戰數值」 fits.
+    @ViewBuilder func segmentLabel(_ typeSize: DynamicTypeSize) -> some View {
+        let oneLine = lineLimit(1).minimumScaleFactor(SegmentLayout.minimumScale).multilineTextAlignment(.center)
+        let wrapped = lineLimit(SegmentLayout.lines(typeSize)).minimumScaleFactor(SegmentLayout.minimumScale)
+            .multilineTextAlignment(.center)
+        if SegmentLayout.lines(typeSize) == 1 {
+            oneLine
+        } else {
+            // ViewThatFits takes the first child whose ideal width fits; the one-line label's ideal width is its
+            // shrunk width, so it is kept whenever shrinking alone is enough.
+            ViewThatFits(in: .horizontal) {
+                ShrunkIdealWidth(scale: SegmentLayout.shrunkScale) { oneLine }
+                wrapped
+            }
+        }
+    }
+}
+
+/// Reports its child's ideal width (asked with no width) scaled by `scale`, and is otherwise the child: lets
+/// `ViewThatFits` judge a shrinkable one-line label by the width it needs shrunk, not at full size.
+struct ShrunkIdealWidth: Layout {
+    var scale: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(proposal)
+        guard proposal.width == nil else { return size }
+        return CGSize(width: size.width * scale, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews {
+            subview.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+                          proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+        }
     }
 }
 

@@ -149,6 +149,20 @@ import UIKit
         XCTAssertEqual(SegmentLayout.lines(.accessibility5), 3)
     }
 
+    /// At the accessibility sizes a label shrinks before it wraps: it stays on one line whenever its shrunk width fits.
+    /// The case from review: at accessibility1 the title font is about 20.2pt and a black-gold tab on a 288pt page
+    /// leaves about 78.7pt, so 「對戰數值」 (4 em, about 80.6pt) stays one shrunk line instead of 「對戰數」／「值」, while
+    /// 「為什麼長這樣」 (6 em, about 121pt) is too wide even shrunk and wraps.
+    func testSegmentLabelsShrinkBeforeTheyWrap() {
+        let room: CGFloat = 78.7
+        XCTAssertLessThanOrEqual(SegmentLayout.shrunkWidth(4 * 20.15), room, "對戰數值 stays on one line")
+        XCTAssertGreaterThan(SegmentLayout.shrunkWidth(6 * 20.15), room, "為什麼長這樣 wraps")
+        // A little more than the smallest scale, so a label that only just fits shrunk wraps instead of being cut.
+        XCTAssertGreaterThan(SegmentLayout.shrunkWidth(100), 100 * SegmentLayout.minimumScale)
+        XCTAssertLessThan(SegmentLayout.shrunkWidth(100), 100)
+        XCTAssertEqual(SegmentLayout.shrunkWidth(0), 0)
+    }
+
     /// A long label at the largest text size wraps inside its segment: every look still draws and stays tappable.
     func testSegmentsDrawAtTheLargestTextSize() {
         for skin in Skins.all {
