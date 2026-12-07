@@ -129,6 +129,54 @@ import UIKit
         }
     }
 
+    /// Segments share the row equally whatever their labels, so each label sits in the middle of its segment
+    /// (使用者 2026-12-07: 圖鑑's long 「為什麼長這樣」 hugged the left of its pill).
+    func testSegmentsShareTheRowEqually() {
+        let column = SegmentLayout.columnWidth(300, count: 3, spacing: 4)
+        XCTAssertEqual(column, 292.0 / 3, accuracy: 0.0001)
+        let centers = (0..<3).map { SegmentLayout.columnCenter($0, column: column, spacing: 4) }
+        XCTAssertEqual(centers[0], column / 2, accuracy: 0.0001)
+        XCTAssertEqual(centers[1], 150, accuracy: 0.0001, "The middle segment is centred on the row")
+        XCTAssertEqual(centers[0] + centers[2], 300, accuracy: 0.0001, "The outer segments mirror each other")
+        XCTAssertEqual(centers[2] + column / 2, 300, accuracy: 0.0001, "The last segment ends at the row's edge")
+        XCTAssertEqual(SegmentLayout.columnWidth(340, count: 2, spacing: 0), 170)
+        XCTAssertEqual(SegmentLayout.columnWidth(300, count: 0, spacing: 4), 0)
+        XCTAssertEqual(SegmentLayout.columnWidth(4, count: 3, spacing: 4), 0, "Never a negative width")
+        // One shrinking line up to the largest standard size; wrapped lines, not a cut-off label, past it.
+        XCTAssertEqual(SegmentLayout.lines(.large), 1)
+        XCTAssertEqual(SegmentLayout.lines(.xxxLarge), 1)
+        XCTAssertEqual(SegmentLayout.lines(.accessibility1), 3)
+        XCTAssertEqual(SegmentLayout.lines(.accessibility5), 3)
+    }
+
+    /// At the accessibility sizes a label shrinks before it wraps: it stays on one line whenever its shrunk width fits.
+    /// The case from review: at accessibility1 the title font is about 20.2pt and a black-gold tab on a 288pt page
+    /// leaves about 78.7pt, so 「對戰數值」 (4 em, about 80.6pt) stays one shrunk line instead of 「對戰數」／「值」, while
+    /// 「為什麼長這樣」 (6 em, about 121pt) is too wide even shrunk and wraps.
+    func testSegmentLabelsShrinkBeforeTheyWrap() {
+        let room: CGFloat = 78.7
+        XCTAssertLessThanOrEqual(SegmentLayout.shrunkWidth(4 * 20.15), room, "對戰數值 stays on one line")
+        XCTAssertGreaterThan(SegmentLayout.shrunkWidth(6 * 20.15), room, "為什麼長這樣 wraps")
+        // A little more than the smallest scale, so a label that only just fits shrunk wraps instead of being cut.
+        XCTAssertGreaterThan(SegmentLayout.shrunkWidth(100), 100 * SegmentLayout.minimumScale)
+        XCTAssertLessThan(SegmentLayout.shrunkWidth(100), 100)
+        XCTAssertEqual(SegmentLayout.shrunkWidth(0), 0)
+    }
+
+    /// A long label at the largest text size wraps inside its segment: every look still draws and stays tappable.
+    func testSegmentsDrawAtTheLargestTextSize() {
+        for skin in Skins.all {
+            for look in [SkinSegmentedLook.filled, .plain, .tabs] {
+                for size in [DynamicTypeSize.large, .accessibility5] {
+                    let view = SkinSegmented(["為什麼長這樣", "特技", "對戰數值"], selection: .constant(0), look: look)
+                        .environment(\.dynamicTypeSize, size)
+                    let height = render(view, skin, width: 320)?.size.height ?? 0
+                    XCTAssertGreaterThanOrEqual(height, 44, "\(skin.id) \(look) at \(size) is \(height)pt tall")
+                }
+            }
+        }
+    }
+
     /// The bar draws the value it is given, clamped; pixel blocks never show empty for a sliver or full for almost full.
     func testBarFractionAndBlocks() {
         XCTAssertEqual(SkinBar.fraction(0.4), 0.4)

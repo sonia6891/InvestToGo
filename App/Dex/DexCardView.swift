@@ -303,16 +303,20 @@ enum DexCardPanel: String, CaseIterable, Hashable {
 }
 
 /// The tabs: in black-gold a pill in the accent on a dark rounded track, as the mock draws them; the other skins' own
-/// filled segments (`SkinSegmented`), which mark the chosen one in their accent too. Each tab is 44pt tall.
+/// filled segments (`SkinSegmented`), which mark the chosen one in their accent too. Each tab is at least 44pt tall.
+/// 使用者 2026-12-07: the three tabs share the track equally and each name is centred in its tab, the long
+/// 「為什麼長這樣」 too (`SegmentLayout`); a name that does not fit shrinks, and at the accessibility text sizes, if
+/// shrinking is not enough, wraps onto centred lines.
 struct DexPanelPicker: View {
     @Binding var selection: DexCardPanel
     @Environment(\.skin) private var skin
     @Environment(\.motionReduced) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Namespace private var pill
 
     var body: some View {
         if skin.style.button == .hex {
-            HStack(spacing: 4) {
+            EqualWidthRow(spacing: 4) {
                 ForEach(DexCardPanel.allCases, id: \.self) { panel in tab(panel) }
             }
             .padding(.horizontal, 4)
@@ -326,12 +330,17 @@ struct DexPanelPicker: View {
     private func tab(_ panel: DexCardPanel) -> some View {
         let on = panel == selection
         return Button { choose(panel) } label: {
-            Text(panel.title).skinFont(.title(13)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(panel.title).skinFont(.title(13)).segmentLabel(dynamicTypeSize)
                 .foregroundStyle(on ? skin.onFill(skin.colors.accent) : skin.color(\.sub))
                 .padding(.horizontal, 6)
-                .frame(maxWidth: .infinity, minHeight: 36)
+                // As tall as the row, so a wrapped name's pill and the others' are the same height.
+                .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
                 .background {
-                    if on { Capsule().fill(skin.color(\.accent)).matchedGeometryEffect(id: "pill", in: pill) }
+                    // A capsule at the usual 36pt; a rounded block, not a lozenge, when a wrapped name makes it taller.
+                    if on {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous).fill(skin.color(\.accent))
+                            .matchedGeometryEffect(id: "pill", in: pill)
+                    }
                 }
                 // The pill is 36pt; its tap area reaches the track's full 44pt.
                 .padding(.vertical, 4)
