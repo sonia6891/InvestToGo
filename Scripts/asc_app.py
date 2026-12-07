@@ -198,6 +198,8 @@ POCKET_YEARLY_PRODUCT = "tw.sonia.etftogo.member.pocket.yearly"
 # What each language adds to a monthly plan's display name for its yearly one.
 YEARLY_SUFFIX = {"zh-Hant": "（年繳）", "zh-Hans": "（年缴）", "en": " (Yearly)", "ja": "（年額）"}
 # 怪獸會員（年繳） in Traditional Chinese when 怪獸會員's own localization cannot be read.
+# 怪獸會員's name before 2026-12-07 (口袋會員, 口袋会员): a display name with it was never renamed in App Store Connect.
+OLD_POCKET_NAME = "口袋"
 POCKET_YEARLY_ZH = ("怪獸會員（年繳）", "回測、目標反推、月報年報、到價提醒、成分重疊、產業分布、全部外觀主題")
 
 
@@ -755,6 +757,12 @@ def ensure_localizations(ai_id: str, pocket_id: str, missing: list, plan: Plan =
         pocket = {"zh-Hant": ({"attributes": {}}, "")}
     wanted = []
     for locale in sorted(pocket):
+        # 怪獸會員 was 口袋會員 until 2026-12-07, and nothing here renames it: a plan that copies its name waits for
+        # the owner to rename it (PRODUCTION_CHECKLIST.md §I step 5a) rather than creating 「口袋會員（年繳）」.
+        if not plan.ai and OLD_POCKET_NAME in (pocket[locale][0]["attributes"].get("name") or ""):
+            missing.append(f"{locale}：怪獸會員在 App Store Connect 的顯示名稱還是舊的「{pocket[locale][0]['attributes']['name']}」，"
+                           f"請先在 App Store Connect › 訂閱 › 怪獸會員 › 本地化改成「怪獸會員」，再跑一次。")
+            continue
         texts = plan.texts(locale, pocket[locale][0]["attributes"])
         if texts is None:
             missing.append(f"{locale}：怪獸會員有這個語言，這裡沒有{gap(plan.label)}的寫法，請在 App Store Connect 自己加。")

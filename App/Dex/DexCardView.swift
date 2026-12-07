@@ -403,6 +403,7 @@ struct DexSkillPanel: View {
     /// 受益人數 from the bundled snapshot, when it has it; its row names the snapshot's day.
     let holders: Int?
     @Environment(\.skin) private var skin
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let fee = AnnualFeeCatalog.bundled?.records[fund.id]
@@ -413,12 +414,24 @@ struct DexSkillPanel: View {
                     .accessibilityIdentifier("dex-skill")
                 SkinDivider(seed: 5)
                 ForEach(DexText.skillFacts(fund, fee: fee, holders: holders, asOf: DexSnapshot.bundled?.asOf)) { row in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(row.title).skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
-                            .frame(width: 64, alignment: .leading)
-                        Text(row.value).skinFont(.body(13))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    let title = Text(row.title).skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
+                    let value = Text(row.value).skinFont(.body(13))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Group {
+                        // At the accessibility sizes a four-character title no longer fits its 64 pt column, so it
+                        // goes above its value instead of stacking one character per line.
+                        if dynamicTypeSize.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: 2) {
+                                title.fixedSize(horizontal: false, vertical: true)
+                                value
+                            }
+                        } else {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                title.frame(width: 64, alignment: .leading)
+                                value
+                            }
+                        }
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("dex-skill-\(row.id)")
@@ -486,7 +499,8 @@ struct DexBattlePanel: View {
 
     private func statRow(_ stat: BattleStat, value: Int) -> some View {
         HStack(spacing: 8) {
-            Text(stat.label).skinFont(.title(13)).frame(width: 22, alignment: .leading)
+            // One glyph can not wrap: at the accessibility sizes the column grows with it rather than cutting it.
+            Text(stat.label).skinFont(.title(13)).fixedSize().frame(minWidth: 22, alignment: .leading)
             SkinBar(value: DexBattleInfo.fraction(stat, value: value), tint: Color(rgb: series.hue), height: 10, label: stat.label)
             Text("\(value)").skinFont(.mono(13)).frame(minWidth: 30, alignment: .trailing)
         }

@@ -204,7 +204,7 @@ App ID `6822974128`，Bundle ID `com.sonia.etftogo`。
    1. 跑一次 `native-ui.yml`（macOS，要花錢），下載 artifact `ETFToGo-store-screens`，解壓到 `marketing/raw/`。
    2. `python -I marketing/make_screens.py`：輸出 6.9 吋（1320×2868）到 `marketing/appstore/`、6.3 吋（1206×2622）到 `marketing/appstore-6.3/`。先看 `marketing/appstore/_overview.png`。缺圖的那張會被略過並列出來。
    3. 上傳 `01-lobby` 到 `09-skins`（共 9 張）到 iPhone 6.9 吋（和 6.3 吋）。
-   4. 訂閱審查截圖：`marketing/appstore/subscription-review-member.png` 放在怪獸會員訂閱項目的「審查資訊」。
+   4. 訂閱審查截圖：`marketing/appstore/subscription-review-member.png`（從 CI 的 `review-member-pocket.png` 原樣複製：會員頁選在月繳、怪獸會員 NT$150／月）放在怪獸會員（月繳，`tw.sonia.etftogo.member.pocket.monthly`）訂閱項目的「審查資訊」。那裡原本是舊名稱「口袋會員」、NT$120 的截圖，審查截圖只能換、不能刪，所以送審前一定要換成這張。`store-member.png` 是年繳（NT$1,290／年），只給怪獸會員（年繳）用。
 6. **審查備註**：`marketing/listing/review-notes.txt`。送審**當天**用自己的帳號在 TestFlight 版發一個挑戰，把 6 位數挑戰碼填進方括號那裡（7 天後失效；過期的話審查員也能自己發）。
 7. 送審前，第 7 步的官網一定要先上線（隱私權政策網址要是新版）。
 
@@ -353,6 +353,7 @@ App 端在 `App/AI/`；伺服器是 `Backend/supabase/functions/etftogo-ai/`（`
    - 送審時跟 App 版本一起送（第一個訂閱項目要隨版本審核）。
    - **也可以讓 CI 建**：手動執行 GitHub Actions 的「Build and inspect native ETF UI」（native-ui）時勾選 `asc_subscription`（同時在蘋果後台建立會員人工智慧訂閱方案），工作 `asc-subscription`（`core` 的測試通過後、等模擬器那個工作拍完截圖才跑）會跑 `Scripts/asc_app.py subscription`，照上面建好會員＋AI：產品、等級、上架地區、價格、各語言的本地化（描述用 Apple 上限 45 字內、列出七項 AI 工具的版本）和審查備註。它不刪任何東西、**不會送審**（送審仍跟 App 版本一起）；已經有的訂閱只改群組等級（把會員＋AI 排到怪獸會員上面），會員＋AI 已有的上架地區只會補、不會少。審查截圖用上一點的 `review-member-ai.png`，只有檔案在、不是空白畫面、尺寸是 App Store 收的 iPhone 尺寸時才上傳（上傳後只能在 App Store Connect 換）；拍不到時其他照建，截圖改成自己在 App Store Connect › 會員＋AI › 審查資訊上傳。還有沒做完的事，這個工作就會是紅的，並在警告裡一項一項列出來。
 5a. **年繳**（使用者 2026-12-07，`docs/2026-12-07-membership-pricing.md`）：同一個群組再加兩個一年期的自動續訂訂閱。App 已經會賣（`MembershipProducts.pocketYearly`／`aiYearly`；App Store 有年繳價格時會員頁才出現月繳／年繳切換），AI 伺服器（`Backend/supabase/functions/etftogo-ai/index.ts`）兩個會員＋AI 產品都收，要**重新部署 etftogo-ai** 才生效。
+   - **怪獸會員改名**（2026-12-07 起 App 裡叫怪獸會員，App Store Connect 裡還是舊的「口袋會員」，腳本不會改已經有的本地化）：App Store Connect › 訂閱 › 訂閱群組的本地化（群組顯示名稱）和 `tw.sonia.etftogo.member.pocket.monthly` 的每個語言本地化，顯示名稱都改成新名字：繁體中文「怪獸會員」、簡體中文「怪兽会员」，英文和日文自己定（原本是 Pocket Member／ポケット会員；定了告訴 Claude，讓 `Scripts/asc_app.py` 的 `AI_TEMPLATES` 備用名稱跟著改）。購買時 App Store 跳出的確認畫面顯示的是這個名稱；`asc_app.py yearly` 也是拿它加「（年繳）」當怪獸會員（年繳）的名稱，中文名稱還是口袋會員時，那個語言它不會建，會列在還沒完成裡。要在跑 `yearly` 之前改好。
    - **怪獸會員（月繳）改價**（使用者 2026-12-07：NT$120 → NT$150／月，年繳一起定成 NT$1,290）：`tw.sonia.etftogo.member.pocket.monthly` 已經在 App Store Connect，腳本不會改已經有的價格，要自己改：App Store Connect › 訂閱 › 怪獸會員 › 訂閱價格 › 調整價格，台灣選 NT$150，其他地區用 Apple 依台灣算的等值價，生效日選最近的一天。還沒上架、沒有真的訂閱者，所以「保留現有訂閱者的價格」選哪個都一樣（沙盒／TestFlight 的訂閱不算）。上架後再漲價就要通知訂閱者，所以送審前改好。
    - `tw.sonia.etftogo.member.pocket.yearly`，參考名稱「怪獸會員（年繳）」，NT$1,290／年，等級和怪獸會員（月繳）同一級。
    - `tw.sonia.etftogo.member.ai.yearly`，參考名稱「會員＋AI（年繳）」，NT$2,990／年，等級和會員＋AI（月繳）同一級。

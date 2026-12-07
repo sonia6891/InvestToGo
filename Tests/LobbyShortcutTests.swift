@@ -131,7 +131,10 @@ final class LobbyShortcutTests: XCTestCase {
     func testTheStageShrinksOnlyOnNarrowScreens() {
         XCTAssertEqual(LobbyStage.fit(width: 362), 1)
         XCTAssertEqual(LobbyStage.fit(width: 390), 1)
-        XCTAssertLessThan(LobbyStage.fit(width: 280), 0.8)
+        // (280 - 2 × 58 + 20) / 228 ≈ 0.807: a narrow phone shrinks the mascot just enough to clear the two columns.
+        XCTAssertEqual(LobbyStage.fit(width: 280), (280 - 2 * LobbyShortcut.column + 20) / LobbyStage.mascot, accuracy: 1e-6)
+        XCTAssertLessThan(LobbyStage.fit(width: 280), 1)
+        XCTAssertLessThan(LobbyStage.fit(width: 270), 0.8)
         XCTAssertGreaterThanOrEqual(LobbyStage.fit(width: 200), 0.7)
         for width in stride(from: CGFloat(270), through: 400, by: 10) {
             XCTAssertLessThanOrEqual(LobbyStage.mascot * LobbyStage.fit(width: width), width - 2 * LobbyShortcut.column + 20.001)

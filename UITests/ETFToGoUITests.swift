@@ -1552,14 +1552,16 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(member.descendants(matching: .any)[lock].exists)
         XCTAssertNotEqual(member.buttons["壓力測試"].value as? String, crown)
     }
-    /// App Review's pictures of the plans (native-ui.yml: review-member-ai, review-member-ai-yearly and store-member,
-    /// which is also 怪獸會員（年繳）'s) are a plain launch and a screenshot, with no scrolling: the plan cards being sold
-    /// must be on screen there, above the main button's block (PRODUCTION_CHECKLIST.md §I steps 5 and 5a).
+    /// App Review's pictures of the plans (native-ui.yml: review-member-ai, review-member-ai-yearly, review-member-pocket
+    /// for 怪獸會員（月繳）, and store-member, which is also 怪獸會員（年繳）'s) are a plain launch and a screenshot, with no
+    /// scrolling: the plan cards being sold must be on screen there, above the main button's block
+    /// (PRODUCTION_CHECKLIST.md §6 step 5.4, §I steps 5 and 5a).
     func testStorePicturesShowThePlanCards() {
         let launches: [(arguments: [String], cards: [String])] = [
             (["--demo-ai-plan", "--demo-monthly", "--open", "memberAI"], ["member-plan-pocket", "member-plan-ai"]),
             (["--demo-ai-plan", "--open", "memberAI"], ["member-plan-pocket", "member-plan-ai"]),
             (["--open", "member"], ["member-plan-pocket"]),
+            (["--demo-monthly", "--open", "member"], ["member-plan-pocket"]),
         ]
         for (arguments, cards) in launches {
             let app = launch(["--quiet-toasts", "--demo-store"] + arguments)
@@ -1574,7 +1576,7 @@ final class ETFToGoUITests: XCTestCase {
                 XCTAssertLessThanOrEqual(card.frame.maxY, buy.frame.minY, "\(arguments): \(id) is not under the main button's block")
                 XCTAssertTrue(card.isHittable, "\(arguments): \(id) can be tapped where it is")
             }
-            let name = arguments.contains("--demo-monthly") ? "monthly" : (arguments.last ?? "")
+            let name = (arguments.last ?? "") + (arguments.contains("--demo-monthly") ? "-monthly" : "")
             capture(app, "member-plans-\(name)")
             app.terminate()
         }

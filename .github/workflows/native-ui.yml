@@ -476,16 +476,19 @@ jobs:
           # chosen, at its Taiwan price (`--demo-ai-plan`), by the month (`--demo-monthly`: NT$390) and by the year
           # (NT$2,990; the page opens on 年繳). Not store pages, so not named store-*: `screens.py collect` and the App
           # Store pages leave them out; the asc-subscription job uploads them. 怪獸會員（年繳）'s is store-member.png.
+          # review-member-pocket is 怪獸會員（月繳）'s (PRODUCTION_CHECKLIST.md §6 step 5.4, via make_screens.py): the page opens on 年繳, so
+          # store-member.png shows NT$1,290 / 年 and can not stand for the monthly plan; `--demo-monthly` puts it on NT$150 / 月.
           # Under --demo-store the 會員 page opens with 月繳／年繳 and the plan cards at the top (MemberPage.showsPlansFirst),
           # so these pictures show the plan being sold above the main button (UI test testStorePicturesShowThePlanCards).
-          for REVIEW in "review-member-ai --demo-monthly" "review-member-ai-yearly"; do
-            NAME="${REVIEW%% *}"
-            EXTRA=""
-            [[ "$REVIEW" == *" "* ]] && EXTRA="${REVIEW#* }"
+          for REVIEW in "review-member-ai|--demo-ai-plan --demo-monthly --open memberAI" \
+                        "review-member-ai-yearly|--demo-ai-plan --open memberAI" \
+                        "review-member-pocket|--demo-monthly --open member"; do
+            NAME="${REVIEW%%|*}"
+            EXTRA="${REVIEW#*|}"
             OUT="build/store/$NAME.png"
             xcrun simctl terminate "$DEVICE" tw.sonia.etftogo.uireview || true
-            # $EXTRA unquoted on purpose: empty, or one flag.
-            xcrun simctl launch "$DEVICE" tw.sonia.etftogo.uireview --ui-testing --reset --quiet-toasts --skip-onboarding --demo-store --demo-ai-plan $EXTRA --open memberAI || echo "::warning::launch failed for $NAME"
+            # $EXTRA unquoted on purpose: a few flags, split on spaces.
+            xcrun simctl launch "$DEVICE" tw.sonia.etftogo.uireview --ui-testing --reset --quiet-toasts --skip-onboarding --demo-store $EXTRA || echo "::warning::launch failed for $NAME"
             sleep 6
             xcrun simctl io "$DEVICE" screenshot "$OUT" || echo "::warning::screenshot failed for $NAME"
             for RETRY in 1 2; do

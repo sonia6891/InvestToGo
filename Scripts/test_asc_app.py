@@ -795,6 +795,17 @@ class SubscriptionTests(unittest.TestCase):
         self.run_with(fake)
         self.assertEqual(fake.writes(before), [])
 
+    def test_yearly_does_not_copy_the_old_name_of_the_monthly_plan(self):
+        fake = self.with_monthly(pocket_locales=("zh-Hant", "en-US"))
+        for loc in fake.locs.values():
+            if loc["version"] == "PV1" and loc["locale"] == "zh-Hant":
+                loc["name"] = "口袋會員"
+        out, ended = self.run_yearly(fake)
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        self.assertIn("::warning::還沒完成：zh-Hant：怪獸會員在 App Store Connect 的顯示名稱還是舊的「口袋會員」", out)
+        self.assertNotIn("zh-Hant", fake.locales_of(asc_app.POCKET_YEARLY_PRODUCT))
+        self.assertIn("zh-Hant", fake.locales_of(asc_app.AI_YEARLY_PRODUCT), "會員＋AI's own wording does not use it")
+
     def test_yearly_needs_the_monthly_ai_plan_first(self):
         fake = FakeASC()
         out, ended = self.run_yearly(fake)
