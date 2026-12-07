@@ -320,4 +320,25 @@ final class DexTests: XCTestCase {
         XCTAssertEqual(spot.y + 0.1 * spot.side, 0.05 * 160, accuracy: 1e-9, "The head sits just under the top")
         XCTAssertGreaterThan(spot.y + 0.9 * spot.side, 200, "The legs run on out of the window")
     }
+
+    // MARK: Character stories (使用者 2026-12-07)
+
+    func testEveryCharacterHasAStoryWithThreeShortTraits() {
+        XCTAssertEqual(Set(DexCharacters.stories.keys), Set(DexCharacters.names.keys))
+        for (code, story) in DexCharacters.stories {
+            XCTAssertTrue((20...110).contains(story.why.count), "\(code): \(story.why.count) characters")
+            XCTAssertEqual(story.traits.count, 3, code)
+            XCTAssertEqual(Set(story.traits).count, 3, "\(code): a tag twice")
+            for trait in story.traits { XCTAssertTrue((2...8).contains(trait.count), "\(code): 「\(trait)」") }
+        }
+    }
+
+    /// Facts only, like the card's bars (spec G5): no story recommends, promises or predicts.
+    func testNoStoryReadsAsAdvice() {
+        let banned = ["推薦", "值得", "必買", "穩賺", "保證", "安全", "划算", "會漲", "必漲", "賺錢機器", "最好", "首選"]
+        for (code, story) in DexCharacters.stories {
+            let text = story.why + story.traits.joined()
+            for word in banned { XCTAssertFalse(text.contains(word), "\(code) says 「\(word)」") }
+        }
+    }
 }

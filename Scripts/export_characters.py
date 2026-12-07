@@ -17,8 +17,11 @@ Frames: PocketCore/Sources/PocketCore/Resources/dex-character-frames.json, {code
         its top and its foot. Cards place each character by its box (CharacterFraming), so every one shows whole and at
         one size, and paint the colours where a wide window is wider than the square (使用者 2026-12-07: heads and feet
         were cut off and the sizes were all over the place).
+Stories: PocketCore/Sources/PocketCore/Resources/dex-character-stories.json, {code: {"why": …, "traits": [3 tags]}},
+        shown under each dex card (使用者 2026-12-07: why the character looks the way it does, from its fund's facts);
+        written by hand from the fund data and checked, so --check only verifies every character has one.
 Run from anywhere: python Scripts/export_characters.py
-    --check   verify the shipped catalogue only (names match images and frames, budgets hold); needs no originals, for CI
+    --check   verify the shipped catalogue only (names match images, frames and stories, budgets hold); needs no originals, for CI
     --frames  measure the shipped JPEGs again and rewrite the frames only; needs numpy, no originals
 """
 import json
@@ -35,6 +38,7 @@ SRC = ROOT / "design" / "characters" / "originals"
 NAMES = ROOT / "PocketCore" / "Sources" / "PocketCore" / "Resources" / "dex-characters.json"
 OUT = ROOT / "App" / "Assets.xcassets" / "Characters"
 FRAMES = ROOT / "PocketCore" / "Sources" / "PocketCore" / "Resources" / "dex-character-frames.json"
+STORIES = ROOT / "PocketCore" / "Sources" / "PocketCore" / "Resources" / "dex-character-stories.json"
 INFO = {"author": "xcode", "version": 1}
 
 SIZE = 1024
@@ -108,6 +112,11 @@ def check():
     frames = json.loads(FRAMES.read_text(encoding="utf-8")) if FRAMES.exists() else {}
     problems += [f"no frame for {code} (run --frames)" for code in sorted(set(names) - set(frames))]
     problems += [f"frame for {code}, which has no name" for code in sorted(set(frames) - set(names))]
+    stories = json.loads(STORIES.read_text(encoding="utf-8")) if STORIES.exists() else {}
+    problems += [f"no story for {code}" for code in sorted(set(names) - set(stories))]
+    problems += [f"story for {code}, which has no name" for code in sorted(set(stories) - set(names))]
+    problems += [f"story for {code} needs a why and 3 traits" for code, story in sorted(stories.items())
+                 if not story.get("why") or len(story.get("traits", [])) != 3]
     problems += [f"{code} {p.stat().st_size:,} bytes > {BUDGET_BYTES:,}" for code, p in sorted(shipped.items())
                  if p.stat().st_size > BUDGET_BYTES]
     total = sum(p.stat().st_size for p in shipped.values())

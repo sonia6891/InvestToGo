@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// ETF 圖鑑卡 (spec 5.6): the collectible card (`DexCard`); under it the series' collection progress, 「PK 比一比」 and 「加入口袋」,
-/// and for a collected card 「拿去對戰」 and 「訓練」.
+/// ETF 圖鑑卡 (spec 5.6): the collectible card (`DexCard`); under it the character's story (`DexStoryView`), the series'
+/// collection progress, 「PK 比一比」 and 「加入口袋」, and for a collected card 「拿去對戰」 and 「訓練」.
 /// Swiping left or right (or the ‹ › buttons) moves through the collected cards; with Reduce Motion cards fade.
 struct DexCardView: View {
     let symbol: String
@@ -42,6 +42,9 @@ struct DexCardView: View {
             .accessibilityAction(named: "下一張") { move(1, in: deck, from: current) }
             .accessibilityAction(named: "上一張") { move(-1, in: deck, from: current) }
             pager(deck: deck, current: current)
+            if let story = DexCharacters.story(current) {
+                DexStoryView(name: DexCharacters.name(current) ?? fund.name, story: story).id(current)
+            }
             NavigationLink(value: AppRoute.dexBook) {
                 Text("\(series.rawValue)系列　已收集 \(progress.got) / \(progress.total)　›")
                     .skinFont(.mono(12)).skinForeground(\.sub)
@@ -108,6 +111,41 @@ struct DexCardView: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .accessibilityLabel(label)
+    }
+}
+
+/// Under the card (使用者 2026-12-07): why the character looks the way it does, from its fund's facts, and three tags of
+/// those facts. Facts only, like the card's bars.
+struct DexStoryView: View {
+    let name: String
+    let story: CharacterStory
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    SkinHeadingMark()
+                    // The name is in the system font, as on the card: its rare characters are not in the skin fonts.
+                    Text("\(name)為什麼長這樣").font(.system(size: 15, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .accessibilityAddTraits(.isHeader)
+                Text(story.why).font(.system(size: 14)).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("dex-story")
+                // Three tags in one row; a long one shrinks a little rather than wrapping.
+                HStack(spacing: 6) {
+                    ForEach(story.traits, id: \.self) { trait in
+                        Text(trait).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(Capsule().fill(skin.color(\.accent).opacity(0.16)))
+                            .overlay(Capsule().strokeBorder(skin.color(\.accent).opacity(0.5), lineWidth: 1))
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("特質：" + story.traits.joined(separator: "、"))
+            }
+        }
     }
 }
 

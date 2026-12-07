@@ -260,6 +260,25 @@ enum DexCharacters {
 
     /// Where `code`'s character stands in its render; nil when it has none (or the bundle has no frame for it).
     static func frame(_ code: String) -> CharacterFrame? { frames[code] }
+
+    /// Each character's story (dex-character-stories.json, 使用者 2026-12-07: say under the card why the character
+    /// looks the way it does and what the fund is like): which of its looks come from which of the fund's facts, and
+    /// three tags of those facts. Facts only, never advice; checked against the fund data when written.
+    static let stories: [String: CharacterStory] = {
+        guard let url = CoreBundle.bundle.url(forResource: "dex-character-stories", withExtension: "json"),
+              let bytes = try? Data(contentsOf: url),
+              let value = try? JSONDecoder().decode([String: CharacterStory].self, from: bytes) else { return [:] }
+        return value
+    }()
+
+    /// `code`'s character's story; nil when it has none.
+    static func story(_ code: String) -> CharacterStory? { stories[code] }
+}
+
+/// Why a character looks the way it does (`why`, one or two sentences) and three short tags of its fund's facts.
+struct CharacterStory: Decodable, Equatable, Sendable {
+    let why: String
+    let traits: [String]
 }
 
 /// Where a character stands in its square render (dex-character-frames.json, measured by Scripts/export_characters.py):
