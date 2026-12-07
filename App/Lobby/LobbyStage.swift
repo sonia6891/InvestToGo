@@ -4,7 +4,8 @@ import SwiftUI
 /// turning rays and a soft light behind it and a few twinkling sparkles around. The pedestal is drawn as a solid drum
 /// (使用者 2026-12-07: the flat discs looked fake next to the soft 3D mascot): a lit top face with a groove and a bright
 /// front rim, a rounded side shaded from the middle out, the mascot's own shadow on the top and a soft shadow on the
-/// floor. The mascot is moved so its feet, not its picture, stand in the pedestal's middle (its tail is on the left).
+/// floor. The mascot is moved so its feet, not its picture, stand in the middle of the pedestal's top, across and in
+/// depth (its tail is on the left).
 /// Decorative; the streak is read from the top bar. A decoration bought in 金幣商店 sits behind the pedestal and the
 /// mascot (`LobbyDecoration`), so it never covers them.
 struct LobbyStage: View {
@@ -16,21 +17,30 @@ struct LobbyStage: View {
     @Environment(\.motionReduced) private var reduceMotion
 
     static let height: CGFloat = 310
-    static let mascot: CGFloat = 240
-    /// How far the mascot's picture stands above the bottom of the zone: its feet on the front half of the pedestal's
-    /// top, as a figure stands on a drum seen from a little above.
-    static let footing: CGFloat = 40
+    /// The mascot's picture. 228 rather than 240 since its feet moved back to the pedestal's middle (12 pt higher):
+    /// at the top of its hop (`MascotPose`, 22 pt up, stretched) its horns still end inside the zone.
+    static let mascot: CGFloat = 228
     /// The pedestal: its width, the height of its top face (an ellipse seen from above), the depth of its side, and the
     /// gap under it for the floor shadow.
     static let pedestalWidth: CGFloat = 270
     static let pedestalTop: CGFloat = 52
     static let pedestalDepth: CGFloat = 22
     static let pedestalLift: CGFloat = 8
-    /// How far the mascot is moved sideways: the feet sit right of the picture's middle (the tail fills the left), at
-    /// 57.7% of its width in Mascot.png. Half of that is taken back, so the body stays near the middle too.
-    static let mascotShift: CGFloat = -12
-    /// Where the feet are from the middle of the stage once moved.
-    static var feetX: CGFloat { mascot * (0.577 - 0.5) + mascotShift }
+    /// Where the feet meet the ground in Mascot.png (793 px): their middle at 57.6% of its width (the two feet span
+    /// x 277–637; the tail fills the left), their soles 1.8% of its height above its foot (rows 767–791, the far foot
+    /// a little higher than the near one).
+    static let feetMiddle: CGFloat = 0.576
+    static let feetRise: CGFloat = 0.018
+    /// The middle of the pedestal's top face, above the bottom of the zone.
+    static var topMiddle: CGFloat { pedestalLift + pedestalDepth + pedestalTop / 2 }
+    /// How far the mascot's picture stands above the bottom of the zone: its soles on the middle of the pedestal's top,
+    /// as a figure stands in the middle of a drum seen from a little above (使用者 2026-12-07: standing on the front rim
+    /// it looked about to fall off).
+    static var footing: CGFloat { topMiddle - mascot * feetRise }
+    /// How far the mascot is moved sideways: its feet, not its picture, over the pedestal's middle.
+    static var mascotShift: CGFloat { -mascot * (feetMiddle - 0.5) }
+    /// The mascot's own shadow on the top face, under its feet.
+    static let shadowSize = CGSize(width: 118, height: 18)
     /// Where the sparkles sit, from the middle of the zone, and how big each is.
     static let sparkles: [(x: CGFloat, y: CGFloat, size: CGFloat)] = [(-118, -70, 12), (124, -96, 16), (104, 46, 10), (-100, 64, 11)]
 
@@ -75,8 +85,8 @@ struct LobbyStage: View {
                     .padding(.bottom, Self.pedestalLift)
                 // The mascot's own shadow on the top face, under its feet.
                 Ellipse().fill(Color.black.opacity(0.42))
-                    .frame(width: 118, height: 18).blur(radius: 5)
-                    .offset(x: Self.feetX, y: -(Self.footing - 11))
+                    .frame(width: Self.shadowSize.width, height: Self.shadowSize.height).blur(radius: 5)
+                    .offset(y: -(Self.topMiddle - Self.shadowSize.height / 2))
                 ZStack {
                     ForEach(Self.sparkles.indices, id: \.self) { i in
                         let glow = still ? 1 : Self.twinkle(i, time)

@@ -19,6 +19,26 @@ final class LobbyShortcutTests: XCTestCase {
         XCTAssertLessThan(LobbyStage.mascot + LobbyStage.footing, LobbyStage.height, "the mascot stands inside its zone")
     }
 
+    /// 使用者 2026-12-07: the mascot stood on the pedestal's front rim and looked about to fall off.
+    func testTheMascotsFeetStandInTheMiddleOfThePedestalTop() {
+        let soles = LobbyStage.footing + LobbyStage.mascot * LobbyStage.feetRise
+        XCTAssertEqual(soles, LobbyStage.topMiddle, accuracy: 0.5, "the soles touch the middle of the top face, front to back")
+        let feet = LobbyStage.mascot * (LobbyStage.feetMiddle - 0.5) + LobbyStage.mascotShift
+        XCTAssertEqual(feet, 0, accuracy: 0.5, "the feet stand over the middle, left to right")
+        let front = LobbyStage.pedestalLift + LobbyStage.pedestalDepth
+        XCTAssertGreaterThan(soles - front, LobbyStage.pedestalTop / 3, "well behind the front rim")
+    }
+
+    /// Standing higher, the mascot must still end inside its zone at the top of its hop: the coin shop's preview clips
+    /// the stage to its card, and in the lobby the horns would reach the row above.
+    func testTheMascotStaysInsideTheZoneThroughItsHop() {
+        let highest = stride(from: 0.0, to: MascotPose.cycle, by: 0.005).map { time -> CGFloat in
+            let pose = MascotPose.at(time)
+            return LobbyStage.footing + LobbyStage.mascot * pose.scaleY + pose.lift
+        }.max() ?? 0
+        XCTAssertLessThanOrEqual(highest, LobbyStage.height)
+    }
+
     func testTheDexAndBattleBelongToFindAndTheRestToTools() {
         XCTAssertEqual(LobbyShortcut.dex.route, .dexBook)
         XCTAssertEqual(LobbyShortcut.battle.route, .battleHome)
