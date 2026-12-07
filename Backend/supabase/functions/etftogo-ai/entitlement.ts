@@ -29,7 +29,8 @@ const BASIC_CONSTRAINTS = "2.5.29.19";
 
 export interface EntitlementRules {
   bundleId: string;
-  productId: string;
+  /** The products that count (使用者 2026-12-07: 會員＋AI by the month or by the year). */
+  productIds: readonly string[];
   allowSandbox: boolean;
   /** Lowercase hex SHA-256 of the only root accepted. */
   rootSha256: string;
@@ -69,7 +70,7 @@ export async function hmacHex(keyHex: string, text: string): Promise<string> {
 
 /**
  * The HMAC-SHA256 under `rules.subscriptionKey` of "<environment>:<originalTransactionId>" when `jws` is a live
- * subscription to `rules.productId`, otherwise null. Never throws.
+ * subscription to one of `rules.productIds`, otherwise null. Never throws.
  */
 export async function verifyEntitlement(jws: unknown, rules: EntitlementRules): Promise<string | null> {
   if (typeof jws !== "string" || jws.length < 10 || jws.length > 20_000) return null;
@@ -102,7 +103,8 @@ export async function verifyEntitlement(jws: unknown, rules: EntitlementRules): 
     if (!(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, signature, signed))) return null;
 
     // Only now can the payload be trusted.
-    if (payload.bundleId !== rules.bundleId || payload.productId !== rules.productId) return null;
+    if (payload.bundleId !== rules.bundleId) return null;
+    if (typeof payload.productId !== "string" || !rules.productIds.includes(payload.productId)) return null;
     const environment = payload.environment;
     if (environment !== "Production" && !(rules.allowSandbox && environment === "Sandbox")) return null;
     if (typeof payload.expiresDate !== "number" || payload.expiresDate <= rules.now) return null;

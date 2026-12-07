@@ -1,0 +1,216 @@
+import Foundation
+
+// The 會員 page's words and sums (使用者 2026-12-07: design/redesign/4-member.png, priced by
+// docs/2026-12-07-membership-pricing.md, which wins where the two differ). Kept out of `MemberView` so they are plain
+// functions, off the main actor, that Tests/MemberPageTests.swift reads directly.
+
+enum MemberPage {
+    /// 月繳 or 年繳. The pricing document chooses 年繳 first: yearly subscribers stay about three times as long.
+    enum Period: String, CaseIterable, Identifiable {
+        case monthly, yearly
+        var id: String { rawValue }
+        var title: String { self == .monthly ? "月繳" : "年繳" }
+    }
+
+    static let subtitle = "讓存股看得懂、算得準、回得了頭"
+    /// Under the table. 除息提醒 is free (the pricing document's 【免費】); 到價提醒 is not, so the line names which 提醒.
+    static let freeLine = "免費版也能一直用：記帳、配息、除息提醒、圖鑑、對戰都不用錢。"
+
+    /// `--ui-testing --demo-monthly`: the page opens on 月繳 (App Review's picture of the monthly 會員＋AI plan).
+    static func initialPeriod(_ arguments: [String]) -> Period {
+        DemoArguments.has("--demo-monthly", in: arguments) ? .monthly : .yearly
+    }
+
+    /// The switch is there only when the App Store has a yearly plan for this storefront (or the store pictures, or
+    /// the Apple ID already holds one); otherwise the page offers 月繳 alone, as before 年繳 existed.
+    static func showsPeriods(yearlyOnSale: Bool, demoStore: Bool) -> Bool { yearlyOnSale || demoStore }
+
+    /// The product a plan card sells: the yearly one when 年繳 is chosen and that plan has a yearly price here, else
+    /// the monthly one, so a plan the App Store sells only by the month is never shown without a price.
+    static func offer(monthly: String, yearly: String, period: Period, yearlyAvailable: Bool) -> String {
+        period == .yearly && yearlyAvailable ? yearly : monthly
+    }
+
+    /// The store pictures (`--demo-store`: store-member.png, review-member-ai.png, review-member-ai-yearly.png, taken
+    /// by a plain launch without scrolling) open with 月繳／年繳 and the plan cards at the top of the page: App Review
+    /// asks for the plan being sold to be in its picture, and the main button's block would cover the cards where
+    /// the page first opens.
+    static func showsPlansFirst(_ arguments: [String]) -> Bool { DemoArguments.has("--demo-store", in: arguments) }
+
+    /// The plan this Apple ID holds, to open the page on (會員＋AI before 口袋會員, 年繳 before 月繳).
+    static func heldProduct(_ owned: Set<String>) -> String? {
+        [MembershipProducts.aiYearly, MembershipProducts.aiMonthly, MembershipProducts.pocketYearly, MembershipProducts.pocketMonthly]
+            .first { owned.contains($0) }
+    }
+
+    // MARK: Prices
+
+    /// A price as the page shows it: the App Store's own text and number, its currency and billing period.
+    struct Quote {
+        /// 「NT$990」, `Product.displayPrice`.
+        var display: String
+        var price: Decimal
+        /// ISO 4217, 「TWD」.
+        var currency: String
+        /// 「月」, 「年」 (`MemberView.period`).
+        var period: String
+        /// Writes an amount in the product's own currency format; nil for the store pictures (always TWD).
+        var format: ((Decimal) -> String)? = nil
+        /// What a price slot says: 「NT$990 / 年」.
+        var slot: String { "\(display) / \(period)" }
+    }
+
+    /// The store pictures' prices (`--demo-store`), the ones set for Taiwan in App Store Connect. A real launch never
+    /// shows them: StoreKit's products always win.
+    static var demoQuotes: [String: Quote] {
+        [MembershipProducts.pocketMonthly: Quote(display: "NT$120", price: 120, currency: "TWD", period: "月"),
+         MembershipProducts.aiMonthly: Quote(display: "NT$390", price: 390, currency: "TWD", period: "月"),
+         MembershipProducts.pocketYearly: Quote(display: "NT$990", price: 990, currency: "TWD", period: "年"),
+         MembershipProducts.aiYearly: Quote(display: "NT$2,990", price: 2990, currency: "TWD", period: "年")]
+    }
+
+    /// 「省 X%」 beside 年繳: what a year costs against twelve months, 1 − yearly ÷ (12 × monthly), rounded down. nil
+    /// when either price is missing or a year saves nothing.
+    static func savePercent(monthly: Decimal, yearly: Decimal) -> Int? {
+        guard monthly > 0, yearly > 0 else { return nil }
+        var saved = (1 - yearly / (monthly * 12)) * 100
+        var floored = Decimal()
+        NSDecimalRound(&floored, &saved, 0, .down)
+        let percent = NSDecimalNumber(decimal: floored).intValue
+        return percent > 0 ? percent : nil
+    }
+
+    /// The switch's titles: 「月繳」, 「年繳 省 31%」 (or 「年繳」 when there is nothing to compare).
+    static func periodTitle(_ period: Period, save: Int?) -> String {
+        guard period == .yearly, let save else { return period.title }
+        return "\(period.title) 省 \(save)%"
+    }
+
+    /// Under a yearly price: 「一年，約每月 83 元」 in Taiwan dollars (rounded to the dollar), the product's own currency
+    /// format elsewhere. nil when it cannot be written.
+    static func perMonth(_ quote: Quote) -> String? {
+        let month = quote.price / 12
+        if quote.currency == "TWD" {
+            var exact = month
+            var rounded = Decimal()
+            NSDecimalRound(&rounded, &exact, 0, .plain)
+            return "一年，約每月 \(NSDecimalNumber(decimal: rounded).intValue) 元"
+        }
+        guard let format = quote.format else { return nil }
+        return "一年，約每月 \(format(month))"
+    }
+
+    /// The main button: a purchase named by plan and period (there is no App Store trial: 前 7 天全開 is the app's own
+    /// and needs no button), 「目前方案」 when the Apple ID already holds that very product, or 「下期起改為…」 when it
+    /// is already bought and starts at the next renewal (`pending`).
+    static func buyTitle(plan: String, yearly: Bool, owned: Bool, pending: Bool = false) -> String {
+        let period = yearly ? Period.yearly.title : Period.monthly.title
+        if owned { return "目前方案" }
+        return pending ? "下期起改為\(plan)・\(period)" : "訂閱\(plan)・\(period)"
+    }
+
+    /// After a purchase the App Store accepted: what to say when the plan bought is not yet the one held. 月繳 ↔ 年繳 of
+    /// the same plan (one group level, Scripts/asc_app.py `yearly`) and 會員＋AI → 口袋會員 take effect at the next
+    /// renewal, so StoreKit still reports the old plan and the page would otherwise look as if nothing happened. nil
+    /// when the plan bought is held now (a new member, or an upgrade, which is immediate) or nothing is held.
+    static func changeNotice(bought: String, owned: Set<String>) -> String? {
+        guard !owned.contains(bought), !owned.isEmpty, MembershipProducts.all.contains(bought) else { return nil }
+        let plan = MembershipProducts.ai.contains(bought) ? "會員＋AI" : "口袋會員"
+        let period = MembershipProducts.yearly.contains(bought) ? Period.yearly.title : Period.monthly.title
+        return "已改成\(plan)・\(period)，下一期開始生效；這一期照舊。"
+    }
+
+    /// Under the button (App Review 3.1.2: price, period and auto-renewal beside the purchase): the chosen plan's price
+    /// and the renewal line the 會員 page has always had.
+    static func finePrint(plan: String, price: String?) -> String {
+        guard let price else { return MemberOpenCopy.renews }
+        return "\(plan) \(price)。\(MemberOpenCopy.renews)"
+    }
+
+    // MARK: 口袋會員前 7 天全開
+
+    /// The banner while the app's own 7 days run for someone who is not a member (it is not an App Store trial: nothing
+    /// to cancel, nothing charged). nil before StoreKit has answered (a member would see it flash), for members and the
+    /// store pictures, and outside the 7 days.
+    static func openBanner(_ info: MemberOpenInfo, open: Bool, member: Bool, demoMember: Bool, answered: Bool) -> String? {
+        guard open, info.active, info.daysLeft > 0, !member, !demoMember, answered else { return nil }
+        return "新朋友前 \(MemberOpenInfo.days) 天，口袋會員全部打開・還剩 \(info.daysLeft) 天"
+    }
+
+    /// The banner's second line: when the 7 days end, and that they end by themselves.
+    static func openEnds(_ end: String) -> String { "到 \(end) 結束；不用付款，到期也不會自動扣款。" }
+
+    // MARK: 會員多了什麼
+
+    struct Perk: Identifiable, Equatable {
+        let id: String
+        /// SF Symbol.
+        let symbol: String
+        let title: String
+        let line: String
+    }
+
+    /// The 外觀 row, which opens 外觀主題.
+    static let skinsPerk = "skins"
+
+    /// What a membership adds, said as what it does for someone saving in ETFs (pricing document, 開始收費前 2).
+    static func perks(themes: Int) -> [Perk] {
+        [Perk(id: "understand", symbol: "chart.line.uptrend.xyaxis", title: "看懂", line: "過去每月定投，現在會有多少（回測）"),
+         Perk(id: "plan", symbol: "target", title: "規劃", line: "存到目標，每月要投多少（目標反推）"),
+         Perk(id: "review", symbol: "calendar", title: "回顧", line: "每月、每年自動整理成績單（月報年報）"),
+         // The mock's 持股重疊 is the app's 成分重疊, as in the table below and `MemberTools.short`.
+         Perk(id: "alerts", symbol: "bell", title: "提醒", line: "到價通知；看成分重疊、產業分布"),
+         Perk(id: skinsPerk, symbol: "paintpalette", title: "外觀", line: "\(themes) 款主題全部解鎖")]
+    }
+
+    // MARK: 三種方案比一比
+
+    struct CompareRow: Equatable {
+        let title: String
+        let free: Bool
+        let pocket: Bool
+        let ai: Bool
+        /// The 口袋會員 features the row stands for (`MemberLock`), so the table says what is really locked.
+        let features: [MemberFeature]
+    }
+
+    /// Every 口袋會員 feature is in exactly one row (Tests/MemberPageTests.swift checks it against `MemberFeature`).
+    /// The mock's 持股重疊 is the app's 成分重疊; 主動式追蹤, 多情境試算, 價值分析 and 成分股反查 are locked too, so
+    /// they have rows of their own.
+    static let compareRows: [CompareRow] = [
+        CompareRow(title: "記帳・配息・圖鑑・對戰", free: true, pocket: true, ai: true, features: []),
+        CompareRow(title: "回測・目標反推", free: false, pocket: true, ai: true, features: [.backtest, .goalPlanner]),
+        CompareRow(title: "月報年報", free: false, pocket: true, ai: true, features: [.report]),
+        CompareRow(title: "到價提醒", free: false, pocket: true, ai: true, features: [.priceAlerts]),
+        CompareRow(title: "成分重疊・產業分布", free: false, pocket: true, ai: true, features: [.overlap, .industry]),
+        CompareRow(title: "主動式追蹤・多情境試算", free: false, pocket: true, ai: true, features: [.activeTracking, .scenarios]),
+        CompareRow(title: "價值分析・成分股反查", free: false, pocket: true, ai: true, features: [.valueAnalysis, .reverseLookup]),
+        CompareRow(title: "全部外觀主題", free: false, pocket: true, ai: true, features: []),
+        CompareRow(title: "AI 問口袋・白話解讀・語音記帳", free: false, pocket: false, ai: true, features: []),
+    ]
+
+    /// The rows shown: without 會員＋AI on the page, nothing only it has.
+    static func rows(showsAI: Bool) -> [CompareRow] {
+        showsAI ? compareRows : compareRows.filter { $0.free || $0.pocket }
+    }
+
+    static func columns(showsAI: Bool) -> [String] { showsAI ? ["免費", "口袋", "＋AI"] : ["免費", "口袋"] }
+
+    static func compareTitle(showsAI: Bool) -> String { showsAI ? "三種方案比一比" : "兩種方案比一比" }
+
+    /// What VoiceOver reads for a row: 「回測・目標反推：免費沒有，口袋會員有，會員＋AI 有」.
+    static func speech(_ row: CompareRow, showsAI: Bool) -> String {
+        func say(_ has: Bool) -> String { has ? "有" : "沒有" }
+        var parts = ["免費\(say(row.free))", "口袋會員\(say(row.pocket))"]
+        if showsAI { parts.append("會員＋AI \(say(row.ai))") }
+        return "\(row.title)：" + parts.joined(separator: "，")
+    }
+
+    // MARK: Colours
+
+    /// The colour of an accent title on a card: the skin's accent where it reads as large bold text (WCAG 3:1 on the
+    /// card), else its ink (sketch's highlighter yellow on white paper).
+    static func accentText(_ colors: SkinColors) -> UInt32 {
+        contrastRatio(colors.accent, colors.card) >= 3 ? colors.accent : colors.ink
+    }
+}

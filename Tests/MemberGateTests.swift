@@ -81,8 +81,10 @@ final class MemberGateTests: XCTestCase {
         XCTAssertEqual(MemberView.Plan.shown(upcoming: true), MemberView.Plan.allCases)
         XCTAssertEqual(MemberView.Plan.ai.detail, AITool.planLine)
         XCTAssertEqual(MemberView.Plan.ai.product, MembershipProducts.aiMonthly)
-        XCTAssertEqual(MembershipProducts.sold, [MembershipProducts.pocketMonthly, MembershipProducts.aiMonthly])
+        XCTAssertEqual(MembershipProducts.sold, [MembershipProducts.pocketMonthly, MembershipProducts.aiMonthly,
+                                                 MembershipProducts.pocketYearly, MembershipProducts.aiYearly])
         XCTAssertTrue(MembershipProducts.all.contains(MembershipProducts.aiMonthly))
+        XCTAssertTrue(MembershipProducts.all.contains(MembershipProducts.aiYearly))
         XCTAssertEqual(MemberView.tag(member: true, open: nil, ai: true), "你是會員＋AI・全部外觀主題已解鎖")
     }
 }

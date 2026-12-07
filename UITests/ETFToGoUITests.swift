@@ -1530,13 +1530,43 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(member.descendants(matching: .any)[lock].exists)
         XCTAssertNotEqual(member.buttons["壓力測試"].value as? String, crown)
     }
+    /// App Review's pictures of the plans (native-ui.yml: review-member-ai, review-member-ai-yearly and store-member,
+    /// which is also 口袋會員（年繳）'s) are a plain launch and a screenshot, with no scrolling: the plan cards being sold
+    /// must be on screen there, above the main button's block (PRODUCTION_CHECKLIST.md §I steps 5 and 5a).
+    func testStorePicturesShowThePlanCards() {
+        let launches: [(arguments: [String], cards: [String])] = [
+            (["--demo-ai-plan", "--demo-monthly", "--open", "memberAI"], ["member-plan-pocket", "member-plan-ai"]),
+            (["--demo-ai-plan", "--open", "memberAI"], ["member-plan-pocket", "member-plan-ai"]),
+            (["--open", "member"], ["member-plan-pocket"]),
+        ]
+        for (arguments, cards) in launches {
+            let app = launch(["--quiet-toasts", "--demo-store"] + arguments)
+            let buy = app.buttons["member-buy"]
+            XCTAssertTrue(buy.waitForExistence(timeout: 10), "\(arguments): 會員 opens")
+            // The page moves the plans up a moment after it appears; the CI pictures wait six seconds.
+            sleep(2)
+            for id in cards {
+                let card = app.buttons[id]
+                XCTAssertTrue(card.exists, "\(arguments): \(id) is on the page")
+                XCTAssertGreaterThan(card.frame.minY, 0, "\(arguments): \(id) is not above the screen")
+                XCTAssertLessThanOrEqual(card.frame.maxY, buy.frame.minY, "\(arguments): \(id) is not under the main button's block")
+                XCTAssertTrue(card.isHittable, "\(arguments): \(id) can be tapped where it is")
+            }
+            let name = arguments.contains("--demo-monthly") ? "monthly" : (arguments.last ?? "")
+            capture(app, "member-plans-\(name)")
+            app.terminate()
+        }
+    }
+
     /// App Review readiness (guideline 2.1): nothing on screen only says that it is coming or under development, and
     /// no button is there that can never be pressed. The paywall lists the two plans there are.
     func testNoUpcomingContentIsShown() {
         let soon = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "即將推出", "開發中", "待串接")
         let paywall = launch(["--open", "member"])
         XCTAssertTrue(paywall.buttons["member-plan-pocket"].waitForExistence(timeout: 10), "會員 opens")
-        XCTAssertTrue(paywall.buttons["member-plan-free"].exists)
+        // 使用者 2026-12-07: the free plan is the table's first column and the line under it, no longer a card.
+        XCTAssertTrue(paywall.descendants(matching: .any)["member-compare"].exists)
+        XCTAssertFalse(paywall.buttons["member-plan-free"].exists)
         XCTAssertFalse(paywall.descendants(matching: .any)["member-plan-ai"].exists, "會員＋AI is not offered and not shown")
         XCTAssertEqual(paywall.descendants(matching: .any).matching(soon).count, 0)
         XCTAssertEqual(paywall.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "會員＋AI", "AI 問答")).count, 0)

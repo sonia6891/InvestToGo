@@ -179,7 +179,9 @@ final class GameTriggerStoreTests: XCTestCase {
     }
 
     @MainActor func testBothPaidPlansAreSold() {
-        XCTAssertEqual(MembershipProducts.sold, [MembershipProducts.pocketMonthly, MembershipProducts.aiMonthly])
+        // 使用者 2026-12-07: each plan by the month and by the year.
+        XCTAssertEqual(MembershipProducts.sold, [MembershipProducts.pocketMonthly, MembershipProducts.aiMonthly,
+                                                 MembershipProducts.pocketYearly, MembershipProducts.aiYearly])
         XCTAssertTrue(MembershipProducts.all.contains(MembershipProducts.aiMonthly), "An AI purchase already held still counts")
         XCTAssertFalse(MemberView.Plan.ai.comingSoon, "會員＋AI is on sale: its tools are in the app")
         XCTAssertNil(MemberView.Plan.allCases.first { $0.detail.contains("無限") || $0.detail.contains("1 個") }, "No unenforced limits or absent features")
