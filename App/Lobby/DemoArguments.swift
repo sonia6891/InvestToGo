@@ -25,7 +25,8 @@ import Foundation
 /// is under it in the app, `AppRoute.launchStack`: e.g. `coinShop`, `comparison`, `valueAnalysis`, `fundValue`,
 /// `stockLookup`, `industry`, `dcaHistory`, `tradesMonth`, the 會員＋AI screens), `--skip-onboarding`,
 /// `--open splash` and `--open onboarding [--page n]` (`Onboarding.start`), `--offline` and `--reduce-motion`, and
-/// `--member-open <day>` (1–10: which day of 怪獸會員前 7 天全開 it is, `MemberOpenDays.uiTestDay`; off without it), and
+/// `--member-open <day>` (1–10: which day of 前 3 天全開 it is, `MemberOpenDays.uiTestDay`; 1 has day 1's note, 3 the
+/// last day's, 4 and later the paywall; off without it), and
 /// `--demo-nickname` (`MemoryBattleBackend(arguments:)`: the in-memory battle server starts with a nickname set).
 enum DemoArguments {
     /// The cards `--demo-cards` collects: reference battle 1's deck a, and two of its deck b.

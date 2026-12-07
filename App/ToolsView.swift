@@ -1050,6 +1050,9 @@ struct BackupView: View {
     static let backupSubtitle = "匯出或匯入持有、配息、交易、收藏、到價提醒、成分股紀錄、試算設定、遊戲進度與已取得報價；不含行情金鑰與可重新取得的歷史走勢"
     @EnvironmentObject var store: PortfolioStore
     @ObservedObject private var account = AccountStore.shared
+    /// Behind the paywall (`MembershipStore.paywalled`, opened from its 「帳號與資料 › 匯出備份」) the page offers the
+    /// account and the export only: no import, no 復原副本, no 集保 PDF 匯入 (whose 「看看會員＋AI」 would lead past it).
+    @ObservedObject private var membership = MembershipStore.shared
     @State private var importing = false
     @State private var exportURL: URL?
     @State private var pending: Data?
@@ -1064,8 +1067,10 @@ struct BackupView: View {
             ToolPageHeader(code: "BACKUP", title: "備份與雲端", subtitle: "雲端同步、備份檔與復原副本")
             accountCard
             fileSection
-            holdingsPDFCard
-            recoverySection
+            if !membership.paywalled {
+                holdingsPDFCard
+                recoverySection
+            }
         }
         .navigationTitle("備份與雲端").navigationBarTitleDisplayMode(.inline)
         .onAppear { reloadCopies() }
@@ -1128,15 +1133,17 @@ struct BackupView: View {
     }
     private var fileSection: some View {
         SkinSection("備份檔", subtitle: Self.backupSubtitle,
-                    footer: "匯入會合併紀錄；相同識別碼更新，其他現有紀錄保留。支援目前原生版、舊原生版與 PWA 備份，匯入前保留復原副本。") {
+                    footer: membership.paywalled ? nil : "匯入會合併紀錄；相同識別碼更新，其他現有紀錄保留。支援目前原生版、舊原生版與 PWA 備份，匯入前保留復原副本。") {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     Button("匯出備份") { exportBackup() }
                         .buttonStyle(SkinButtonStyle(primary: true, horizontal: 12, seed: 31, stretch: true))
                         .accessibilityIdentifier("backup-export")
-                    Button("匯入備份") { importing = true }
-                        .buttonStyle(SkinButtonStyle(primary: false, horizontal: 12, seed: 32, stretch: true))
-                        .accessibilityIdentifier("backup-import")
+                    if !membership.paywalled {
+                        Button("匯入備份") { importing = true }
+                            .buttonStyle(SkinButtonStyle(primary: false, horizontal: 12, seed: 32, stretch: true))
+                            .accessibilityIdentifier("backup-import")
+                    }
                 }
                 if let exportURL {
                     ShareLink(item: exportURL) { Text("儲存或分享備份") }

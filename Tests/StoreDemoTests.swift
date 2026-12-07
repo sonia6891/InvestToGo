@@ -185,7 +185,7 @@ final class StoreDemoTests: XCTestCase {
         let three = MemberView.detailLines(detail, count: 3)
         XCTAssertEqual(three, ["成分重疊・主動式追蹤・多情境試算・", "目標反推・月報年報・回測・到價提醒・", "價值分析・成分股反查・產業分布・全部外觀主題"])
         XCTAssertEqual(three.joined(), detail, "Nothing is lost or added")
-        XCTAssertEqual(MemberView.detailLines(MemberView.Plan.free.detail, count: 2), [MemberView.Plan.free.detail], "Nothing to cut at")
+        XCTAssertEqual(MemberView.detailLines("記帳、配息、提醒、圖鑑", count: 2), ["記帳、配息、提醒、圖鑑"], "Nothing to cut at")
         XCTAssertEqual(MemberView.detailLines("甲・乙", count: 3), ["甲・乙"], "Too few parts for three lines")
     }
 

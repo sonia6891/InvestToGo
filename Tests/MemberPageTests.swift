@@ -72,13 +72,13 @@ final class MemberPageTests: XCTestCase {
     }
 
     @MainActor func testEachPlanHasAMonthlyAndAYearlyProduct() {
-        XCTAssertNil(MemberView.Plan.free.product(.yearly))
+        XCTAssertEqual(MemberView.Plan.allCases, [.pocket, .ai], "Paid plans only: there is no free plan")
         XCTAssertEqual(MemberView.Plan.pocket.product(.monthly), MembershipProducts.pocketMonthly)
         XCTAssertEqual(MemberView.Plan.pocket.product(.yearly), MembershipProducts.pocketYearly)
         XCTAssertEqual(MemberView.Plan.ai.product(.yearly), MembershipProducts.aiYearly)
         XCTAssertEqual(MemberView.Plan.pocket.product, MembershipProducts.pocketMonthly, "The monthly one, as before")
         XCTAssertEqual(MemberView.Plan.ai.products, [MembershipProducts.aiMonthly, MembershipProducts.aiYearly])
-        XCTAssertEqual(MemberView.Plan.free.products, [])
+        XCTAssertEqual(MemberView.Plan.pocket.products, MembershipProducts.pocket)
         XCTAssertEqual(Set(MembershipProducts.yearly), [MembershipProducts.pocketYearly, MembershipProducts.aiYearly])
         XCTAssertTrue(MembershipProducts.yearly.allSatisfy { $0.hasSuffix(".yearly") })
         XCTAssertEqual(Set(MembershipProducts.all), Set(MembershipProducts.pocket + MembershipProducts.ai))
@@ -173,22 +173,24 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(MemberPage.finePrint(plan: "怪獸會員", price: nil), MemberOpenCopy.renews, "No price yet: the renewal line alone")
     }
 
-    // MARK: 怪獸會員前 7 天全開
+    // MARK: 前 3 天全開
 
     func testOpenBannerSaysTheRealDaysLeft() {
-        let day2 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 2, daysLeft: 6)
+        let day2 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 2, daysLeft: 2)
         XCTAssertEqual(MemberPage.openBanner(day2, open: true, member: false, demoMember: false, answered: true),
-                       "新朋友前 7 天，怪獸會員全部打開・還剩 6 天")
-        let day7 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 7, daysLeft: 1)
-        XCTAssertEqual(MemberPage.openBanner(day7, open: true, member: false, demoMember: false, answered: true)?.hasSuffix("還剩 1 天"), true)
+                       "新朋友前 3 天，全部功能打開・還剩 2 天")
+        let day3 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 3, daysLeft: 1)
+        XCTAssertEqual(MemberPage.openBanner(day3, open: true, member: false, demoMember: false, answered: true)?.hasSuffix("還剩 1 天"), true)
         XCTAssertNil(MemberPage.openBanner(day2, open: true, member: true, demoMember: false, answered: true), "Not for members")
         XCTAssertNil(MemberPage.openBanner(day2, open: true, member: false, demoMember: true, answered: true), "Not in the store pictures")
         XCTAssertNil(MemberPage.openBanner(day2, open: true, member: false, demoMember: false, answered: false), "Not before StoreKit answers")
         XCTAssertNil(MemberPage.openBanner(day2, open: false, member: false, demoMember: false, answered: true))
-        XCTAssertNil(MemberPage.openBanner(.off, open: true, member: false, demoMember: false, answered: true), "Not outside the 7 days")
+        XCTAssertNil(MemberPage.openBanner(.off, open: true, member: false, demoMember: false, answered: true), "Not outside the 3 days")
         let banner = MemberPage.openBanner(day2, open: true, member: false, demoMember: false, answered: true) ?? ""
         XCTAssertFalse(banner.contains("試用"), "It is not an App Store trial")
-        XCTAssertTrue(MemberPage.openEnds("12/14 20:00").contains("不會自動扣款"))
+        XCTAssertFalse(banner.contains("免費"), "There is no free version to name")
+        XCTAssertEqual(MemberPage.openEnds("12/14 20:00"), "到 12/14 20:00 結束；不用綁卡，到期後要訂閱才能繼續使用。",
+                       "No card, and a plan is needed afterwards")
     }
 
     // MARK: 會員多了什麼
@@ -206,7 +208,7 @@ final class MemberPageTests: XCTestCase {
         XCTAssertTrue(perks.allSatisfy { !$0.symbol.isEmpty && !$0.line.isEmpty })
     }
 
-    // MARK: 三種方案比一比
+    // MARK: What each plan has (no free plan)
 
     /// Every locked 怪獸會員 feature is in exactly one row, so the table says what is really locked.
     func testTheTableCoversEveryLockedFeatureOnce() {
@@ -214,40 +216,57 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(features.count, Set(features).count, "No feature twice")
         XCTAssertEqual(Set(features), Set(MemberFeature.allCases))
         for row in MemberPage.compareRows where !row.features.isEmpty {
-            XCTAssertFalse(row.free, "\(row.title) is locked for the free plan")
             XCTAssertTrue(row.pocket && row.ai, "\(row.title) comes with both paid plans")
         }
         XCTAssertTrue(MemberPage.compareRows.allSatisfy { !$0.pocket || $0.ai }, "會員＋AI has everything 怪獸會員 has")
-        XCTAssertTrue(MemberPage.compareRows.allSatisfy { !$0.free || $0.pocket }, "怪獸會員 has everything the free plan has")
+        let basics = MemberPage.compareRows.first
+        XCTAssertEqual(basics?.title, "記帳・配息・圖鑑・對戰")
+        XCTAssertEqual(basics.map { $0.pocket && $0.ai }, true, "both plans have what every user used to have")
     }
 
     /// Without 會員＋AI on the page (not on sale here), nothing on the table names it or what only it has.
     func testTheTableWithoutTheAIPlan() {
         let rows = MemberPage.rows(showsAI: false)
         XCTAssertEqual(rows.count, MemberPage.compareRows.count - 1)
-        XCTAssertTrue(rows.allSatisfy { $0.free || $0.pocket })
-        XCTAssertEqual(MemberPage.columns(showsAI: false), ["免費", "怪獸"])
-        XCTAssertEqual(MemberPage.compareTitle(showsAI: false), "兩種方案比一比")
+        XCTAssertTrue(rows.allSatisfy { $0.pocket })
+        XCTAssertEqual(MemberPage.columns(showsAI: false), ["怪獸"])
+        XCTAssertEqual(MemberPage.compareTitle(showsAI: false), "怪獸會員有什麼")
         for row in rows {
             let words = row.title + MemberPage.speech(row, showsAI: false)
             XCTAssertFalse(words.contains("會員＋AI") || words.contains("AI"), words)
         }
         XCTAssertEqual(MemberPage.rows(showsAI: true), MemberPage.compareRows)
-        XCTAssertEqual(MemberPage.columns(showsAI: true), ["免費", "怪獸", "＋AI"])
-        XCTAssertEqual(MemberPage.compareTitle(showsAI: true), "三種方案比一比")
+        XCTAssertEqual(MemberPage.columns(showsAI: true), ["怪獸", "＋AI"])
+        XCTAssertEqual(MemberPage.compareTitle(showsAI: true), "兩種方案比一比")
     }
 
     func testRowsAreReadOut() {
         let row = MemberPage.compareRows[1]
-        XCTAssertEqual(MemberPage.speech(row, showsAI: true), "回測・目標反推：免費沒有，怪獸會員有，會員＋AI 有")
-        XCTAssertEqual(MemberPage.speech(row, showsAI: false), "回測・目標反推：免費沒有，怪獸會員有")
+        XCTAssertEqual(MemberPage.speech(row, showsAI: true), "回測・目標反推：怪獸會員有，會員＋AI 有")
+        XCTAssertEqual(MemberPage.speech(row, showsAI: false), "回測・目標反推：怪獸會員有")
+        let aiOnly = MemberPage.compareRows[MemberPage.compareRows.count - 1]
+        XCTAssertEqual(MemberPage.speech(aiOnly, showsAI: true), "AI 問怪獸・白話解讀・語音記帳：怪獸會員沒有，會員＋AI 有")
     }
 
-    /// The free line names 除息提醒 (free) rather than 提醒 (到價提醒 is a member's).
-    func testFreeLine() {
-        XCTAssertTrue(MemberPage.freeLine.contains("除息提醒"))
-        XCTAssertFalse(MemberPage.freeLine.contains("到價"))
+    /// After the 3 days there is no free version: the page never names one.
+    func testNoFreePlanIsNamed() {
         XCTAssertEqual(MemberPage.subtitle, "讓存股看得懂、算得準、回得了頭")
+        for showsAI in [true, false] {
+            XCTAssertFalse(MemberPage.columns(showsAI: showsAI).contains { $0.contains("免費") })
+            XCTAssertFalse(MemberPage.compareTitle(showsAI: showsAI).contains("免費"))
+            for row in MemberPage.rows(showsAI: showsAI) {
+                XCTAssertFalse(MemberPage.speech(row, showsAI: showsAI).contains("免費"), row.title)
+            }
+        }
+    }
+
+    /// The paywall's 「帳號與資料」: 刪除帳號 stays within reach (guideline 5.1.1(v)), and so does the backup.
+    func testThePaywallKeepsTheAccountAndTheBackup() {
+        XCTAssertEqual(MemberPage.dataTitle, "帳號與資料")
+        XCTAssertEqual(MemberPage.accountRow, "帳號")
+        XCTAssertEqual(MemberPage.accountLine, "登出、刪除帳號、管理訂閱")
+        XCTAssertEqual(MemberPage.backupRow, "匯出備份")
+        XCTAssertEqual(MemberPage.backupLine, "把你的紀錄存成備份檔")
     }
 
     // MARK: Colours

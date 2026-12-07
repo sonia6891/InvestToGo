@@ -105,7 +105,7 @@ struct RouteView: View {
         case .checkup: CheckupView()
         case .dividendExplain(let code): DividendExplainView(code: code)
         case .pocketNarrative(let month): PocketNarrativeView(month: month)
-        case .memberAI: MemberView(initialPlan: .ai)
+        case .memberAI: MemberView(initialPlan: .ai, lockedOut: MembershipStore.shared.paywalled)
         case .prospectus: ProspectusSummaryView()
         case .holdingsPDF: HoldingsPDFImportView()
         case .voiceEntry: VoiceEntryView()

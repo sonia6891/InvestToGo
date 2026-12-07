@@ -13,8 +13,13 @@ enum MemberPage {
     }
 
     static let subtitle = "讓存股看得懂、算得準、回得了頭"
-    /// Under the table. 除息提醒 is free (the pricing document's 【免費】); 到價提醒 is not, so the line names which 提醒.
-    static let freeLine = "免費版也能一直用：記帳、配息、除息提醒、圖鑑、對戰都不用錢。"
+
+    /// The paywall's 「帳號與資料」 (`MemberView(lockedOut: true)`): the account and the backup stay within reach.
+    static let dataTitle = "帳號與資料"
+    static let accountRow = "帳號"
+    static let accountLine = "登出、刪除帳號、管理訂閱"
+    static let backupRow = "匯出備份"
+    static let backupLine = "把你的紀錄存成備份檔"
 
     /// `--ui-testing --demo-monthly`: the page opens on 月繳 (App Review's picture of the monthly 會員＋AI plan).
     static func initialPeriod(_ arguments: [String]) -> Period {
@@ -101,7 +106,7 @@ enum MemberPage {
         return "一年，約每月 \(format(month))"
     }
 
-    /// The main button: a purchase named by plan and period (there is no App Store trial: 前 7 天全開 is the app's own
+    /// The main button: a purchase named by plan and period (there is no App Store trial: 前 3 天全開 is the app's own
     /// and needs no button), 「目前方案」 when the Apple ID already holds that very product, or 「下期起改為…」 when it
     /// is already bought and starts at the next renewal (`pending`).
     static func buyTitle(plan: String, yearly: Bool, owned: Bool, pending: Bool = false) -> String {
@@ -128,18 +133,18 @@ enum MemberPage {
         return "\(plan) \(price)。\(MemberOpenCopy.renews)"
     }
 
-    // MARK: 怪獸會員前 7 天全開
+    // MARK: 前 3 天全開
 
-    /// The banner while the app's own 7 days run for someone who is not a member (it is not an App Store trial: nothing
-    /// to cancel, nothing charged). nil before StoreKit has answered (a member would see it flash), for members and the
-    /// store pictures, and outside the 7 days.
+    /// The banner while the app's own 3 days run for someone who is not a member (it is not an App Store trial: no
+    /// card, nothing charged). nil before StoreKit has answered (a member would see it flash), for members and the
+    /// store pictures, and outside the 3 days.
     static func openBanner(_ info: MemberOpenInfo, open: Bool, member: Bool, demoMember: Bool, answered: Bool) -> String? {
         guard open, info.active, info.daysLeft > 0, !member, !demoMember, answered else { return nil }
-        return "新朋友前 \(MemberOpenInfo.days) 天，怪獸會員全部打開・還剩 \(info.daysLeft) 天"
+        return "新朋友前 \(MemberOpenInfo.days) 天，全部功能打開・還剩 \(info.daysLeft) 天"
     }
 
-    /// The banner's second line: when the 7 days end, and that they end by themselves.
-    static func openEnds(_ end: String) -> String { "到 \(end) 結束；不用付款，到期也不會自動扣款。" }
+    /// The banner's second line: when the 3 days end, that no card is bound, and that a plan is needed afterwards.
+    static func openEnds(_ end: String) -> String { "到 \(end) 結束；不用綁卡，到期後要訂閱才能繼續使用。" }
 
     // MARK: 會員多了什麼
 
@@ -164,11 +169,10 @@ enum MemberPage {
          Perk(id: skinsPerk, symbol: "paintpalette", title: "外觀", line: "\(themes) 款主題全部解鎖")]
     }
 
-    // MARK: 三種方案比一比
+    // MARK: What each plan has (there is no free plan: after the 3 days the app needs one of these)
 
     struct CompareRow: Equatable {
         let title: String
-        let free: Bool
         let pocket: Bool
         let ai: Bool
         /// The 怪獸會員 features the row stands for (`MemberLock`), so the table says what is really locked.
@@ -179,30 +183,31 @@ enum MemberPage {
     /// The mock's 持股重疊 is the app's 成分重疊; 主動式追蹤, 多情境試算, 價值分析 and 成分股反查 are locked too, so
     /// they have rows of their own.
     static let compareRows: [CompareRow] = [
-        CompareRow(title: "記帳・配息・圖鑑・對戰", free: true, pocket: true, ai: true, features: []),
-        CompareRow(title: "回測・目標反推", free: false, pocket: true, ai: true, features: [.backtest, .goalPlanner]),
-        CompareRow(title: "月報年報", free: false, pocket: true, ai: true, features: [.report]),
-        CompareRow(title: "到價提醒", free: false, pocket: true, ai: true, features: [.priceAlerts]),
-        CompareRow(title: "成分重疊・產業分布", free: false, pocket: true, ai: true, features: [.overlap, .industry]),
-        CompareRow(title: "主動式追蹤・多情境試算", free: false, pocket: true, ai: true, features: [.activeTracking, .scenarios]),
-        CompareRow(title: "價值分析・成分股反查", free: false, pocket: true, ai: true, features: [.valueAnalysis, .reverseLookup]),
-        CompareRow(title: "全部外觀主題", free: false, pocket: true, ai: true, features: []),
-        CompareRow(title: "AI 問怪獸・白話解讀・語音記帳", free: false, pocket: false, ai: true, features: []),
+        CompareRow(title: "記帳・配息・圖鑑・對戰", pocket: true, ai: true, features: []),
+        CompareRow(title: "回測・目標反推", pocket: true, ai: true, features: [.backtest, .goalPlanner]),
+        CompareRow(title: "月報年報", pocket: true, ai: true, features: [.report]),
+        CompareRow(title: "到價提醒", pocket: true, ai: true, features: [.priceAlerts]),
+        CompareRow(title: "成分重疊・產業分布", pocket: true, ai: true, features: [.overlap, .industry]),
+        CompareRow(title: "主動式追蹤・多情境試算", pocket: true, ai: true, features: [.activeTracking, .scenarios]),
+        CompareRow(title: "價值分析・成分股反查", pocket: true, ai: true, features: [.valueAnalysis, .reverseLookup]),
+        CompareRow(title: "全部外觀主題", pocket: true, ai: true, features: []),
+        CompareRow(title: "AI 問怪獸・白話解讀・語音記帳", pocket: false, ai: true, features: []),
     ]
 
     /// The rows shown: without 會員＋AI on the page, nothing only it has.
     static func rows(showsAI: Bool) -> [CompareRow] {
-        showsAI ? compareRows : compareRows.filter { $0.free || $0.pocket }
+        showsAI ? compareRows : compareRows.filter { $0.pocket }
     }
 
-    static func columns(showsAI: Bool) -> [String] { showsAI ? ["免費", "怪獸", "＋AI"] : ["免費", "怪獸"] }
+    static func columns(showsAI: Bool) -> [String] { showsAI ? ["怪獸", "＋AI"] : ["怪獸"] }
 
-    static func compareTitle(showsAI: Bool) -> String { showsAI ? "三種方案比一比" : "兩種方案比一比" }
+    /// Two paid plans are compared; with 怪獸會員 alone the table says what it has.
+    static func compareTitle(showsAI: Bool) -> String { showsAI ? "兩種方案比一比" : "怪獸會員有什麼" }
 
-    /// What VoiceOver reads for a row: 「回測・目標反推：免費沒有，怪獸會員有，會員＋AI 有」.
+    /// What VoiceOver reads for a row: 「AI 問怪獸・白話解讀・語音記帳：怪獸會員沒有，會員＋AI 有」.
     static func speech(_ row: CompareRow, showsAI: Bool) -> String {
         func say(_ has: Bool) -> String { has ? "有" : "沒有" }
-        var parts = ["免費\(say(row.free))", "怪獸會員\(say(row.pocket))"]
+        var parts = ["怪獸會員\(say(row.pocket))"]
         if showsAI { parts.append("會員＋AI \(say(row.ai))") }
         return "\(row.title)：" + parts.joined(separator: "，")
     }

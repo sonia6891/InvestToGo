@@ -231,7 +231,7 @@ import XCTest
 
     func testTheLaunchGate() {
         XCTAssertTrue(ReviewPrompt.launchFree(taken: false, noteWaiting: false))
-        XCTAssertFalse(ReviewPrompt.launchFree(taken: false, noteWaiting: true), "A 7 days' note coming up on this launch goes first")
+        XCTAssertFalse(ReviewPrompt.launchFree(taken: false, noteWaiting: true), "A 3 days' note coming up on this launch goes first")
         XCTAssertFalse(ReviewPrompt.launchFree(taken: true, noteWaiting: false), "Another prompt took this launch")
         XCTAssertFalse(ReviewPrompt.launchFree(taken: true, noteWaiting: true))
         // The app's own gate reads the real LaunchPrompt: once another prompt took this launch, it is closed.
@@ -266,7 +266,7 @@ import XCTest
         let saved = LaunchPrompt.taken
         defer { LaunchPrompt.taken = saved }
         LaunchPrompt.taken = false
-        XCTAssertTrue(LaunchPrompt.take(), "A 7 days' note took this launch's prompt")
+        XCTAssertTrue(LaunchPrompt.take(), "A 3 days' note took this launch's prompt")
         let gated = prompt()
         gated.launchFree = { ReviewPrompt.launchFree(taken: LaunchPrompt.taken, noteWaiting: false) }
         gated.takeLaunch = { LaunchPrompt.take() }

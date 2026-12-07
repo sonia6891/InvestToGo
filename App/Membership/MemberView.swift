@@ -66,7 +66,7 @@ enum PlanPrice {
     /// (UI tests, screenshots).
     var demoMember = MembershipStore.demoMember(from: ProcessInfo.processInfo.arguments)
     /// Whether this person may use a member feature. Reads `owned` and `open`, so views observing the store redraw on
-    /// a change. The one gate: 怪獸會員前 7 天全開 opens every member feature through it, exactly as a membership does.
+    /// a change. The one gate: 前 3 天全開 opens every member feature through it, exactly as a membership does.
     func has(_ feature: MemberFeature) -> Bool { isMember || demoMember || openNow }
     nonisolated static func demoMember(from args: [String]) -> Bool { DemoArguments.has("--demo-member", in: args) }
 
@@ -78,7 +78,7 @@ enum PlanPrice {
     /// `--demo-store` (screenshots of the AI tools are taken on purpose, never by accident).
     var demoAI = MembershipStore.demoAI(from: ProcessInfo.processInfo.arguments)
     nonisolated static func demoAI(from args: [String]) -> Bool { DemoArguments.has("--demo-ai", in: args) }
-    /// Whether the AI tools open. 怪獸會員前 7 天全開 does not open them: each answer is a paid model call, and the
+    /// Whether the AI tools open. 前 3 天全開 does not open them: each answer is a paid model call, and the
     /// server asks for the 會員＋AI subscription itself.
     var hasAI: Bool { isAIMember || demoAI }
     /// The App Store has one of 會員＋AI's products (and so its price) for this storefront.
@@ -116,18 +116,34 @@ enum PlanPrice {
         && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
     static let lapseNotice = "會員已到期，已換回黑金"
 
-    // MARK: 怪獸會員前 7 天全開 (docs/superpowers/specs/2026-11-22-member-open-7-days-design.md)
+    // MARK: 前 3 天全開，到期鎖住 (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md)
 
-    /// The 7 days on this phone (`MemberOpenDays.forLaunch`); tests set their own.
+    /// The 3 days on this phone (`MemberOpenDays.forLaunch`); tests set their own.
     var memberOpen: MemberOpenDays { didSet { refreshOpen() } }
-    /// Where the 7 days stand, refreshed at launch, on each return to the lobby, when a day turns and when they end.
+    /// Where the 3 days stand, refreshed at launch, on each return to the front, when a day turns and when they end.
     @Published private(set) var open: MemberOpenInfo = .off
-    /// The 7 days are running right now (checked against the clock too, so a gate read between two refreshes is never
+    /// The 3 days are running right now (checked against the clock too, so a gate read between two refreshes is never
     /// open past their end).
     var openNow: Bool { open.active && (open.end.map { memberOpen.date < $0 } ?? false) }
-    /// 全部外觀主題 are a member's, and so the 7 days'.
+    /// 全部外觀主題 are a member's, and so the 3 days'.
     var wearsMemberSkins: Bool { isMember || openNow }
     private var openTurn: Task<Void, Never>?
+
+    /// UI tests: StoreKit's answer is not waited for before the paywall (the simulator may never give one), as the
+    /// lobby's banner and the 會員 page's do not wait for it either. Tests set it.
+    var paywallSkipsAnswer = ProcessInfo.processInfo.arguments.contains("--ui-testing")
+
+    /// The whole app is behind the paywall (`PaywallView`, in place of the lobby): this phone's 3 days have a start and
+    /// are over, judged by the same clock as `openNow` so it turns on the moment that turns off, even between two
+    /// refreshes, the clock is not behind the start, and this is neither a member (a lapsed or refunded one is locked
+    /// too) nor the demo member, once StoreKit has answered (a member never sees it flash; UI tests do not wait).
+    /// Never with the days off (no start: the Keychain not readable yet or refusing the start, UI tests without
+    /// `--member-open`, the unit-test host): the member tools stay closed and the rest works. Reads `open`, `owned`
+    /// and `answered`, so views observing the store redraw on a change.
+    var paywalled: Bool {
+        guard !isMember, !demoMember, answered || paywallSkipsAnswer, let end = open.end, !open.clockBehind else { return false }
+        return open.ended || memberOpen.date >= end
+    }
 
     init(memberOpen: MemberOpenDays = .forLaunch()) {
         self.memberOpen = memberOpen
@@ -135,8 +151,8 @@ enum PlanPrice {
         scheduleOpenTurn()
     }
 
-    /// Reads the 7 days again: the lobby's 「還剩 N 天」 follows the day, and every member screen locks again at their
-    /// end; a 外觀主題 worn during them then goes back to 黑金, with a notice of its own.
+    /// Reads the 3 days again: the lobby's 「還剩 N 天」 follows the day, and at their end the app goes behind the
+    /// paywall; a 外觀主題 worn during them then goes back to 黑金, with a notice of its own.
     func refreshOpen() {
         let was = open.active
         open = memberOpen.info()
@@ -145,13 +161,13 @@ enum PlanPrice {
         if was && !open.active && answered { checkWornSkin() }
     }
 
-    /// A member tool opened during the 7 days by someone who is not a member: counted for the summary after day 7.
+    /// A member tool opened during the 3 days by someone who is not a member: kept on the device.
     func noteUse(_ feature: MemberFeature) {
         guard openNow, !isMember, !demoMember else { return }
         memberOpen.noteUse(feature)
     }
 
-    /// Wakes at the next moment the 7 days change: the next day's start, or their end.
+    /// Wakes at the next moment the 3 days change: the next day's start, or their end.
     private func scheduleOpenTurn() {
         openTurn?.cancel()
         guard open.active, let start = open.start else { openTurn = nil; return }
@@ -164,25 +180,9 @@ enum PlanPrice {
         }
     }
 
-    /// The worn 外觀主題 went back to 黑金 at the end of the 7 days, at this launch: the summary says so too, since its
-    /// sheet covers the notice.
-    @Published private(set) var skinBackAtEnd = false
-
-    /// UI tests and screenshots: the summary and 「再考慮」 come up without the App Store's price (the CI simulator has
-    /// no products), showing 「怪獸會員 —」 and 「看看怪獸會員」. A real launch never shows them without a price.
-    var sellsWithoutPriceForUITests = ProcessInfo.processInfo.arguments.contains("--ui-testing")
-    /// Unit tests only: stands in for whether the App Store's product has loaded (a `Product` cannot be made in a test).
-    var planPriceLoadedForTests: Bool?
-    /// The App Store has given 怪獸會員's monthly price.
-    var planPriceLoaded: Bool { planPriceLoadedForTests ?? (products[MembershipProducts.pocketMonthly] != nil) }
-
-    /// A 怪獸會員全開 note would really come up on this launch once the lobby is free: day 1's or day 5's is due, or
-    /// the summary or 「再考慮」 is due and the price has loaded (or the UI-testing bypass applies). A due note that
-    /// cannot show (offline at day 8) does not count, so it never holds back another prompt (`LaunchPrompt`).
-    var memberOpenNoteWaiting: Bool {
-        guard let due = memberOpen.due(member: isMember || demoMember) else { return false }
-        return due.canShow(priced: planPriceLoaded || sellsWithoutPriceForUITests)
-    }
+    /// A 3 days' note (day 1's or the last day's) would really come up on this launch once the lobby is free, so it
+    /// holds back the rating prompt (`LaunchPrompt`). Neither needs the App Store's price.
+    var memberOpenNoteWaiting: Bool { memberOpen.due(member: isMember || demoMember) != nil }
 
     /// Reads the prices and the membership, and follows purchases made elsewhere (renewals, Ask to Buy, refunds).
     func start() async {
@@ -258,7 +258,7 @@ enum PlanPrice {
     }
 
     /// StoreKit has answered at least once since launch. Until then a member looks like anyone else, so nothing about
-    /// the 7 days is said yet.
+    /// the 3 days is said yet, and the paywall waits.
     @Published private(set) var answered = false
     /// The records cannot be read yet (a launch in the background on a locked phone); set at launch. `level` then
     /// reads 1 whatever the player has reached, so the worn skin is not judged until `recordsRead`.
@@ -274,10 +274,9 @@ enum PlanPrice {
         guard checksWornSkin, !recordsLocked() else { return }
         let wardrobe = skins ?? SkinStore.shared, worn = wardrobe.skin
         guard wardrobe.takeOffLocked(level: level(), member: wearsMemberSkins, achievements: achievements()) else { return }
-        // The 7 days' own notice only for the take-off their end caused: a skin a membership would keep on, taken off
+        // The 3 days' own notice only for the take-off their end caused: a skin a membership would keep on, taken off
         // after the end, the first time, for someone never a member (`takeSkinBackAtEnd`). Any other: the lapse's.
         let atEnd = !isMember && Skins.isUnlocked(worn, level: level(), member: true, achievements: []) && memberOpen.takeSkinBackAtEnd()
-        if atEnd { skinBackAtEnd = true }
         onLapse(atEnd ? MemberOpenCopy.skinNotice : Self.lapseNotice)
     }
 
@@ -322,10 +321,14 @@ enum PlanPrice {
 }
 
 /// 會員 (spec 5.10, redesigned 使用者 2026-12-07: design/redesign/4-member.png, priced by
-/// docs/2026-12-07-membership-pricing.md): the mascot and 怪獸會員, 怪獸會員前 7 天全開 while it runs, 會員多了什麼,
-/// 月繳／年繳, the plan cards, 三種方案比一比, and the main button with the renewal line, restore, terms and privacy.
-/// 外觀主題 opens from 會員多了什麼's 外觀 row, since membership is what unlocks the skins; members find their tools
-/// further down. The pieces' words and sums are in `MemberPage`.
+/// docs/2026-12-07-membership-pricing.md): the mascot and 怪獸會員, 前 3 天全開 while it runs, 會員多了什麼,
+/// 月繳／年繳, the plan cards, the table of what each plan has, and the main button with the renewal line, restore,
+/// terms and privacy. 外觀主題 opens from 會員多了什麼's 外觀 row, since membership is what unlocks the skins; members
+/// find their tools further down. The pieces' words and sums are in `MemberPage`.
+///
+/// `lockedOut` (`PaywallView`, after the 3 days, docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md):
+/// the same page with the paywall's card on top, no 3 days' banner, no tool lists and no way into 外觀主題, and a
+/// section 「帳號與資料」 with the account (登出, 刪除帳號, 管理訂閱: guideline 5.1.1(v)) and the backup.
 struct MemberView: View {
     @ObservedObject private var membership = MembershipStore.shared
     @ObservedObject private var skins = SkinStore.shared
@@ -338,7 +341,7 @@ struct MemberView: View {
     /// The App Store's 管理訂閱 sheet is up (MANAGE-SUB).
     @State private var managing = false
     private static let demoStore = DemoArguments.has("--demo-store", in: ProcessInfo.processInfo.arguments)
-    /// UI tests: StoreKit's answer is not waited for before the 7 days' banner (the simulator may never give one).
+    /// UI tests: StoreKit's answer is not waited for before the 3 days' banner (the simulator may never give one).
     private static let uiTesting = ProcessInfo.processInfo.arguments.contains("--ui-testing")
     /// The width of each of the table's plan columns.
     private static let columnWidth: CGFloat = 46
@@ -347,28 +350,31 @@ struct MemberView: View {
     /// The privacy policy, linked beside 條款 (guideline 3.1.2 asks for both on a subscription screen).
     static let privacy = URL(string: "https://investtogo.pocketjoystudio.com/privacy/")!
 
-    /// `initialPlan` .ai when opened from an AI tool's 「看看會員＋AI」 (`AppRoute.memberAI`).
-    init(initialPlan: Plan = .pocket) {
+    /// The paywall (`PaywallView`): the app is locked until a plan is bought.
+    private let lockedOut: Bool
+
+    /// `initialPlan` .ai when opened from an AI tool's 「看看會員＋AI」 (`AppRoute.memberAI`); `lockedOut` for the
+    /// paywall (`PaywallView`).
+    init(initialPlan: Plan = .pocket, lockedOut: Bool = false) {
         _plan = State(initialValue: initialPlan)
         _period = State(initialValue: MemberPage.initialPeriod(ProcessInfo.processInfo.arguments))
+        self.lockedOut = lockedOut
     }
 
+    /// The paid plans (there is no free plan: after the 3 days the app needs one of them).
     enum Plan: String, CaseIterable, Identifiable {
-        case free, pocket, ai
+        case pocket, ai
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .free: return "免費"
             case .pocket: return "怪獸會員"
             case .ai: return "會員＋AI"
             }
         }
-        /// Only what this build delivers (ruling R33): the free plan names no limit the app does not enforce, and
-        /// 怪獸會員 only what membership really gates: the tools listed on this page (`MemberTools`) and the skins
-        /// (`Skins.isUnlocked`). Read out as a plan card's hint.
+        /// Only what this build delivers (ruling R33): 怪獸會員 only what membership really gates: the tools listed on
+        /// this page (`MemberTools`) and the skins (`Skins.isUnlocked`). Read out as a plan card's hint.
         var detail: String {
             switch self {
-            case .free: return "記帳、配息、提醒、圖鑑"
             case .pocket: return MemberTools.planLine
             case .ai: return AITool.planLine
             }
@@ -377,17 +383,16 @@ struct MemberView: View {
         var comingSoon: Bool { self == .ai && !Upcoming.aiPlan }
         /// The plans there are. 會員＋AI only when `aiOffered` (the App Store has its product, or the Apple ID holds
         /// it), so a storefront without it shows 怪獸會員 alone with no 「—」 price and no dead button. With
-        /// `Upcoming.visible` everything written is listed. 免費 is in the table, not on a card.
+        /// `Upcoming.visible` everything written is listed.
         static func shown(upcoming: Bool = Upcoming.visible, aiOffered: Bool = false) -> [Plan] {
             if upcoming { return allCases }
             return allCases.filter { !$0.comingSoon && ($0 != .ai || aiOffered) }
         }
         /// The monthly product (the plan as first sold).
         var product: String? { product(.monthly) }
-        /// The plan's product for 月繳 or 年繳; nil for 免費.
+        /// The plan's product for 月繳 or 年繳.
         func product(_ period: MemberPage.Period) -> String? {
             switch (self, period) {
-            case (.free, _): return nil
             case (.pocket, .monthly): return MembershipProducts.pocketMonthly
             case (.pocket, .yearly): return MembershipProducts.pocketYearly
             case (.ai, .monthly): return MembershipProducts.aiMonthly
@@ -397,7 +402,6 @@ struct MemberView: View {
         /// Both periods' products.
         var products: [String] {
             switch self {
-            case .free: return []
             case .pocket: return MembershipProducts.pocket
             case .ai: return MembershipProducts.ai
             }
@@ -441,7 +445,7 @@ struct MemberView: View {
     private var content: some View {
         Page {
             header
-            openBanner
+            if lockedOut { paywallCard } else { openBanner }
             perks
             VStack(alignment: .leading, spacing: 12) {
                 if showsPeriods { periodSwitch }
@@ -455,17 +459,18 @@ struct MemberView: View {
             }
             .id(Self.plansAnchor)
             compareTable
-            Text(MemberPage.freeLine).skinFont(.body(12)).skinForeground(\.sub)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("member-free-line")
-            if membership.isMember || membership.openNow || membership.demoMember { toolList }
-            if membership.showsAITools { aiToolList }
+            if lockedOut {
+                accountSection
+            } else {
+                if membership.isMember || membership.openNow || membership.demoMember { toolList }
+                if membership.showsAITools { aiToolList }
+            }
         }
         // The main button, its price and renewal line and the links stay on screen above the bottom bar (spec 5.10).
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
     }
 
-    // MARK: Header and the 7 days
+    // MARK: Header and the 3 days
 
     private var header: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -484,7 +489,7 @@ struct MemberView: View {
         }
     }
 
-    /// 怪獸會員前 7 天全開 while it runs for someone who is not a member. The app's own days, not an App Store trial.
+    /// 前 3 天全開 while it runs for someone who is not a member. The app's own days, not an App Store trial.
     @ViewBuilder private var openBanner: some View {
         if let line = MemberPage.openBanner(membership.open, open: membership.openNow, member: membership.isMember,
                                             demoMember: membership.demoMember, answered: membership.answered || Self.uiTesting) {
@@ -509,13 +514,51 @@ struct MemberView: View {
         }
     }
 
-    /// The line under 怪獸會員 for a member (the 7 days have their own banner): a member's, the 7 days' while they run
-    /// (怪獸會員前 7 天全開), else the plan's own.
+    /// The line under 怪獸會員 for a member (the 3 days have their own banner): a member's, the 3 days' while they run
+    /// (前 3 天全開), else the plan's own.
     static func tag(member: Bool, open: MemberOpenInfo?, ai: Bool = false) -> String {
         if member && ai { return "你是會員＋AI・全部外觀主題已解鎖" }
         if member { return "你是會員・全部外觀主題已解鎖" }
         if let end = open?.end { return "全開中・\(MemberOpenCopy.endText(end)) 結束" }
         return "看懂・規劃・回顧"
+    }
+
+    /// The paywall's card (`lockedOut`): the 3 days are over, a plan brings the app back, nothing is lost.
+    private var paywallCard: some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(membership.memberOpen.wasMember ? MemberOpenCopy.paywallLapsedTitle : MemberOpenCopy.paywallTitle).skinFont(.title(18)).skinForeground(\.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(MemberOpenCopy.paywallLead(ai: membership.showsAIPlan)).skinFont(.body(13)).skinForeground(\.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("member-paywall-card")
+    }
+
+    /// 帳號與資料 on the paywall (`lockedOut`): the account (登出, 刪除帳號 and 管理訂閱 must stay within reach, guideline
+    /// 5.1.1(v)) and the backup, so nothing is held hostage.
+    private var accountSection: some View {
+        SkinSection(MemberPage.dataTitle) {
+            NavigationLink(value: AppRoute.account) {
+                SkinLinkLabel(icon: "person.crop.circle.fill", title: MemberPage.accountRow, subtitle: MemberPage.accountLine)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("member-paywall-account")
+            SkinDivider(seed: 51)
+            NavigationLink(value: AppRoute.backup) {
+                SkinLinkLabel(icon: "square.and.arrow.up", title: MemberPage.backupRow, subtitle: MemberPage.backupLine)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("member-paywall-backup")
+        }
     }
 
     // MARK: 會員多了什麼
@@ -527,7 +570,8 @@ struct MemberView: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "會員多了什麼")
             ForEach(MemberPage.perks(themes: ThemeCount.count)) { perk in
-                if perk.id == MemberPage.skinsPerk {
+                // On the paywall 外觀 is only said: 外觀主題 would be a way past it.
+                if perk.id == MemberPage.skinsPerk && !lockedOut {
                     skinsPerk(perk)
                 } else {
                     perkRow(perk, trailing: nil)
@@ -616,7 +660,7 @@ struct MemberView: View {
     }
 
     private var planCards: some View {
-        let items = Plan.shown(aiOffered: membership.showsAIPlan).filter { $0 != .free }
+        let items = Plan.shown(aiOffered: membership.showsAIPlan)
         return HStack(alignment: .top, spacing: 10) {
             ForEach(items) { item in planCard(item, paired: items.count > 1) }
         }
@@ -690,7 +734,7 @@ struct MemberView: View {
         return MemberPage.perMonth(quote)
     }
 
-    // MARK: 三種方案比一比
+    // MARK: What each plan has
 
     private var compareTable: some View {
         let showsAI = membership.showsAIPlan
@@ -724,7 +768,6 @@ struct MemberView: View {
             Text(row.title).skinFont(.body(13)).skinForeground(\.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            CompareMark(on: row.free).frame(width: Self.columnWidth)
             CompareMark(on: row.pocket).frame(width: Self.columnWidth)
             if showsAI { CompareMark(on: row.ai).frame(width: Self.columnWidth) }
         }
@@ -771,16 +814,16 @@ struct MemberView: View {
         .background(skin.color(\.page))
     }
 
-    /// The plan the buttons act on: the selected one, or 怪獸會員 while 會員＋AI is selected but not on the page (免費
-    /// has no card: it stands for 怪獸會員 too).
+    /// The plan the buttons act on: the selected one, or 怪獸會員 while 會員＋AI is selected but not on the page.
     private var chosen: Plan {
-        if plan == .free || (plan == .ai && !membership.showsAIPlan) { return .pocket }
+        if plan == .ai && !membership.showsAIPlan { return .pocket }
         return plan
     }
     /// The Apple ID already holds the very product the button would buy.
     private var ownsOffer: Bool { offer(chosen).map { membership.owned.contains($0) } ?? false }
     /// The product the button would buy is already bought and starts at the next renewal (`MembershipStore.renewsTo`).
-    private var offerPending: Bool { !ownsOffer && (offer(chosen).map { membership.renewsTo.contains($0) } ?? false) }
+    /// Only while a plan is held: in billing retry `renewsTo` still names the lapsed product, which must stay buyable.
+    private var offerPending: Bool { membership.isMember && !ownsOffer && (offer(chosen).map { membership.renewsTo.contains($0) } ?? false) }
     private var buyTitle: String {
         let yearly = offer(chosen).map { MembershipProducts.yearly.contains($0) } ?? false
         return MemberPage.buyTitle(plan: chosen.title, yearly: yearly, owned: ownsOffer, pending: offerPending)
@@ -870,7 +913,7 @@ struct MemberView: View {
         }
     }
 
-    /// 怪獸會員工具 (MEMBER-PAGE-TOOLS): during the 7 days and for members, every tool with its pitch, each opening it.
+    /// 怪獸會員工具 (MEMBER-PAGE-TOOLS): during the 3 days and for members, every tool with its pitch, each opening it.
     private var toolList: some View {
         SkinSection("怪獸會員工具", subtitle: "點一下就打開") {
             ForEach(Array(MemberTools.listed.enumerated()), id: \.element) { index, feature in
@@ -1013,8 +1056,9 @@ private struct PlanBackground: View {
     }
 }
 
-/// A mark in 三種方案比一比: a tick in an accent circle (an accent block in pixel, a hand-drawn ring in sketch) where
-/// the plan has it, a short dash where it does not. The row's label reads it out, so the mark itself is hidden.
+/// A mark in the table of what each plan has: a tick in an accent circle (an accent block in pixel, a hand-drawn ring
+/// in sketch) where the plan has it, a short dash where it does not. The row's label reads it out, so the mark itself
+/// is hidden.
 private struct CompareMark: View {
     @Environment(\.skin) private var skin
     let on: Bool

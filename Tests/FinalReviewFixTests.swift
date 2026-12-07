@@ -246,7 +246,7 @@ final class FinalReviewFixTests: XCTestCase {
 
     @MainActor func testUpcomingContentIsHidden() {
         XCTAssertFalse(Upcoming.visible)
-        XCTAssertEqual(MemberView.Plan.shown(), [.free, .pocket], "The paywall lists the two plans there are")
+        XCTAssertEqual(MemberView.Plan.shown(), [.pocket], "Without 會員＋AI's product, 怪獸會員 alone: there is no free plan")
         XCTAssertEqual(MemberView.Plan.shown(upcoming: true), MemberView.Plan.allCases, "會員＋AI is still in the code")
         XCTAssertFalse(MemberView.Plan.shown().contains { $0.comingSoon })
         XCTAssertFalse(Achievements.shown().contains { $0.comingSoon })

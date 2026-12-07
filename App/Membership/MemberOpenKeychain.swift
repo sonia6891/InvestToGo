@@ -1,10 +1,11 @@
 import Foundation
 import Security
 
-/// 怪獸會員前 7 天全開's record (`MemberOpenRecord`) in the Keychain: on this device only and readable after the
-/// phone's first unlock (a price-alert check in the background reads it too). Never restored to another device, never in
-/// iCloud Keychain, never in the app's own backup file; the Keychain outlives the app, so deleting and reinstalling it
-/// does not start a new 7 days.
+/// 前 3 天全開's record (`MemberOpenRecord`) in the Keychain: on this device only and readable after the phone's first
+/// unlock (a price-alert check in the background reads it too). Never restored to another device, never in iCloud
+/// Keychain, never in the app's own backup file; the Keychain outlives the app, so deleting and reinstalling it does
+/// not start a new 3 days. The account is still named "seven-days" from the first design: renaming it would start the
+/// days again on every phone.
 final class KeychainMemberOpenVault: MemberOpenVault {
     private let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
@@ -42,7 +43,7 @@ final class KeychainMemberOpenVault: MemberOpenVault {
 }
 
 extension MemberOpenDays {
-    /// The 7 days for this launch. A real launch keeps them in the Keychain and starts them at the first open. UI tests
+    /// The 3 days for this launch. A real launch keeps them in the Keychain and starts them at the first open. UI tests
     /// have them off unless `--member-open <day>` sets the day (in memory, nothing in the simulator's Keychain), and
     /// the unit-test host has them off: its tests make their own.
     static func forLaunch(arguments: [String] = ProcessInfo.processInfo.arguments,

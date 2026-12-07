@@ -9,7 +9,7 @@
 - **大廳**：開 App 先到大廳，存股獸站在台座上。下方四個入口是找 ETF、配息、怪獸、工具，成就在左上；兩側的小圓物件是圖鑑、對戰、提醒、通知、月報、會員。沒有分頁列。
 - **登入**：開場之後先登入（Apple 或 Google，沒有略過），第一次同步完成才進大廳。設定在「怪獸 › 設定」（右上齒輪），帳號在「設定 › 帳號與雲端備份」。
 - **外觀主題**：黑金（一開始就有）、手繪（Lv5）、像素（Lv10）、收成（除息季成就）、縫線（怪獸會員）。每個畫面都穿目前的主題。
-- **怪獸會員**：每月自動續訂（`tw.sonia.etftogo.member.pocket.monthly`）。裝好 App 的前 7 天，會員工具全部開放（`怪獸會員前 7 天全開`）。
+- **怪獸會員**：自動續訂，月繳（`tw.sonia.etftogo.member.pocket.monthly`）或年繳（`tw.sonia.etftogo.member.pocket.yearly`），會員頁預設年繳；另有會員＋AI（`tw.sonia.etftogo.member.ai.monthly`／`.ai.yearly`）。沒有免費版：裝好 App 的前 3 天全部打開（不用綁卡、不會自動扣款，AI 工具除外）；3 天後沒訂閱，付費牆（`PaywallView`）取代整個 App，只留方案、購買、恢復購買和「帳號與資料」（帳號、刪除帳號、匯出備份）。訂閱時由 Apple 直接扣款。設計見 [`2026-12-08-three-days-then-paywall-design.md`](docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md)。
 - **對戰**：數值是純遊戲規則，跟 ETF 的費用、配息、漲跌都無關；App 任何地方都不暗示哪一檔比較好。
 
 ## 工程結構

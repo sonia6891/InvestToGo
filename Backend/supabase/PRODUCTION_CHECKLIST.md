@@ -206,6 +206,7 @@ App ID `6822974128`，Bundle ID `com.sonia.etftogo`。
    3. 上傳 `01-lobby` 到 `09-skins`（共 9 張）到 iPhone 6.9 吋（和 6.3 吋）。
    4. 訂閱審查截圖：`marketing/appstore/subscription-review-member.png`（從 CI 的 `review-member-pocket.png` 原樣複製：會員頁選在月繳、怪獸會員 NT$150／月）放在怪獸會員（月繳，`tw.sonia.etftogo.member.pocket.monthly`）訂閱項目的「審查資訊」。那裡原本是舊名稱「口袋會員」、NT$120 的截圖，審查截圖只能換、不能刪，所以送審前一定要換成這張。`store-member.png` 是年繳（NT$1,290／年），只給怪獸會員（年繳）用。
 6. **審查備註**：`marketing/listing/review-notes.txt`。送審**當天**用自己的帳號在 TestFlight 版發一個挑戰，把 6 位數挑戰碼填進方括號那裡（7 天後失效；過期的話審查員也能自己發）。
+   - 2026-12-08 起，描述（第 2 步）和審查備註寫的都是「前 3 天全開、之後沒訂閱就是付費牆」：沒有免費版，付費牆上的「帳號與資料 › 帳號」找得到刪除帳號。App 改好這個版本之前，不要用這兩份送審。
 7. 送審前，第 7 步的官網一定要先上線（隱私權政策網址要是新版）。
 
 ## 7. 官網（investtogo-site）

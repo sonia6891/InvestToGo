@@ -78,6 +78,9 @@ import UserNotifications
 /// App 上鎖 (2026-11-22 design) comes after the opening: with the lock on, the opening goes on to the lock screen, and
 /// the lobby is built only once it is passed. Onboarding is never locked. The lock screen and the privacy cover are in
 /// `LockWindow`, above the app's window; the scene's phases reach `AppLock` from here.
+///
+/// After the 3 days (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md) a non-member gets the paywall
+/// (`PaywallView`) in place of the lobby, past the lock and sign-in; a purchase brings the lobby back.
 struct LaunchGate: View {
     @AppStorage(Onboarding.doneKey) private var onboarded = false
     @Environment(\.motionReduced) private var reduceMotion
@@ -85,6 +88,9 @@ struct LaunchGate: View {
     @ObservedObject private var lock = AppLock.shared
     /// 帳號登入 (2026-12-04 design): the app is used only once the account is ready (signed in, first sync done).
     @ObservedObject private var account = AccountStore.shared
+    /// 前 3 天全開，到期鎖住: `paywalled` puts the paywall in place of the lobby.
+    @ObservedObject private var membership = MembershipStore.shared
+    @EnvironmentObject private var store: PortfolioStore
     /// Decided once per launch, so finishing the flow is what leaves it (also when a screenshot forced it open).
     @State private var start: OnboardingStart?
     /// How the opening plays at this launch, decided once with `start`.
@@ -102,11 +108,12 @@ struct LaunchGate: View {
         return start == nil ? lock.lobbyReleased : pastSplash
     }
 
-    /// App Store 評分視窗: the app is in front past the opening, onboarding and the lock (and its cover). Each time this
-    /// turns true the day of use is counted and, on an eligible day, the rating sheet waits for a free moment
-    /// (`ReviewPrompt`); turning false cancels the wait.
+    /// App Store 評分視窗: the app is in front past the opening, onboarding and the lock (and its cover), and not behind
+    /// the paywall. Each time this turns true the day of use is counted and, on an eligible day, the rating sheet waits
+    /// for a free moment (`ReviewPrompt`); turning false cancels the wait.
     private var reviewReady: Bool {
         phase == .active && !opening && start == nil && lock.lobbyReleased && !lock.locked && !lock.covered && account.phase == .ready
+            && !membership.paywalled
     }
 
     init() {
@@ -139,10 +146,13 @@ struct LaunchGate: View {
                 .transition(.opacity)
             } else if lock.lobbyReleased {
                 // Signed out (the sign-in expired, 登出, the account deleted): the sign-in screen, the records kept.
-                if account.phase == .ready {
-                    RootView().transition(.opacity)
-                } else {
+                if account.phase != .ready {
                     AccountGate().transition(.opacity)
+                } else if membership.paywalled {
+                    // After the 3 days, without a plan: the plans and the account, nothing else (RootView is not built).
+                    PaywallView().environmentObject(store).transition(.opacity)
+                } else {
+                    RootView().transition(.opacity)
                 }
             } else {
                 // Until the cold launch is decided and, with the lock on, passed: the cover, never the lobby.
@@ -158,6 +168,17 @@ struct LaunchGate: View {
         // sign-in), which then opens the accept screen. Only here, so one tap never opens it twice.
         .onOpenURL { url in if let code = AppURL.battleCode(from: url) { AppRouter.shared.challengeCode = code } }
         .onChange(of: phase, initial: true) { _, value in lock.scene(value) }
+        // The 3 days are judged again on every return to the front, here as well as in RootView, which is not built
+        // behind the paywall (the end itself wakes `MembershipStore` on its own). The plans held are asked again too:
+        // a subscription that simply runs out sends no `Transaction.updates`, and the app goes behind the paywall only
+        // once `owned` says so. Records not read at a launch on a locked phone are read here as well, so the paywall's
+        // 匯出備份 has them (RootView, which also does it, is not built behind the paywall).
+        .onChange(of: phase) { _, value in
+            guard value == .active else { return }
+            store.reloadIfLocked()
+            membership.refreshOpen()
+            Task { await membership.refreshMembership() }
+        }
         .onAppear { if !opening { lock.openingEnded(onboarding: start != nil) } }
         .onChange(of: opening) { _, value in if !value { lock.openingEnded(onboarding: start != nil) } }
         // A moment after, so a lock that comes up as the app returns cancels it; the work itself runs in the
@@ -350,8 +371,8 @@ struct RootView: View {
             if !store.recordsLocked && !store.readFailed { await DCAReminders.sync(reminderInputs) }
             // A new day while the app was away: its check-in.
             checkIn()
-            // 怪獸會員前 7 天全開: judged again on every return, wherever the app is (not only over the lobby), so the
-            // tools close at the end on any screen.
+            // 前 3 天全開: judged again on every return, wherever the app is (not only over the lobby), so the app goes
+            // behind the paywall at the end on any screen.
             MembershipStore.shared.refreshOpen()
             // 雲端同步: another phone's changes are fetched on the way back (at most every 30 seconds).
             await CloudSync.shared.returned()

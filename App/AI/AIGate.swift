@@ -65,7 +65,7 @@ enum AICopy {
 
 /// The door of every 會員＋AI screen: the tool itself for a 會員＋AI subscriber (or `--demo-ai`), otherwise what the
 /// tool does and the way to the plan. Unlike `MemberLock` there is no sample beneath: an AI answer is never faked,
-/// and 怪獸會員前 7 天全開 does not open these (each answer costs a model call).
+/// and 前 3 天全開 does not open these (each answer costs a model call).
 struct AIGate<Content: View>: View {
     @ObservedObject private var membership = MembershipStore.shared
     @Environment(\.lobbyNavigation) private var navigation

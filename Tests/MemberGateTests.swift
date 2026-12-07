@@ -49,7 +49,7 @@ final class MemberGateTests: XCTestCase {
         XCTAssertFalse(MembershipStore.demoAI(from: ["--ui-testing", "--demo-member"]))
     }
 
-    /// 怪獸會員 (and 怪獸會員前 7 天全開) do not open the AI tools; 會員＋AI opens them and every 怪獸會員 tool too.
+    /// 怪獸會員 (and 前 3 天全開) do not open the AI tools; 會員＋AI opens them and every 怪獸會員 tool too.
     @MainActor func testOnlyTheAIPlanOpensTheAITools() {
         let store = MembershipStore()
         store.demoMember = false
@@ -76,8 +76,8 @@ final class MemberGateTests: XCTestCase {
     /// ID holds it): no 「—」 price and no dead button.
     @MainActor func testTheAIPlanIsListedOnlyWhenOffered() {
         XCTAssertFalse(MemberView.Plan.ai.comingSoon)
-        XCTAssertEqual(MemberView.Plan.shown(upcoming: false, aiOffered: false), [.free, .pocket])
-        XCTAssertEqual(MemberView.Plan.shown(upcoming: false, aiOffered: true), [.free, .pocket, .ai])
+        XCTAssertEqual(MemberView.Plan.shown(upcoming: false, aiOffered: false), [.pocket])
+        XCTAssertEqual(MemberView.Plan.shown(upcoming: false, aiOffered: true), [.pocket, .ai])
         XCTAssertEqual(MemberView.Plan.shown(upcoming: true), MemberView.Plan.allCases)
         XCTAssertEqual(MemberView.Plan.ai.detail, AITool.planLine)
         XCTAssertEqual(MemberView.Plan.ai.product, MembershipProducts.aiMonthly)

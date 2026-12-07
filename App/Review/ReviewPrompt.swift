@@ -182,9 +182,8 @@ enum ReviewRules {
         return false
     }
 
-    /// This launch's one prompt is free: nothing has taken it, and no 7 days' note is waiting to come up
-    /// (`LaunchPrompt`, `MembershipStore.memberOpenNoteWaiting`; a note that cannot show, such as the summary with no
-    /// price from the App Store, holds nothing back).
+    /// This launch's one prompt is free: nothing has taken it, and no 3 days' note is waiting to come up
+    /// (`LaunchPrompt`, `MembershipStore.memberOpenNoteWaiting`).
     var launchFree: @MainActor () -> Bool = {
         ReviewPrompt.launchFree(taken: LaunchPrompt.taken, noteWaiting: MembershipStore.shared.memberOpenNoteWaiting)
     }
@@ -194,11 +193,13 @@ enum ReviewRules {
     nonisolated static func launchFree(taken: Bool, noteWaiting: Bool) -> Bool { !taken && !noteWaiting }
 
     /// Anything the sheet must never cover, one check each (another is one more line): the lock screen or cover, a
-    /// purchase, 記一筆, no scene in front, a window above the app's (the lock window fading out), or a sheet, full-screen
-    /// cover or alert presented in any window. The holds and the keyboard are checked in `opened`.
+    /// purchase, the paywall (also for a wait a hold's release started again), 記一筆, no scene in front, a window above
+    /// the app's (the lock window fading out), or a sheet, full-screen cover or alert presented in any window. The holds
+    /// and the keyboard are checked in `opened`.
     static let busyChecks: [@MainActor () -> Bool] = [
         { AppLock.shared.locked || AppLock.shared.covered },
         { MembershipStore.shared.purchasing },
+        { MembershipStore.shared.paywalled },
         // 記一筆 up or asked for, read live: the "quickDCA" hold lands a render after the tap (it stays, as only holds
         // re-arm after a give-up).
         { QuickDCARoute.busy(showing: AppRouter.shared.quickDCAShowing, requested: AppRouter.shared.quickDCARequested) },

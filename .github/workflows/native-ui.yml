@@ -355,9 +355,9 @@ jobs:
             xcrun simctl io "$DEVICE" screenshot "build/screens/screen-lock-$SKIN.png" || true
           done
           xcrun simctl terminate "$DEVICE" tw.sonia.etftogo.uireview || true
-      # 怪獸會員前 7 天全開 (2026-11-22 design): the lobby's line on day 2 (`--member-open 2`) and the summary after day 7
-      # (`--member-open 8`) in every 外觀主題, and day 1's and day 5's notes. Their own step, so the screens above are
-      # untouched.
+      # 前 3 天全開，到期鎖住 (2026-12-08 design): the lobby's line on day 2 (`--member-open 2`) and the paywall after the
+      # 3 days (`--member-open 4`) in every 外觀主題, and day 1's and the last day's (day 3) notes. Their own step, so
+      # the screens above are untouched.
       - name: Capture 怪獸會員全開 in every skin
         timeout-minutes: 5
         continue-on-error: true
@@ -375,10 +375,10 @@ jobs:
           }
           for SKIN in blackgold voxel stitch sketch harvest; do
             shot "banner-$SKIN" --member-open 2 --skin "$SKIN"
-            shot "summary-$SKIN" --member-open 8 --skin "$SKIN"
+            shot "paywall-$SKIN" --member-open 4 --skin "$SKIN"
           done
           shot day1 --member-open 1
-          shot day5 --member-open 5
+          shot last-day --member-open 3
           xcrun simctl terminate "$DEVICE" tw.sonia.etftogo.uireview || true
       # 開場動畫 as video, for watching the motion itself: a later launch in each skin (--opening plays it under
       # --ui-testing, then holds on 略過) and the first launch (ends on 輕點開始). Its own folder and artifact: the
