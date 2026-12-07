@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// The middle of the lobby (使用者 2026-12-05: 存股獸站在中間的台子上): the mascot alive on a round, layered pedestal
-/// in a darkened shade of the skin's main colour with a bright rim, slowly turning rays and a soft light behind it and a
-/// few twinkling sparkles around. Decorative; the streak is read from the top bar. A decoration bought in 金幣商店 sits
-/// behind the pedestal and the mascot (`LobbyDecoration`), so it never covers them.
+/// The middle of the lobby (使用者 2026-12-05: 存股獸站在中間的台子上): the mascot alive on a round pedestal, slowly
+/// turning rays and a soft light behind it and a few twinkling sparkles around. The pedestal is drawn as a solid drum
+/// (使用者 2026-12-07: the flat discs looked fake next to the soft 3D mascot): a lit top face with a groove and a bright
+/// front rim, a rounded side shaded from the middle out, the mascot's own shadow on the top and a soft shadow on the
+/// floor. The mascot is moved so its feet, not its picture, stand in the pedestal's middle (its tail is on the left).
+/// Decorative; the streak is read from the top bar. A decoration bought in 金幣商店 sits behind the pedestal and the
+/// mascot (`LobbyDecoration`), so it never covers them.
 struct LobbyStage: View {
     /// The mascot breathes and hops only while the lobby is idle and in front.
     var ambient = false
@@ -14,8 +17,20 @@ struct LobbyStage: View {
 
     static let height: CGFloat = 310
     static let mascot: CGFloat = 240
-    /// How far the mascot's picture stands above the bottom of the zone: its feet in the middle of the pedestal's top.
-    static let footing: CGFloat = 34
+    /// How far the mascot's picture stands above the bottom of the zone: its feet on the front half of the pedestal's
+    /// top, as a figure stands on a drum seen from a little above.
+    static let footing: CGFloat = 40
+    /// The pedestal: its width, the height of its top face (an ellipse seen from above), the depth of its side, and the
+    /// gap under it for the floor shadow.
+    static let pedestalWidth: CGFloat = 270
+    static let pedestalTop: CGFloat = 52
+    static let pedestalDepth: CGFloat = 22
+    static let pedestalLift: CGFloat = 8
+    /// How far the mascot is moved sideways: the feet sit right of the picture's middle (the tail fills the left), at
+    /// 57.7% of its width in Mascot.png. Half of that is taken back, so the body stays near the middle too.
+    static let mascotShift: CGFloat = -12
+    /// Where the feet are from the middle of the stage once moved.
+    static var feetX: CGFloat { mascot * (0.577 - 0.5) + mascotShift }
     /// Where the sparkles sit, from the middle of the zone, and how big each is.
     static let sparkles: [(x: CGFloat, y: CGFloat, size: CGFloat)] = [(-118, -70, 12), (124, -96, 16), (104, 46, 10), (-100, 64, 11)]
 
@@ -55,7 +70,13 @@ struct LobbyStage: View {
                     .mask(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 40, endRadius: Self.height / 2))
                 // Behind everything that stands on the stage; it moves with the stage's own clock and rests with it.
                 if let decoration { LobbyDecoration(look: decoration, time: time, still: still) }
-                pedestal.frame(width: 280, height: 70).padding(.bottom, 12)
+                LobbyPedestal(accent: skin.color(\.accent))
+                    .frame(width: Self.pedestalWidth, height: Self.pedestalTop + Self.pedestalDepth)
+                    .padding(.bottom, Self.pedestalLift)
+                // The mascot's own shadow on the top face, under its feet.
+                Ellipse().fill(Color.black.opacity(0.42))
+                    .frame(width: 118, height: 18).blur(radius: 5)
+                    .offset(x: Self.feetX, y: -(Self.footing - 11))
                 ZStack {
                     ForEach(Self.sparkles.indices, id: \.self) { i in
                         let glow = still ? 1 : Self.twinkle(i, time)
@@ -67,7 +88,8 @@ struct LobbyStage: View {
                     }
                 }
                 .frame(width: 300, height: Self.height)
-                MascotMotion(active: ambient).frame(width: Self.mascot, height: Self.mascot).padding(.bottom, Self.footing)
+                MascotMotion(active: ambient).frame(width: Self.mascot, height: Self.mascot)
+                    .offset(x: Self.mascotShift).padding(.bottom, Self.footing)
             }
             .frame(height: Self.height)
             .scaleEffect(Self.fit(width: zone.size.width), anchor: .bottom)
@@ -77,18 +99,86 @@ struct LobbyStage: View {
         }
         .accessibilityHidden(true)
     }
+}
 
-    /// Three discs: the foot in shadow, the side, and the top with its bright rim.
-    private var pedestal: some View {
-        let accent = skin.color(\.accent)
-        return ZStack {
-            Ellipse().fill(accent).overlay(Ellipse().fill(Color.black.opacity(0.66))).offset(y: 10)
-            Ellipse().fill(accent).overlay(Ellipse().fill(Color.black.opacity(0.46)))
-            Ellipse().fill(accent).overlay(Ellipse().fill(Color.black.opacity(0.24)))
-                .padding(.horizontal, 12).padding(.vertical, 5).offset(y: -3)
-            Ellipse().strokeBorder(Color.white.opacity(0.7), lineWidth: 2)
-                .padding(.horizontal, 15).padding(.vertical, 7).offset(y: -3)
+/// The pedestal as a solid drum in the skin's main colour, seen from a little above. Back to front: a soft shadow on the
+/// floor; the side, darkest at its left and right ends and lit just left of the middle, with a thin light line at its
+/// foot; the top face, lighter at the back and in a soft spot where the light falls, with a groove ring and a bright
+/// front rim. The shading is black and white over the one colour, so it suits every skin.
+struct LobbyPedestal: View {
+    let accent: Color
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, top = LobbyStage.pedestalTop, depth = g.size.height - LobbyStage.pedestalTop
+            ZStack(alignment: .top) {
+                // The floor shadow, wider than the drum and soft.
+                Ellipse().fill(Color.black.opacity(0.55))
+                    .frame(width: w * 1.08, height: top * 0.7).blur(radius: 12)
+                    .offset(y: depth + top * 0.42)
+                // The side: the top face's lower half pushed down by `depth`, filled as one band.
+                PedestalSide(top: top, depth: depth)
+                    .fill(accent)
+                    .overlay(PedestalSide(top: top, depth: depth).fill(LinearGradient(stops: [
+                        .init(color: .black.opacity(0.78), location: 0),
+                        .init(color: .black.opacity(0.42), location: 0.22),
+                        .init(color: .black.opacity(0.18), location: 0.42),
+                        .init(color: .black.opacity(0.32), location: 0.62),
+                        .init(color: .black.opacity(0.8), location: 1),
+                    ], startPoint: .leading, endPoint: .trailing)))
+                    .overlay(PedestalSide(top: top, depth: depth).fill(LinearGradient(
+                        colors: [.black.opacity(0), .black.opacity(0.25)], startPoint: .top, endPoint: .bottom)))
+                // A thin light line where the side meets the floor.
+                PedestalFoot(top: top, depth: depth).stroke(Color.white.opacity(0.18), lineWidth: 1)
+                // The top face.
+                Ellipse().fill(accent)
+                    .overlay(Ellipse().fill(LinearGradient(colors: [.black.opacity(0.42), .black.opacity(0.12)],
+                                                           startPoint: .top, endPoint: .bottom)))
+                    .overlay(Ellipse().fill(RadialGradient(colors: [.white.opacity(0.28), .white.opacity(0)],
+                                                           center: UnitPoint(x: 0.45, y: 0.55), startRadius: 0, endRadius: w * 0.42)))
+                    // A groove ring a little inside the edge: a dark line with a light line under it.
+                    .overlay(Ellipse().stroke(Color.black.opacity(0.28), lineWidth: 1.5).padding(.horizontal, 20).padding(.vertical, 7))
+                    .overlay(Ellipse().stroke(Color.white.opacity(0.16), lineWidth: 1).padding(.horizontal, 20).padding(.vertical, 7).offset(y: 1.5))
+                    // The rim: bright at the front, where the light catches the edge, faint at the back.
+                    .overlay(Ellipse().strokeBorder(LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.85)],
+                                                                   startPoint: .top, endPoint: .bottom), lineWidth: 2.5))
+                    .frame(width: w, height: top)
+            }
+            .frame(width: w, height: g.size.height, alignment: .top)
         }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The drum's side: from the top face's middle line down `depth`, and the lower half of an ellipse of the top face's
+/// size at the bottom.
+struct PedestalSide: Shape {
+    let top: CGFloat
+    let depth: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRect(CGRect(x: rect.minX, y: rect.minY + top / 2, width: rect.width, height: depth))
+        path.addEllipse(in: CGRect(x: rect.minX, y: rect.minY + depth, width: rect.width, height: top))
+        return path
+    }
+}
+
+/// The front half of the drum's bottom edge.
+struct PedestalFoot: Shape {
+    let top: CGFloat
+    let depth: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let centre = CGPoint(x: rect.midX, y: rect.minY + depth + top / 2)
+        let steps = 48
+        for i in 0...steps {
+            let angle = Double(i) / Double(steps) * .pi
+            let point = CGPoint(x: centre.x + rect.width / 2 * CGFloat(cos(angle)), y: centre.y + top / 2 * CGFloat(sin(angle)))
+            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        return path
     }
 }
 

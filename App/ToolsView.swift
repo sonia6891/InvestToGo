@@ -110,8 +110,9 @@ struct ToolsView: View {
         return list
     }
 
-    /// The tiles two by two, the last (會員・外觀主題) alone in its row when the count is odd. Not lazy: with seven tiles
-    /// the last row is below the first screen on a small iPhone, and every tile must exist for VoiceOver and UI tests.
+    /// The tiles two by two; the last (會員・外觀主題) spans the whole row when the count is odd, so no half-empty row
+    /// is left. Not lazy: with seven tiles the last row is below the first screen on a small iPhone, and every tile must
+    /// exist for VoiceOver and UI tests.
     private var tileGrid: some View {
         VStack(spacing: 12) {
             ForEach(Array(stride(from: 0, to: tiles.count, by: 2)), id: \.self) { start in
@@ -119,25 +120,26 @@ struct ToolsView: View {
                     tile(tiles[start], highlight: start == tiles.count - 1)
                     if start + 1 < tiles.count {
                         tile(tiles[start + 1], highlight: start + 1 == tiles.count - 1)
-                    } else {
-                        Color.clear.frame(maxWidth: .infinity, maxHeight: 1).accessibilityHidden(true)
                     }
                 }
             }
         }
     }
 
+    /// The object, the name and the line under it, all centred on the tile (使用者 2026-12-07: they were pushed to the
+    /// left and the object sat off the text's line).
     private func tile(_ item: (art: SkinArtName, title: String, subtitle: String, route: AppRoute, id: String), highlight: Bool) -> some View {
         NavigationLink(value: item.route) {
-            VStack(alignment: .leading, spacing: 2) {
-                SkinImage(item.art).frame(width: 96, height: 96).padding(.leading, -8).accessibilityHidden(true)
+            VStack(alignment: .center, spacing: 4) {
+                SkinImage(item.art).frame(width: 88, height: 88).accessibilityHidden(true)
                 Text(item.title).skinFont(.title(15)).lineLimit(2).minimumScaleFactor(0.8)
                 Text(item.subtitle).skinFont(.body(11)).opacity(0.8).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
+            .multilineTextAlignment(.center)
             .foregroundStyle(highlight ? skin.onFill(skin.colors.accent) : skin.color(\.ink))
-            .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 14)
-            .frame(maxWidth: .infinity, minHeight: 172, alignment: .topLeading)
+            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 14)
+            .frame(maxWidth: .infinity, minHeight: 172, alignment: .top)
             .background(ToolTileBackground(highlight: highlight))
             .contentShape(Rectangle())
         }
