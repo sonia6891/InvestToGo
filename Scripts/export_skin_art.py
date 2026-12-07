@@ -12,7 +12,8 @@ Sources:
   harvest    design/3d/skins/harvest/*.svg        (node harvest.mjs <dir>; its badge is harvest/badge.svg)
   badge      design/3d/skins/badges/<skin>.svg    (node badges.mjs <dir>)
 
-PNGs go in the universal slot at their rendered size (no @2x/@3x re-render yet). SVGs keep their vector data.
+PNGs go in the universal slot at their rendered size (no @2x/@3x re-render yet); an icon render whose drawing is off the
+middle of its square is moved there (`centred`). SVGs keep their vector data (theirs are drawn in the middle already).
 Run from anywhere: python Scripts/export_skin_art.py
 """
 import json
@@ -85,6 +86,8 @@ PSNR_FLOOR = 36.0       # object pixels
 EDGE_FLOOR = 33.0       # semi-transparent edge pixels
 TOTAL_LIMIT = 4_000_000
 PAGE_COLOR = {"blackgold": (0x1A, 0x1A, 0x1D), "voxel": (0x1B, 0x1F, 0x4B)}  # colors.page in skins.json
+# How far (a share of the canvas) an icon's drawing may sit from the middle before `centred` moves it there.
+OFF_CENTRE = 0.03
 
 
 def budget(src):
@@ -127,13 +130,37 @@ def reduced(image, bits):
     return Image.merge("RGBA", [Image.composite(band, clear, seen) for band in bands] + [a])
 
 
-def optimize_png(src, dst, page):
+def centred(image):
+    """`image` with its drawing moved, whole and unscaled, so the box around it is in the middle of the canvas.
+
+    The 3D renders do not all sit in the middle of their square: the target (成就, 目標) leaned 9% left and 12% low,
+    and screens draw each icon in the middle of a round frame, where that showed (使用者 2026-12-07: 成就的圖案沒有放到
+    正中央). A drawing within OFF_CENTRE of the middle is left exactly as rendered.
+    """
+    image = image.convert("RGBA")
+    box = image.getchannel("A").getbbox()
+    if box is None:
+        return image
+    w, h = image.size
+    dx = round(w / 2 - (box[0] + box[2]) / 2)
+    dy = round(h / 2 - (box[1] + box[3]) / 2)
+    if abs(dx) <= OFF_CENTRE * w and abs(dy) <= OFF_CENTRE * h:
+        return image
+    moved = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    moved.paste(image.crop(box), (box[0] + dx, box[1] + dy))
+    return moved
+
+
+def optimize_png(src, dst, page, centre=False):
     """Write `src` to `dst` as a PNG and return (bytes written, object PSNR, edge PSNR) against the original on `page`.
 
-    Lossless when that fits budget(src); otherwise colour is rounded to COLOR_BITS bits per channel.
+    Lossless when that fits budget(src); otherwise colour is rounded to COLOR_BITS bits per channel. With `centre` the
+    drawing is first moved to the middle of the canvas (`centred`); the scores compare against that moved picture.
     """
     original = Image.open(src)
     original.load()
+    if centre:
+        original = centred(original)
     reduced(original, 8).save(dst, optimize=True)
     if dst.stat().st_size > budget(src):
         reduced(original, COLOR_BITS).save(dst, optimize=True)
@@ -187,7 +214,7 @@ def main():
                 (imageset / filename).write_text(asset_svg(src.read_text(encoding="utf-8")), encoding="utf-8")
                 contents["properties"] = {"preserves-vector-representation": True}
             else:
-                size, solid, edge = optimize_png(src, imageset / filename, PAGE_COLOR[skin])
+                size, solid, edge = optimize_png(src, imageset / filename, PAGE_COLOR[skin], centre=name in ICONS)
                 png_total += size
                 results.append((f"{skin}/{name}", size, solid, edge))
             write_json(imageset / "Contents.json", contents)
