@@ -310,8 +310,7 @@ final class ETFToGoUITests: XCTestCase {
         let search = app.textFields["fund-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["bar-back"].exists, "No 上一頁 on 找 ETF's first page")
-        search.tap(); search.typeText("0050
-")
+        search.tap(); search.typeText("0050\n")
         let row = app.staticTexts["元大台灣50"]
         XCTAssertTrue(row.waitForExistence(timeout: 5), "0050 is listed"); row.tap()
         acceptDexReveal(app)
