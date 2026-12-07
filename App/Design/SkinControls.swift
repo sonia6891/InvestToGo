@@ -18,12 +18,73 @@ enum SkinSegmentedLook: Equatable {
     case tabs
 }
 
+/// How segments share their row (使用者 2026-12-07: on 圖鑑's tabs the long 「為什麼長這樣」 hugged the left of its
+/// pill). Every segment gets the same width, the row's width less the gaps shared equally, whatever its label, and its
+/// label is centred in it; a label that does not fit shrinks, and at the accessibility text sizes wraps, never cut.
+enum SegmentLayout {
+    /// Each column's width when `count` columns with `spacing` between them share `width`; never below 0.
+    static func columnWidth(_ width: CGFloat, count: Int, spacing: CGFloat) -> CGFloat {
+        guard count > 0 else { return 0 }
+        return max(0, (width - spacing * CGFloat(count - 1)) / CGFloat(count))
+    }
+
+    /// The centre of column `index`, measured from the row's leading edge.
+    static func columnCenter(_ index: Int, column: CGFloat, spacing: CGFloat) -> CGFloat {
+        CGFloat(index) * (column + spacing) + column / 2
+    }
+
+    /// The lines a segment's label may take: one (shrinking to 70% first) up to the largest standard text size, up to
+    /// three at the accessibility sizes, where even shrunk a long label would be cut off.
+    static func lines(_ typeSize: DynamicTypeSize) -> Int { typeSize.isAccessibilitySize ? 3 : 1 }
+}
+
+extension View {
+    /// A segment's label (`SegmentLayout`): it shrinks to 70% before it wraps or is cut, and it is centred even when
+    /// shrunk or wrapped. A `Text` that has shrunk takes its whole column and draws its lines from the leading edge
+    /// unless told to centre them, which is what pushed 「為什麼長這樣」 to the left of its pill.
+    func segmentLabel(_ typeSize: DynamicTypeSize) -> some View {
+        lineLimit(SegmentLayout.lines(typeSize)).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+    }
+}
+
+/// A row of equal columns (`SegmentLayout`), each child centred in its column and offered the row's height, so
+/// segments with a stretchy height (`maxHeight: .infinity`) are all as tall as the tallest when one label wraps. Unlike
+/// an `HStack` of `maxWidth: .infinity` frames, it never gives a long label a wider share than a short one.
+struct EqualWidthRow: Layout {
+    var spacing: CGFloat = 0
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let count = CGFloat(subviews.count)
+        let gaps = spacing * (count - 1)
+        // Without a width to fill (an ideal size), every column is as wide as the widest child would like.
+        let ideal = (subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0) * count + gaps
+        let width = proposal.width ?? ideal
+        let column = SegmentLayout.columnWidth(width, count: subviews.count, spacing: spacing)
+        // Each child at its column's width and its own height; the row is as tall as the tallest of them.
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)) }
+        let widest = sizes.map { $0.width }.max() ?? 0
+        let tallest = sizes.map { $0.height }.max() ?? 0
+        return CGSize(width: max(width, widest * count + gaps), height: tallest)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let column = SegmentLayout.columnWidth(bounds.width, count: subviews.count, spacing: spacing)
+        for (index, subview) in subviews.enumerated() {
+            let x = bounds.minX + SegmentLayout.columnCenter(index, column: column, spacing: spacing)
+            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .center,
+                          proposal: ProposedViewSize(width: column, height: bounds.height))
+        }
+    }
+}
+
 /// A segmented picker in the skin's shapes: hexagons (black-gold), blocks with a hard shadow (pixel), sewn paper
 /// (stitch, harvest), wobbly ink boxes (sketch). Generic over any `Hashable` selection; `SegmentBar` is the by-index
-/// form of it.
+/// form of it. Its segments share the row equally, labels centred (`SegmentLayout`).
 struct SkinSegmented<Value: Hashable>: View {
     @Environment(\.skin) private var skin
     @Environment(\.motionReduced) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding private var selection: Value
     private let options: [Value]
     private let look: SkinSegmentedLook
@@ -51,7 +112,7 @@ struct SkinSegmented<Value: Hashable>: View {
     private func segmentText(_ value: Value, name: String, size: CGFloat) -> some View {
         HStack(spacing: 5) {
             if let symbol = icon?(value) { Image(systemName: symbol).font(.caption.bold()) }
-            Text(name).skinFont(.title(size)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(name).skinFont(.title(size)).segmentLabel(dynamicTypeSize)
         }
     }
 
@@ -61,7 +122,7 @@ struct SkinSegmented<Value: Hashable>: View {
     private var inset: CGFloat { skin.style.button == .hex ? 10 : 4 }
 
     private var pills: some View {
-        HStack(spacing: 4) {
+        EqualWidthRow(spacing: 4) {
             ForEach(options.indices, id: \.self) { index in pill(options[index]) }
         }
         .padding(.horizontal, inset)
@@ -75,7 +136,8 @@ struct SkinSegmented<Value: Hashable>: View {
             segmentText(value, name: name, size: 13)
                 .foregroundStyle(on ? chosenText : skin.color(\.sub))
                 .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, minHeight: 36)
+                // As tall as the row, so when one label wraps every segment's shape grows with it.
+                .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
                 .background { if on { chosen(seed: SkinSeed.of(name)) } }
                 // The visible segment is 36pt; its tap area reaches the container's full 44pt.
                 .padding(.vertical, 4)
@@ -140,7 +202,7 @@ struct SkinSegmented<Value: Hashable>: View {
     // MARK: Tabs
 
     private var tabs: some View {
-        HStack(spacing: 0) {
+        EqualWidthRow(spacing: 0) {
             ForEach(options.indices, id: \.self) { index in tab(options[index]) }
         }
     }

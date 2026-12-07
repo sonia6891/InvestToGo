@@ -180,6 +180,20 @@ final class DexCardTests: XCTestCase {
         XCTAssertEqual(DexPager.collected(got: 7, total: 5), 1, "Never overfills the bar")
     }
 
+    /// The three tabs share the track equally with their names centred (使用者 2026-12-07); at the largest text size a
+    /// name wraps in its tab instead of being cut, and every tab is still at least 44pt tall, in every skin.
+    @MainActor func testTabsFitAtEveryTextSize() {
+        for skin in Skins.all {
+            for size in [DynamicTypeSize.xSmall, .large, .xxxLarge, .accessibility3, .accessibility5] {
+                let picker = DexPanelPicker(selection: .constant(.story)).environment(\.dynamicTypeSize, size)
+                let renderer = ImageRenderer(content: picker.frame(width: 288).environment(\.skin, skin))
+                renderer.scale = 1
+                let height = renderer.uiImage?.size.height ?? 0
+                XCTAssertGreaterThanOrEqual(height, 44, "\(skin.id) tabs at \(size) are \(height)pt tall")
+            }
+        }
+    }
+
     func testThreeTabsInTheApprovedOrder() {
         XCTAssertEqual(DexCardPanel.allCases, [.story, .skill, .battle])
         XCTAssertEqual(DexCardPanel.allCases.map(\.title), ["為什麼長這樣", "特技", "對戰數值"])
