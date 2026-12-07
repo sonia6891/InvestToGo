@@ -5,7 +5,8 @@ import SwiftUI
 /// (使用者 2026-12-07: the flat discs looked fake next to the soft 3D mascot): a lit top face with a groove and a bright
 /// front rim, a rounded side shaded from the middle out, the mascot's own shadow on the top and a soft shadow on the
 /// floor. The mascot is moved so its feet, not its picture, stand in the middle of the pedestal's top, across and in
-/// depth (its tail is on the left).
+/// depth (its tail is on the left). The mascot is the 3D one (`Mascot3D`, 使用者 2026-12-07) when its clips are in the
+/// bundle, and the flat picture (`MascotMotion`) otherwise.
 /// Decorative; the streak is read from the top bar. A decoration bought in 金幣商店 sits behind the pedestal and the
 /// mascot (`LobbyDecoration`), so it never covers them.
 struct LobbyStage: View {
@@ -39,6 +40,11 @@ struct LobbyStage: View {
     static var footing: CGFloat { topMiddle - mascot * feetRise }
     /// How far the mascot is moved sideways: its feet, not its picture, over the pedestal's middle.
     static var mascotShift: CGFloat { -mascot * (feetMiddle - 0.5) }
+    /// The 3D mascot's box stands this far above the bottom of the zone: its soles, `soleLift` above the box's foot, on
+    /// the middle of the pedestal's top, as the flat picture's.
+    static var footing3D: CGFloat { topMiddle - MascotClipGeometry.soleLift }
+    /// How far the 3D mascot's box is moved sideways: its feet over the pedestal's middle.
+    static var shift3D: CGFloat { -MascotClipGeometry.size.width * (MascotClipGeometry.feetMiddle - 0.5) }
     /// The mascot's own shadow on the top face, under its feet.
     static let shadowSize = CGSize(width: 118, height: 18)
     /// Where the sparkles sit, from the middle of the zone, and how big each is.
@@ -98,8 +104,14 @@ struct LobbyStage: View {
                     }
                 }
                 .frame(width: 300, height: Self.height)
-                MascotMotion(active: ambient).frame(width: Self.mascot, height: Self.mascot)
-                    .offset(x: Self.mascotShift).padding(.bottom, Self.footing)
+                if MascotClipStore.shared.available {
+                    Mascot3D(active: ambient)
+                        .frame(width: MascotClipGeometry.size.width, height: MascotClipGeometry.size.height)
+                        .offset(x: Self.shift3D).padding(.bottom, Self.footing3D)
+                } else {
+                    MascotMotion(active: ambient).frame(width: Self.mascot, height: Self.mascot)
+                        .offset(x: Self.mascotShift).padding(.bottom, Self.footing)
+                }
             }
             .frame(height: Self.height)
             .scaleEffect(Self.fit(width: zone.size.width), anchor: .bottom)
