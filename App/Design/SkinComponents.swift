@@ -23,11 +23,15 @@ struct SkinButtonChrome<Label: View>: View {
     var seed: UInt64
     /// Spreads the button over the full width it is offered (a form's main action), label centred.
     var stretch: Bool
+    /// Black-gold only: a primary hexagon filled with the skin's accent instead of its ink (the dex card's 「加入口袋」,
+    /// 使用者 2026-12-07). The other skins' primary buttons already fill with their accent, so it changes nothing there.
+    var accent: Bool
     let label: Label
 
     init(primary: Bool, pressed: Bool = false, horizontal: CGFloat? = nil, seed: UInt64 = 1, stretch: Bool = false,
-         @ViewBuilder label: () -> Label) {
+         accent: Bool = false, @ViewBuilder label: () -> Label) {
         self.primary = primary; self.pressed = pressed; self.horizontal = horizontal; self.seed = seed; self.stretch = stretch
+        self.accent = accent
         self.label = label()
     }
 
@@ -51,13 +55,16 @@ struct SkinButtonChrome<Label: View>: View {
     @ViewBuilder private var styled: some View {
         switch skin.style.button {
         case .hex:
-            // Primary: solid ink hexagon, dark text. Secondary: outline; fills with ink while pressed.
+            // Primary: solid ink hexagon, dark text (or the accent with `accent`). Secondary: outline; fills with ink
+            // while pressed.
             let filled = primary || pressed
+            let gold = primary && accent
+            let fill = gold ? skin.color(\.accent) : skin.color(\.ink)
             spread(label).skinFont(.title(primary ? 16 : 15)).tracking(primary ? 2 : 1.5)
-                .foregroundStyle(filled ? skin.color(\.page) : skin.color(\.ink))
+                .foregroundStyle(gold ? skin.onFill(skin.colors.accent) : (filled ? skin.color(\.page) : skin.color(\.ink)))
                 .padding(.horizontal, horizontal ?? (primary ? 46 : 32)).padding(.vertical, primary ? 13 : 11)
-                .background(HexagonShape().fill(filled ? skin.color(\.ink) : skin.color(\.page)))
-                .overlay(HexagonShape().strokeBorder(skin.color(\.ink), lineWidth: 2))
+                .background(HexagonShape().fill(filled ? fill : skin.color(\.page)))
+                .overlay(HexagonShape().strokeBorder(fill, lineWidth: 2))
         case .pixelBlock:
             // Primary: accent block, 2pt white frame, 4pt hard shadow, "▶" lead. Secondary: cyan outline block.
             spread(HStack(spacing: 8) {
@@ -97,8 +104,11 @@ struct SkinButtonStyle: ButtonStyle {
     var seed: UInt64 = 1
     /// Full width, for a form's main action.
     var stretch = false
+    /// Black-gold's primary hexagon in the accent instead of the ink (see `SkinButtonChrome.accent`).
+    var accent = false
     func makeBody(configuration: Configuration) -> some View {
-        SkinButtonChrome(primary: primary, pressed: configuration.isPressed, horizontal: horizontal, seed: seed, stretch: stretch) {
+        SkinButtonChrome(primary: primary, pressed: configuration.isPressed, horizontal: horizontal, seed: seed, stretch: stretch,
+                         accent: accent) {
             configuration.label
         }
     }

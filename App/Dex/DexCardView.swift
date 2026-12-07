@@ -12,6 +12,7 @@ struct DexCardView: View {
     @Environment(\.skin) private var skin
     @Environment(\.motionReduced) private var reduceMotion
     @Environment(\.lobbyNavigation) private var navigation
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The card on screen once the user has swiped; nil shows `symbol`.
     @State private var swiped: String?
     @State private var forward = true
@@ -45,7 +46,7 @@ struct DexCardView: View {
 
     /// How the bars are made and where the numbers come from (spec G5: facts only).
     static func footnote(_ snapshot: DexSnapshot?) -> String {
-        let data = snapshot.map { "規模、殖利率（近一年配息 ÷ 收盤價）與波動（近一年每日漲跌的年化標準差）取自證交所與櫃買中心公開資料，截至 \($0.asOf)。" } ?? ""
+        let data = snapshot.map { "規模、受益人數、殖利率（近一年配息 ÷ 收盤價）與波動（近一年每日漲跌的年化標準差）取自證交所與櫃買中心公開資料，截至 \($0.asOf)。" } ?? ""
         return "能力條把官方數據換算成 1–10 格：費用越低、上市越久、規模越大、殖利率越高、波動越大，格數越多；規模與上市時間在全部 ETF 裡排，殖利率與波動在同類型裡排。"
             + data + "缺資料顯示「—」。只描述事實，不是評分或推薦。"
     }
@@ -53,20 +54,43 @@ struct DexCardView: View {
     // MARK: Parts
 
     /// 「市值型系列　已收集 3 / 50」 and a thin bar of it; the whole line opens the 收藏冊 (where the old 「›」 went).
+    /// One line where it fits; on a narrow phone or at a larger text size the bar drops under the words, and at the
+    /// accessibility sizes each part takes its own line and the words wrap, so nothing runs off the screen.
     private func seriesHeader(_ series: DexSeries, got: Int, total: Int) -> some View {
-        NavigationLink(value: AppRoute.dexBook) {
-            HStack(spacing: 10) {
-                Text("\(series.rawValue)系列").skinFont(.title(15)).foregroundStyle(skin.color(\.ink))
-                    .lineLimit(1).fixedSize()
-                Text("已收集 \(got) / \(total)").skinFont(.mono(12)).foregroundStyle(skin.color(\.sub))
-                    .lineLimit(1).fixedSize()
-                Spacer(minLength: 12)
-                // The pixel bar needs room for its frame and one row of blocks.
-                SkinBar(value: DexPager.collected(got: got, total: total), height: skin.style.button == .pixelBlock ? 10 : 5,
-                        label: "收集進度")
-                    .frame(width: 110)
+        let name = Text("\(series.rawValue)系列").skinFont(.title(15)).foregroundStyle(skin.color(\.ink))
+        let count = Text("已收集 \(got) / \(total)").skinFont(.mono(12)).foregroundStyle(skin.color(\.sub))
+        // The pixel bar needs room for its frame and one row of blocks.
+        let bar = SkinBar(value: DexPager.collected(got: got, total: total), height: skin.style.button == .pixelBlock ? 10 : 5,
+                          label: "收集進度")
+        let stacked = VStack(alignment: .leading, spacing: 6) {
+            name.fixedSize(horizontal: false, vertical: true)
+            count.fixedSize(horizontal: false, vertical: true)
+            bar
+        }
+        return NavigationLink(value: AppRoute.dexBook) {
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    stacked
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) {
+                            name.lineLimit(1).fixedSize()
+                            count.lineLimit(1).fixedSize()
+                            Spacer(minLength: 12)
+                            bar.frame(width: 110)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 10) {
+                                name.lineLimit(1).fixedSize()
+                                count.lineLimit(1).fixedSize()
+                            }
+                            bar
+                        }
+                        stacked
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -155,7 +179,8 @@ struct DexCardView: View {
         DexBattleInfo.make(code: code, game: game, listed: store.dexFunds.contains { $0.id == code }, series: series)
     }
 
-    /// 「加入口袋」, the one big button, and 「PK 比一比 ›」 as a link under it.
+    /// 「加入口袋」, the one big button (black-gold fills its hexagon with the accent, the mock's yellow), and 「PK 比一比 ›」
+    /// as a link under it.
     private func actions(_ current: String) -> some View {
         VStack(spacing: 2) {
             NavigationLink(value: AppRoute.holdingForm(id: nil, symbol: current)) {
@@ -165,7 +190,7 @@ struct DexCardView: View {
                     Text("加入口袋")
                 }
             }
-            .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("加入口袋"), stretch: true))
+            .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("加入口袋"), stretch: true, accent: true))
             .accessibilityLabel("加入口袋")
             .accessibilityIdentifier("dex-add-pocket")
             Button { compare(current) } label: {
@@ -362,11 +387,11 @@ struct DexStoryView: View {
     }
 }
 
-/// 「特技」: the card's 特技 line, then what the fund is in plain facts (`DexText.skillFacts`): how it picks, what and where
+/// 「特技」: the card's 特技 line, then what the fund is in plain facts (`DexText.skillFacts`): how it is run, what and where
 /// it holds, its published fee in parts, its holders, listing day, fund house and rough risk. Facts only, never advice.
 struct DexSkillPanel: View {
     let fund: Fund
-    /// 受益人數 from the bundled snapshot, when it has it.
+    /// 受益人數 from the bundled snapshot, when it has it; its row names the snapshot's day.
     let holders: Int?
     @Environment(\.skin) private var skin
 
@@ -378,7 +403,7 @@ struct DexSkillPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("dex-skill")
                 SkinDivider(seed: 5)
-                ForEach(DexText.skillFacts(fund, fee: fee, holders: holders)) { row in
+                ForEach(DexText.skillFacts(fund, fee: fee, holders: holders, asOf: DexSnapshot.bundled?.asOf)) { row in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(row.title).skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
                             .frame(width: 64, alignment: .leading)

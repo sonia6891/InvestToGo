@@ -186,8 +186,8 @@ final class DexCardTests: XCTestCase {
         for word in adviceWords { XCTAssertFalse(DexCardPanel.noStory.contains(word), word) }
     }
 
-    /// 特技 spells the card's line out as facts: how it picks, what and where it holds, the fee in parts, holders,
-    /// listing day, fund house and rough risk. Nothing says who should buy it.
+    /// 特技 spells the card's line out as facts: how it is run, what and where it holds, the fee in parts, holders (with
+    /// their day), listing day, fund house and rough risk. Nothing says who should buy it.
     func testSkillFactsArePlainFacts() {
         let fee = AnnualFeeCatalog.bundled?.records["0050"]
         let funds = [
@@ -198,7 +198,7 @@ final class DexCardTests: XCTestCase {
         ]
         for fund in funds {
             for withFee in [true, false] {
-                let rows = DexText.skillFacts(fund, fee: withFee ? fee : nil, holders: 1200)
+                let rows = DexText.skillFacts(fund, fee: withFee ? fee : nil, holders: 1200, asOf: "2026-12-03")
                 XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "\(fund.id): one row per fact")
                 XCTAssertEqual(Array(rows.map(\.id).prefix(3)), ["style", "asset", "region"])
                 XCTAssertEqual(rows.last?.id, "risk")
@@ -208,23 +208,77 @@ final class DexCardTests: XCTestCase {
                 }
             }
         }
-        let plain = DexText.skillFacts(funds[0], fee: nil, holders: nil)
-        XCTAssertEqual(plain.first { $0.id == "style" }?.value, "被動式：照指數的規則買進持股")
+        let plain = DexText.skillFacts(funds[0], fee: nil, holders: nil, asOf: nil)
+        XCTAssertEqual(plain.first { $0.id == "style" }?.title, "操作方式")
+        XCTAssertEqual(plain.first { $0.id == "style" }?.value, "被動式：照指數的規則配置持股")
         XCTAssertEqual(plain.first { $0.id == "fee" }?.value, "年度費用尚未公布")
         XCTAssertEqual(plain.first { $0.id == "listed" }?.value, "2003/06/30")
         XCTAssertEqual(plain.first { $0.id == "issuer" }?.value, "元大投信")
         XCTAssertNil(plain.first { $0.id == "holders" }, "No holders known: no row")
         XCTAssertNil(plain.first { $0.id == "structure" }, "An ordinary fund has no 結構 row")
-        let held = DexText.skillFacts(funds[0], fee: nil, holders: 4_121_503)
-        XCTAssertEqual(held.first { $0.id == "holders" }?.value, "\(4_121_503.formatted(.number.grouping(.automatic))) 人")
-        XCTAssertEqual(DexText.skillFacts(funds[1], fee: nil, holders: nil).first { $0.id == "structure" }?.value, "槓桿型")
-        XCTAssertEqual(DexText.skillFacts(funds[3], fee: nil, holders: nil).first { $0.id == "style" }?.value, "主動式：由經理人挑選持股")
-        XCTAssertNil(DexText.skillFacts(funds[1], fee: nil, holders: nil).first { $0.id == "listed" }, "No listing day: no row")
+        let count = 4_121_503.formatted(.number.grouping(.automatic))
+        XCTAssertEqual(DexText.skillFacts(funds[0], fee: nil, holders: 4_121_503, asOf: "2026-12-03").first { $0.id == "holders" }?.value,
+                       "\(count) 人（截至 2026-12-03）", "A weekly count says which day it is from")
+        XCTAssertEqual(DexText.skillFacts(funds[0], fee: nil, holders: 4_121_503, asOf: nil).first { $0.id == "holders" }?.value,
+                       "\(count) 人")
+        XCTAssertEqual(DexText.skillFacts(funds[1], fee: nil, holders: nil, asOf: nil).first { $0.id == "structure" }?.value, "槓桿型")
+        XCTAssertEqual(DexText.skillFacts(funds[3], fee: nil, holders: nil, asOf: nil).first { $0.id == "style" }?.value, "主動式：由經理人挑選持股")
+        XCTAssertNil(DexText.skillFacts(funds[1], fee: nil, holders: nil, asOf: nil).first { $0.id == "listed" }, "No listing day: no row")
         if let fee {
-            let value = DexText.skillFacts(funds[0], fee: fee, holders: nil).first { $0.id == "fee" }?.value ?? ""
+            let value = DexText.skillFacts(funds[0], fee: fee, holders: nil, asOf: nil).first { $0.id == "fee" }?.value ?? ""
             XCTAssertTrue(value.hasPrefix("\(String(fee.year)) 年總費用率 \(decimal(fee.total))%"), value)
             XCTAssertTrue(value.contains("經理費") && value.contains("保管費"), value)
         }
+    }
+
+    /// A bond, futures or leveraged fund holds no plain stocks, so 操作方式 never says it buys 持股 (its 特技 line on the
+    /// same screen says 以債券為主 or 不是一籃股票).
+    func testHowItIsRunNamesWhatTheFundHolds() {
+        let stock = Fund(id: "0050", name: "元大台灣50", strategy: .saving, fundType: "國內成分證券指數股票型基金")
+        let bond = Fund(id: "00679B", name: "元大美債20年", strategy: .unclassified, fundType: "國外成分證券指數股票型基金(債券)")
+        let gold = Fund(id: "00635U", name: "元大S&P黃金", strategy: .unclassified, fundType: "期貨信託基金")
+        let leveraged = Fund(id: "00631L", name: "元大台灣50正2", strategy: .risk)
+        XCTAssertEqual(DexText.holdingNoun(stock), "持股")
+        XCTAssertEqual(DexText.holdingNoun(bond), "債券")
+        XCTAssertEqual(DexText.holdingNoun(gold), "期貨部位")
+        XCTAssertEqual(DexText.holdingNoun(leveraged), "投資部位")
+        for fund in [bond, gold, leveraged] {
+            let style = DexText.skillFacts(fund, fee: nil, holders: nil, asOf: nil).first { $0.id == "style" }?.value ?? ""
+            XCTAssertFalse(style.contains("持股"), "\(fund.id): 「\(style)」")
+        }
+        XCTAssertEqual(DexText.skillFacts(bond, fee: nil, holders: nil, asOf: nil).first { $0.id == "style" }?.value,
+                       "被動式：照指數的規則配置債券")
+    }
+
+    /// The fee's parts in brackets add up to the total: what is not 經理費 or 保管費 is its own part, not left unsaid.
+    func testFeePartsAddUpToTheTotal() {
+        func expense(management: Double, custody: Double, total: Double) -> AnnualExpense {
+            AnnualExpense(symbol: "0050", fundID: "12345678", fundName: "元大台灣卓越50基金", year: 2025, commission: 0.01, tax: 0.02,
+                          subscriptionOffset: 0, management: management, custody: custody, guarantee: 0, other: 0.05, total: total)
+        }
+        XCTAssertEqual(DexText.feeParts(expense(management: 0.11, custody: 0.03, total: 0.22)),
+                       "2025 年總費用率 0.22%（經理費 0.11%、保管費 0.03%、交易成本與其他 0.08%）")
+        XCTAssertEqual(DexText.feeParts(expense(management: 0.3, custody: 0.04, total: 0.57)),
+                       "2025 年總費用率 0.57%（經理費 0.3%、保管費 0.04%、交易成本與其他 0.23%）")
+        // Nothing beyond the two (or less, after rounding): no third part of 0%.
+        XCTAssertEqual(DexText.feeParts(expense(management: 0.3, custody: 0.04, total: 0.34)),
+                       "2025 年總費用率 0.34%（經理費 0.3%、保管費 0.04%）")
+        XCTAssertEqual(DexText.feeParts(expense(management: 0.3, custody: 0.04, total: 0.33)),
+                       "2025 年總費用率 0.33%（經理費 0.3%、保管費 0.04%）")
+        // Every bundled fund: a third part only when there is a rest, and never a negative one.
+        let records = AnnualFeeCatalog.bundled?.records ?? [:]
+        XCTAssertFalse(records.isEmpty)
+        for fee in records.values {
+            let rest = fee.total - fee.management - fee.custody
+            let text = DexText.feeParts(fee)
+            XCTAssertEqual(text.contains("交易成本與其他"), rest >= 0.005, "\(fee.symbol): \(text)")
+            XCTAssertFalse(text.contains("-"), "\(fee.symbol): \(text)")
+        }
+    }
+
+    func testFootnoteNamesTheHoldersSource() throws {
+        let snapshot = try XCTUnwrap(DexSnapshot.bundled)
+        XCTAssertTrue(DexCardView.footnote(snapshot).contains("受益人數"), "The 受益人數 row's source and day are in the note")
     }
 
     /// 對戰數值 is the card as the battle rules take it into a deck: its training, not the fund's data. A card not
