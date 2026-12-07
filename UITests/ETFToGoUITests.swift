@@ -761,6 +761,19 @@ final class ETFToGoUITests: XCTestCase {
         let found = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", text), object: element)
         XCTAssertEqual(XCTWaiter().wait(for: [found], timeout: 5), .completed, "Expected …\(text)…, got \(element.exists ? element.label : "nothing")", file: file, line: line)
     }
+    /// Taps `button` and asserts that `next` comes. On CI a synthesized tap is now and then lost: the app stays where it
+    /// was with the button untouched (run 47908872164: 開始 on onboarding page 4 and 換上這套 on 外觀主題, both of which
+    /// worked in the same run's other tests). Only then, with the button still there, hittable and unchanged, is it
+    /// tapped once more. A button that does nothing still fails: neither tap brings `next`.
+    private func tap(_ button: XCUIElement, bringing next: XCUIElement, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
+        let label = button.label
+        button.tap()
+        if !next.waitForExistence(timeout: 4), button.exists, button.isHittable, button.label == label {
+            // Named, so a first tap that is lost every time (a real bug the retry would hide) shows in the log.
+            XCTContext.runActivity(named: "Tap '\(label)' again: the first tap brought nothing") { _ in button.tap() }
+        }
+        XCTAssertTrue(next.waitForExistence(timeout: 5), message, file: file, line: line)
+    }
     /// The screenshot's colour at a point given as fractions of the screen, as 0xRRGGBB.
     private func pixel(_ app: XCUIApplication, _ at: CGVector) -> UInt32 {
         guard let image = app.screenshot().image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return 0 }
@@ -813,8 +826,7 @@ final class ETFToGoUITests: XCTestCase {
         waitForLabel(status, containing: "已解鎖")
         waitForLabel(apply, "換上這套")
         sleep(1); capture(app, "skins-sketch")
-        apply.tap()
-        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "換上這套 goes back to the lobby")
+        tap(apply, bringing: app.buttons["lobby-find"], "換上這套 goes back to the lobby")
         sleep(2); capture(app, "lobby-after-sketch")
         // The page at its left edge: since the lobby redesign the middle column is the stage (the mascot's bubble, the
         // mascot and the light behind it), so only the edge is bare paper, as in testSkinSwitchLeavesNoOldColor.
@@ -835,8 +847,7 @@ final class ETFToGoUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS '即將推出' OR value CONTAINS '即將推出'"))
         XCTAssertEqual(promised.count, 0, "Never 「即將推出」")
         sleep(1); capture(app, "skins-harvest-locked")
-        app.buttons["skin-apply"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["achievement-exDividendSkin"].waitForExistence(timeout: 5), "看成就 opens the wall at 除息季")
+        tap(app.buttons["skin-apply"], bringing: app.descendants(matching: .any)["achievement-exDividendSkin"], "看成就 opens the wall at 除息季")
     }
 
     /// The same locked page at the largest accessibility text: 「7–9 月記一筆配息解鎖」 wraps, nothing is cut off.
@@ -856,8 +867,7 @@ final class ETFToGoUITests: XCTestCase {
         app.buttons["skin-badge-harvest"].tap()
         waitForLabel(app.descendants(matching: .any)["skin-status"], containing: "除息季成就 · 已解鎖")
         waitForLabel(app.buttons["skin-apply"], "換上這套")
-        app.buttons["skin-apply"].tap()
-        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "換上這套 goes back to the lobby")
+        tap(app.buttons["skin-apply"], bringing: app.buttons["lobby-find"], "換上這套 goes back to the lobby")
         sleep(2); capture(app, "lobby-after-harvest")
         // The page at its left edge; the middle column is the stage (see testSkinCarousel).
         let points = [CGVector(dx: 0.015, dy: 0.3), CGVector(dx: 0.015, dy: 0.5), CGVector(dx: 0.015, dy: 0.7)]
@@ -981,8 +991,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '已登入，持股與紀錄會自動備份到雲端'")).firstMatch.exists, "Says where the data lives")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '同意服務條款'")).firstMatch.exists, "No terms line")
         sleep(1); capture(app, "onboarding-4-start")
-        start.tap()
-        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "開始 goes to the lobby")
+        tap(start, bringing: app.buttons["lobby-find"], "開始 goes to the lobby")
         XCTAssertFalse(app.buttons["splash"].exists)
         app.terminate(); app.launchArguments = ["--ui-testing"]; app.launch()
         XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "The next launch goes straight to the lobby")
@@ -1249,8 +1258,7 @@ final class ETFToGoUITests: XCTestCase {
         openSkins(app)
         app.buttons["skin-badge-sketch"].tap()
         waitForLabel(app.buttons["skin-apply"], "換上這套")
-        app.buttons["skin-apply"].tap()
-        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "換上這套 goes back to the lobby")
+        tap(app.buttons["skin-apply"], bringing: app.buttons["lobby-find"], "換上這套 goes back to the lobby")
         let screens: [(String, XCUIElement)] = [
             ("lobby", app.buttons["lobby-find"]),
             ("find", app.textFields["fund-search"]),
