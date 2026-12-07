@@ -567,8 +567,9 @@ jobs:
             ETFToGo.xcodeproj/
             App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
   # 會員＋AI in App Store Connect (PRODUCTION_CHECKLIST.md §I step 5), only when the run is started with asc_subscription
-  # ticked: Scripts/asc_app.py subscription adds what is missing beside 怪獸會員, then `yearly` the two 年繳 plans (5a). Nothing is deleted or submitted for
-  # review; in the subscriptions already there only the group level changes, to put 會員＋AI above 怪獸會員. Same API
+  # ticked: Scripts/asc_app.py pocket renames and reprices 怪獸會員（月繳）, `subscription` adds what is missing beside
+  # 怪獸會員, then `yearly` the two 年繳 plans (5a). Nothing is submitted for review or
+  # deleted (but 怪獸會員（月繳）'s old 口袋會員 review picture, swapped for the NT$150 one); in the subscriptions already there only the group level changes, to put 會員＋AI above 怪獸會員. Same API
   # key as the TestFlight workflow (Admin role). Only after `core` passed, so a broken asc_app.py never writes.
   # The review screenshot is review-member-ai.png from the simulator job's store screens (the 會員 page with 會員＋AI
   # chosen at NT$390, `--demo-ai-plan --demo-monthly`; review-member-ai-yearly.png and store-member.png for 年繳), uploaded only if it is there, not blank and an App Store size: once attached a
@@ -622,7 +623,23 @@ jobs:
         with:
           name: ETFToGo-store-screens
           path: build/store
+      - name: Bring 怪獸會員（月繳） up to date in App Store Connect
+        # 口袋會員 → 怪獸會員 and NT$120 → NT$150 (PRODUCTION_CHECKLIST.md §I step 5), and its review picture swapped for
+        # review-member-pocket.png (NT$150 / 月). Before `yearly`, which names 怪獸會員（年繳） after it.
+        run: |
+          set -euo pipefail
+          PY="$RUNNER_TEMP/asc-venv/bin/python"
+          PIC=build/store/review-member-pocket.png
+          ARGS=()
+          if [[ -f "$PIC" ]] && "$PY" Scripts/screens.py check "$PIC" > /dev/null              && "$PY" -c 'import sys; sys.path.insert(0, "Scripts"); import asc_app; asc_app.review_png(sys.argv[1])' "$PIC"; then
+            ARGS=("$PIC")
+          else
+            echo "::warning::沒有可用的怪獸會員（月繳）審查截圖（$PIC），舊的先不換。"
+          fi
+          "$PY" Scripts/asc_app.py pocket "${ARGS[@]}"
       - name: Create 會員＋AI in App Store Connect
+        # Also after the step above ended red with only work left for the owner.
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           PY="$RUNNER_TEMP/asc-venv/bin/python"

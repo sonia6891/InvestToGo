@@ -11,6 +11,10 @@ review note and, when a picture of the 會員＋AI plan is given, the review scr
 is deleted or submitted for review; in the subscriptions already there only the group level is changed, to put
 會員＋AI above 怪獸會員, and 會員＋AI's own territories are only ever added to. It can run again at any time. A run
 that leaves something for the owner to do (listed as warnings) ends with exit 1.
+pocket [review-member-pocket.png]: 怪獸會員（月繳）, made when it was 口袋會員 at NT$120, brought to what the owner
+decided on 2026-12-07: its Traditional Chinese display name (and the group's) 怪獸會員, NT$150 a month in Taiwan with
+Apple's equalized prices where it is sold, and its review screenshot replaced with the NT$150 one. Run before `yearly`,
+which names 怪獸會員（年繳） after it. A second run changes nothing; work left for the owner ends with exit 1.
 yearly [ai-yearly.png|-] [pocket-yearly.png|-]: the two 年繳 plans (使用者 2026-12-07,
 docs/2026-12-07-membership-pricing.md) in the same group, after `subscription`: 會員＋AI（年繳）
 (tw.sonia.etftogo.member.ai.yearly, NT$2,990) and 怪獸會員（年繳）(tw.sonia.etftogo.member.pocket.yearly, NT$1,290),
@@ -23,6 +27,7 @@ Environment: ASC_KEY_ID, ASC_ISSUER_ID, ETF_BUNDLE_ID, RUNNER_TEMP (the key in $
 `subscription` also uses Pillow when the screenshot has an alpha channel.
 """
 import base64
+import datetime
 import hashlib
 import http.client
 import io
@@ -603,6 +608,21 @@ def equalized_points(taiwan_id: str) -> dict[str, str]:
     return {**plain, **adjusted}
 
 
+def plan_points(sid: str, plan: Plan) -> dict[str, str]:
+    """{territory: price point id} of the plan's Taiwan price and Apple's equalized ones. Price point ids belong to one
+    subscription, so they are read with the plan's own id; Apple asks for the territory filter on every such request."""
+    points = listing(f"subscriptions/{sid}/pricePoints?filter[territory]=TWN&limit=8000")[0]
+    price = plan.taiwan_price
+    taiwan = next((p for p in points if customer_price(p) == price), None)
+    if taiwan is None:
+        prices = {customer_price(p) for p in points} - {None}
+        near = sorted(sorted(prices, key=lambda c: abs(c - price))[:4])
+        raise ApiError(f"台灣的價格表裡沒有 {plan.price_text} 這個價位（{plan.label}）；最接近的是 "
+                       f"{'、'.join(f'NT${c.normalize():f}' for c in near) or '（讀不到任何價位）'}。"
+                       f"請決定價格，改 asc_app.py 的 {plan.price_setting} 再跑。")
+    return {**equalized_points(taiwan["id"]), "TWN": taiwan["id"]}
+
+
 def ensure_prices(ai_id: str, territories: list[str], missing: list, plan: Plan = AI_MONTHLY) -> None:
     """The plan's price in Taiwan (NT$390 for 會員＋AI) and, in every other territory, the price point Apple equalizes
     to it; only where the plan has
@@ -616,18 +636,7 @@ def ensure_prices(ai_id: str, territories: list[str], missing: list, plan: Plan 
     if not wanted:
         print(f"價格：{len(territories)} 個上架地區都有價格了，不動。")
         return
-    # Price point ids belong to one subscription, so they are read with the plan's own id; Apple asks for the territory
-    # filter on every such request.
-    points = listing(f"subscriptions/{ai_id}/pricePoints?filter[territory]=TWN&limit=8000")[0]
-    price = plan.taiwan_price
-    taiwan = next((p for p in points if customer_price(p) == price), None)
-    if taiwan is None:
-        prices = {customer_price(p) for p in points} - {None}
-        near = sorted(sorted(prices, key=lambda c: abs(c - price))[:4])
-        raise ApiError(f"台灣的價格表裡沒有 {plan.price_text} 這個價位（{plan.label}）；最接近的是 "
-                       f"{'、'.join(f'NT${c.normalize():f}' for c in near) or '（讀不到任何價位）'}。"
-                       f"請決定價格，改 asc_app.py 的 {plan.price_setting} 再跑。")
-    point_for = {**equalized_points(taiwan["id"]), "TWN": taiwan["id"]}
+    point_for = plan_points(ai_id, plan)
     done, none, refused = [], [], []
     for territory in wanted:
         if territory not in point_for:
@@ -954,6 +963,206 @@ def yearly(ai_screenshot: str | None = None, pocket_screenshot: str | None = Non
     report(group["id"], missing, made)
 
 
+# pocket: 怪獸會員（月繳） brought in line with what the owner decided on 2026-12-07 (PRODUCTION_CHECKLIST.md §I step 5,
+# 「怪獸會員改名」「怪獸會員（月繳）改價」 and §6 step 5.4): it is already in App Store Connect, made when it was 口袋會員 at
+# NT$120, and `subscription`/`yearly` never change a plan that is there. Not sold yet (no subscriber has a price to
+# keep), so the new price simply replaces the old one.
+
+POCKET_NAME = "怪獸會員"
+POCKET_MONTHLY = Plan(POCKET_PRODUCT, "怪獸會員", "怪獸會員 月費", "ONE_MONTH", Decimal(150), "POCKET_MONTHLY.taiwan_price",
+                      "", None, False, "審查截圖：怪獸會員（月繳）還沒有 NT$150／月的審查截圖，請在 App Store Connect › 怪獸會員 › "
+                      "審查資訊上傳 CI 拍的 review-member-pocket.png。")
+POCKET_PICTURE = "review-member-pocket.png"
+
+
+def without_old_name(field: str, value: str) -> str | None:
+    """The text with 口袋會員 written as 怪獸會員; a display name that still says 口袋 some other way becomes 怪獸會員, a
+    description like that is None (the owner rewrites it)."""
+    new = value.replace("口袋會員", POCKET_NAME)
+    if OLD_POCKET_NAME not in new:
+        return new
+    return POCKET_NAME if field == "name" else None
+
+
+def renamed_fields(attributes: dict, fields: tuple[str, ...], where: str, missing: list) -> dict:
+    """{field: new text} of the fields that still carry the old name."""
+    fix = {}
+    for field in fields:
+        value = attributes.get(field) or ""
+        if OLD_POCKET_NAME not in value:
+            continue
+        new = without_old_name(field, value)
+        if new is None:
+            missing.append(f"{where}的{field}還寫著舊名「{value}」，請在 App Store Connect 改寫。")
+            continue
+        fix[field] = new
+    return fix
+
+
+def rename_pocket(pocket_id: str, group_id: str, missing: list) -> None:
+    """怪獸會員's display name and description, and the group's display name, in Traditional Chinese: 口袋會員 → 怪獸會員.
+    Other languages are left alone (the app is in Traditional Chinese only)."""
+    found = False
+    for locale, (loc, source) in sorted(localizations_of(pocket_id, versions_of(pocket_id)).items()):
+        if not traditional(locale):
+            continue
+        found = True
+        fix = renamed_fields(loc["attributes"], ("name", "description"), f"怪獸會員 {locale} ", missing)
+        if not fix:
+            print(f"名稱 {locale}：怪獸會員的顯示名稱是「{loc['attributes'].get('name')}」，不用改。")
+            continue
+        path = f"subscriptionLocalizations/{loc['id']}"
+        try:
+            call("PATCH", V2 + path if source == "v2" else path,
+                 {"data": {"type": "subscriptionLocalizations", "id": loc["id"], "attributes": fix}})
+        except ApiError as error:
+            if status(error) in (401, 403):
+                raise
+            missing.append(f"怪獸會員 {locale} 的名稱 App Store Connect 不讓改（{error}）；請在 App Store Connect › 訂閱 › "
+                           f"怪獸會員 › 本地化把「{loc['attributes'].get('name')}」改成「{fix.get('name', POCKET_NAME)}」。")
+            continue
+        print(f"名稱 {locale}：怪獸會員「{loc['attributes'].get('name')}」改成「{fix.get('name', loc['attributes'].get('name'))}」"
+              f"{'，描述裡的舊名也改了' if 'description' in fix else ''}。")
+    if not found:
+        missing.append("怪獸會員沒有繁體中文的本地化，請在 App Store Connect › 訂閱 › 怪獸會員加上「怪獸會員」。")
+    try:
+        named = listing(f"subscriptionGroups/{group_id}/subscriptionGroupLocalizations?limit=200")[0]
+    except ApiError as error:
+        if status(error) in (401, 403):
+            raise
+        missing.append(f"讀不到訂閱群組的顯示名稱（{error}）；請在 App Store Connect 確認群組名稱是「怪獸會員」。")
+        return
+    for loc in named:
+        locale = loc["attributes"].get("locale") or ""
+        if not traditional(locale):
+            continue
+        fix = renamed_fields(loc["attributes"], ("name", "customAppName"), f"訂閱群組 {locale} ", missing)
+        if not fix:
+            print(f"群組名稱 {locale}：「{loc['attributes'].get('name')}」，不用改。")
+            continue
+        try:
+            call("PATCH", f"subscriptionGroupLocalizations/{loc['id']}",
+                 {"data": {"type": "subscriptionGroupLocalizations", "id": loc["id"], "attributes": fix}})
+        except ApiError as error:
+            if status(error) in (401, 403):
+                raise
+            missing.append(f"訂閱群組 {locale} 的名稱 App Store Connect 不讓改（{error}）；請在 App Store Connect › 訂閱群組 › "
+                           f"本地化改成「{fix.get('name', POCKET_NAME)}」。")
+            continue
+        print(f"群組名稱 {locale}：「{loc['attributes'].get('name')}」改成「{fix.get('name', loc['attributes'].get('name'))}」。")
+
+
+def post_price(sid: str, point: str, territory: str, start: str | None) -> None:
+    call("POST", "subscriptionPrices", {"data": {"type": "subscriptionPrices",
+        "attributes": {"startDate": start, "preserveCurrentPrice": False, "planType": "UPFRONT"},
+        "relationships": {"subscription": {"data": {"type": "subscriptions", "id": sid}},
+                          "subscriptionPricePoint": {"data": {"type": "subscriptionPricePoints", "id": point}},
+                          "territory": {"data": {"type": "territories", "id": territory}}}}})
+
+
+def reprice_pocket(pocket_id: str, missing: list) -> None:
+    """怪獸會員（月繳） at NT$150 in Taiwan and Apple's equalized price wherever it has a price now. A territory that
+    already has that price point (now or scheduled) is left alone, so a second run changes nothing. A new price starts
+    at once; where App Store Connect wants a date ahead (409), it starts tomorrow."""
+    plan = POCKET_MONTHLY
+    rows = listing(f"subscriptions/{pocket_id}/prices?limit=200&include=territory,subscriptionPricePoint")[0]
+    have: dict[str, set] = {}
+    for row in rows:
+        point = related(row, "subscriptionPricePoint")
+        territory = related(row, "territory") or point_territory(point)
+        if territory:
+            have.setdefault(territory, set()).add(point)
+    if not have:
+        missing.append("怪獸會員（月繳）一個價格也沒有，請在 App Store Connect 設定 NT$150。")
+        return
+    point_for = plan_points(pocket_id, plan)
+    wanted = sorted((t for t in have if point_for.get(t) not in have[t]), key=lambda t: t != "TWN")
+    if not wanted:
+        print(f"價格：怪獸會員（月繳）{len(have)} 個地區都已經是 {plan.price_text} 或它的等值價，不動。")
+        return
+    tomorrow = (datetime.datetime.now(datetime.timezone.utc).date() + datetime.timedelta(days=1)).isoformat()
+    done, later, none, refused = [], [], [], []
+    for territory in wanted:
+        if territory not in point_for:
+            none.append(territory)
+            continue
+        try:
+            post_price(pocket_id, point_for[territory], territory, None)
+            done.append(territory)
+            continue
+        except ApiError as error:
+            if status(error) in (401, 403):
+                raise
+            if status(error) != 409:
+                print(f"::warning::價格：{territory} 沒有改成：{error}")
+                refused.append(territory)
+                continue
+        try:
+            post_price(pocket_id, point_for[territory], territory, tomorrow)
+            later.append(territory)
+        except ApiError as error:
+            if status(error) in (401, 403):
+                raise
+            print(f"::warning::價格：{territory} 沒有改成：{error}")
+            refused.append(territory)
+    if "TWN" in done:
+        print(f"價格：怪獸會員（月繳）台灣改成 {plan.price_text}，立即生效。")
+    if "TWN" in later:
+        print(f"價格：怪獸會員（月繳）台灣改成 {plan.price_text}，{tomorrow} 生效（App Store Connect 要排在之後的日子）。")
+    others = [t for t in done + later if t != "TWN"]
+    if others:
+        print(f"價格：另外 {len(others)} 個地區改成 {plan.price_text} 的等值價：{'、'.join(others)}。")
+    if "TWN" not in have:
+        missing.append(f"台灣（TWN）沒有怪獸會員（月繳）的價格，請在 App Store Connect 設定 {plan.price_text}。")
+    if none:
+        missing.append(f"這些地區沒有對應 {plan.price_text} 的等值價位，請在 App Store Connect 手動改價：{'、'.join(none)}。")
+    if refused:
+        missing.append(f"這些地區的新價格 App Store Connect 不收（原因在上面的警告），請在 App Store Connect › 怪獸會員 › "
+                       f"訂閱價格手動改：{'、'.join(refused)}。")
+
+
+def replace_pocket_screenshot(pocket_id: str, png: bytes | None, missing: list) -> None:
+    """The review screenshot of 怪獸會員（月繳）: the one made when it was 口袋會員 at NT$120 is swapped for CI's
+    review-member-pocket.png (NT$150 / 月). One with that file name is left as it is."""
+    try:
+        shot = call("GET", f"subscriptions/{pocket_id}/appStoreReviewScreenshot").get("data")
+    except ApiError as error:
+        if status(error) != 404:
+            raise
+        shot = None
+    if shot and shot["attributes"].get("fileName") == POCKET_PICTURE:
+        ensure_review_screenshot(pocket_id, png, POCKET_PICTURE, missing, POCKET_MONTHLY)
+        return
+    if png is None:
+        missing.append(f"審查截圖：怪獸會員（月繳）{'的截圖還是舊的（' + str(shot['attributes'].get('fileName')) + '），' if shot else '還沒有截圖，'}"
+                       f"這次沒有拍到 {POCKET_PICTURE}；{replace_shot('怪獸會員')}。")
+        return
+    if shot:
+        try:
+            call("DELETE", f"subscriptionAppStoreReviewScreenshots/{shot['id']}")
+        except ApiError as error:
+            if status(error) in (401, 403):
+                raise
+            missing.append(f"審查截圖：舊的 {shot['attributes'].get('fileName')} App Store Connect 不讓換（{error}）；"
+                           f"{replace_shot('怪獸會員')}，用 CI 拍的 {POCKET_PICTURE}。")
+            return
+        print(f"審查截圖：拿掉舊的 {shot['attributes'].get('fileName')}（口袋會員、NT$120 時拍的）。")
+    ensure_review_screenshot(pocket_id, png, POCKET_PICTURE, missing, POCKET_MONTHLY)
+
+
+def pocket(screenshot: str | None = None) -> None:
+    # What can be checked here is checked before App Store Connect is touched.
+    png = review_png(screenshot) if screenshot else None
+    group, products = plan_group(app_id(), [POCKET_PRODUCT])
+    pocket_sub = products[POCKET_PRODUCT]
+    print(f"怪獸會員（月繳）：狀態 {pocket_sub['attributes'].get('state')}。")
+    missing: list[str] = []
+    rename_pocket(pocket_sub["id"], group["id"], missing)
+    reprice_pocket(pocket_sub["id"], missing)
+    replace_pocket_screenshot(pocket_sub["id"], png, missing)
+    report(group["id"], missing, [(POCKET_MONTHLY, pocket_sub["id"])])
+
+
 def picture_argument(argv: list[str], index: int) -> str | None:
     """A picture given on the command line; "-" (or nothing) for none."""
     value = argv[index] if len(argv) > index else ""
@@ -973,11 +1182,13 @@ def main(argv: list[str]) -> int:
             testflight(argv[2] if len(argv) > 2 else "")
         elif command == "subscription":
             subscription(argv[2] if len(argv) > 2 else None)
+        elif command == "pocket":
+            pocket(argv[2] if len(argv) > 2 else None)
         elif command == "yearly":
             yearly(picture_argument(argv, 2), picture_argument(argv, 3))
         else:
             raise SystemExit("usage: asc_app.py rename <name> | subtitle <text> | testflight [build] | certificates"
-                             " | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]")
+                             " | pocket [review-member-pocket.png] | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]")
     except ApiError as error:
         print(f"::error::{error}")
         return 1

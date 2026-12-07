@@ -65,10 +65,12 @@ class FakeASC:
     Levels are plain numbers (`shifting=True`: setting one moves the others down, the other way Apple might do it).
     `plan_api=False` is an App Store Connect without plan availabilities (怪獸會員 then has the deprecated kind)."""
 
-    def __init__(self, *, pocket=True, territories=("TWN", "USA", "JPN", "HKG", "SGP"), taiwan_prices=("360", "390.0", "420", "1290.0", "2990.0"),
+    def __init__(self, *, pocket=True, territories=("TWN", "USA", "JPN", "HKG", "SGP"), taiwan_prices=("120.0", "150.0", "360", "390.0", "420", "1290.0", "2990.0"),
                  pocket_locales=("zh-Hant",), page_size=2, shifting=False, refuse_full_width=False, refuse_prices=False,
                  refuse_price_in=None, no_equalization=(), adjusted=None, no_adjusted=False, plan_api=True,
-                 pocket_new=True, refuse_plan=None, plan_appears=False, v2_localizations=None, refuse_upload=False):
+                 pocket_new=True, refuse_plan=None, plan_appears=False, v2_localizations=None, refuse_upload=False,
+                 pocket_name="怪獸會員", group_name="怪獸會員", pocket_prices=None, price_needs_date=False,
+                 pocket_shot=None, refuse_rename=None):
         self.calls, self.uploads, self.page_size = [], {}, page_size
         self.shifting, self.refuse_full_width, self.refuse_prices = shifting, refuse_full_width, refuse_prices
         self.refuse_price_in, self.no_equalization = dict(refuse_price_in or {}), tuple(no_equalization)
@@ -76,7 +78,9 @@ class FakeASC:
         self.plan_api, self.refuse_plan, self.plan_appears = plan_api, refuse_plan, plan_appears
         self.v2_localizations, self.refuse_upload = v2_localizations, refuse_upload
         self.territories, self.taiwan_prices = list(territories), list(taiwan_prices)
+        self.price_needs_date, self.refuse_rename = price_needs_date, refuse_rename
         self.groups = {"G1": "怪獸會員"}
+        self.group_locs = {"GL1": {"locale": "zh-Hant", "name": group_name}}
         self.subs, self.plans, self.old, self.prices, self.versions, self.locs, self.shots = {}, {}, {}, {}, {}, {}, {}
         self.next_id = 0
         if pocket:
@@ -88,9 +92,14 @@ class FakeASC:
             else:
                 self.old["OA1"] = {"sub": "P1", "new": pocket_new, "territories": list(territories)}
             self.versions["PV1"] = {"sub": "P1", "state": "APPROVED"}
-            names = {"zh-Hant": "怪獸會員", "zh-Hans": "怪兽会员", "en-US": "Monster Member"}
+            names = {"zh-Hant": pocket_name, "zh-Hans": "怪兽会员", "en-US": "Monster Member"}
             for locale in pocket_locales:
                 self.locs[self.new("PL")] = {"version": "PV1", "locale": locale, "name": names.get(locale, "Pocket"), "description": "x"}
+            # {territory: customer price} 怪獸會員（月繳） already has: Taiwan's from its price list, the others "old".
+            for territory, price in (pocket_prices or {}).items():
+                self.prices[self.new("PR")] = {"sub": "P1", "territory": territory, "point": point_id("P1", territory, price)}
+            if pocket_shot:
+                self.shots["SS0"] = {"id": "SS0", "sub": "P1", "fileName": pocket_shot, "fileSize": 10, "state": "COMPLETE", "polls": 0}
 
     def new(self, prefix):
         self.next_id += 1
@@ -159,7 +168,14 @@ class FakeASC:
             case ("GET", ["v1", "subscriptionGroups", gid, "subscriptions"]):
                 return self.page([self.sub_json(s) for s, v in self.subs.items() if v["group"] == gid], route, query)
             case ("GET", ["v1", "subscriptionGroups", gid, "subscriptionGroupLocalizations"]):
-                return {"data": [{"type": "subscriptionGroupLocalizations", "id": "GL1", "attributes": {"locale": "zh-Hant"}}]}
+                return {"data": [{"type": "subscriptionGroupLocalizations", "id": g, "attributes": dict(v)}
+                                 for g, v in self.group_locs.items()]}
+            case ("PATCH", ["v1", "subscriptionGroupLocalizations", gid]):
+                self.group_locs[gid].update(attrs)
+                return {"data": {"type": "subscriptionGroupLocalizations", "id": gid, "attributes": dict(self.group_locs[gid])}}
+            case ("DELETE", ["v1", "subscriptionAppStoreReviewScreenshots", shot_id]):
+                del self.shots[shot_id]
+                return {}
             case ("POST", ["v1", "subscriptions"]):
                 if any(s["attributes"]["productId"] == attrs["productId"] for s in self.subs.values()):
                     raise self.error(method, route, 409)
@@ -218,7 +234,8 @@ class FakeASC:
                 return {"data": {"type": "subscriptionAvailabilities", "id": "x"}}
             case ("GET", ["v1", "subscriptions", sid, "prices"]):
                 rows = [{"type": "subscriptionPrices", "id": p,
-                         "relationships": {"territory": {"data": {"type": "territories", "id": v["territory"]}}}}
+                         "relationships": {"territory": {"data": {"type": "territories", "id": v["territory"]}},
+                                           "subscriptionPricePoint": {"data": {"type": "subscriptionPricePoints", "id": v["point"]}}}}
                         for p, v in self.prices.items() if v["sub"] == sid
                         and v["territory"] == query.get("filter[territory]", v["territory"])]
                 return self.page(rows, route, query)
@@ -240,9 +257,12 @@ class FakeASC:
                 assert territory in self.available(sid), "UNSUPPORTED_TERRITORY"
                 if territory in self.refuse_price_in:
                     raise self.error(method, route, self.refuse_price_in[territory])
-                if self.refuse_prices or any(v["sub"] == sid and v["territory"] == territory for v in self.prices.values()):
+                replacing = "preserveCurrentPrice" in attrs  # a new price beside one already there (pocket)
+                if self.price_needs_date and replacing and attrs["startDate"] is None:
                     raise self.error(method, route, 409)
-                self.prices[self.new("PR")] = {"sub": sid, "territory": territory, "point": point}
+                if self.refuse_prices or (not replacing and any(v["sub"] == sid and v["territory"] == territory for v in self.prices.values())):
+                    raise self.error(method, route, 409)
+                self.prices[self.new("PR")] = {"sub": sid, "territory": territory, "point": point, "start": attrs.get("startDate")}
                 return {"data": {"type": "subscriptionPrices", "id": "x"}}
             case ("GET", ["v1", "subscriptions", sid, "versions"]):
                 return self.page([{"type": "subscriptionVersions", "id": v, "attributes": {"state": d["state"]}}
@@ -269,6 +289,8 @@ class FakeASC:
                 self.locs[self.new("L")] = {**owner, **attrs}
                 return {"data": {"type": "subscriptionLocalizations", "id": "x"}}
             case ("PATCH", [_, "subscriptionLocalizations", lid]):
+                if self.refuse_rename:
+                    raise self.error(method, route, self.refuse_rename)
                 self.locs[lid].update(attrs)
                 return {"data": self.loc_json(lid)}
             case ("GET", ["v1", "subscriptions", sid, "appStoreReviewScreenshot"]):
@@ -905,6 +927,102 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(asc_app.status(asc_app.ApiError("App Store Connect POST x: HTTP 409. ")), 409)
 
 
+class PocketTests(unittest.TestCase):
+    """`asc_app.py pocket`: 怪獸會員（月繳） renamed from 口袋會員, NT$120 → NT$150, its review screenshot replaced."""
+    OLD = {"TWN": "120.0", "USA": "old", "JPN": "old", "HKG": "old", "SGP": "old"}
+
+    def setUp(self):
+        folder = pathlib.Path(tempfile.mkdtemp())
+        self.picture = folder / asc_app.POCKET_PICTURE
+        self.picture.write_bytes(png())
+        os.environ["ETF_BUNDLE_ID"] = "com.sonia.etftogo"
+        self.addCleanup(os.environ.pop, "ETF_BUNDLE_ID", None)
+        sleep = mock.patch.object(asc_app.time, "sleep", lambda seconds: None)
+        sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def old_pocket(self, **kwargs):
+        options = dict(pocket_name="口袋會員", group_name="口袋會員", pocket_prices=self.OLD, pocket_shot="old-pocket.png",
+                       pocket_locales=("zh-Hant", "en-US"))
+        options.update(kwargs)
+        return FakeASC(**options)
+
+    def run_pocket(self, fake, picture=True):
+        output, ended = io.StringIO(), None
+        path = str(self.picture) if picture else None
+        with mock.patch.object(asc_app, "call", fake), mock.patch.object(asc_app, "send_part", fake.send_part), \
+                contextlib.redirect_stdout(output):
+            try:
+                asc_app.pocket(path)
+            except asc_app.ApiError as error:
+                ended = error
+        return output.getvalue(), ended
+
+    def newest(self, fake, territory):
+        return [v["point"] for v in fake.prices.values() if v["sub"] == "P1" and v["territory"] == territory][-1]
+
+    def test_the_old_pocket_plan_is_renamed_repriced_and_gets_the_new_picture(self):
+        fake = self.old_pocket()
+        out, ended = self.run_pocket(fake)
+        self.assertIsNone(ended, out)
+        self.assertEqual(fake.locales_of(asc_app.POCKET_PRODUCT)["zh-Hant"][0], "怪獸會員")
+        self.assertEqual(fake.locales_of(asc_app.POCKET_PRODUCT)["en-US"][0], "Monster Member", "other languages untouched")
+        self.assertEqual(fake.group_locs["GL1"]["name"], "怪獸會員")
+        self.assertEqual(decode(self.newest(fake, "TWN"))["p"], "150.0")
+        for territory in ("USA", "JPN", "HKG", "SGP"):
+            self.assertEqual(decode(self.newest(fake, territory)), {"s": "P1", "t": territory, "p": "eq"})
+        self.assertNotIn("SS0", fake.shots, "the 口袋會員 picture is replaced")
+        self.assertEqual([s["fileName"] for s in fake.shots.values()], [asc_app.POCKET_PICTURE])
+        self.assertIn("立即生效", out)
+        # Nothing else is deleted, and nothing goes to review.
+        self.assertEqual([r for m, r in fake.writes() if m == "DELETE"], ["v1/subscriptionAppStoreReviewScreenshots/SS0"])
+        self.assertFalse(any(s in r for _, r in fake.writes() for s in SUBMISSIONS))
+
+    def test_a_second_run_changes_nothing(self):
+        fake = self.old_pocket()
+        self.assertIsNone(self.run_pocket(fake)[1])
+        since = len(fake.calls)
+        out, ended = self.run_pocket(fake)
+        self.assertIsNone(ended, out)
+        self.assertEqual(fake.writes(since), [])
+
+    def test_where_a_date_ahead_is_wanted_the_price_starts_tomorrow(self):
+        fake = self.old_pocket(price_needs_date=True)
+        out, ended = self.run_pocket(fake)
+        self.assertIsNone(ended, out)
+        starts = {v["start"] for v in fake.prices.values() if v.get("start")}
+        self.assertEqual(len(starts), 1)
+        self.assertIn(starts.pop(), out)
+        self.assertEqual(decode(self.newest(fake, "TWN"))["p"], "150.0")
+
+    def test_without_a_picture_the_old_one_stays_and_is_listed(self):
+        fake = self.old_pocket()
+        out, ended = self.run_pocket(fake, picture=False)
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        self.assertIn("SS0", fake.shots)
+        self.assertIn("old-pocket.png", out)
+        self.assertEqual(fake.group_locs["GL1"]["name"], "怪獸會員", "the rest is still done")
+
+    def test_a_refused_rename_is_left_for_the_owner_and_the_rest_goes_on(self):
+        fake = self.old_pocket(refuse_rename=409)
+        out, ended = self.run_pocket(fake)
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        self.assertIn("口袋會員", out)
+        self.assertEqual(decode(self.newest(fake, "TWN"))["p"], "150.0")
+
+    def test_already_renamed_and_repriced_is_left_alone(self):
+        fake = FakeASC(pocket_prices={"TWN": "150.0", "USA": "eq", "JPN": "eq", "HKG": "eq", "SGP": "eq"},
+                       pocket_shot=asc_app.POCKET_PICTURE)
+        out, ended = self.run_pocket(fake)
+        self.assertIsNone(ended, out)
+        self.assertEqual(fake.writes(), [])
+
+    def test_the_old_name_inside_a_longer_name_is_replaced(self):
+        self.assertEqual(asc_app.without_old_name("name", "口袋會員 月繳"), "怪獸會員 月繳")
+        self.assertEqual(asc_app.without_old_name("name", "口袋"), "怪獸會員")
+        self.assertIsNone(asc_app.without_old_name("description", "口袋方案"))
+
+
 class MainTests(unittest.TestCase):
     def main(self, argv, effect=None):
         output = io.StringIO()
@@ -934,6 +1052,7 @@ class MainTests(unittest.TestCase):
             asc_app.main(["asc_app.py", "nonsense"])
         self.assertIn("subscription [review.png]", str(caught.exception))
         self.assertIn("yearly [ai-yearly.png|-] [pocket-yearly.png|-]", str(caught.exception))
+        self.assertIn("pocket [review-member-pocket.png]", str(caught.exception))
 
     def test_yearly_pictures_are_optional_and_dash_is_none(self):
         for argv, expected in ((["asc_app.py", "yearly"], (None, None)),
