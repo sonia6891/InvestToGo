@@ -63,9 +63,19 @@ final class BrokerLinkTests: XCTestCase {
             XCTAssertEqual(defaults.string(forKey: BrokerApps.chosenKey), broker.key)
             XCTAssertEqual(BrokerApps.chosen(in: defaults), broker)
         }
-        BrokerApps.remember(nil, in: defaults)
-        XCTAssertNil(defaults.object(forKey: BrokerApps.chosenKey), "「其他（不記住）」 forgets it")
-        XCTAssertNil(BrokerApps.chosen(in: defaults))
+    }
+
+    /// A picked broker is remembered; 「其他（不記住）」 only closes: it remembers nothing on a first tap and leaves a
+    /// remembered broker as it was after 換一家券商.
+    func testOtherOnlyClosesAndKeepsWhatWasRemembered() throws {
+        let defaults = try suite()
+        BrokerApps.picked(nil, in: defaults)
+        XCTAssertNil(defaults.object(forKey: BrokerApps.chosenKey), "其他 on a first tap remembers nothing")
+        let cathay = try XCTUnwrap(BrokerApps.broker("cathay"))
+        BrokerApps.picked(cathay, in: defaults)
+        XCTAssertEqual(BrokerApps.chosen(in: defaults), cathay)
+        BrokerApps.picked(nil, in: defaults)
+        XCTAssertEqual(BrokerApps.chosen(in: defaults), cathay, "其他 leaves the remembered broker as it was")
     }
 
     /// The first tap asks; later taps open the remembered broker; a key this build does not know asks again.
@@ -99,7 +109,8 @@ final class BrokerLinkTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: BrokerApps.chosenKey))
     }
 
-    /// The choice travels with the account like the other settings the person makes (`SyncSettings.all`).
+    /// The choice travels with the account like the other settings the person makes (`SyncSettings.all`), and
+    /// 帳號與同步's 會同步的資料 says so (AccountView).
     func testTheChoiceIsASyncedSetting() {
         XCTAssertTrue(SyncSettings.all.contains { $0.key == BrokerApps.chosenKey })
         XCTAssertFalse(SyncSettings.neverSynced.contains(BrokerApps.chosenKey))

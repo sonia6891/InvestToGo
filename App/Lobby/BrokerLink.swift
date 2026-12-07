@@ -3,13 +3,22 @@ import SwiftUI
 // 「打開我的券商」 (使用者 2026-12-07: beside 「＋ 記一筆本月定投」 in the lobby, so the month reads open the broker → buy →
 // come back → 記一筆).
 //
-// THE RULE, for every later change here (docs/2026-12-07-broker-order-research.md): no Taiwan broker gives a
-// third-party app an order API, and a paid app that both suggests funds and routes people to orders risks being run as
-// an unlicensed 投顧. So this button ONLY opens the person's own broker app (its App Store page, where iOS shows 「打開」
-// when it is installed). It never places an order, never passes a fund, an amount or anything else to the broker, takes
-// no money and no referral fee from any broker, never ranks or highlights a broker (the list is in a fixed alphabetical
-// order, `BrokerApps.all`), and never sits next to any 「推薦」 wording. Deep links into an order screen, partner offers
-// and 「推薦開戶」 are all out until the owner has asked the regulator (the research's step 5).
+// THE RULE, for every later change here. Why (the owner's broker research of 2026-12-07, kept here because the
+// research note itself is not in the repo):
+// - Only a licensed broker may take an order (證券交易法第 44 條); no Taiwan broker offers a third-party app a public
+//   order API, and a broker's order service inside a partner app is the broker's own application to the exchange.
+// - 金管會 FinTechSpace 監理門診 FAQ (「一、證券下單」, page updated 2026-11-10,
+//   https://www.fintechspace.com.tw/zh-hant/regulatoryclinicfaq_cat/%E4%B8%80%E8%AD%89%E5%88%B8%E4%B8%8B%E5%96%AE/):
+//   charging (directly or not) while suggesting which ETF to buy, or a fair price, may count as running an unlicensed
+//   投顧, a crime; a paid app that both suggests funds and routes people to orders or account opening is the riskiest
+//   case. Brokers may not pay unreasonable commissions or use non-broker staff to solicit, so even 「推薦開戶拿獎金」
+//   needs a broker's compliance sign-off.
+// So this button ONLY opens the person's own broker app (its App Store page, where iOS shows 「打開」 when it is
+// installed). It never places an order, never passes a fund, an amount or anything else to the broker, takes no money
+// and no referral fee from any broker, never ranks or highlights a broker (the list is in a fixed alphabetical order,
+// `BrokerApps.all`), and never sits next to any 「推薦」 wording. Deep links into an order screen, partner offers and
+// 「推薦開戶」 are all out until the owner has first asked, free of charge, FinTechSpace's 監理門診 or 證期局 (the
+// research's step 5: 「做任何下單或導流功能之前，先免費問」).
 
 /// A broker's own trading app, as the picker lists it.
 struct BrokerApp: Identifiable, Equatable {
@@ -87,9 +96,15 @@ enum BrokerApps {
         broker(defaults.string(forKey: chosenKey) ?? "")
     }
 
-    /// Remembers `broker`; nil (「其他（不記住）」) forgets whichever was remembered.
-    static func remember(_ broker: BrokerApp?, in defaults: UserDefaults = .standard) {
-        if let broker { defaults.set(broker.key, forKey: chosenKey) } else { defaults.removeObject(forKey: chosenKey) }
+    /// Remembers `broker`.
+    static func remember(_ broker: BrokerApp, in defaults: UserDefaults = .standard) {
+        defaults.set(broker.key, forKey: chosenKey)
+    }
+
+    /// A row of 「你用哪一家券商？」 was tapped: a broker is remembered; nil (「其他（不記住）」) only closes the picker and
+    /// leaves whichever broker was remembered as it was (the brief: 其他 「simply closes」).
+    static func picked(_ broker: BrokerApp?, in defaults: UserDefaults = .standard) {
+        if let broker { remember(broker, in: defaults) }
     }
 
     /// `--ui-testing --reset` starts as a fresh install: no broker remembered.
@@ -153,8 +168,8 @@ struct OpenBrokerButton: View {
 }
 
 /// 「你用哪一家券商？」: every broker in the fixed alphabetical order (`BrokerApps.all`), none set apart, and 「其他（不記住）」.
-/// `onPick` gets the broker tapped, or nil for 其他; it is remembered (or forgotten) here, and the caller decides
-/// whether to open it (the lobby does, 設定 does not).
+/// `onPick` gets the broker tapped, or nil for 其他; a broker is remembered here (其他 changes nothing,
+/// `BrokerApps.picked`), and the caller decides whether to open it (the lobby does, 設定 does not).
 struct BrokerPickerSheet: View {
     @Environment(\.skin) private var skin
     @Environment(\.dismiss) private var dismiss
@@ -181,7 +196,7 @@ struct BrokerPickerSheet: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityHint("關掉，不記住券商")
+                        .accessibilityHint("只關掉，不記住也不更改券商")
                         .accessibilityIdentifier("broker-pick-other")
                     }
                 }
@@ -225,7 +240,7 @@ struct BrokerPickerSheet: View {
 
     private func pick(_ broker: BrokerApp?) {
         // Every `@AppStorage(BrokerApps.chosenKey)` (the lobby's button, 設定's row, the ✓ here) follows UserDefaults.
-        BrokerApps.remember(broker)
+        BrokerApps.picked(broker)
         dismiss()
         onPick(broker)
     }

@@ -630,7 +630,7 @@ struct SettingsView: View {
         // Here a pick is only remembered, not opened: the lobby's button opens it (see App/Lobby/BrokerLink.swift).
         .sheet(isPresented: $pickingBroker) { BrokerPickerSheet { _ in } }
     }
-    /// 我的券商 App: which broker 「打開我的券商」 opens, and a way to change or forget it.
+    /// 我的券商 App: which broker 「打開我的券商」 opens, and a way to change it (其他 there changes nothing).
     private var brokerSection: some View {
         let broker = BrokerApps.broker(brokerKey)
         return SkinSection(footer: BrokerApps.settingsNote) {
