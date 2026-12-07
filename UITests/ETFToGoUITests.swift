@@ -130,9 +130,24 @@ final class ETFToGoUITests: XCTestCase {
         if (name.value as? String) == "名稱（清單沒有時填寫）" { name.tap(); name.typeText("Test ETF") }
         app.textFields["holding-shares"].tap(); app.textFields["holding-shares"].typeText("1000")
         app.textFields["holding-cost"].tap(); app.textFields["holding-cost"].typeText("50")
-        if let broker { app.textFields["holding-broker"].tap(); app.textFields["holding-broker"].typeText(broker) }
+        if let broker {
+            // The skin field's 「完成」 bar over the number pad lies across 券商 (y 518 against the field's 510–532):
+            // a tap there lands on the bar, so close the keyboard first, then reach the field.
+            closeKeyboard(app)
+            let field = app.textFields["holding-broker"]
+            reveal(app, field, file: file, line: line)
+            field.typeText(broker)
+            closeKeyboard(app)
+        }
         app.buttons["save-holding"].tap()
         XCTAssertTrue(app.buttons["save-holding"].waitForNonExistence(timeout: 5), "The form closes after saving", file: file, line: line)
+    }
+    /// Ends editing with the skin's keyboard 「完成」 (`keyboard-done`) when it is up, and waits for the keyboard to go.
+    private func closeKeyboard(_ app: XCUIApplication) {
+        let done = app.buttons["keyboard-done"].firstMatch
+        guard done.exists else { return }
+        done.tap()
+        _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 3)
     }
     func testHoldingSurvivesRelaunch() {
         let app = launch(["--open", "pocket"])
@@ -258,7 +273,9 @@ final class ETFToGoUITests: XCTestCase {
     // MARK: Lobby and quick pick (spec 4.2, 4.3)
 
     func testLobbyEntriesAndBack() {
-        let app = launch(["--demo-streak", "12"])
+        // --demo-unlogged: the 12 months end at last month. The lobby counts this month only once a buy is on record
+        // (ruling §10.4, `GameState.standingMonths`) and the demo seeds no trades, so a run that ends this month reads 11.
+        let app = launch(["--demo-streak", "12", "--demo-unlogged"])
         XCTAssertTrue(app.descendants(matching: .any)["連續定投 12 個月"].waitForExistence(timeout: 10), "The hero shows the streak")
         XCTAssertEqual(app.descendants(matching: .any)["lobby-xp"].value as? String, "0 經驗")
         sleep(1); capture(app, "lobby-streak-12")
@@ -333,7 +350,8 @@ final class ETFToGoUITests: XCTestCase {
 
     func testHugeStreakFits() {
         for skin in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
-            let app = launch(["--demo-streak", "120", "--skin", skin])
+            // --demo-unlogged: the run ends at last month, as in testLobbyEntriesAndBack (no buy on record this month).
+            let app = launch(["--demo-streak", "120", "--demo-unlogged", "--skin", skin])
             let hero = app.descendants(matching: .any)["連續定投 120 個月"]
             XCTAssertTrue(hero.waitForExistence(timeout: 10), "\(skin): the hero shows 120")
             let window = app.windows.firstMatch.frame
@@ -798,7 +816,9 @@ final class ETFToGoUITests: XCTestCase {
         apply.tap()
         XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "換上這套 goes back to the lobby")
         sleep(2); capture(app, "lobby-after-sketch")
-        let points = [CGVector(dx: 0.5, dy: 0.035), CGVector(dx: 0.5, dy: 0.15), CGVector(dx: 0.5, dy: 0.25)]
+        // The page at its left edge: since the lobby redesign the middle column is the stage (the mascot's bubble, the
+        // mascot and the light behind it), so only the edge is bare paper, as in testSkinSwitchLeavesNoOldColor.
+        let points = [CGVector(dx: 0.015, dy: 0.3), CGVector(dx: 0.015, dy: 0.5), CGVector(dx: 0.015, dy: 0.7)]
         let colours = points.map { pixel(app, $0) }
         XCTAssertGreaterThanOrEqual(colours.filter { sameColour($0, 0xFAF8F3) }.count, 2,
                                     "The lobby is on sketch paper: \(colours.map { String(format: "%06X", $0) })")
@@ -839,7 +859,11 @@ final class ETFToGoUITests: XCTestCase {
         app.buttons["skin-apply"].tap()
         XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "換上這套 goes back to the lobby")
         sleep(2); capture(app, "lobby-after-harvest")
-        XCTAssertTrue(sameColour(pixel(app, CGVector(dx: 0.5, dy: 0.15)), 0xF5EEDC), "The lobby is on rice paper")
+        // The page at its left edge; the middle column is the stage (see testSkinCarousel).
+        let points = [CGVector(dx: 0.015, dy: 0.3), CGVector(dx: 0.015, dy: 0.5), CGVector(dx: 0.015, dy: 0.7)]
+        let colours = points.map { pixel(app, $0) }
+        XCTAssertGreaterThanOrEqual(colours.filter { sameColour($0, 0xF5EEDC) }.count, 2,
+                                    "The lobby is on rice paper: \(colours.map { String(format: "%06X", $0) })")
     }
 
     /// The carousel cards show no figures (spec 5.13): no label on the page is a bare number.
@@ -1196,8 +1220,8 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["bar-lobby"].isHittable, "大廳 can be tapped on the detail")
     }
 
-    /// Whether any pixel of the screenshot is within ±6 of the colour on every channel.
-    private func screenshotContains(_ shot: XCUIScreenshot, _ colour: UInt32) -> Bool {
+    /// Whether at least `minimum` pixels of the screenshot are within ±6 of the colour on every channel.
+    private func screenshotContains(_ shot: XCUIScreenshot, _ colour: UInt32, atLeast minimum: Int = 1) -> Bool {
         guard let image = shot.image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return false }
         let width = image.width, height = image.height
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -1208,9 +1232,12 @@ final class ETFToGoUITests: XCTestCase {
         }
         guard drawn else { return false }
         let r = Int((colour >> 16) & 0xFF), g = Int((colour >> 8) & 0xFF), b = Int(colour & 0xFF)
-        var i = 0
+        var i = 0, found = 0
         while i < bytes.count {
-            if abs(Int(bytes[i]) - r) <= 6, abs(Int(bytes[i + 1]) - g) <= 6, abs(Int(bytes[i + 2]) - b) <= 6 { return true }
+            if abs(Int(bytes[i]) - r) <= 6, abs(Int(bytes[i + 1]) - g) <= 6, abs(Int(bytes[i + 2]) - b) <= 6 {
+                found += 1
+                if found >= minimum { return true }
+            }
             i += 4
         }
         return false
@@ -1241,7 +1268,10 @@ final class ETFToGoUITests: XCTestCase {
             let colours = points.map { pixel(app, $0) }
             XCTAssertGreaterThanOrEqual(colours.filter { sameColour($0, 0xFAF8F3) }.count, 2,
                                         "\(name) is on sketch paper: \(colours.map { String(format: "%06X", $0) })")
-            XCTAssertFalse(screenshotContains(shot, 0xF2B632), "\(name) has no black-gold gold left")
+            // The lobby's 3D mascot is the same picture in every skin, and its amber iris has 6 pixels within ±6 of
+            // black-gold's gold (the same 6 in the sketch and harvest lobbies). Any black-gold control or text left over
+            // would cover far more than 40 pixels; every other screen still allows none.
+            XCTAssertFalse(screenshotContains(shot, 0xF2B632, atLeast: name == "lobby" ? 40 : 1), "\(name) has no black-gold gold left")
         }
     }
 
@@ -1253,6 +1283,11 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(bar.label.hasPrefix("離線中"), "It says 離線中: \(bar.label)")
         XCTAssertTrue(app.buttons["再試一次"].waitForExistence(timeout: 5), "找 ETF offers 「再試一次」")
         XCTAssertTrue(app.descendants(matching: .any)["load-failed-last"].exists, "The time of the last good data is shown")
+        // 0050 is the 14th row of the catalog, below the 找 ETF / 反查股票 tabs and the offline card: a lazy list need not
+        // have built it, so look it up in the last data.
+        let search = app.textFields["fund-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "找 ETF has its search field offline")
+        search.tap(); search.typeText("0050\n")
         XCTAssertTrue(app.staticTexts["0050"].waitForExistence(timeout: 5), "The list still shows the last data")
         sleep(1); capture(app, "offline-find")
     }
@@ -1398,9 +1433,10 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1", "顯示領息金額 starts switched on")
         let dividendWords = card.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "領息"))
         XCTAssertTrue(dividendWords.firstMatch.exists, "Switched on, the card speaks of 領息")
-        // The switch itself sits at the row's trailing edge; a tap on the words beside it does nothing.
+        // The skin's switch (`.toggleStyle(.skin)`) is one button across the whole row; the system knob inside its
+        // accessibility stand-in has a zero frame and cannot be tapped, so tap the row.
         let knob = toggle.switches.firstMatch
-        if knob.exists { knob.tap() } else { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
+        if knob.exists && knob.isHittable { knob.tap() } else { toggle.tap() }
         waitForValue(toggle, "0")
         XCTAssertFalse(dividends.exists, "Switched off, the amount is gone from the card")
         XCTAssertFalse(dividendWords.firstMatch.exists, "and so is the line that counts the payments")
