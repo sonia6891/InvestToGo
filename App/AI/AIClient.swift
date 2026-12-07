@@ -204,11 +204,11 @@ struct AIClient {
         return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
     }
 
-    /// The signed transaction of this Apple ID's current 會員＋AI subscription, as StoreKit received it from Apple.
-    /// Only a verified, unrevoked one is sent; the server checks Apple's signature again.
+    /// The signed transaction of this Apple ID's current 會員＋AI subscription (月繳 or 年繳), as StoreKit received it
+    /// from Apple. Only a verified, unrevoked one is sent; the server checks Apple's signature again.
     static func currentEntitlement() async -> String? {
         for await result in Transaction.currentEntitlements {
-            guard case .verified(let transaction) = result, transaction.productID == MembershipProducts.aiMonthly,
+            guard case .verified(let transaction) = result, MembershipProducts.ai.contains(transaction.productID),
                   transaction.revocationDate == nil else { continue }
             return result.jwsRepresentation
         }

@@ -1520,7 +1520,9 @@ final class ETFToGoUITests: XCTestCase {
         let soon = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "即將推出", "開發中", "待串接")
         let paywall = launch(["--open", "member"])
         XCTAssertTrue(paywall.buttons["member-plan-pocket"].waitForExistence(timeout: 10), "會員 opens")
-        XCTAssertTrue(paywall.buttons["member-plan-free"].exists)
+        // 使用者 2026-12-07: the free plan is the table's first column and the line under it, no longer a card.
+        XCTAssertTrue(paywall.descendants(matching: .any)["member-compare"].exists)
+        XCTAssertFalse(paywall.buttons["member-plan-free"].exists)
         XCTAssertFalse(paywall.descendants(matching: .any)["member-plan-ai"].exists, "會員＋AI is not offered and not shown")
         XCTAssertEqual(paywall.descendants(matching: .any).matching(soon).count, 0)
         XCTAssertEqual(paywall.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "會員＋AI", "AI 問答")).count, 0)

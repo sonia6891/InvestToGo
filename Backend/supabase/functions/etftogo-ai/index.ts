@@ -22,8 +22,9 @@
 //   answered and was billed but the answer is no use (cut off, unreadable, refused, empty), it goes back at most 5
 //   times a month per kind (per account and per subscription); after that such a failure counts.
 //
-// Membership: the app sends the JWS of its current StoreKit 2 entitlement for tw.sonia.etftogo.member.ai.monthly
-// (Transaction.currentEntitlements). entitlement.ts checks it like Apple's own App Store Server Library does: ES256,
+// Membership: the app sends the JWS of its current StoreKit 2 entitlement for 會員＋AI, tw.sonia.etftogo.member.ai.monthly
+// or (使用者 2026-12-07, 年繳) tw.sonia.etftogo.member.ai.yearly (Transaction.currentEntitlements). Both are in the same
+// subscription group, so a change from one to the other keeps its originalTransactionId and its count of uses. entitlement.ts checks it like Apple's own App Store Server Library does: ES256,
 // the x5c chain leaf → intermediate → root verified at the JWS's signedDate, the root pinned by its SHA-256
 // fingerprint (Apple Root CA - G3), Apple's marker extensions on the leaf and the intermediate, then bundleId,
 // productId, expiresDate still in the future and no revocationDate. X.509 parsing and chain checks use
@@ -67,11 +68,14 @@ function aiKey(): string | null {
   return isKey(key) ? key : null;
 }
 
+/** 會員＋AI by the month and by the year (App/Membership/MemberView.swift, MembershipProducts.ai). */
+const AI_PRODUCTS = ["tw.sonia.etftogo.member.ai.monthly", "tw.sonia.etftogo.member.ai.yearly"] as const;
+
 /** What counts as the AI subscription (entitlement.ts does the checking). */
 function entitlementRules(key: string): EntitlementRules {
   return {
     bundleId: Deno.env.get("ETFTOGO_AI_BUNDLE_ID") ?? "com.sonia.etftogo",
-    productId: "tw.sonia.etftogo.member.ai.monthly",
+    productIds: AI_PRODUCTS,
     allowSandbox: Deno.env.get("ETFTOGO_AI_SANDBOX") !== "off",
     rootSha256: APPLE_ROOT_G3_SHA256,
     now: Date.now(),

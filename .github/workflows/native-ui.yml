@@ -472,20 +472,27 @@ jobs:
               fi
             done
           done
-          # App Review's picture of 會員＋AI (PRODUCTION_CHECKLIST.md §I step 5): the 會員 page with that plan chosen, at
-          # its Taiwan price (`--demo-ai-plan`). Not a store page, so not named store-*: `screens.py collect` and the
-          # App Store pages leave it out; the asc-subscription job uploads it.
-          OUT="build/store/review-member-ai.png"
-          xcrun simctl terminate "$DEVICE" tw.sonia.etftogo.uireview || true
-          xcrun simctl launch "$DEVICE" tw.sonia.etftogo.uireview --ui-testing --reset --quiet-toasts --skip-onboarding --demo-store --demo-ai-plan --open memberAI || echo "::warning::launch failed for review-member-ai"
-          sleep 6
-          xcrun simctl io "$DEVICE" screenshot "$OUT" || echo "::warning::screenshot failed for review-member-ai"
-          for RETRY in 1 2; do
-            if ! build/venv/bin/python Scripts/screens.py check "$OUT" > /dev/null; then
-              echo "::warning::review-member-ai was missing or blank; retry $RETRY"
-              sleep 4
-              xcrun simctl io "$DEVICE" screenshot "$OUT" || true
-            fi
+          # App Review's pictures of 會員＋AI (PRODUCTION_CHECKLIST.md §I steps 5 and 5a): the 會員 page with that plan
+          # chosen, at its Taiwan price (`--demo-ai-plan`), by the month (`--demo-monthly`: NT$390) and by the year
+          # (NT$2,990; the page opens on 年繳). Not store pages, so not named store-*: `screens.py collect` and the App
+          # Store pages leave them out; the asc-subscription job uploads them. 口袋會員（年繳）'s is store-member.png.
+          for REVIEW in "review-member-ai --demo-monthly" "review-member-ai-yearly"; do
+            NAME="${REVIEW%% *}"
+            EXTRA=""
+            [[ "$REVIEW" == *" "* ]] && EXTRA="${REVIEW#* }"
+            OUT="build/store/$NAME.png"
+            xcrun simctl terminate "$DEVICE" tw.sonia.etftogo.uireview || true
+            # $EXTRA unquoted on purpose: empty, or one flag.
+            xcrun simctl launch "$DEVICE" tw.sonia.etftogo.uireview --ui-testing --reset --quiet-toasts --skip-onboarding --demo-store --demo-ai-plan $EXTRA --open memberAI || echo "::warning::launch failed for $NAME"
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "$OUT" || echo "::warning::screenshot failed for $NAME"
+            for RETRY in 1 2; do
+              if ! build/venv/bin/python Scripts/screens.py check "$OUT" > /dev/null; then
+                echo "::warning::$NAME was missing or blank; retry $RETRY"
+                sleep 4
+                xcrun simctl io "$DEVICE" screenshot "$OUT" || true
+              fi
+            done
           done
           xcrun simctl terminate "$DEVICE" tw.sonia.etftogo.uireview || true
           # store-backtest and store-overlap: a UI test drives each screen and waits for real data (回測 up to eight
@@ -555,11 +562,11 @@ jobs:
             ETFToGo.xcodeproj/
             App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
   # 會員＋AI in App Store Connect (PRODUCTION_CHECKLIST.md §I step 5), only when the run is started with asc_subscription
-  # ticked: Scripts/asc_app.py subscription adds what is missing beside 口袋會員. Nothing is deleted or submitted for
+  # ticked: Scripts/asc_app.py subscription adds what is missing beside 口袋會員, then `yearly` the two 年繳 plans (5a). Nothing is deleted or submitted for
   # review; in the subscriptions already there only the group level changes, to put 會員＋AI above 口袋會員. Same API
   # key as the TestFlight workflow (Admin role). Only after `core` passed, so a broken asc_app.py never writes.
   # The review screenshot is review-member-ai.png from the simulator job's store screens (the 會員 page with 會員＋AI
-  # chosen at NT$390, `--demo-ai-plan`), uploaded only if it is there, not blank and an App Store size: once attached a
+  # chosen at NT$390, `--demo-ai-plan --demo-monthly`; review-member-ai-yearly.png and store-member.png for 年繳), uploaded only if it is there, not blank and an App Store size: once attached a
   # screenshot can only be replaced in App Store Connect. Without it the rest is still created and the job ends red,
   # listing what is left (the screenshot among it).
   asc-subscription:
@@ -623,6 +630,23 @@ jobs:
             echo "::warning::沒有可用的會員＋AI 審查截圖（$PIC），這次先不上傳。"
           fi
           "$PY" Scripts/asc_app.py subscription "${ARGS[@]}"
+      - name: Create the 年繳 plans in App Store Connect
+        # 會員＋AI（年繳） and 口袋會員（年繳） (PRODUCTION_CHECKLIST.md §I step 5a), after 會員＋AI by the month: even when
+        # that step ended red with only work left for the owner, as long as 會員＋AI exists (asc_app.py yearly checks).
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          PY="$RUNNER_TEMP/asc-venv/bin/python"
+          ARGS=()
+          for PIC in build/store/review-member-ai-yearly.png build/store/store-member.png; do
+            if [[ -f "$PIC" ]] && "$PY" Scripts/screens.py check "$PIC" > /dev/null              && "$PY" -c 'import sys; sys.path.insert(0, "Scripts"); import asc_app; asc_app.review_png(sys.argv[1])' "$PIC"; then
+              ARGS+=("$PIC")
+            else
+              echo "::warning::沒有可用的審查截圖（$PIC），這次先不上傳。"
+              ARGS+=("-")
+            fi
+          done
+          "$PY" Scripts/asc_app.py yearly "${ARGS[@]}"
       - name: Remove the key
         if: always()
         run: rm -rf "$RUNNER_TEMP/etf-signing"

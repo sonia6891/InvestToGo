@@ -87,7 +87,7 @@ function payload(extra: Record<string, unknown> = {}): Record<string, unknown> {
 async function rules(chain: Chain, extra: Partial<EntitlementRules> = {}): Promise<EntitlementRules> {
   return {
     bundleId: "com.sonia.etftogo",
-    productId: "tw.sonia.etftogo.member.ai.monthly",
+    productIds: ["tw.sonia.etftogo.member.ai.monthly", "tw.sonia.etftogo.member.ai.yearly"],
     allowSandbox: true,
     rootSha256: hex(await chain.root.getThumbprint("SHA-256")),
     now: NOW,
@@ -112,6 +112,18 @@ Deno.test("a live subscription signed by the pinned chain is accepted", async ()
   if (other === null || other === result) throw new Error(`another key: ${other}`);
 });
 
+Deno.test("會員＋AI by the year counts too, and names the same subscription as by the month", async () => {
+  const chain = await makeChain();
+  const yearly = await verifyEntitlement(await makeJws(chain, payload({ productId: "tw.sonia.etftogo.member.ai.yearly" })),
+    await rules(chain));
+  // A change from 月繳 to 年繳 keeps the originalTransactionId, so the uses counted so far stay with it.
+  assertEquals(yearly, await hmacHex(KEY, "Sandbox:2000000123456789"), "yearly");
+  // Only the products the rules name: the monthly alone refuses the yearly.
+  const monthlyOnly = await rules(chain, { productIds: ["tw.sonia.etftogo.member.ai.monthly"] });
+  assertEquals(await verifyEntitlement(await makeJws(chain, payload({ productId: "tw.sonia.etftogo.member.ai.yearly" })),
+    monthlyOnly), null, "not named");
+});
+
 Deno.test("hmacHex is HMAC-SHA256 (RFC 4231 test case 2), and a bad key refuses the subscription", async () => {
   // Key "Jefe", data "what do ya want for nothing?".
   assertEquals(await hmacHex("4a656665", "what do ya want for nothing?"),
@@ -128,6 +140,8 @@ Deno.test("anything that is not exactly that is refused", async () => {
   const good = await rules(chain);
   const cases: [string, Promise<string | null>][] = [
     ["other product", verifyEntitlement(await makeJws(chain, payload({ productId: "tw.sonia.etftogo.member.pocket.monthly" })), good)],
+    ["口袋會員 yearly", verifyEntitlement(await makeJws(chain, payload({ productId: "tw.sonia.etftogo.member.pocket.yearly" })), good)],
+    ["no product", verifyEntitlement(await makeJws(chain, payload({ productId: undefined })), good)],
     ["other bundle", verifyEntitlement(await makeJws(chain, payload({ bundleId: "com.example.other" })), good)],
     ["expired", verifyEntitlement(await makeJws(chain, payload({ expiresDate: NOW - 1 })), good)],
     ["revoked", verifyEntitlement(await makeJws(chain, payload({ revocationDate: NOW - 1000 })), good)],

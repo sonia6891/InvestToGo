@@ -189,13 +189,6 @@ final class StoreDemoTests: XCTestCase {
         XCTAssertEqual(MemberView.detailLines("甲・乙", count: 3), ["甲・乙"], "Too few parts for three lines")
     }
 
-    /// The first screenful ends above the buy button's block, and is never a negative height.
-    @MainActor func testFirstScreenStopsAboveTheBuyButton() {
-        XCTAssertEqual(MemberView.firstScreen(height: 700, footer: 100), 578)
-        XCTAssertEqual(MemberView.firstScreen(height: 60, footer: 100), 0)
-        XCTAssertLessThan(MemberView.stageSizes.lowerBound, MemberView.stageSizes.upperBound)
-    }
-
     // MARK: 回測's form
 
     func testBacktestFormResetNeedsUITesting() throws {

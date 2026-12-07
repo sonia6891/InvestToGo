@@ -346,12 +346,17 @@ App 端在 `App/AI/`；伺服器是 `Backend/supabase/functions/etftogo-ai/`（`
    - Dashboard › Edge Functions › etftogo-ai › Details 的「Enforce JWT verification」要是開的。
 4. **Advisors**（Security 與 Performance 都跑）。預期、刻意的：`etftogo.ai_key`、`etftogo.ai_tickets`、`etftogo.ai_subscribers`、`etftogo.ai_subscription_usage` 顯示「RLS enabled, no policy」（只有 security definer 函式碰得到）。其他新警告貼給 Claude。
 5. **App Store Connect › 訂閱**：在口袋會員的同一個訂閱群組裡新增自動續訂訂閱
-   - 產品 ID `tw.sonia.etftogo.member.ai.monthly`，參考名稱「會員＋AI 月費」，期間 1 個月，價格 NT$390／月（設計文件 2026-11-11 決議 18；年費 NT$2,990 這版還沒做）。
+   - 產品 ID `tw.sonia.etftogo.member.ai.monthly`，參考名稱「會員＋AI 月費」，期間 1 個月，價格 NT$390／月（設計文件 2026-11-11 決議 18）。年繳見下面 5a。
    - 群組裡的等級排在口袋會員**之上**（升級立即生效、降級在下一期）。
    - 本地化（繁體中文）：顯示名稱「會員＋AI」，描述「口袋會員全部＋AI：問口袋、組合體檢、配息解讀、口袋戰報、說明書重點、集保匯入、語音記帳」（Apple 上限 45 字；跟 `Scripts/asc_app.py` 的 `AI_TEXTS` 一致）
-   - 審查資訊：截圖要拍會員頁上的**會員＋AI 方案卡**（App Store Connect 說截圖要清楚顯示賣的項目，上傳後只能換、不能刪）。CI 的 App Store 截圖步驟會另外拍一張 `build/store/review-member-ai.png`（`--demo-store --demo-ai-plan --open memberAI`：會員頁選好會員＋AI、價格 NT$390／月），放在 `ETFToGo-store-screens` 裡；`store-member.png` 只有免費和口袋會員（NT$120），不能拿來用。審查備註補一句「AI 回覆由 Anthropic 的模型產生，只在使用者按送出時傳送畫面上列出的資料，內容僅供參考，不構成投資建議」。
+   - 審查資訊：截圖要拍會員頁上的**會員＋AI 方案卡**（App Store Connect 說截圖要清楚顯示賣的項目，上傳後只能換、不能刪）。CI 的 App Store 截圖步驟會另外拍一張 `build/store/review-member-ai.png`（`--demo-store --demo-ai-plan --demo-monthly --open memberAI`：會員頁選好會員＋AI、月繳 NT$390／月），放在 `ETFToGo-store-screens` 裡；`store-member.png` 是口袋會員年繳，不能拿來用。審查備註補一句「AI 回覆由 Anthropic 的模型產生，只在使用者按送出時傳送畫面上列出的資料，內容僅供參考，不構成投資建議」。
    - 送審時跟 App 版本一起送（第一個訂閱項目要隨版本審核）。
    - **也可以讓 CI 建**：手動執行 GitHub Actions 的「Build and inspect native ETF UI」（native-ui）時勾選 `asc_subscription`（同時在蘋果後台建立會員人工智慧訂閱方案），工作 `asc-subscription`（`core` 的測試通過後、等模擬器那個工作拍完截圖才跑）會跑 `Scripts/asc_app.py subscription`，照上面建好會員＋AI：產品、等級、上架地區、價格、各語言的本地化（描述用 Apple 上限 45 字內、列出七項 AI 工具的版本）和審查備註。它不刪任何東西、**不會送審**（送審仍跟 App 版本一起）；已經有的訂閱只改群組等級（把會員＋AI 排到口袋會員上面），會員＋AI 已有的上架地區只會補、不會少。審查截圖用上一點的 `review-member-ai.png`，只有檔案在、不是空白畫面、尺寸是 App Store 收的 iPhone 尺寸時才上傳（上傳後只能在 App Store Connect 換）；拍不到時其他照建，截圖改成自己在 App Store Connect › 會員＋AI › 審查資訊上傳。還有沒做完的事，這個工作就會是紅的，並在警告裡一項一項列出來。
+5a. **年繳**（使用者 2026-12-07，`docs/2026-12-07-membership-pricing.md`）：同一個群組再加兩個一年期的自動續訂訂閱。App 已經會賣（`MembershipProducts.pocketYearly`／`aiYearly`；App Store 有年繳價格時會員頁才出現月繳／年繳切換），AI 伺服器（`Backend/supabase/functions/etftogo-ai/index.ts`）兩個會員＋AI 產品都收，要**重新部署 etftogo-ai** 才生效。
+   - `tw.sonia.etftogo.member.pocket.yearly`，參考名稱「口袋會員（年繳）」，NT$990／年，等級和口袋會員（月繳）同一級。
+   - `tw.sonia.etftogo.member.ai.yearly`，參考名稱「會員＋AI（年繳）」，NT$2,990／年，等級和會員＋AI（月繳）同一級。
+   - 同一級：月繳、年繳互換是跨級（下一期生效），不算升級或降級；會員＋AI 的兩個都要在口袋會員的兩個之上。
+   - `Scripts/asc_app.py yearly [ai-yearly.png|-] [pocket-yearly.png|-]`（要先跑過 `subscription`）照上面建：產品、等級、上架地區（照口袋會員）、台灣價格和 Apple 的等值價、每個語言的本地化（名稱加「（年繳）」）、審查備註，給了截圖就上傳。CI 會拍 `review-member-ai-yearly.png`（會員＋AI 選在年繳）；口袋會員年繳可以用 `store-member.png`（會員頁預設就是口袋會員・年繳 NT$990）。和 `subscription` 一樣：不刪、不送審，還有沒做完的就以 exit 1 列出來。
 6. **官網隱私權政策**：`D:\Projects\investtogo-site\privacy\index.html` 已加上「九、AI 助手（會員＋AI）」（後面各節順延到十三），並已在本機改成這一版的做法（還沒提交）：
    - 「四、登出與刪除帳號」：刪除的是這個帳號的 AI 使用次數，以及訂閱驗證時記下的這個帳號；訂閱本身的每月使用次數不含帳號識別碼，照第九節保留到期滿。
    - 「九、AI 助手」：

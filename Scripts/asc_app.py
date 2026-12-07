@@ -11,6 +11,13 @@ review note and, when a picture of the 會員＋AI plan is given, the review scr
 is deleted or submitted for review; in the subscriptions already there only the group level is changed, to put
 會員＋AI above 口袋會員, and 會員＋AI's own territories are only ever added to. It can run again at any time. A run
 that leaves something for the owner to do (listed as warnings) ends with exit 1.
+yearly [ai-yearly.png|-] [pocket-yearly.png|-]: the two 年繳 plans (使用者 2026-12-07,
+docs/2026-12-07-membership-pricing.md) in the same group, after `subscription`: 會員＋AI（年繳）
+(tw.sonia.etftogo.member.ai.yearly, NT$2,990) and 口袋會員（年繳）(tw.sonia.etftogo.member.pocket.yearly, NT$990),
+each a year long, at the level of its monthly plan (so 月繳 ↔ 年繳 is neither an upgrade nor a downgrade), with
+口袋會員's territories, NT$ prices and Apple's equalized ones, a localization for each of 口袋會員's languages, a
+review note and, when given, its review screenshot ("-" for none). The same rules: only what is missing is added,
+nothing is deleted or submitted, and work left for the owner ends with exit 1.
 
 Environment: ASC_KEY_ID, ASC_ISSUER_ID, ETF_BUNDLE_ID, RUNNER_TEMP (the key in $RUNNER_TEMP/etf-signing/AuthKey.p8).
 `subscription` also uses Pillow when the screenshot has an alpha channel.
@@ -173,9 +180,94 @@ STATES = {"MISSING_METADATA": "資料還不齊", "READY_TO_SUBMIT": "資料齊�
 # refusal (409, 422, 429...) is about the data or the moment, and a second write another way would not fix it.
 NOT_THERE = (404, 405, 410)
 # App Store Connect Help: once uploaded, a review screenshot "can be updated but not removed" there.
-REPLACE_SHOT = "請到 App Store Connect › 會員＋AI › 審查資訊換一張（那裡只能換，不能刪）"
-NO_PICTURE = ("審查截圖：還沒有會員＋AI 方案卡的截圖，請在 App Store Connect › 會員＋AI › 審查資訊上傳一張。CI 拍的 "
-              "store-member.png 只有免費和口袋會員（NT$120）兩張卡，不能拿來當會員＋AI 的審查截圖。")
+
+
+def replace_shot(label: str) -> str:
+    return f"請到 App Store Connect › {label} › 審查資訊換一張（那裡只能換，不能刪）"
+
+
+REPLACE_SHOT = replace_shot("會員＋AI")
+NO_PICTURE = ("審查截圖：還沒有會員＋AI 月繳的截圖，請在 App Store Connect › 會員＋AI › 審查資訊上傳一張。CI 拍的 "
+              "review-member-ai.png（--demo-monthly）是會員＋AI 選在 NT$390／月的會員頁；store-member.png 是口袋會員"
+              "年繳，不能拿來當會員＋AI 的審查截圖。")
+
+# yearly: the two 年繳 plans (使用者 2026-12-07; docs/2026-12-07-membership-pricing.md: NT$990 and NT$2,990 a year).
+AI_YEARLY_PRODUCT = "tw.sonia.etftogo.member.ai.yearly"
+POCKET_YEARLY_PRODUCT = "tw.sonia.etftogo.member.pocket.yearly"
+# What each language adds to a monthly plan's display name for its yearly one.
+YEARLY_SUFFIX = {"zh-Hant": "（年繳）", "zh-Hans": "（年缴）", "en": " (Yearly)", "ja": "（年額）"}
+# 口袋會員（年繳） in Traditional Chinese when 口袋會員's own localization cannot be read.
+POCKET_YEARLY_ZH = ("口袋會員（年繳）", "回測、目標反推、月報年報、到價提醒、成分重疊、產業分布、全部外觀主題")
+
+
+def gap(label: str) -> str:
+    """A label as it sits before Chinese: 「會員＋AI 的」, 「口袋會員（年繳）的」."""
+    return label + " " if label[-1:].isascii() else label
+
+
+class Plan:
+    """One subscription this script makes beside 口袋會員: its product, how the run names it, its period and Taiwan
+    price, its review note, the plan whose level it shares (None: 會員＋AI 月繳, ranked by `order_levels`) and how its
+    display name and description are written from one of 口袋會員's localizations."""
+
+    def __init__(self, product: str, label: str, reference_name: str, period: str, taiwan_price: Decimal,
+                 price_setting: str, review_note: str, partner: str | None, ai: bool, no_picture: str):
+        self.product, self.label, self.reference_name, self.period = product, label, reference_name, period
+        self.taiwan_price, self.price_setting, self.review_note = taiwan_price, price_setting, review_note
+        self.partner, self.ai, self.no_picture = partner, ai, no_picture
+
+    @property
+    def months(self) -> str:
+        return {"ONE_MONTH": "一個月", "ONE_YEAR": "一年"}.get(self.period, self.period)
+
+    @property
+    def price_text(self) -> str:
+        return f"NT${self.taiwan_price:,}"
+
+    def texts(self, locale: str, pocket: dict) -> tuple[str, str] | None:
+        """(display name, description) in one of 口袋會員's languages, from 口袋會員's localization `pocket` there."""
+        if self.product == AI_PRODUCT:
+            return texts_for(locale, pocket.get("name"))
+        suffix = yearly_suffix(locale)
+        if suffix is None:
+            return None
+        if self.ai:
+            texts = texts_for(locale, pocket.get("name"))
+            return None if texts is None else (texts[0] + suffix, texts[1])
+        # 口袋會員（年繳） is 口袋會員 by the year: its own name with the suffix, and its own description.
+        name, description = (pocket.get("name") or "").strip(), (pocket.get("description") or "").strip()
+        if not (name and description):
+            return POCKET_YEARLY_ZH if locale == "zh-Hant" else None
+        return name + suffix, description
+
+
+def yearly_suffix(locale: str) -> str | None:
+    for prefix in ("zh-Hant", "zh-Hans"):
+        if locale == prefix or locale.startswith(prefix + "-"):
+            return YEARLY_SUFFIX[prefix]
+    return YEARLY_SUFFIX.get(locale.split("-")[0])
+
+
+def yearly_picture(label: str, picture: str) -> str:
+    return (f"審查截圖：還沒有{gap(label)}的截圖，請在 App Store Connect › {label} › 審查資訊上傳一張，或把 CI 拍的 "
+            f"{picture} 交給 asc_app.py yearly。")
+
+
+AI_MONTHLY = Plan(AI_PRODUCT, "會員＋AI", AI_REFERENCE_NAME, "ONE_MONTH", AI_TAIWAN_PRICE, "AI_TAIWAN_PRICE", AI_REVIEW_NOTE,
+                  None, True, NO_PICTURE)
+AI_YEARLY = Plan(AI_YEARLY_PRODUCT, "會員＋AI（年繳）", "會員＋AI（年繳）", "ONE_YEAR", Decimal(2990), "AI_YEARLY.taiwan_price",
+                 AI_REVIEW_NOTE + "這是會員＋AI 的年繳方案：內容和月繳相同，一年扣款一次。", AI_PRODUCT, True,
+                 yearly_picture("會員＋AI（年繳）", "review-member-ai-yearly.png"))
+POCKET_YEARLY = Plan(POCKET_YEARLY_PRODUCT, "口袋會員（年繳）", "口袋會員（年繳）", "ONE_YEAR", Decimal(990),
+                     "POCKET_YEARLY.taiwan_price", "口袋會員的年繳方案：內容和口袋會員（月繳）相同，一年扣款一次；"
+                     "App 的會員頁可以切換月繳／年繳。", POCKET_PRODUCT, False,
+                     yearly_picture("口袋會員（年繳）", "store-member.png"))
+YEARLY = (AI_YEARLY, POCKET_YEARLY)
+PLANS = {plan.product: plan for plan in (AI_MONTHLY, *YEARLY)}
+
+
+def label_of(product: str) -> str:
+    return PLANS[product].label if product in PLANS else "口袋會員"
 
 
 class Unfinished(ApiError):
@@ -304,46 +396,55 @@ def send_part(operation: dict, data: bytes) -> None:
         raise ApiError(f"上傳審查截圖失敗：{error}") from None
 
 
-def find_group(app: str) -> tuple[dict, dict, dict | None]:
-    """(口袋會員's group, 口袋會員, 會員＋AI or None). Only that group: in a group of its own 會員＋AI would be sold beside
-    口袋會員 (both at once) instead of as its upgrade, so no group is ever created here."""
+def plan_group(app: str, wanted: list[str]) -> tuple[dict, dict[str, dict]]:
+    """(口袋會員's group, {product id: subscription} of every subscription in it). Only that group: in a group of its
+    own a plan would be sold beside 口袋會員 (both at once) instead of as its upgrade or its other period, so no group
+    is ever created here, and one of `wanted` already in another group stops the run."""
     found, elsewhere = None, None
     for group in listing(f"apps/{app}/subscriptionGroups?limit=200")[0]:
         products = {s["attributes"].get("productId"): s for s in listing(f"subscriptionGroups/{group['id']}/subscriptions?limit=200")[0]}
         if POCKET_PRODUCT in products:
-            found = (group, products[POCKET_PRODUCT], products.get(AI_PRODUCT))
-        elif AI_PRODUCT in products:
-            elsewhere = group
+            found = (group, products)
+        elif elsewhere is None:
+            elsewhere = next(((group, p) for p in wanted if p in products), None)
     if found is None:
-        raise ApiError(f"App Store Connect 找不到口袋會員（{POCKET_PRODUCT}）所在的訂閱群組。會員＋AI 要加在同一個群組，"
+        raise ApiError(f"App Store Connect 找不到口袋會員（{POCKET_PRODUCT}）所在的訂閱群組。{gap(label_of(wanted[0]))}要加在同一個群組，"
                        "所以這裡不建新群組；請確認口袋會員已經建好，而且 ETF_BUNDLE_ID 是正式 App。")
     if elsewhere is not None:
-        raise ApiError(f"會員＋AI（{AI_PRODUCT}）已經在另一個群組「{elsewhere['attributes'].get('referenceName')}」裡；"
+        group, product = elsewhere
+        raise ApiError(f"{label_of(product)}（{product}）已經在另一個群組「{group['attributes'].get('referenceName')}」裡；"
                        "同一個產品 ID 不能再建，請在 App Store Connect 處理。")
     return found
 
 
-def ensure_subscription(group: dict, existing: dict | None) -> str:
-    """會員＋AI's id: the one already in the group (only an empty review note is filled in), else a new one."""
+def find_group(app: str) -> tuple[dict, dict, dict | None]:
+    """(口袋會員's group, 口袋會員, 會員＋AI or None)."""
+    group, products = plan_group(app, [AI_PRODUCT])
+    return group, products[POCKET_PRODUCT], products.get(AI_PRODUCT)
+
+
+def ensure_subscription(group: dict, existing: dict | None, plan: Plan = AI_MONTHLY) -> str:
+    """The plan's id: the one already in the group (only an empty review note is filled in), else a new one."""
+    label = plan.label
     if existing:
         attrs = existing["attributes"]
-        print(f"會員＋AI（{AI_PRODUCT}）：已經有了，狀態 {attrs.get('state')}，沿用，不改它的設定。")
-        if attrs.get("subscriptionPeriod") not in (None, "ONE_MONTH"):
-            print(f"::warning::會員＋AI 的期間是 {attrs.get('subscriptionPeriod')}，不是一個月；這裡不改，請在 App Store Connect 確認。")
+        print(f"{label}（{plan.product}）：已經有了，狀態 {attrs.get('state')}，沿用，不改它的設定。")
+        if attrs.get("subscriptionPeriod") not in (None, plan.period):
+            print(f"::warning::{gap(label)}的期間是 {attrs.get('subscriptionPeriod')}，不是{plan.months}；這裡不改，請在 App Store Connect 確認。")
         if attrs.get("familySharable"):
-            print("::warning::會員＋AI 開了家人共享（開了就關不掉）；這裡不改。")
+            print(f"::warning::{label} 開了家人共享（開了就關不掉）；這裡不改。")
         if (attrs.get("reviewNote") or "").strip():
             print("審查備註：已經有了，不動。")
         else:
             call("PATCH", f"subscriptions/{existing['id']}", {"data": {"type": "subscriptions", "id": existing["id"],
-                                                                      "attributes": {"reviewNote": AI_REVIEW_NOTE}}})
+                                                                      "attributes": {"reviewNote": plan.review_note}}})
             print("審查備註：原本是空的，已補上。")
         return existing["id"]
     created = call("POST", "subscriptions", {"data": {"type": "subscriptions",
-        "attributes": {"name": AI_REFERENCE_NAME, "productId": AI_PRODUCT, "subscriptionPeriod": "ONE_MONTH",
-                       "familySharable": False, "reviewNote": AI_REVIEW_NOTE},
+        "attributes": {"name": plan.reference_name, "productId": plan.product, "subscriptionPeriod": plan.period,
+                       "familySharable": False, "reviewNote": plan.review_note},
         "relationships": {"group": {"data": {"type": "subscriptionGroups", "id": group["id"]}}}}})["data"]
-    print(f"會員＋AI（{AI_PRODUCT}）：已建立。參考名稱「{AI_REFERENCE_NAME}」，期間一個月，不開家人共享，附審查備註。")
+    print(f"{label}（{plan.product}）：已建立。參考名稱「{plan.reference_name}」，期間{plan.months}，不開家人共享，附審查備註。")
     return created["id"]
 
 
@@ -433,31 +534,31 @@ def create_availability(ai_id: str, new_territories: bool, territories: list[str
             raise ApiError(f"設定上架地區失敗：{first}／舊的方式也不行：{second}") from None
 
 
-def complete_availability(ai: tuple, territories: list[str], missing: list) -> list[str]:
-    """會員＋AI's own availability, with 口袋會員's territories it lacks added (never one taken away)."""
+def complete_availability(ai: tuple, territories: list[str], missing: list, label: str = "會員＋AI") -> list[str]:
+    """The plan's own availability, with 口袋會員's territories it lacks added (never one taken away)."""
     kind, availability_id, _, have = ai
     lacking = [t for t in territories if t not in set(have)]
     if not lacking:
-        print(f"上架地區：會員＋AI 已經有口袋會員的 {len(territories)} 個地區，不動。")
+        print(f"上架地區：{label} 已經有口袋會員的 {len(territories)} 個地區，不動。")
         return have
-    where = f"（App Store Connect › 會員＋AI › 上架地區）：{'、'.join(lacking)}"
+    where = f"（App Store Connect › {label} › 上架地區）：{'、'.join(lacking)}"
     if kind != "plan":
-        missing.append(f"會員＋AI 用的是舊式的上架地區，這裡不改；請自己加上口袋會員有、它沒有的地區{where}。")
+        missing.append(f"{label} 用的是舊式的上架地區，這裡不改；請自己加上口袋會員有、它沒有的地區{where}。")
         return have
     try:
-        # The relationship is replaced as a whole: what 會員＋AI has, read just now, plus what it lacks.
+        # The relationship is replaced as a whole: what the plan has, read just now, plus what it lacks.
         call("PATCH", f"subscriptionPlanAvailabilities/{availability_id}/relationships/availableTerritories",
              {"data": [{"type": "territories", "id": t} for t in have + lacking]})
     except ApiError as error:
         print(f"::warning::{error}")
-        missing.append(f"會員＋AI 補不上這些口袋會員有上架的地區，請自己加{where}。")
+        missing.append(f"{label} 補不上這些口袋會員有上架的地區，請自己加{where}。")
         return have
-    print(f"上架地區：會員＋AI 原本有 {len(have)} 個地區，補上口袋會員有、它沒有的 {len(lacking)} 個：{'、'.join(lacking)}。")
+    print(f"上架地區：{label} 原本有 {len(have)} 個地區，補上口袋會員有、它沒有的 {len(lacking)} 個：{'、'.join(lacking)}。")
     return have + lacking
 
 
-def ensure_availability(ai_id: str, pocket_id: str, missing: list) -> list[str]:
-    """會員＋AI's territories: 口袋會員's, set when it has none and added to when it lacks some. Before the prices: a
+def ensure_availability(ai_id: str, pocket_id: str, missing: list, label: str = "會員＋AI") -> list[str]:
+    """The plan's territories: 口袋會員's, set when it has none and added to when it lacks some. Before the prices: a
     price in a territory the subscription is not available in is refused (UNSUPPORTED_TERRITORY)."""
     pocket = availability_of(pocket_id)
     if pocket is None or not pocket[3]:
@@ -473,8 +574,8 @@ def ensure_availability(ai_id: str, pocket_id: str, missing: list) -> list[str]:
             # 409 is also what an availability that appeared meanwhile gets: that one is read and completed instead.
             if status(error) != 409 or (ai := availability_of(ai_id)) is None:
                 raise
-            print("上架地區：App Store Connect 說會員＋AI 已經有上架地區了，改成補齊它。")
-    return complete_availability(ai, territories, missing)
+            print(f"上架地區：App Store Connect 說{gap(label)}已經有上架地區了，改成補齊它。")
+    return complete_availability(ai, territories, missing, label)
 
 
 def priced_territories(ai_id: str, territory: str = "") -> set:
@@ -510,28 +611,30 @@ def equalized_points(taiwan_id: str) -> dict[str, str]:
     return {**plain, **adjusted}
 
 
-def ensure_prices(ai_id: str, territories: list[str], missing: list) -> None:
-    """NT$390 in Taiwan and, in every other territory, the price point Apple equalizes to it; only where 會員＋AI has
+def ensure_prices(ai_id: str, territories: list[str], missing: list, plan: Plan = AI_MONTHLY) -> None:
+    """The plan's price in Taiwan (NT$390 for 會員＋AI) and, in every other territory, the price point Apple equalizes
+    to it; only where the plan has
     no price yet. A price cannot be edited, only replaced, and this never replaces one. Taiwan goes first; a territory
     App Store Connect refuses is listed for the owner and the others go on."""
     if not territories:
-        missing.append("會員＋AI 沒有任何上架地區，所以一個價格也沒有設。")
+        missing.append(f"{plan.label} 沒有任何上架地區，所以一個價格也沒有設。")
         return
     priced = priced_territories(ai_id)
     wanted = sorted((t for t in territories if t not in priced), key=lambda t: t != "TWN")
     if not wanted:
         print(f"價格：{len(territories)} 個上架地區都有價格了，不動。")
         return
-    # Price point ids belong to one subscription, so they are read with 會員＋AI's own id; Apple asks for the territory
+    # Price point ids belong to one subscription, so they are read with the plan's own id; Apple asks for the territory
     # filter on every such request.
     points = listing(f"subscriptions/{ai_id}/pricePoints?filter[territory]=TWN&limit=8000")[0]
-    taiwan = next((p for p in points if customer_price(p) == AI_TAIWAN_PRICE), None)
+    price = plan.taiwan_price
+    taiwan = next((p for p in points if customer_price(p) == price), None)
     if taiwan is None:
         prices = {customer_price(p) for p in points} - {None}
-        near = sorted(sorted(prices, key=lambda c: abs(c - AI_TAIWAN_PRICE))[:4])
-        raise ApiError(f"台灣的價格表裡沒有 NT${AI_TAIWAN_PRICE} 這個價位；最接近的是 "
+        near = sorted(sorted(prices, key=lambda c: abs(c - price))[:4])
+        raise ApiError(f"台灣的價格表裡沒有 {plan.price_text} 這個價位（{plan.label}）；最接近的是 "
                        f"{'、'.join(f'NT${c.normalize():f}' for c in near) or '（讀不到任何價位）'}。"
-                       "請決定價格，改 asc_app.py 的 AI_TAIWAN_PRICE 再跑。")
+                       f"請決定價格，改 asc_app.py 的 {plan.price_setting} 再跑。")
     point_for = {**equalized_points(taiwan["id"]), "TWN": taiwan["id"]}
     done, none, refused = [], [], []
     for territory in wanted:
@@ -556,17 +659,17 @@ def ensure_prices(ai_id: str, territories: list[str], missing: list) -> None:
             continue
         done.append(territory)
     if "TWN" in done:
-        print(f"價格：台灣 NT${AI_TAIWAN_PRICE} 已設定。")
+        print(f"價格：台灣 {plan.price_text} 已設定。")
     others = [t for t in done if t != "TWN"]
     if others:
-        print(f"價格：另外 {len(others)} 個地區照 NT${AI_TAIWAN_PRICE} 的等值價設定：{'、'.join(others)}。")
+        print(f"價格：另外 {len(others)} 個地區照 {plan.price_text} 的等值價設定：{'、'.join(others)}。")
     kept = [t for t in territories if t in priced]
     if kept:
         print(f"價格：{len(kept)} 個地區原本就有價格，不動。")
     if "TWN" not in territories:
-        missing.append("台灣（TWN）不在會員＋AI 的上架地區裡，所以沒有 NT$390 的價格。")
+        missing.append(f"台灣（TWN）不在{gap(plan.label)}的上架地區裡，所以沒有 {plan.price_text} 的價格。")
     if none:
-        missing.append(f"這些地區沒有對應 NT${AI_TAIWAN_PRICE} 的等值價位，請在 App Store Connect 手動訂價：{'、'.join(none)}。")
+        missing.append(f"這些地區沒有對應 {plan.price_text} 的等值價位，請在 App Store Connect 手動訂價：{'、'.join(none)}。")
     if refused:
         missing.append(f"這些地區的價格 App Store Connect 不收（原因在上面的警告），請在 App Store Connect 手動訂價：{'、'.join(refused)}。")
 
@@ -597,7 +700,7 @@ def localizations_of(subscription_id: str, versions: list | None) -> dict[str, t
     return found
 
 
-def writable_version(ai_id: str, versions: list | None) -> tuple[str | None, bool]:
+def writable_version(ai_id: str, versions: list | None, label: str = "會員＋AI") -> tuple[str | None, bool]:
     """(version id, whether localizations can be added): the draft version new localizations go in, created when
     會員＋AI has none; (None, True) where the API has no versions and the older per-subscription way is used."""
     if versions is None:
@@ -606,7 +709,7 @@ def writable_version(ai_id: str, versions: list | None) -> tuple[str | None, boo
         if version["attributes"].get("state") in (None, "PREPARE_FOR_SUBMISSION"):
             return version["id"], True
     if versions:
-        print(f"本地化：會員＋AI 的版本是 {'、'.join(str(v['attributes'].get('state')) for v in versions)}，現在不能加。")
+        print(f"本地化：{gap(label)}的版本是 {'、'.join(str(v['attributes'].get('state')) for v in versions)}，現在不能加。")
         return None, False
     try:
         created = call("POST", "subscriptionVersions", {"data": {"type": "subscriptionVersions",
@@ -620,7 +723,7 @@ def writable_version(ai_id: str, versions: list | None) -> tuple[str | None, boo
             raise
         print(f"（App Store Connect 沒有建訂閱版本的方式，改用舊的本地化：{error}）")
         return None, True
-    print("本地化：幫會員＋AI 建了第一個版本（本地化放在版本裡）。")
+    print(f"本地化：幫{label} 建了第一個版本（本地化放在版本裡）。")
     return created["id"], True
 
 
@@ -642,7 +745,7 @@ def post_localization(ai_id: str, version_id: str | None, attributes: dict) -> s
     return "v1"
 
 
-def ensure_localizations(ai_id: str, pocket_id: str, missing: list) -> None:
+def ensure_localizations(ai_id: str, pocket_id: str, missing: list, plan: Plan = AI_MONTHLY) -> None:
     """One localization for each of 口袋會員's languages. One already there is never rewritten: only a display name or
     description it left empty is filled in."""
     pocket = localizations_of(pocket_id, versions_of(pocket_id))
@@ -651,15 +754,19 @@ def ensure_localizations(ai_id: str, pocket_id: str, missing: list) -> None:
         pocket = {"zh-Hant": ({"attributes": {}}, "")}
     wanted = []
     for locale in sorted(pocket):
-        texts = texts_for(locale, pocket[locale][0]["attributes"].get("name"))
+        texts = plan.texts(locale, pocket[locale][0]["attributes"])
         if texts is None:
-            missing.append(f"{locale}：口袋會員有這個語言，這裡沒有會員＋AI 的寫法，請在 App Store Connect 自己加。")
+            missing.append(f"{locale}：口袋會員有這個語言，這裡沒有{gap(plan.label)}的寫法，請在 App Store Connect 自己加。")
             continue
-        check_texts(locale, *texts)
+        try:
+            check_texts(locale, *texts)
+        except ApiError as error:  # 口袋會員's own name with 「（年繳）」 may be too long: the owner writes that one
+            missing.append(f"{gap(plan.label)}的寫法超出 App Store Connect 的限制：{error}請在 App Store Connect 自己加。")
+            continue
         wanted.append((locale, *texts))
     versions = versions_of(ai_id)
     have = localizations_of(ai_id, versions)
-    version_id, writable = writable_version(ai_id, versions) if any(w[0] not in have for w in wanted) else (None, True)
+    version_id, writable = writable_version(ai_id, versions, plan.label) if any(w[0] not in have for w in wanted) else (None, True)
     for locale, name, description in wanted:
         if locale in have:
             loc, source = have[locale]
@@ -673,7 +780,7 @@ def ensure_localizations(ai_id: str, pocket_id: str, missing: list) -> None:
             print(f"本地化 {locale}：補上原本空著的{'和'.join({'name': '顯示名稱', 'description': '描述'}[k] for k in fill)}。")
             continue
         if not writable:
-            missing.append(f"{locale}：會員＋AI 的版本現在不能改，這個語言還沒加。")
+            missing.append(f"{locale}：{gap(plan.label)}的版本現在不能改，這個語言還沒加。")
             continue
         attributes = {"locale": locale, "name": name, "description": description}
         try:
@@ -689,7 +796,7 @@ def ensure_localizations(ai_id: str, pocket_id: str, missing: list) -> None:
               f"{'（v1 舊方式，加在訂閱本身）' if where == 'v1' else '（v2，加在版本裡）'}。")
 
 
-def ensure_review_screenshot(ai_id: str, png: bytes | None, file_name: str, missing: list) -> None:
+def ensure_review_screenshot(ai_id: str, png: bytes | None, file_name: str, missing: list, plan: Plan = AI_MONTHLY) -> None:
     """The App Review screenshot (still on the subscription, not its version): reserved, uploaded in the parts Apple
     names, then committed with the MD5 of the whole file. One already attached is left as it is; without a picture
     (`png` None) nothing is uploaded and the owner is told to add one."""
@@ -704,23 +811,23 @@ def ensure_review_screenshot(ai_id: str, png: bytes | None, file_name: str, miss
         state = (attrs.get("assetDeliveryState") or {}).get("state")
         print(f"審查截圖：已經有一張（{attrs.get('fileName')}，{state}），不動。")
         if state in ("FAILED", "AWAITING_UPLOAD"):
-            missing.append(f"審查截圖 {attrs.get('fileName')} 是 {state}（沒傳完或處理失敗），再跑一次也不會換掉它；{REPLACE_SHOT}。")
+            missing.append(f"審查截圖 {attrs.get('fileName')} 是 {state}（沒傳完或處理失敗），再跑一次也不會換掉它；{replace_shot(plan.label)}。")
         return
     if png is None:
-        missing.append(NO_PICTURE)
+        missing.append(plan.no_picture)
         return
     reserved = call("POST", "subscriptionAppStoreReviewScreenshots", {"data": {"type": "subscriptionAppStoreReviewScreenshots",
         "attributes": {"fileName": file_name, "fileSize": len(png)},
         "relationships": {"subscription": {"data": {"type": "subscriptions", "id": ai_id}}}}})["data"]
     operations = reserved["attributes"].get("uploadOperations") or []
     if not operations:
-        raise ApiError(f"App Store Connect 沒有給審查截圖的上傳位置，那張是空的；{REPLACE_SHOT}。")
+        raise ApiError(f"App Store Connect 沒有給審查截圖的上傳位置，那張是空的；{replace_shot(plan.label)}。")
     for operation in operations:
         send_part(operation, png)
     call("PATCH", f"subscriptionAppStoreReviewScreenshots/{reserved['id']}", {"data": {
         "type": "subscriptionAppStoreReviewScreenshots", "id": reserved["id"],
         "attributes": {"uploaded": True, "sourceFileChecksum": hashlib.md5(png).hexdigest()}}})
-    print(f"審查截圖：{file_name}（{len(png):,} bytes）已上傳，等 App Store Connect 處理。")
+    print(f"審查截圖：{gap(plan.label)}的 {file_name}（{len(png):,} bytes）已上傳，等 App Store Connect 處理。")
     deadline = time.time() + 10 * 60
     while True:
         delivery = call("GET", f"subscriptionAppStoreReviewScreenshots/{reserved['id']}")["data"]["attributes"].get("assetDeliveryState") or {}
@@ -729,28 +836,30 @@ def ensure_review_screenshot(ai_id: str, png: bytes | None, file_name: str, miss
             return
         if delivery.get("state") == "FAILED":
             reasons = "; ".join(f"{e.get('code')}: {e.get('description')}" for e in delivery.get("errors") or [])
-            raise ApiError(f"App Store Connect 處理審查截圖失敗（{reasons or '沒有說原因'}）；{REPLACE_SHOT}。")
+            raise ApiError(f"App Store Connect 處理審查截圖失敗（{reasons or '沒有說原因'}）；{replace_shot(plan.label)}。")
         if time.time() > deadline:
             missing.append("審查截圖還在處理中；過幾分鐘在 App Store Connect 確認。")
             return
         time.sleep(5)
 
 
-def report(ai_id: str, group_id: str, missing: list) -> None:
+def report(group_id: str, missing: list, plans: list[tuple[Plan, str]]) -> None:
+    """Each plan's state, then what is left for the owner (an Unfinished run when anything is)."""
     try:
         named = listing(f"subscriptionGroups/{group_id}/subscriptionGroupLocalizations?limit=200")[0]
     except ApiError:
         named = None
     if named == []:
         missing.append("訂閱群組沒有任何語言的顯示名稱（App Store Connect › 訂閱群組 › 本地化），送審前要加。")
-    state = call("GET", f"subscriptions/{ai_id}")["data"]["attributes"].get("state")
-    print(f"會員＋AI 現在的狀態：{state}（{STATES.get(state, '請看 App Store Connect')}）。剛改的資料最久要一小時才會到沙盒和 TestFlight。")
-    print("沒有送審：第一個訂閱要跟下一個 App 版本一起在 App Store Connect 送審。")
+    for plan, sid in plans:
+        state = call("GET", f"subscriptions/{sid}")["data"]["attributes"].get("state")
+        print(f"{plan.label} 現在的狀態：{state}（{STATES.get(state, '請看 App Store Connect')}）。剛改的資料最久要一小時才會到沙盒和 TestFlight。")
+    print("沒有送審：新的訂閱要跟下一個 App 版本一起在 App Store Connect 送審。")
     for item in missing:
         print(f"::warning::還沒完成：{item}")
     if missing:
         # Not a green run: the subscription cannot go to review until these are done.
-        raise Unfinished(f"會員＋AI 還有 {len(missing)} 項要處理，見上面的警告；其他的都做好了。")
+        raise Unfinished(f"{gap('、'.join(plan.label for plan, _ in plans))}還有 {len(missing)} 項要處理，見上面的警告；其他的都做好了。")
     print("這個指令能做的都做好了。")
 
 
@@ -771,7 +880,83 @@ def subscription(screenshot: str | None = None) -> None:
     ensure_prices(ai_id, territories, missing)
     ensure_localizations(ai_id, pocket["id"], missing)
     ensure_review_screenshot(ai_id, png, pathlib.Path(screenshot).name if screenshot else "", missing)
-    report(ai_id, group["id"], missing)
+    report(group["id"], missing, [(AI_MONTHLY, ai_id)])
+
+
+# yearly: 會員＋AI（年繳） and 口袋會員（年繳） beside their monthly plans.
+
+def group_levels(group_id: str) -> dict[str, int | None]:
+    """{subscription id: group level} of every subscription in the group."""
+    return {s["id"]: s["attributes"].get("groupLevel") for s in listing(f"subscriptionGroups/{group_id}/subscriptions?limit=200")[0]}
+
+
+def share_level(group_id: str, sid: str, partner_id: str, plan: Plan) -> None:
+    """The yearly plan at its monthly plan's level: Apple's guide puts one service's durations on one level, so moving
+    between 月繳 and 年繳 is a crossgrade (at the next renewal) and neither plan counts as more service. Only this
+    plan's groupLevel is sent; whether a shared level holds is read back, and where Apple moved the others instead it
+    is said, not fought (the order 會員＋AI above 口袋會員 is checked by `check_order`)."""
+    partner = label_of(plan.partner)
+    before = group_levels(group_id)
+    if before.get(partner_id) is None:
+        print(f"::warning::等級：讀不到{gap(partner)}的等級，{gap(plan.label)}的等級沒有動。")
+        return
+    if before.get(sid) == before[partner_id]:
+        print(f"等級：{plan.label} 和{partner}同在第 {before[sid]} 級，不用改。")
+        return
+    set_level(sid, before[partner_id], plan.label)
+    after = group_levels(group_id)
+    if after.get(sid) is None or after.get(sid) != after.get(partner_id):
+        print(f"::warning::等級：{plan.label} 第 {after.get(sid)} 級、{partner}第 {after.get(partner_id)} 級，沒有排在同一級；"
+              "請在 App Store Connect 的訂閱群組裡把同一個方案的月繳和年繳拖到同一級。")
+
+
+def check_order(group_id: str, products: dict[str, str], missing: list) -> None:
+    """Every 會員＋AI plan above every 口袋會員 plan (level 1 is the most service)."""
+    levels = group_levels(group_id)
+    ai = [levels.get(sid) for product, sid in products.items() if PLANS.get(product) is not None and PLANS[product].ai]
+    pocket = [levels.get(sid) for product, sid in products.items() if product in (POCKET_PRODUCT, POCKET_YEARLY_PRODUCT)]
+    shown = "、".join(f"{gap(label_of(p))}第 {levels.get(s)} 級" for p, s in products.items())
+    if None in ai + pocket or max(ai) >= min(pocket):
+        missing.append(f"等級：會員＋AI 的月繳、年繳都要排在口袋會員的月繳、年繳上面，現在是{shown}；請在 App Store Connect 的訂閱群組裡調整。")
+        return
+    print(f"等級：{shown}。")
+
+
+def yearly(ai_screenshot: str | None = None, pocket_screenshot: str | None = None) -> None:
+    # What can be checked here is checked before App Store Connect is touched.
+    pictures = {AI_YEARLY.product: ai_screenshot, POCKET_YEARLY.product: pocket_screenshot}
+    pngs = {product: review_png(path) if path else None for product, path in pictures.items()}
+    for plan in YEARLY:
+        if len(plan.review_note) > REVIEW_NOTE_LENGTH:
+            raise ApiError(f"{gap(plan.label)}的審查備註最多 {REVIEW_NOTE_LENGTH} 個字。")
+        check_texts("zh-Hant", *plan.texts("zh-Hant", {"name": "口袋會員", "description": POCKET_YEARLY_ZH[1]}))
+    group, subs = plan_group(app_id(), [plan.product for plan in YEARLY] + [AI_PRODUCT])
+    pocket = subs[POCKET_PRODUCT]
+    if AI_PRODUCT not in subs:
+        raise ApiError(f"群組裡還沒有會員＋AI 月繳（{AI_PRODUCT}）；年繳排在月繳的等級，請先跑 asc_app.py subscription。")
+    print(f"訂閱群組「{group['attributes'].get('referenceName')}」：口袋會員第 {pocket['attributes'].get('groupLevel')} 級，"
+          f"會員＋AI 第 {subs[AI_PRODUCT]['attributes'].get('groupLevel')} 級。")
+    missing: list[str] = []
+    made: list[tuple[Plan, str]] = []
+    for plan in YEARLY:
+        print(f"— {plan.label}（{plan.product}，{plan.price_text}／年）—")
+        sid = ensure_subscription(group, subs.get(plan.product), plan)
+        share_level(group["id"], sid, subs[plan.partner]["id"], plan)
+        territories = ensure_availability(sid, pocket["id"], missing, plan.label)
+        ensure_prices(sid, territories, missing, plan)
+        ensure_localizations(sid, pocket["id"], missing, plan)
+        path = pictures[plan.product]
+        ensure_review_screenshot(sid, pngs[plan.product], pathlib.Path(path).name if path else "", missing, plan)
+        made.append((plan, sid))
+    check_order(group["id"], {AI_PRODUCT: subs[AI_PRODUCT]["id"], POCKET_PRODUCT: pocket["id"],
+                              **{plan.product: sid for plan, sid in made}}, missing)
+    report(group["id"], missing, made)
+
+
+def picture_argument(argv: list[str], index: int) -> str | None:
+    """A picture given on the command line; "-" (or nothing) for none."""
+    value = argv[index] if len(argv) > index else ""
+    return None if value in ("", "-") else value
 
 
 def main(argv: list[str]) -> int:
@@ -787,9 +972,11 @@ def main(argv: list[str]) -> int:
             testflight(argv[2] if len(argv) > 2 else "")
         elif command == "subscription":
             subscription(argv[2] if len(argv) > 2 else None)
+        elif command == "yearly":
+            yearly(picture_argument(argv, 2), picture_argument(argv, 3))
         else:
             raise SystemExit("usage: asc_app.py rename <name> | subtitle <text> | testflight [build] | certificates"
-                             " | subscription [review.png]")
+                             " | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]")
     except ApiError as error:
         print(f"::error::{error}")
         return 1

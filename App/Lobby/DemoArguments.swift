@@ -18,6 +18,8 @@ import Foundation
 ///   on top of them someone a year in (`seedStoreGame`, `seedStore`).
 /// - `--demo-ai-plan`: with `--demo-store`, the 會員 page also lists 會員＋AI at its screenshot price
 ///   (`MembershipStore.demoAIPlan`); `--open memberAI` opens it with that plan chosen, for App Review's picture.
+/// - `--demo-monthly`: the 會員 page opens on 月繳 instead of 年繳 (`MemberPage.initialPeriod`), for App Review's
+///   picture of the monthly 會員＋AI plan.
 ///
 /// Read elsewhere: `--skin <id>` (SkinStore), `--open <feature>` (the root view), `--open <screen>` (a screen with what
 /// is under it in the app, `AppRoute.launchStack`: e.g. `coinShop`, `comparison`, `valueAnalysis`, `fundValue`,

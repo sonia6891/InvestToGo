@@ -1,5 +1,6 @@
-"""Unit tests for `asc_app.py subscription`: no network. `call` and `send_part` are replaced by a small in-memory App
-Store Connect (FakeASC) that answers the paths the script uses the way the API does, pages included."""
+"""Unit tests for `asc_app.py subscription` and `asc_app.py yearly`: no network. `call` and `send_part` are replaced
+by a small in-memory App Store Connect (FakeASC) that answers the paths the script uses the way the API does, pages
+included."""
 import base64
 import contextlib
 import hashlib
@@ -63,7 +64,7 @@ class FakeASC:
     Levels are plain numbers (`shifting=True`: setting one moves the others down, the other way Apple might do it).
     `plan_api=False` is an App Store Connect without plan availabilities (口袋會員 then has the deprecated kind)."""
 
-    def __init__(self, *, pocket=True, territories=("TWN", "USA", "JPN", "HKG", "SGP"), taiwan_prices=("360", "390.0", "420"),
+    def __init__(self, *, pocket=True, territories=("TWN", "USA", "JPN", "HKG", "SGP"), taiwan_prices=("360", "390.0", "420", "990.0", "2990.0"),
                  pocket_locales=("zh-Hant",), page_size=2, shifting=False, refuse_full_width=False, refuse_prices=False,
                  refuse_price_in=None, no_equalization=(), adjusted=None, no_adjusted=False, plan_api=True,
                  pocket_new=True, refuse_plan=None, plan_appears=False, v2_localizations=None, refuse_upload=False):
@@ -322,6 +323,18 @@ class FakeASC:
 
     def ai_plan(self):
         return next(v for v in self.plans.values() if v["sub"] == self.ai())
+
+    def sid(self, product):
+        return next((sid for sid, s in self.subs.items() if s["attributes"]["productId"] == product), None)
+
+    def prices_of(self, product):
+        return {v["territory"]: v["point"] for v in self.prices.values() if v["sub"] == self.sid(product)}
+
+    def locales_of(self, product):
+        return {v["locale"]: (v["name"], v["description"]) for v in self.locs.values() if self.owner(v) == self.sid(product)}
+
+    def level(self, product):
+        return self.subs[self.sid(product)]["attributes"]["groupLevel"]
 
 
 class SubscriptionTests(unittest.TestCase):
@@ -699,6 +712,170 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(set(fake.ai_locales()), {"zh-Hant"})
         self.assertIn("::warning::還沒完成：ko", out)
 
+    # yearly: 會員＋AI（年繳） and 口袋會員（年繳） (使用者 2026-12-07).
+
+    def run_yearly(self, fake, ai=True, pocket=True):
+        """(what it printed, the ApiError it ended with or None). True for a picture of the right size, None for none."""
+        folder = pathlib.Path(tempfile.mkdtemp())
+        paths = []
+        for name, given in (("review-member-ai-yearly.png", ai), ("store-member.png", pocket)):
+            if given is True:
+                (folder / name).write_bytes(png())
+                paths.append(str(folder / name))
+            else:
+                paths.append(given)
+        output, ended = io.StringIO(), None
+        with mock.patch.object(asc_app, "call", fake), mock.patch.object(asc_app, "send_part", fake.send_part), \
+                contextlib.redirect_stdout(output):
+            try:
+                asc_app.yearly(*paths)
+            except asc_app.ApiError as error:
+                ended = error
+        return output.getvalue(), ended
+
+    def with_monthly(self, **options):
+        """A group where `subscription` already ran: 口袋會員 and 會員＋AI by the month."""
+        fake = FakeASC(**options)
+        self.run_with(fake)
+        return fake
+
+    def test_yearly_adds_both_plans_beside_their_monthly_ones(self):
+        fake = self.with_monthly(pocket_locales=("zh-Hant", "en-US", "ja"))
+        monthly = json.dumps({s: fake.subs[s] for s in ("P1", fake.ai())}, sort_keys=True)
+        before = len(fake.calls)
+        out, ended = self.run_yearly(fake)
+        self.assertIsNone(ended, out)
+        ai, pocket = fake.sid(asc_app.AI_YEARLY_PRODUCT), fake.sid(asc_app.POCKET_YEARLY_PRODUCT)
+        for sid, name, note in ((ai, "會員＋AI（年繳）", asc_app.AI_YEARLY.review_note),
+                                (pocket, "口袋會員（年繳）", asc_app.POCKET_YEARLY.review_note)):
+            attrs = fake.subs[sid]["attributes"]
+            self.assertEqual(fake.subs[sid]["group"], "G1")
+            self.assertEqual((attrs["name"], attrs["subscriptionPeriod"], attrs["familySharable"], attrs["reviewNote"]),
+                             (name, "ONE_YEAR", False, note))
+        # Each at its monthly plan's level, 會員＋AI above 口袋會員; the monthly plans themselves are not written to.
+        self.assertEqual(fake.level(asc_app.AI_YEARLY_PRODUCT), fake.level(asc_app.AI_PRODUCT))
+        self.assertEqual(fake.level(asc_app.POCKET_YEARLY_PRODUCT), fake.level(asc_app.POCKET_PRODUCT))
+        self.assertLess(fake.level(asc_app.AI_PRODUCT), fake.level(asc_app.POCKET_PRODUCT))
+        self.assertEqual(json.dumps({s: fake.subs[s] for s in ("P1", fake.ai())}, sort_keys=True), monthly)
+        self.assertFalse(any(r in ("v1/subscriptions/P1", f"v1/subscriptions/{fake.ai()}") for _, r in fake.writes(before)))
+        # NT$2,990 and NT$990 in Taiwan, Apple's equalized prices in 口袋會員's other territories.
+        self.assertEqual(fake.prices_of(asc_app.AI_YEARLY_PRODUCT)["TWN"], point_id(ai, "TWN", "2990.0"))
+        self.assertEqual(fake.prices_of(asc_app.POCKET_YEARLY_PRODUCT)["TWN"], point_id(pocket, "TWN", "990.0"))
+        for product in (asc_app.AI_YEARLY_PRODUCT, asc_app.POCKET_YEARLY_PRODUCT):
+            self.assertEqual(set(fake.prices_of(product)), set(fake.territories))
+            plan = next(v for v in fake.plans.values() if v["sub"] == fake.sid(product))
+            self.assertEqual((plan["planType"], plan["new"], plan["territories"]), ("UPFRONT", True, fake.territories))
+        self.assertEqual(fake.locales_of(asc_app.AI_YEARLY_PRODUCT), {
+            "zh-Hant": ("會員＋AI（年繳）", asc_app.AI_TEXTS["zh-Hant"][1]),
+            "en-US": ("Member + AI (Yearly)", "Everything in Pocket Member, plus 7 AI tools"),
+            "ja": ("メンバー＋AI（年額）", "ポケット会員の全機能に、AIツール7種をプラス")})
+        # 口袋會員 by the year: 口袋會員's own name with the period, and its own description.
+        self.assertEqual(fake.locales_of(asc_app.POCKET_YEARLY_PRODUCT), {
+            "zh-Hant": ("口袋會員（年繳）", "x"), "en-US": ("Pocket Member (Yearly)", "x"), "ja": ("ポケット会員（年額）", "x")})
+        shots = {fake.shots[s]["sub"]: (fake.shots[s]["fileName"], fake.shots[s]["state"]) for s in fake.shots}
+        self.assertEqual(shots[ai], ("review-member-ai-yearly.png", "COMPLETE"))
+        self.assertEqual(shots[pocket], ("store-member.png", "COMPLETE"))
+        self.assert_never_submits_or_deletes(fake)
+        self.assertIn("會員＋AI（年繳） 現在的狀態", out)
+        self.assertIn("都做好了", out)
+        self.assertNotIn("::warning::", out)
+
+    def test_yearly_twice_changes_nothing(self):
+        fake = self.with_monthly(pocket_locales=("zh-Hant", "en-US"))
+        self.assertIsNone(self.run_yearly(fake)[1])
+        before = len(fake.calls)
+        snapshot = json.dumps([fake.subs, fake.plans, fake.prices, fake.versions, fake.locs], sort_keys=True)
+        out, ended = self.run_yearly(fake)
+        self.assertIsNone(ended, out)
+        self.assertEqual(fake.writes(before), [])
+        self.assertEqual(json.dumps([fake.subs, fake.plans, fake.prices, fake.versions, fake.locs], sort_keys=True), snapshot)
+        self.assertIn("同在第", out)
+        # And `subscription` after it still finds 會員＋AI above 口袋會員.
+        before = len(fake.calls)
+        self.run_with(fake)
+        self.assertEqual(fake.writes(before), [])
+
+    def test_yearly_needs_the_monthly_ai_plan_first(self):
+        fake = FakeASC()
+        out, ended = self.run_yearly(fake)
+        self.assertIsNotNone(ended, out)
+        self.assertIn("asc_app.py subscription", str(ended))
+        self.assertEqual(fake.writes(), [])
+
+    def test_yearly_without_pictures_ends_unfinished_naming_each_plan(self):
+        fake = self.with_monthly()
+        out, ended = self.run_yearly(fake, ai=None, pocket=None)
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        self.assertIn("::warning::還沒完成：審查截圖：還沒有會員＋AI（年繳）的截圖", out)
+        self.assertIn("::warning::還沒完成：審查截圖：還沒有口袋會員（年繳）的截圖", out)
+        self.assertIn("review-member-ai-yearly.png", out)
+        self.assertEqual(len(fake.shots), 1, "only the monthly plan's")
+        # Everything else is done.
+        self.assertEqual(set(fake.prices_of(asc_app.POCKET_YEARLY_PRODUCT)), set(fake.territories))
+
+    def test_yearly_where_apple_moves_the_others_it_says_so_and_keeps_ai_above(self):
+        fake = self.with_monthly(shifting=True)
+        out, ended = self.run_yearly(fake)
+        self.assertIsNone(ended, out)
+        self.assertIn("沒有排在同一級", out)
+        ai = [fake.level(p) for p in (asc_app.AI_PRODUCT, asc_app.AI_YEARLY_PRODUCT)]
+        pocket = [fake.level(p) for p in (asc_app.POCKET_PRODUCT, asc_app.POCKET_YEARLY_PRODUCT)]
+        self.assertLess(max(ai), min(pocket))
+        # Only the yearly plans' levels were sent.
+        patched = {r for m, r, _, b in fake.calls if m == "PATCH" and "groupLevel" in (b["data"].get("attributes") or {})
+                   and r != f"v1/subscriptions/{fake.ai()}"}
+        self.assertEqual(patched, {f"v1/subscriptions/{fake.sid(p)}" for p in (asc_app.AI_YEARLY_PRODUCT, asc_app.POCKET_YEARLY_PRODUCT)})
+
+    def test_yearly_without_a_990_point_fails_naming_it(self):
+        fake = self.with_monthly(taiwan_prices=("390.0", "2990.0", "960", "1000"))
+        out, ended = self.run_yearly(fake)
+        self.assertIsNotNone(ended, out)
+        self.assertNotIsInstance(ended, asc_app.Unfinished)
+        self.assertIn("NT$990", str(ended))
+        self.assertIn("口袋會員（年繳）", str(ended))
+        self.assertIn("POCKET_YEARLY.taiwan_price", str(ended))
+        self.assertEqual(fake.prices_of(asc_app.POCKET_YEARLY_PRODUCT), {})
+
+    def test_an_order_with_ai_below_pocket_is_left_for_the_owner(self):
+        products = {asc_app.AI_PRODUCT: "S1", asc_app.POCKET_PRODUCT: "P1", asc_app.AI_YEARLY_PRODUCT: "S2",
+                    asc_app.POCKET_YEARLY_PRODUCT: "S3"}
+        missing = []
+        with mock.patch.object(asc_app, "group_levels", return_value={"S1": 1, "P1": 2, "S2": 2, "S3": 2}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            asc_app.check_order("G1", products, missing)
+        self.assertEqual(len(missing), 1)
+        self.assertIn("會員＋AI（年繳）第 2 級", missing[0])
+        missing = []
+        with mock.patch.object(asc_app, "group_levels", return_value={"S1": 1, "P1": 2, "S2": 1, "S3": 2}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            asc_app.check_order("G1", products, missing)
+        self.assertEqual(missing, [])
+
+    def test_yearly_wordings(self):
+        for plan in asc_app.YEARLY:
+            name, description = plan.texts("zh-Hant", {"name": "口袋會員", "description": "x"})
+            self.assertTrue(name.endswith("（年繳）"), name)
+            asc_app.check_texts("zh-Hant", name, description)
+            self.assertIsNone(plan.texts("ko", {"name": "포켓", "description": "x"}))
+            self.assertEqual(plan.period, "ONE_YEAR")
+            self.assertEqual(plan.partner, asc_app.AI_PRODUCT if plan.ai else asc_app.POCKET_PRODUCT)
+        self.assertEqual(asc_app.AI_YEARLY.texts("zh-Hans", {})[0], "会员＋AI（年缴）")
+        # Without 口袋會員's own wording, Traditional Chinese still has one.
+        self.assertEqual(asc_app.POCKET_YEARLY.texts("zh-Hant", {}), asc_app.POCKET_YEARLY_ZH)
+        asc_app.check_texts("zh-Hant", *asc_app.POCKET_YEARLY_ZH)
+        self.assertIsNone(asc_app.POCKET_YEARLY.texts("en-US", {}))
+        self.assertEqual((asc_app.AI_YEARLY.price_text, asc_app.POCKET_YEARLY.price_text), ("NT$2,990", "NT$990"))
+        for plan in asc_app.YEARLY:
+            self.assertLessEqual(len(plan.review_note), asc_app.REVIEW_NOTE_LENGTH)
+
+    def test_a_yearly_name_too_long_is_left_for_the_owner(self):
+        fake = self.with_monthly(pocket_locales=("zh-Hant", "en-US"))
+        fake.locs[next(l for l, v in fake.locs.items() if v.get("locale") == "en-US" and fake.owner(v) == "P1")]["name"] = "P" * 25
+        out, ended = self.run_yearly(fake)
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        self.assertEqual(set(fake.locales_of(asc_app.POCKET_YEARLY_PRODUCT)), {"zh-Hant"})
+        self.assertIn("口袋會員（年繳）的寫法超出 App Store Connect 的限制", out)
+
     def test_point_ids_carry_their_territory(self):
         self.assertEqual(asc_app.point_territory(point_id("S1", "USA", "10")), "USA")
         self.assertIsNone(asc_app.point_territory("not base64 json"))
@@ -733,6 +910,17 @@ class MainTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             asc_app.main(["asc_app.py", "nonsense"])
         self.assertIn("subscription [review.png]", str(caught.exception))
+        self.assertIn("yearly [ai-yearly.png|-] [pocket-yearly.png|-]", str(caught.exception))
+
+    def test_yearly_pictures_are_optional_and_dash_is_none(self):
+        for argv, expected in ((["asc_app.py", "yearly"], (None, None)),
+                               (["asc_app.py", "yearly", "a.png"], ("a.png", None)),
+                               (["asc_app.py", "yearly", "-", "p.png"], (None, "p.png")),
+                               (["asc_app.py", "yearly", "a.png", "p.png"], ("a.png", "p.png"))):
+            with self.subTest(argv=argv), mock.patch.object(asc_app, "yearly") as run, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(asc_app.main(argv), 0)
+                run.assert_called_once_with(*expected)
 
 
 if __name__ == "__main__":
