@@ -66,6 +66,15 @@ struct DexBar: Identifiable, Equatable {
     let value: String
 }
 
+/// One line of the 「特技」 tab: a fact's name and the fact.
+struct DexFactRow: Identifiable, Equatable {
+    /// "style", "asset", "region", "structure", "fee", "holders", "listed", "issuer", "risk"; the UI identifier is
+    /// "dex-skill-<id>".
+    let id: String
+    let title: String
+    let value: String
+}
+
 /// The card's words. Facts only: no total score, no recommendation (spec G5 and the copy rule).
 enum DexText {
     /// The fee and history bars are named for what more blocks means (lower fee, longer listed), so a long bar reads
@@ -110,6 +119,53 @@ enum DexText {
         if fund.isActive { kind = "由經理人主動挑選持股；" + kind }
         let cost = fee.map { "\(String($0.year)) 年總費用率 \(decimal($0.total))%" } ?? "年度費用尚未公布"
         return "\(kind)；\(cost)。"
+    }
+
+    /// The 「特技」 tab under the card (使用者 2026-12-07: the fund's skill in plain words): what the 特技 line says,
+    /// spelled out as facts. How it is run and what it buys, what and where it holds, leveraged or inverse, the
+    /// published fee in its parts, 受益人數 with the day it was counted (`asOf`, the bundled snapshot's), the listing
+    /// day, the fund house and the rough risk by asset type. A fact this phone does not have is left out, except the
+    /// fee, which says it is not published yet. Never who should buy it.
+    static func skillFacts(_ fund: Fund, fee: AnnualExpense?, holders: Int?, asOf: String?) -> [DexFactRow] {
+        let noun = holdingNoun(fund)
+        var rows = [
+            DexFactRow(id: "style", title: "操作方式", value: fund.isActive ? "主動式：由經理人挑選\(noun)" : "被動式：照指數的規則配置\(noun)"),
+            DexFactRow(id: "asset", title: "投資標的", value: fund.assetClass),
+            DexFactRow(id: "region", title: "投資地區", value: fund.region),
+        ]
+        if fund.structure != "一般型" { rows.append(DexFactRow(id: "structure", title: "結構", value: fund.structure)) }
+        rows.append(DexFactRow(id: "fee", title: "年度費用", value: fee.map(feeParts) ?? "年度費用尚未公布"))
+        if let holders, holders > 0 {
+            let day = asOf.map { "（截至 \($0)）" } ?? ""
+            rows.append(DexFactRow(id: "holders", title: "受益人數", value: "\(holders.formatted(.number.grouping(.automatic))) 人" + day))
+        }
+        if let listed = fund.listingDate, DataChecks.date(listed) != nil {
+            rows.append(DexFactRow(id: "listed", title: "上市日期", value: listed.replacingOccurrences(of: "-", with: "/")))
+        }
+        if let issuer = fund.issuer { rows.append(DexFactRow(id: "issuer", title: "發行投信", value: issuer)) }
+        rows.append(DexFactRow(id: "risk", title: "風險", value: "依資產類型粗估，" + fund.riskSentence))
+        return rows
+    }
+
+    /// What the fund buys, for the 操作方式 row: a bond or futures fund holds no stocks (its 特技 line says so too), and
+    /// a leveraged or inverse one holds futures or swaps beside or instead of them.
+    static func holdingNoun(_ fund: Fund) -> String {
+        if fund.structure != "一般型" { return "投資部位" }
+        switch fund.assetKind {
+        case "債券": return "債券"
+        case "商品": return "期貨部位"
+        default: return "持股"
+        }
+    }
+
+    /// 「2025 年總費用率 0.22%（經理費 0.11%、保管費 0.03%、交易成本與其他 0.08%）」: the published total and its parts,
+    /// the rest (trading commission, tax and other costs) as one part so the brackets add up to the total. The rest is
+    /// left out when it rounds to nothing.
+    static func feeParts(_ fee: AnnualExpense) -> String {
+        var parts = ["經理費 \(decimal(fee.management))%", "保管費 \(decimal(fee.custody))%"]
+        let rest = fee.total - fee.management - fee.custody
+        if rest >= 0.005 { parts.append("交易成本與其他 \(decimal(rest))%") }
+        return "\(String(fee.year)) 年總費用率 \(decimal(fee.total))%（" + parts.joined(separator: "、") + "）"
     }
 
     /// 星等 as a labelled fact: the rough risk level by asset type (`Fund.riskLevel`), out of five.

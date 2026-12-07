@@ -402,6 +402,18 @@ final class ETFToGoUITests: XCTestCase {
         }
         capture(app, "dex-0050")
 
+        // Three tabs under the card, 為什麼長這樣 first, one panel at a time (使用者 2026-12-07).
+        let story = app.descendants(matching: .any)["dex-story"]
+        XCTAssertTrue(story.exists, "為什麼長這樣 is the first tab")
+        app.buttons["dex-tab-skill"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["dex-skill"].waitForExistence(timeout: 5), "特技 shows the fund's skill")
+        XCTAssertTrue(story.waitForNonExistence(timeout: 5), "One panel at a time")
+        app.buttons["dex-tab-battle"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["dex-battle-level"].waitForExistence(timeout: 5), "對戰數值 shows the card's level")
+        capture(app, "dex-0050-battle")
+        app.buttons["dex-tab-story"].tap()
+        XCTAssertTrue(story.waitForExistence(timeout: 5))
+
         // The 收藏冊 from the card: 0050 is collected and opens its card again.
         app.buttons["dex-open-book"].tap()
         let count = app.staticTexts["dex-book-count"]
