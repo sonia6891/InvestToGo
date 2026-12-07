@@ -123,3 +123,55 @@ struct TypeWheelSheet: View {
         .silencesScrollTop()
     }
 }
+
+/// 怎麼玩 (使用者 2026-12-07: 對戰我該怎麼玩？): the whole game on one page, in the order a player meets it, then the
+/// 相剋輪. Opens by itself the first time 對戰 is opened, and from 「怎麼玩」 on 對戰首頁 any time. The numbers are
+/// `Battle`'s own, so the page and the game cannot drift apart.
+struct BattleHowToSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.skin) private var skin
+
+    init() {}
+
+    /// One step a line, each under 30 characters.
+    static let steps: [String] = [
+        "打開任一檔 ETF 的介紹頁，就收集到牠的卡，不用買",
+        "集滿 \(Battle.deckSize) 張卡，就能組牌組、發挑戰碼給朋友",
+        "排好出場順序：第 1 張打第 1 回合，以此類推",
+        "先贏 \(Battle.winsNeeded) 回合的一方獲勝",
+        "速快的先打，雙方輪流攻擊，每張最多打 5 下",
+        "打倒對方，或打完時體力剩得比較多，就贏這回合",
+        "系列會相剋：剋到對方傷害 ×1.5，被剋 ×0.75",
+        "用訓練點幫卡升級，Lv5 招式變強，Lv10 再選一項",
+        "贏一場 +\(Battle.winCoins) 金幣（每天前 \(Battle.paidWinsPerDay) 勝），每天前 \(Battle.trainedBattlesPerDay) 場 +1 訓練點",
+    ]
+
+    var body: some View {
+        NavigationStack {
+            Page {
+                SkinCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(Self.steps.indices, id: \.self) { i in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text("\(i + 1)").skinFont(.mono(13)).foregroundStyle(skin.color(\.accent))
+                                    .frame(minWidth: 18, alignment: .trailing)
+                                Text(Self.steps[i]).skinFont(.body(15)).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("battle-how-to")
+                Text("相剋輪").skinFont(.title(16)).skinForeground(\.ink).accessibilityAddTraits(.isHeader)
+                TypeWheelView()
+                Button { dismiss() } label: { Text("知道了") }
+                    .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("知道了"), stretch: true))
+                    .accessibilityIdentifier("battle-how-to-close")
+            }
+            .navigationTitle("怎麼玩對戰").navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+        }
+        .presentationDetents([.large])
+        .silencesScrollTop()
+    }
+}

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// 對戰首頁 (contract 2026-12-06 §C.5): the nickname and training points, 「發出挑戰」 and a challenge code to accept,
+/// 對戰首頁 (contract 2026-12-06 §C.5): the nickname and training points, 「怎麼玩」 (open by itself the first time) and
+/// 相剋輪, 「發出挑戰」 and a challenge code to accept,
 /// the challenges waiting for a friend, and the battles played. Read from the server each time it appears.
 struct BattleHomeView: View {
     @EnvironmentObject private var store: PortfolioStore
@@ -13,6 +14,9 @@ struct BattleHomeView: View {
     /// 「發出挑戰」 opened the nickname sheet: the deck builder follows once a nickname is saved.
     @State private var issueAfterNaming = false
     @State private var wheel = false
+    @State private var howTo = false
+    /// 「怎麼玩」 opens by itself only the first time 對戰 is opened.
+    @AppStorage("battle.howToSeen") private var howToSeen = false
     /// Why the last refresh failed, said quietly above the waiting challenges.
     @State private var note: String?
     @FocusState private var codeFocused: Bool
@@ -38,6 +42,10 @@ struct BattleHomeView: View {
         .navigationTitle("對戰").navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .task { await load() }
+        .onAppear {
+            // Not under UI tests: their flows start on this page and expect it bare.
+            if !howToSeen && !AmbientMotion.uiTesting { howToSeen = true; howTo = true }
+        }
         .onChange(of: code) { _, value in
             let digits = BattleDeck.codeDigits(value)
             if digits != value { code = digits }
@@ -46,6 +54,7 @@ struct BattleHomeView: View {
             NicknameSheet(initial: service.nickname ?? "")
         }
         .sheet(isPresented: $wheel) { TypeWheelSheet() }
+        .sheet(isPresented: $howTo) { BattleHowToSheet() }
     }
 
     // MARK: Cards
@@ -71,6 +80,9 @@ struct BattleHomeView: View {
                         .skinFont(.title(15))
                         .accessibilityIdentifier("battle-training")
                     Spacer(minLength: 8)
+                    Button { howTo = true } label: { Text("怎麼玩") }
+                        .buttonStyle(SkinButtonStyle(primary: false, horizontal: 14, seed: SkinSeed.of("怎麼玩")))
+                        .accessibilityIdentifier("battle-how-to-open")
                     Button { wheel = true } label: { Text("相剋輪") }
                         .buttonStyle(SkinButtonStyle(primary: false, horizontal: 14, seed: SkinSeed.of("相剋輪")))
                         .accessibilityIdentifier("battle-wheel")
