@@ -152,8 +152,9 @@ jobs:
     runs-on: macos-26
     # The UI tests and the per-skin launches (five skins, 收成 included; 100 is the old 90 plus its launches), then
     # the Release compile and the App Store screens below (up to about 15 more: two of them wait for real data, a
-    # first 回測 download alone takes about four minutes).
-    timeout-minutes: 100
+    # first 回測 download alone takes about four minutes). 130 since 2026-12-08: run 47929339067 passed every UI test
+    # (68 minutes, after a 7.5 minute simulator boot) and was then stopped at 100 during the Release compile.
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
       - name: Generate complete Xcode project
