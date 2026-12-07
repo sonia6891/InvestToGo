@@ -88,7 +88,7 @@ class FakeASC:
             else:
                 self.old["OA1"] = {"sub": "P1", "new": pocket_new, "territories": list(territories)}
             self.versions["PV1"] = {"sub": "P1", "state": "APPROVED"}
-            names = {"zh-Hant": "怪獸會員", "zh-Hans": "怪兽会员"}
+            names = {"zh-Hant": "怪獸會員", "zh-Hans": "怪兽会员", "en-US": "Monster Member"}
             for locale in pocket_locales:
                 self.locs[self.new("PL")] = {"version": "PV1", "locale": locale, "name": names.get(locale, "Pocket"), "description": "x"}
 
@@ -404,10 +404,11 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(prices["USA"], point_id(ai, "USA", "eq"))
         locs = fake.ai_locales()
         self.assertEqual(locs["zh-Hant"], asc_app.AI_TEXTS["zh-Hant"])
-        self.assertEqual(locs["zh-Hans"], asc_app.AI_TEXTS["zh-Hans"])
-        # The app is in Chinese only: a language 怪獸會員 has beside it is left alone, and the run still finishes.
-        self.assertNotIn("en-US", locs)
-        self.assertIn("本地化 en-US：App 只有中文，這個語言不加。", out)
+        # The app is in Traditional Chinese only: a language 怪獸會員 has beside it is left alone, and the run still
+        # finishes.
+        self.assertEqual(set(locs), {"zh-Hant"})
+        for other in ("zh-Hans", "en-US"):
+            self.assertIn(f"本地化 {other}：App 只有繁體中文，這個語言不加。", out)
         self.assertIn("（v2，加在版本裡）", out)
         shot = next(s for s in fake.shots.values() if s["sub"] == ai)
         self.assertEqual((shot["fileName"], shot["state"]), ("store-member-ai.png", "COMPLETE"))
@@ -580,14 +581,15 @@ class SubscriptionTests(unittest.TestCase):
                                                           "state": "MISSING_METADATA", "subscriptionPeriod": "ONE_MONTH",
                                                           "familySharable": False, "reviewNote": ""}}
         fake.versions["V51"] = {"sub": "S50", "state": "PREPARE_FOR_SUBMISSION"}
-        fake.locs["L52"] = {"version": "V51", "locale": "zh-Hant", "name": "我自己的名字", "description": "我自己寫的描述"}
-        fake.locs["L53"] = {"version": "V51", "locale": "zh-Hans", "name": "我的", "description": ""}
+        fake.locs["L52"] = {"version": "V51", "locale": "zh-Hant", "name": "我自己的名字", "description": ""}
+        fake.locs["L53"] = {"version": "V51", "locale": "zh-Hans", "name": "简体", "description": ""}
         self.run_with(fake)
-        self.assertEqual((fake.locs["L52"]["name"], fake.locs["L52"]["description"]), ("我自己的名字", "我自己寫的描述"))
-        self.assertEqual((fake.locs["L53"]["name"], fake.locs["L53"]["description"]),
-                         ("我的", asc_app.AI_TEXTS["zh-Hans"][1]))
+        self.assertEqual((fake.locs["L52"]["name"], fake.locs["L52"]["description"]),
+                         ("我自己的名字", asc_app.AI_TEXTS["zh-Hant"][1]))
+        # Simplified Chinese is not the app's: left as it is, its empty description too.
+        self.assertEqual((fake.locs["L53"]["name"], fake.locs["L53"]["description"]), ("简体", ""))
         patches = [(r, b["data"]["attributes"]) for m, r, _, b in fake.calls if m == "PATCH" and "Localizations" in r]
-        self.assertEqual(patches, [("v2/subscriptionLocalizations/L53", {"description": asc_app.AI_TEXTS["zh-Hans"][1]})])
+        self.assertEqual(patches, [("v2/subscriptionLocalizations/L52", {"description": asc_app.AI_TEXTS["zh-Hant"][1]})])
         # The existing subscription is reused (not created again), and only its empty review note is filled in.
         self.assertNotIn(("POST", "v1/subscriptions"), fake.writes())
         self.assertNotIn(("POST", "v1/subscriptionVersions"), fake.writes())
@@ -704,19 +706,20 @@ class SubscriptionTests(unittest.TestCase):
         for tool in ("問怪獸", "組合體檢", "配息", "怪獸戰報", "說明書重點", "集保", "語音記帳"):
             self.assertIn(tool, asc_app.AI_TEXTS["zh-Hant"][1])
         self.assertLessEqual(len(asc_app.AI_REVIEW_NOTE), 4000)
-        for other in ("ko", "en-US", "ja", "zh"):
+        for other in ("ko", "en-US", "ja", "zh", "zh-Hans", "zh-Hans-CN"):
             self.assertIsNone(asc_app.texts_for(other), other)
         with self.assertRaises(asc_app.ApiError):
             asc_app.check_texts("zh-Hant", "會員＋AI", "字" * 46)
 
-    def test_a_language_other_than_chinese_is_left_alone(self):
-        # 使用者 2026-12-08: the app is in Chinese only, so English, Japanese or Korean is neither written nor unfinished.
-        fake = FakeASC(pocket_locales=("zh-Hant", "en-US", "ja", "ko"))
+    def test_a_language_other_than_traditional_chinese_is_left_alone(self):
+        # 使用者 2026-12-08: the app is in Traditional Chinese only, for Taiwan's ETFs, so Simplified Chinese, English,
+        # Japanese or Korean is neither written nor unfinished.
+        fake = FakeASC(pocket_locales=("zh-Hant", "zh-Hans", "en-US", "ja", "ko"))
         out = self.run_with(fake)
         self.assertEqual(set(fake.ai_locales()), {"zh-Hant"})
         self.assertNotIn("::warning::", out)
-        for other in ("en-US", "ja", "ko"):
-            self.assertIn(f"本地化 {other}：App 只有中文，這個語言不加。", out)
+        for other in ("zh-Hans", "en-US", "ja", "ko"):
+            self.assertIn(f"本地化 {other}：App 只有繁體中文，這個語言不加。", out)
 
     # yearly: 會員＋AI（年繳） and 怪獸會員（年繳） (使用者 2026-12-07).
 
@@ -772,11 +775,10 @@ class SubscriptionTests(unittest.TestCase):
             plan = next(v for v in fake.plans.values() if v["sub"] == fake.sid(product))
             self.assertEqual((plan["planType"], plan["new"], plan["territories"]), ("UPFRONT", True, fake.territories))
         self.assertEqual(fake.locales_of(asc_app.AI_YEARLY_PRODUCT), {
-            "zh-Hant": ("會員＋AI（年繳）", asc_app.AI_TEXTS["zh-Hant"][1]),
-            "zh-Hans": ("会员＋AI（年缴）", asc_app.AI_TEXTS["zh-Hans"][1])})
+            "zh-Hant": ("會員＋AI（年繳）", asc_app.AI_TEXTS["zh-Hant"][1])})
         # 怪獸會員 by the year: 怪獸會員's own name with the period, and its own description.
         self.assertEqual(fake.locales_of(asc_app.POCKET_YEARLY_PRODUCT), {
-            "zh-Hant": ("怪獸會員（年繳）", "x"), "zh-Hans": ("怪兽会员（年缴）", "x")})
+            "zh-Hant": ("怪獸會員（年繳）", "x")})
         shots = {fake.shots[s]["sub"]: (fake.shots[s]["fileName"], fake.shots[s]["state"]) for s in fake.shots}
         self.assertEqual(shots[ai], ("review-member-ai-yearly.png", "COMPLETE"))
         self.assertEqual(shots[pocket], ("store-member.png", "COMPLETE"))
@@ -877,7 +879,9 @@ class SubscriptionTests(unittest.TestCase):
             self.assertIsNone(plan.texts("ko", {"name": "포켓", "description": "x"}))
             self.assertEqual(plan.period, "ONE_YEAR")
             self.assertEqual(plan.partner, asc_app.AI_PRODUCT if plan.ai else asc_app.POCKET_PRODUCT)
-        self.assertEqual(asc_app.AI_YEARLY.texts("zh-Hans", {})[0], "会员＋AI（年缴）")
+        for plan in asc_app.YEARLY:
+            self.assertIsNone(plan.texts("zh-Hans", {"name": "怪兽会员", "description": "x"}))
+        self.assertEqual(asc_app.AI_YEARLY.texts("zh-Hant-TW", {})[0], "會員＋AI（年繳）")
         # Without 怪獸會員's own wording, Traditional Chinese still has one.
         self.assertEqual(asc_app.POCKET_YEARLY.texts("zh-Hant", {}), asc_app.POCKET_YEARLY_ZH)
         asc_app.check_texts("zh-Hant", *asc_app.POCKET_YEARLY_ZH)
@@ -887,11 +891,12 @@ class SubscriptionTests(unittest.TestCase):
             self.assertLessEqual(len(plan.review_note), asc_app.REVIEW_NOTE_LENGTH)
 
     def test_a_yearly_name_too_long_is_left_for_the_owner(self):
-        fake = self.with_monthly(pocket_locales=("zh-Hant", "zh-Hans"))
-        fake.locs[next(l for l, v in fake.locs.items() if v.get("locale") == "zh-Hans" and fake.owner(v) == "P1")]["name"] = "怪" * 27
+        fake = self.with_monthly(pocket_locales=("zh-Hant",))
+        fake.locs[next(l for l, v in fake.locs.items() if v.get("locale") == "zh-Hant" and fake.owner(v) == "P1")]["name"] = "怪" * 27
         out, ended = self.run_yearly(fake)
         self.assertIsInstance(ended, asc_app.Unfinished, out)
-        self.assertEqual(set(fake.locales_of(asc_app.POCKET_YEARLY_PRODUCT)), {"zh-Hant"})
+        self.assertEqual(fake.locales_of(asc_app.POCKET_YEARLY_PRODUCT), {})
+        self.assertIn("zh-Hant", fake.locales_of(asc_app.AI_YEARLY_PRODUCT), "會員＋AI's own wording is short enough")
         self.assertIn("怪獸會員（年繳）的寫法超出 App Store Connect 的限制", out)
 
     def test_point_ids_carry_their_territory(self):

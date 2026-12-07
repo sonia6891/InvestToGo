@@ -160,11 +160,11 @@ NAME_LENGTH, DESCRIPTION_LENGTH, REVIEW_NOTE_LENGTH = (2, 30), 45, 4000
 # 怪獸戰報、說明書重點、集保 PDF 匯入、語音記帳), two of them shortened: all seven in full do not fit in 45.
 AI_TEXTS = {
     "zh-Hant": ("會員＋AI", "怪獸會員全部＋AI：問怪獸、組合體檢、配息解讀、怪獸戰報、說明書重點、集保匯入、語音記帳"),
-    "zh-Hans": ("会员＋AI", "怪兽会员全部＋AI：问怪兽、组合体检、配息解读、怪兽战报、说明书重点、集保导入、语音记账"),
 }
-# The app is in Chinese only (使用者 2026-12-08: no English or Japanese): a language of 怪獸會員's in App Store Connect
-# other than these two is left alone, neither written nor counted as unfinished.
-CHINESE = tuple(AI_TEXTS)
+# The app is in Traditional Chinese only, for Taiwan's ETFs (使用者 2026-12-08: no English, Japanese or Simplified
+# Chinese): a language of 怪獸會員's in App Store Connect other than this one is left alone, neither written, changed,
+# deleted nor counted as unfinished.
+LANGUAGE = "zh-Hant"
 # A review screenshot may be any iPhone screenshot size the App Store takes (portrait; landscape is the pair swapped).
 REVIEW_SIZES = {(1320, 2868), (1290, 2796), (1260, 2736), (1284, 2778), (1242, 2688), (1206, 2622), (1179, 2556),
                 (1170, 2532), (1125, 2436), (1080, 2340), (1242, 2208), (750, 1334), (640, 1136), (640, 1096),
@@ -193,9 +193,9 @@ NO_PICTURE = ("審查截圖：還沒有會員＋AI 月繳的截圖，請在 App 
 AI_YEARLY_PRODUCT = "tw.sonia.etftogo.member.ai.yearly"
 POCKET_YEARLY_PRODUCT = "tw.sonia.etftogo.member.pocket.yearly"
 # What each language adds to a monthly plan's display name for its yearly one.
-YEARLY_SUFFIX = {"zh-Hant": "（年繳）", "zh-Hans": "（年缴）"}
+YEARLY_SUFFIX = "（年繳）"
 # 怪獸會員（年繳） in Traditional Chinese when 怪獸會員's own localization cannot be read.
-# 怪獸會員's name before 2026-12-07 (口袋會員, 口袋会员): a display name with it was never renamed in App Store Connect.
+# 怪獸會員's name before 2026-12-07 (口袋會員): a display name with it was never renamed in App Store Connect.
 OLD_POCKET_NAME = "口袋"
 POCKET_YEARLY_ZH = ("怪獸會員（年繳）", "回測、目標反推、月報年報、到價提醒、成分重疊、產業分布、全部外觀主題")
 
@@ -241,14 +241,13 @@ class Plan:
         return name + suffix, description
 
 
-def chinese(locale: str) -> str | None:
-    """zh-Hant or zh-Hans for a Chinese locale (zh-Hant-TW included); None for any other language."""
-    return next((p for p in CHINESE if locale == p or locale.startswith(p + "-")), None)
+def traditional(locale: str) -> bool:
+    """Traditional Chinese (zh-Hant, zh-Hant-TW...), the app's one language."""
+    return locale == LANGUAGE or locale.startswith(LANGUAGE + "-")
 
 
 def yearly_suffix(locale: str) -> str | None:
-    prefix = chinese(locale)
-    return None if prefix is None else YEARLY_SUFFIX[prefix]
+    return YEARLY_SUFFIX if traditional(locale) else None
 
 
 def yearly_picture(label: str, picture: str) -> str:
@@ -330,9 +329,8 @@ def check_texts(locale: str, name: str, description: str) -> None:
 
 
 def texts_for(locale: str) -> tuple[str, str] | None:
-    """(display name, description) of 會員＋AI in Traditional or Simplified Chinese; None for any other language."""
-    prefix = chinese(locale)
-    return None if prefix is None else AI_TEXTS[prefix]
+    """(display name, description) of 會員＋AI in Traditional Chinese; None for any other language."""
+    return AI_TEXTS[LANGUAGE] if traditional(locale) else None
 
 
 def png_has_alpha(data: bytes) -> bool:
@@ -748,8 +746,8 @@ def ensure_localizations(ai_id: str, pocket_id: str, missing: list, plan: Plan =
         pocket = {"zh-Hant": ({"attributes": {}}, "")}
     wanted = []
     for locale in sorted(pocket):
-        if chinese(locale) is None:
-            print(f"本地化 {locale}：App 只有中文，這個語言不加。")
+        if not traditional(locale):
+            print(f"本地化 {locale}：App 只有繁體中文，這個語言不加。")
             continue
         # 怪獸會員 was 口袋會員 until 2026-12-07, and nothing here renames it: a plan that copies its name waits for
         # the owner to rename it (PRODUCTION_CHECKLIST.md §I step 5a) rather than creating 「口袋會員（年繳）」.
