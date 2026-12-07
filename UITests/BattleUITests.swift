@@ -15,7 +15,7 @@ final class BattleUITests: XCTestCase {
     /// 發出挑戰: no nickname yet, so the nickname sheet comes first; then five cards and the code to send.
     func testIssueAChallenge() {
         let app = launch(["--demo-cards", "--demo-training", "50"])
-        tap(app, "lobby-side-battle")
+        tap(app, "lobby-battle")
         tap(app, "battle-issue")
         let field = reveal(app, "nickname-field")
         field.tap()
@@ -33,7 +33,7 @@ final class BattleUITests: XCTestCase {
     /// 應戰: the demo challenge's code, its five cards, a deck, then the replay to its end.
     func testAcceptTheDemoChallenge() {
         let app = launch(["--demo-cards", "--demo-nickname"])
-        tap(app, "lobby-side-battle")
+        tap(app, "lobby-battle")
         let field = reveal(app, "battle-code-field")
         field.tap()
         field.typeText("123456")
@@ -76,7 +76,7 @@ final class BattleUITests: XCTestCase {
     /// A challenge link opens the challenge.
     func testChallengeLinkOpensTheChallenge() {
         let app = launch(["--demo-cards", "--demo-nickname"])
-        XCTAssertTrue(element(app, "lobby-side-battle").waitForExistence(timeout: 20), "The lobby is up")
+        XCTAssertTrue(element(app, "lobby-battle").waitForExistence(timeout: 20), "The lobby is up")
         app.open(URL(string: "etftogo://battle?code=123456")!)
         XCTAssertTrue(element(app, "challenge-pick").waitForExistence(timeout: 20), "The challenge opens from its link")
     }
@@ -91,7 +91,7 @@ final class BattleUITests: XCTestCase {
                 sleep(1)
                 capture(app, "daily-\(id)")
             }
-            tap(app, "lobby-side-battle")
+            tap(app, "lobby-battle")
             if element(app, "battle-training").waitForExistence(timeout: 10) {
                 sleep(1)
                 capture(app, "battle-home-\(id)")

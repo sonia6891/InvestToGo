@@ -2,20 +2,27 @@ import SwiftUI
 import XCTest
 @testable import ETFToGo
 
-/// The lobby's small objects beside the numeral (`LobbyShortcut`) and the mascot's line (`LobbyGreeting`).
+/// The lobby's small objects beside the mascot (`LobbyShortcut`) and its stage.
 final class LobbyShortcutTests: XCTestCase {
-    func testEveryShortcutStandsInExactlyOneColumn() {
-        let placed = LobbyShortcut.left + LobbyShortcut.right
+    /// 使用者 2026-12-07 (the lobby redesign): two a side, and 對戰 on the 每日 card.
+    func testEveryShortcutStandsInExactlyOnePlace() {
+        let placed = LobbyShortcut.left + LobbyShortcut.right + LobbyShortcut.onDailyCard
         XCTAssertEqual(placed.count, LobbyShortcut.allCases.count)
         XCTAssertEqual(Set(placed), Set(LobbyShortcut.allCases))
-        XCTAssertEqual(LobbyShortcut.left.count, LobbyShortcut.right.count, "成就 stands above the left column: four objects there, three on the right")
-        XCTAssertEqual(LobbyShortcut.left, [.dex, .battle, .reminders], "對戰 sits beside 圖鑑, where its cards come from")
+        XCTAssertEqual(LobbyShortcut.left.count + 1, LobbyShortcut.right.count, "成就 stands under 圖鑑: two objects on each side")
+        XCTAssertEqual(LobbyShortcut.left, [.dex])
+        XCTAssertEqual(LobbyShortcut.right, [.notices, .member])
+        XCTAssertEqual(LobbyShortcut.onDailyCard, [.battle], "對戰 sits beside the training points it spends")
     }
 
-    func testColumnsFitInsideTheNumeralZone() {
-        // The left column is the tallest: 成就 and three objects.
-        let column = 4 * LobbyShortcut.objectHeight + 3 * LobbyShortcut.spacing + 8
-        XCTAssertLessThanOrEqual(column, LobbyStage.height)
+    func testColumnsStandBesideTheMascotAboveThePedestal() {
+        // Each side holds two objects; they end above the pedestal's top face and start below the mascot's line.
+        XCTAssertEqual(LobbyShortcut.columnBottom, LobbyShortcut.top + 2 * LobbyShortcut.objectHeight + LobbyShortcut.spacing)
+        let pedestalTop = LobbyStage.height - (LobbyStage.pedestalLift + LobbyStage.pedestalDepth + LobbyStage.pedestalTop)
+        XCTAssertLessThanOrEqual(LobbyShortcut.columnBottom, pedestalTop, "the columns end above the pedestal")
+        XCTAssertGreaterThanOrEqual(LobbyShortcut.top, LobbyBubble.top + LobbyBubble.height, "the line over the head ends above the columns")
+        XCTAssertLessThanOrEqual(LobbyShortcut.ring, LobbyShortcut.column, "the ring fits its column")
+        XCTAssertLessThanOrEqual(LobbyShortcut.ring + 4 + 16, LobbyShortcut.objectHeight, "the ring and its name fit one object's height")
         XCTAssertLessThan(LobbyStage.mascot + LobbyStage.footing, LobbyStage.height, "the mascot stands inside its zone")
     }
 
@@ -49,11 +56,13 @@ final class LobbyShortcutTests: XCTestCase {
 
     /// LOBBY-BAR-TITLE: each object's screen opens on its own, and the bar names that screen, never 「找 ETF」 or 「工具」.
     func testEachObjectsScreenNamesItselfOnTheBar() {
-        let expected: [LobbyShortcut: String] = [.dex: "圖鑑", .battle: "對戰", .reminders: "提醒中心", .notices: "通知中心",
-                                                 .report: "口袋月報", .member: "會員"]
+        let expected: [LobbyShortcut: String] = [.dex: "圖鑑", .battle: "對戰", .notices: "通知中心", .member: "會員"]
         for item in LobbyShortcut.allCases { XCTAssertEqual(item.route.barTitle, expected[item], "\(item)") }
         XCTAssertEqual(AppRoute.settings.barTitle, "設定")
         XCTAssertEqual(AppRoute.skins.barTitle, "外觀主題")
+        // 提醒 and 月報 left the lobby (使用者 2026-12-07); their screens still name themselves from 口袋 and 工具.
+        XCTAssertEqual(AppRoute.reminders.barTitle, "提醒中心")
+        XCTAssertEqual(AppRoute.report.barTitle, "口袋月報")
     }
 
     func testSpokenNamesSayWhatIsNew() {
@@ -61,7 +70,7 @@ final class LobbyShortcutTests: XCTestCase {
         XCTAssertEqual(LobbyShortcut.spoken(.notices, count: 3), "通知中心，3 則未讀")
         XCTAssertEqual(LobbyShortcut.spoken(.battle, count: 1), "卡牌對戰，1 場新對戰")
         XCTAssertEqual(LobbyShortcut.spoken(.dex, count: 2), "我的圖鑑，2 個新項目")
-        XCTAssertEqual(LobbyShortcut.spoken(.reminders, count: -1), "提醒中心")
+        XCTAssertEqual(LobbyShortcut.spoken(.member, count: -1), "會員・外觀主題")
     }
 
     func testTitlesAreShortAndDistinct() {
@@ -148,13 +157,5 @@ final class LobbyShortcutTests: XCTestCase {
         XCTAssertEqual(LevelTitle.of(20), "存股達人")
         XCTAssertEqual(LevelTitle.of(99), "存股大師")
         XCTAssertEqual(LevelTitle.steps.map(\.from), LevelTitle.steps.map(\.from).sorted())
-    }
-
-    func testGreetingFollowsTheQuests() {
-        XCTAssertEqual(LobbyGreeting.line(done: 3, total: 3, newbie: false), "本月任務都完成了，真棒！")
-        XCTAssertEqual(LobbyGreeting.line(done: 0, total: 3, newbie: true), "今天開始，一起存股吧！")
-        XCTAssertEqual(LobbyGreeting.line(done: 1, total: 3, newbie: true), "本月還有 2 個任務，一起完成吧！")
-        XCTAssertEqual(LobbyGreeting.line(done: 0, total: 3, newbie: false), "本月還有 3 個任務，一起完成吧！")
-        XCTAssertEqual(LobbyGreeting.line(done: 0, total: 0, newbie: false), "今天也來看看口袋吧！")
     }
 }

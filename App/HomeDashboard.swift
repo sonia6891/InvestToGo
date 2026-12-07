@@ -198,6 +198,11 @@ struct HomeView: View {
                     divider
                     NavigationLink(value: AppRoute.combo) { SkinLinkRow(title: "ETF 組合試算", subtitle: "3、5、10 年資產預估") }
                         .buttonStyle(.plain).accessibilityIdentifier("home-combo")
+                    divider
+                    // 使用者 2026-12-07 (the lobby redesign): 提醒 left the lobby's side objects; the reminders that follow
+                    // these holdings are one tap from 口袋 (an empty pocket reaches them through the bell's 通知中心).
+                    NavigationLink(value: AppRoute.reminders) { SkinLinkRow(title: "提醒中心", subtitle: "除息、入帳、扣款日通知你") }
+                        .buttonStyle(.plain).accessibilityIdentifier("home-reminders")
                 }
             }
             Text("報價日期 \(dates.last?.replacingOccurrences(of: "-", with: "/") ?? "—") · 下拉更新 · 行情更新不等於券商持股同步")

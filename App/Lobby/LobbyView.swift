@@ -12,10 +12,17 @@ struct LobbyHero: Equatable {
 
     /// With `records`, the streak also counts a month whose DCA is on record but was never ticked in the game
     /// (`GameState.streak(now:records:)`), as the 連續定投 widget does.
+    /// The tag of a running streak.
+    static let runningTag = "連續定期定額"
+
+    /// The words on the lobby's streak plate, beside its flame (使用者 2026-12-07, the lobby redesign): 「連續 N 個月」 on
+    /// a running streak, else 「今天開始」 — never a bare 0.
+    var plate: String { tag == Self.runningTag ? "連續 \(value) 個月" : tag }
+
     static func of(_ game: GameState, now: Date, records: Portfolio? = nil) -> LobbyHero {
         let streak = records.map { game.streak(now: now, records: $0) } ?? game.streak(now: now)
         if streak > 0 {
-            return LobbyHero(value: streak, caption: "\(streak) 個月", tag: "連續定期定額", record: nil, label: "連續定投 \(streak) 個月")
+            return LobbyHero(value: streak, caption: "\(streak) 個月", tag: runningTag, record: nil, label: "連續定投 \(streak) 個月")
         }
         let record = game.isNewbie ? nil : "最長紀錄 \(max(game.longestStreak, 1)) 個月"
         return LobbyHero(value: 1, caption: "第 1 個月", tag: "今天開始", record: record,
@@ -23,11 +30,13 @@ struct LobbyHero: Equatable {
     }
 }
 
-/// The navigation root (spec 4.2; laid out anew 2026-12-05): level, experience, coins and the streak on plates along
-/// the top; the mascot on its pedestal (`LobbyStage`) with a column of small objects on each side (`LobbyShortcut`); the
-/// streak and the mascot's line under it; this
-/// month's quests; and the four feature objects in a row pinned to the bottom. The skin's decoration lives only in
-/// the stage's zone.
+/// The navigation root (spec 4.2; laid out anew 2026-12-05, and again 2026-12-07 from the approved redesign mock,
+/// 「基本上都可以」): level, experience, coins and the streak on plates along the top; the mascot on its pedestal
+/// (`LobbyStage`), with a bubble over its head while this month's DCA is not on record and two small objects on each
+/// side (`LobbyShortcut`); one big 「記一筆本月定投」 under the stage, with what it earns; this month's quests as a compact
+/// card of chips; the 每日 card (with 對戰); 外觀主題 and 設定 at the foot; and the four feature objects in a row pinned to
+/// the bottom. The skin's decoration lives only in the stage's zone. On a short screen (iPhone SE) the page scrolls
+/// under the pinned row, as before.
 struct LobbyView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin
@@ -102,6 +111,7 @@ struct LobbyView: View {
     var body: some View {
         let game = store.data.game ?? GameState(), now = Date()
         let hero = LobbyHero.of(game, now: now, records: store.data)
+        let call = LobbyDCACall.of(game, records: store.data, now: now)
         let ambient = self.ambient
         // Notices not opened yet, as 口袋's bell counts them.
         let unreadNotices = AppNotice.unreadCount(store, readNotices: readNotices)
@@ -110,8 +120,7 @@ struct LobbyView: View {
                 topBar(game, hero: hero, ambient: ambient)
                 // 口袋會員前 7 天全開: on every day of the 7, at the top, so everyone knows (nothing outside them).
                 MemberOpenBanner()
-                skinRow
-                LobbyStage(ambient: ambient, decoration: LobbyDecorLook(game))
+                LobbyStage(ambient: ambient, decoration: LobbyDecorLook(game), line: call.bubble(locked: store.recordsLocked))
                     .marksSpot(in: Self.space) { spots[.numeral] = $0 }
                     // The opening: the mascot drops onto its pedestal.
                     .offset(y: opened ? 0 : -36)
@@ -126,33 +135,25 @@ struct LobbyView: View {
                         .frame(height: LobbyStage.height)
                     }
                     .overlay(alignment: .top) {
+                        // Two a side (使用者 2026-12-07): 圖鑑 over 成就 on the left, 通知 over 會員 on the right.
                         HStack(alignment: .top, spacing: 0) {
                             VStack(spacing: LobbyShortcut.spacing) {
+                                ForEach(LobbyShortcut.left, id: \.self) { shortcut($0, badge: badge($0, unreadNotices: unreadNotices)) }
                                 achievementsObject(game)
-                                ForEach(LobbyShortcut.left, id: \.self) { shortcut($0, badge: badge($0, game: game, unreadNotices: unreadNotices)) }
                             }
                             Spacer(minLength: 0)
                             VStack(spacing: LobbyShortcut.spacing) {
-                                ForEach(LobbyShortcut.right, id: \.self) { shortcut($0, badge: badge($0, game: game, unreadNotices: unreadNotices)) }
+                                ForEach(LobbyShortcut.right, id: \.self) { shortcut($0, badge: badge($0, unreadNotices: unreadNotices)) }
                             }
                         }
-                        .padding(.top, 8)
+                        .padding(.top, LobbyShortcut.top)
                     }
-                // What the mascot says, on a plate under the pedestal.
-                LobbyPlate(strong: true, seed: 23) {
-                    Text(greeting(game, month: YearMonth(now))).skinFont(.title(13))
-                        .foregroundStyle(skin.lightText ? skin.color(\.accent) : skin.color(\.ink))
-                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                }
-                HStack(spacing: 8) {
-                    SkinTag(hero.tag)
-                    if let record = hero.record { Text(record).skinFont(.mono(12)).skinForeground(\.sub) }
-                }
+                dcaCall(call)
                 if reportNotice, membership.has(.report) { reportNoticeCard }
                 questCard(game, month: YearMonth(now), ambient: ambient)
-                // 每日簽到 and 每日一題 (contract §D.3), under the month's quests.
-                DailyCard()
+                // 每日簽到 and 每日一題 (contract §D.3), under the month's quests; 對戰 in its header.
+                DailyCard(onBattle: { openBattle() })
+                footer
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 16)
         }
@@ -450,8 +451,8 @@ struct LobbyView: View {
             Spacer(minLength: 2)
             Button { info = .coins } label: {
                 plate {
-                    // The skin's own coin art, not the one picture every skin shared.
-                    SkinImage(.dividends).frame(width: 20, height: 20)
+                    // A coin of its own (使用者 2026-12-07), no longer 配息's picture.
+                    LobbyCoin().frame(width: 18, height: 18).padding(1)
                     Text(coins.formatted()).skinFont(.mono(12)).skinForeground(\.ink)
                         .contentTransition(.numericText(value: Double(coins)))
                         .lineLimit(1).minimumScaleFactor(0.7)
@@ -467,9 +468,12 @@ struct LobbyView: View {
             .accessibilityIdentifier("lobby-coins")
             Button { navigation.openFromLobby(.dcaHistory) } label: {
                 plate {
-                    // The skin's own object for 定期定額 (the bulb is 通知's).
-                    SkinImage(.heroDollar).frame(width: 20, height: 20)
-                    Text(hero.caption).skinFont(.mono(12)).skinForeground(\.ink)
+                    // 「連續 N 個月」 by a small flame (使用者 2026-12-07); 「今天開始」 before a streak runs.
+                    Image(systemName: "flame.fill").font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(skin.color(\.up))
+                        .frame(width: 16, height: 20)
+                        .accessibilityHidden(true)
+                    Text(hero.plate).skinFont(.mono(12)).skinForeground(\.ink)
                         .contentTransition(.numericText(value: Double(hero.value)))
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
@@ -507,7 +511,8 @@ struct LobbyView: View {
                     .signatureMove(feature, enabled: ambient)
                     .ambientBob(phase: LobbySignature.phase(feature), enabled: ambient)
                     .overlay { RingBurst(trigger: taps[feature] ?? 0, color: skin.color(\.accent)).frame(width: 130, height: 130) }
-                SkinTag(feature.title)
+                // Plain bold names, no tags (使用者 2026-12-07).
+                Text(feature.title).skinFont(.title(14)).skinForeground(\.ink).lineLimit(1)
             }
             .frame(minWidth: 80)
             .contentShape(Rectangle())
@@ -527,11 +532,15 @@ struct LobbyView: View {
 
     // MARK: Dock and side objects
 
-    /// 找 ETF, 配息, 口袋 and 工具 in a row along the bottom, on the same page-coloured backing as `GameBottomBar`.
+    /// 找 ETF, 配息, 口袋 and 工具 in a row along the bottom, under a thin line in the skin's own divider (使用者
+    /// 2026-12-07), on the same page-coloured backing as `GameBottomBar`.
     private func dock(ambient: Bool) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach([Feature.find, .dividends, .pocket, .tools], id: \.self) { feature in
-                entry(feature, ambient: ambient).frame(maxWidth: .infinity)
+        VStack(spacing: 8) {
+            SkinDivider(seed: 83).padding(.horizontal, 12)
+            HStack(alignment: .top, spacing: 0) {
+                ForEach([Feature.find, .dividends, .pocket, .tools], id: \.self) { feature in
+                    entry(feature, ambient: ambient).frame(maxWidth: .infinity)
+                }
             }
         }
         .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 6)
@@ -548,24 +557,23 @@ struct LobbyView: View {
         }
     }
 
-    /// A round object beside the stage: its picture in a ring of the main colour, its name on a plate over the ring's
-    /// foot, and a red dot with a number when there is something new.
+    /// A round object beside the stage: its picture in a ring of the main colour, its name as plain text under the ring
+    /// (使用者 2026-12-07: no ribbon tags), and a red dot with a number when there is something new.
     private func roundObject(_ icon: LobbyShortcut.Icon, title: String, badge: String?, delay: Double) -> some View {
-        // A highlighter name has no plate behind it, so over the ring's foot the ink lines would cross the text.
-        VStack(spacing: skin.style.tag == .highlighter ? -1 : -7) {
-            // The skin's own stage backdrop, small, and the skin's own tag for the name.
-            LobbyFrame(size: 52, seed: SkinSeed.of(title)) {
+        VStack(spacing: 4) {
+            // The skin's own stage backdrop, small.
+            LobbyFrame(size: LobbyShortcut.ring, seed: SkinSeed.of(title)) {
                 switch icon {
-                case .skin(let art): SkinImage(art).frame(width: 34, height: 34)
-                case .art(let name): Artwork(name: name, size: 28)
+                case .skin(let art): SkinImage(art).frame(width: 36, height: 36)
+                case .art(let name): Artwork(name: name, size: 30)
                 }
             }
             .overlay(alignment: .topTrailing) {
                 if let badge { LobbyBadge(badge).offset(x: 4, y: -3).accessibilityHidden(true) }
             }
-            SkinTag(title).lineLimit(1).fixedSize().scaleEffect(0.86)
+            Text(title).skinFont(.title(12)).skinForeground(\.ink).lineLimit(1).fixedSize()
         }
-        .frame(width: LobbyShortcut.column, height: LobbyShortcut.objectHeight)
+        .frame(width: LobbyShortcut.column, height: LobbyShortcut.objectHeight, alignment: .top)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .contentShape(Rectangle())
         .scaleEffect(opened ? 1 : 0.4)
@@ -573,12 +581,12 @@ struct LobbyView: View {
         .animation(LobbyOpening.animation(skin, delay: delay), value: opened)
     }
 
-    /// What the red dot on a side object counts: unread notices on 通知, battles not looked at yet on 對戰.
-    private func badge(_ item: LobbyShortcut, game: GameState, unreadNotices: Int) -> Int {
+    /// What the red dot on a side object counts: unread notices on 通知. 對戰's (battles not looked at yet) is on the 每日
+    /// card.
+    private func badge(_ item: LobbyShortcut, unreadNotices: Int) -> Int {
         switch item {
         case .notices: return unreadNotices
-        case .battle: return game.unseenBattles
-        case .dex, .reminders, .report, .member: return 0
+        case .dex, .member, .battle: return 0
         }
     }
 
@@ -587,7 +595,6 @@ struct LobbyView: View {
     private func shortcut(_ item: LobbyShortcut, badge count: Int) -> some View {
         Button {
             ConfirmFeedback.confirm(skin)
-            if item == .report { reportNotice = false }
             navigation.openFromLobby(item.route)
         } label: {
             roundObject(item.icon, title: item.title, badge: LobbyShortcut.badgeText(count), delay: item.openingDelay)
@@ -597,8 +604,14 @@ struct LobbyView: View {
         .accessibilityIdentifier("lobby-side-\(item.rawValue)")
     }
 
-    /// 成就, above the left column: the fifth feature, which zooms open like the big objects. Its red dot counts the
-    /// achievements reached since the wall was last seen.
+    /// 對戰 from the 每日 card, opened straight from the lobby like the side objects.
+    private func openBattle() {
+        ConfirmFeedback.confirm(skin)
+        navigation.openFromLobby(LobbyShortcut.battle.route)
+    }
+
+    /// 成就, under 圖鑑 in the left column: the fifth feature, which zooms open like the big objects. Its red dot counts
+    /// the achievements reached since the wall was last seen.
     private func achievementsObject(_ game: GameState) -> some View {
         let fresh = seen.count(game)
         return Button {
@@ -615,12 +628,18 @@ struct LobbyView: View {
     }
 
     /// The worn skin's name, which opens 外觀主題, and a labelled 設定 plate beside it (SETTINGS-REACH): settings,
-    /// the account, the lock and 資料更新 in one tap from the lobby, not only behind 口袋's unlabelled gear.
-    private var skinRow: some View {
+    /// the account, the lock and 資料更新 in one tap from the lobby, not only behind 口袋's unlabelled gear. At the foot of
+    /// the lobby since 使用者 2026-12-07 (the redesign took the code-like 「SKN 001 · 黑金」 line from under the level
+    /// badge), and in words rather than the skin's code.
+    private var footer: some View {
         HStack(spacing: 8) {
             Button { navigation.openFromLobby(.skins) } label: {
-                Text("\(skin.code) · \(skin.name)").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
-                    .frame(minHeight: 44).contentShape(Rectangle())
+                HStack(spacing: 5) {
+                    Image(systemName: "paintpalette.fill").font(.caption.weight(.semibold)).accessibilityHidden(true)
+                    Text("外觀主題・\(skin.name)").skinFont(.body(12)).lineLimit(1)
+                }
+                .skinForeground(\.sub)
+                .frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("外觀主題：\(skin.name)")
@@ -647,19 +666,70 @@ struct LobbyView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// A quest's name; one not done yet is a button to where it is done (QUEST-ROWS). 記一筆's own tag does the DCA.
-    @ViewBuilder private func questTitle(_ quest: Quest, done: Bool) -> some View {
-        let text = Text(quest.title).skinFont(.body(12)).fixedSize(horizontal: false, vertical: true)
-        if !done, let place = QuestPlace.of(quest.trigger) {
-            Button { go(place) } label: {
-                HStack(spacing: 3) { text; Text("›").skinFont(.mono(12)).skinForeground(\.sub) }
-                    .frame(minHeight: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("前往完成")
-            .accessibilityIdentifier("lobby-quest-\(quest.id)")
+    // MARK: 記一筆本月定投
+
+    /// One big 「＋ 記一筆本月定投」 under the stage (使用者 2026-12-07, the lobby redesign), with what it earns under it
+    /// in small grey words, from the game's own rules (`LobbyDCACall`). Once this month is on record it turns into a
+    /// calm 「本月已定投 ✓」, which still opens 記一筆 for a second buy (a top-up earns nothing more). Both open the sheet
+    /// the one way it opens (`presentQuickDCA`); while the records are locked the button waits, dimmed.
+    private func dcaCall(_ call: LobbyDCACall) -> some View {
+        let locked = store.recordsLocked
+        return VStack(spacing: 6) {
+            Button { openQuickDCA() } label: { Text(call.title) }
+                .buttonStyle(LobbyCallStyle(primary: !call.logged))
+                .disabled(locked)
+                .opacity(locked ? 0.4 : 1)
+                .accessibilityLabel(call.logged ? "本月已定投，再記一筆" : "記一筆本月定投")
+                .accessibilityHint(call.logged ? "加碼也能再記一筆" : "這個月還沒定投")
+                .accessibilityIdentifier(call.logged ? "lobby-quick-dca-again" : "lobby-quick-dca")
+            Text(call.note).skinFont(.body(12)).skinForeground(\.sub)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 2)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    /// 記一筆, from the big button or the 定投 chip.
+    private func openQuickDCA() {
+        // As any tap during the replay does: the final numbers at once, then the sheet.
+        replayer.cancel()
+        router.quickDCARequested = true
+        presentQuickDCA()
+    }
+
+    // MARK: Quests
+
+    /// What tapping a quest's chip does while the quest is not done (QUEST-ROWS): 定投 opens 記一筆 (not while the records
+    /// are locked), the others open where they are done. Nil when there is nothing to open.
+    private func questAction(_ quest: Quest) -> (() -> Void)? {
+        if quest.trigger == .dcaLogged { return store.recordsLocked ? nil : { openQuickDCA() } }
+        guard let place = QuestPlace.of(quest.trigger) else { return nil }
+        return { go(place) }
+    }
+
+    /// One quest as a small chip: filled with a ✓ once done (as the replay shows it, `shown`), a button to where it is
+    /// done while it is not. VoiceOver hears the full title and the real state (spec 6).
+    @ViewBuilder private func questChip(_ quest: Quest, shown: Bool, done: Bool, confetti: [Color]) -> some View {
+        let face = QuestChipFace(title: QuestChip.title(quest), done: shown)
+            .scaleEffect(replayer.popping == quest.id ? 1.25 : 1)
+            .overlay { BurstView(trigger: replayer.confetti[quest.id] ?? 0, center: .center, colors: confetti).frame(width: 64, height: 64) }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        if !done, let action = questAction(quest) {
+            Button(action: action) { face }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel(quest.title)
+                .accessibilityValue("未完成")
+                .accessibilityHint(quest.trigger == .dcaLogged ? "記一筆本月定投" : "前往完成")
+                .accessibilityIdentifier("lobby-quest-\(quest.id)")
         } else {
-            text
+            face
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(quest.title)
+                .accessibilityValue(done ? "已完成" : "未完成")
+                .accessibilityIdentifier("lobby-quest-\(quest.id)")
         }
     }
 
@@ -670,14 +740,6 @@ struct LobbyView: View {
         case .screen(let feature, let route): navigation.openIn(feature, route)
         }
     }
-
-    private func greeting(_ game: GameState, month: YearMonth) -> String {
-        let quests = Quests.forMonth(month, habit: game.habit ?? .dca, isNewbie: game.isNewbie)
-        let done = quests.filter { game.isDone($0, in: month, records: store.data) }.count
-        return LobbyGreeting.line(done: done, total: quests.count, newbie: game.isNewbie)
-    }
-
-    // MARK: Quests
 
     private func questCard(_ game: GameState, month: YearMonth, ambient: Bool) -> some View {
         let quests = Quests.forMonth(month, habit: game.habit ?? .dca, isNewbie: game.isNewbie)
@@ -691,50 +753,36 @@ struct LobbyView: View {
         let finalDone = quests.filter { game.isDone($0, in: month, records: store.data) }.count
         let reward = quests.count * (GameRules.xp[.questDone] ?? 0)
         let confetti = skin.burst.map { Color(rgb: $0) }
-        // 記一筆 sits at the end of the DCA row until this month's DCA is on record.
-        func rows(stretch: Bool) -> some View {
+        let progress = quests.isEmpty ? 0 : Double(done) / Double(quests.count)
+        func chips() -> some View {
             ForEach(quests) { quest in
-                HStack(spacing: 7) {
-                    SkinCheck(done: shownDone(quest), size: 18)
-                        // VoiceOver reads the real state, not the replay's in-between one (spec 6).
-                        .accessibilityLabel(game.isDone(quest, in: month, records: store.data) ? "已完成" : "未完成")
-                        .scaleEffect(replayer.popping == quest.id ? 1.4 : 1)
-                        .overlay { BurstView(trigger: replayer.confetti[quest.id] ?? 0, center: .center, colors: confetti).frame(width: 64, height: 64) }
-                    questTitle(quest, done: game.isDone(quest, in: month, records: store.data))
-                    if quest.trigger == .dcaLogged, !game.isDone(quest, in: month, records: store.data), !store.recordsLocked {
-                        if stretch { Spacer(minLength: 8) }
-                        Button {
-                            // As any tap during the replay does: the final numbers at once, then the sheet.
-                            replayer.cancel()
-                            router.quickDCARequested = true
-                            presentQuickDCA()
-                        } label: {
-                            // At least 44pt tall, as every tap target (QUICKDCA-FOLLOWUPS M5).
-                            SkinTag("記一筆").frame(minHeight: 44).contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressableStyle())
-                        .accessibilityLabel("記一筆本月定投")
-                        .accessibilityIdentifier("lobby-quick-dca")
-                    }
-                }
+                questChip(quest, shown: shownDone(quest), done: game.isDone(quest, in: month, records: store.data), confetti: confetti)
             }
         }
+        // Compact (使用者 2026-12-07): 「本月任務 x / 3」 with what the month's quests pay, a bar, and a chip per quest.
         return SkinCard {
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("本月任務 \(done)/\(quests.count)")
-                        .contentTransition(.numericText(value: Double(done)))
-                        .accessibilityLabel("本月任務 \(finalDone)/\(quests.count)")
-                        .scaleEffect(replayer.popping != nil ? 1.12 : 1, anchor: .leading)
-                    Spacer()
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("本月任務").skinFont(.title(14)).skinForeground(\.ink)
+                        Text("\(done) / \(quests.count)").skinFont(.mono(13))
+                            .foregroundStyle(skin.color(skin.lightText ? \.accent : \.ink))
+                            .contentTransition(.numericText(value: Double(done)))
+                            .scaleEffect(replayer.popping != nil ? 1.12 : 1, anchor: .leading)
+                    }
+                    // VoiceOver reads the real count, not the replay's in-between one (spec 6).
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("本月任務 \(finalDone)/\(quests.count)")
+                    Spacer(minLength: 8)
                     // The reward not yet earned breathes (spec 5.1).
-                    Text("+\(reward) XP").foregroundStyle(skin.color(skin.lightText ? \.accent : \.ink))
+                    Text("+\(reward) XP").skinFont(.mono(11)).skinForeground(\.sub)
                         .breathes(ambient && done < quests.count, anchor: .trailing)
                 }
-                .skinFont(.mono(11)).skinForeground(\.sub)
+                // Pixel blocks need the height to show inside their frame.
+                SkinBar(value: progress, height: skin.style.button == .pixelBlock ? 12 : 6, label: "本月任務進度")
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 14) { rows(stretch: false) }
-                    VStack(alignment: .leading, spacing: 8) { rows(stretch: true) }
+                    HStack(spacing: 8) { chips() }
+                    VStack(alignment: .leading, spacing: 0) { chips() }
                 }
             }
         }

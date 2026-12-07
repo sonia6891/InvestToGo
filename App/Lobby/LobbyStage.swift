@@ -14,6 +14,10 @@ struct LobbyStage: View {
     var ambient = false
     /// The lobby decoration worn from 金幣商店; nil for the bare stage.
     var decoration: LobbyDecorLook? = nil
+    /// What the mascot says in a bubble over its head (使用者 2026-12-07, the lobby redesign: 「這個月還沒定投喔！」 while
+    /// this month's DCA is not on record); nil for none. At the top of the zone, in front of the decoration and behind
+    /// the mascot, so at the top of a hop its horns pass in front of the bubble, never under it.
+    var line: String? = nil
     @Environment(\.skin) private var skin
     @Environment(\.motionReduced) private var reduceMotion
 
@@ -86,6 +90,12 @@ struct LobbyStage: View {
                     .mask(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 40, endRadius: Self.height / 2))
                 // Behind everything that stands on the stage; it moves with the stage's own clock and rests with it.
                 if let decoration { LobbyDecoration(look: decoration, time: time, still: still) }
+                if let line {
+                    LobbyBubble(text: line)
+                        .padding(.top, LobbyBubble.top)
+                        .frame(width: 300, height: Self.height, alignment: .top)
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
+                }
                 LobbyPedestal(accent: skin.color(\.accent))
                     .frame(width: Self.pedestalWidth, height: Self.pedestalTop + Self.pedestalDepth)
                     .padding(.bottom, Self.pedestalLift)
@@ -114,6 +124,8 @@ struct LobbyStage: View {
                 }
             }
             .frame(height: Self.height)
+            // The bubble pops in over the head and out when the month is on record (a fade with Reduce Motion).
+            .animation(reduceMotion ? .easeOut(duration: 0.2) : motion.spring, value: line)
             .scaleEffect(Self.fit(width: zone.size.width), anchor: .bottom)
             .frame(width: zone.size.width, height: Self.height)
             }

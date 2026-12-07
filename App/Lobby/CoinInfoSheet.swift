@@ -31,7 +31,8 @@ struct CoinInfoSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     SkinCard {
                         HStack(spacing: 14) {
-                            SkinImage(.dividends).frame(width: 52, height: 52).accessibilityHidden(true)
+                            // The lobby plate's own coin, not 配息's picture (使用者 2026-12-07).
+                            LobbyCoin().frame(width: 44, height: 44).padding(4)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("金幣").skinFont(.title(15)).skinForeground(\.sub)
                                 Text(coins.formatted()).skinFont(.big(28)).monospacedDigit().skinForeground(\.ink)
