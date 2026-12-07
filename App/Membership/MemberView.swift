@@ -58,6 +58,9 @@ enum PlanPrice {
     /// The paid plans this Apple ID holds, current and not refunded (StoreKit's own record of its purchases).
     @Published private(set) var owned: Set<String> = []
     var isMember: Bool { !owned.isEmpty }
+    /// The plans the held subscriptions renew into (the App Store's renewal info, `autoRenewPreference`): a plan
+    /// bought here that starts at the next renewal (月繳 ↔ 年繳, 會員＋AI → 口袋會員) is in it before it is in `owned`.
+    @Published private(set) var renewsTo: Set<String> = []
     /// `--ui-testing --demo-member` (or `--demo-store`, which implies it): every member feature open without a purchase
     /// (UI tests, screenshots).
     var demoMember = MembershipStore.demoMember(from: ProcessInfo.processInfo.arguments)
@@ -200,6 +203,8 @@ enum PlanPrice {
         loadTask = task
         await task.value
         loadTask = nil
+        // The renewals are asked through a product, so only once there is one.
+        await readRenewals()
     }
 
     private func fetchProducts() async {
@@ -216,6 +221,20 @@ enum PlanPrice {
         }
     }
 
+    /// What the held subscriptions renew into, from the group's status (any of its products gives the whole group's).
+    /// Left as it was when the App Store cannot be asked.
+    private func readRenewals() async {
+        guard let info = products.values.first(where: { $0.subscription != nil })?.subscription else { return }
+        guard let statuses = try? await info.status else { return }
+        var next: Set<String> = []
+        for status in statuses {
+            guard case .verified(let renewal) = status.renewalInfo, renewal.willAutoRenew,
+                  let id = renewal.autoRenewPreference, MembershipProducts.all.contains(id) else { continue }
+            next.insert(id)
+        }
+        renewsTo = next
+    }
+
     func refreshMembership() async {
         var held: Set<String> = []
         for await result in Transaction.currentEntitlements {
@@ -224,6 +243,7 @@ enum PlanPrice {
             }
         }
         apply(held)
+        await readRenewals()
     }
 
     /// StoreKit's answer about this Apple ID. Only now, never before the first answer (members would flash to black-gold
@@ -274,6 +294,8 @@ enum PlanPrice {
             case .success(.verified(let transaction)):
                 await transaction.finish()
                 await refreshMembership()
+                // A change that starts at the next renewal leaves the old plan held: say it went through.
+                if let notice = MemberPage.changeNotice(bought: id, owned: owned) { message = notice }
             case .success(.unverified):
                 message = "購買未能驗證，請稍後按「恢復購買」再試一次。"
             case .pending: message = "購買等待確認中，完成後會自動解鎖。"
@@ -398,6 +420,24 @@ struct MemberView: View {
     }
 
     private var page: some View {
+        ScrollViewReader { proxy in
+            content
+                .onAppear {
+                    // The store pictures: 月繳／年繳 and the plan cards at the top, clear of the main button's block.
+                    // After a moment, as a scroll view that has not laid out yet does not move (SkinCarousel).
+                    guard Self.plansFirst else { return }
+                    let target = Self.plansAnchor
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(target, anchor: .top) }
+                }
+        }
+    }
+
+    /// `MemberPage.showsPlansFirst`: the store pictures open with the plans at the top.
+    private static let plansFirst = MemberPage.showsPlansFirst(ProcessInfo.processInfo.arguments)
+    /// The scroll target of 月繳／年繳 and the plan cards.
+    private static let plansAnchor = "member-plans"
+
+    private var content: some View {
         Page {
             header
             openBanner
@@ -412,6 +452,7 @@ struct MemberView: View {
                         .accessibilityIdentifier("member-retry")
                 }
             }
+            .id(Self.plansAnchor)
             compareTable
             Text(MemberPage.freeLine).skinFont(.body(12)).skinForeground(\.sub)
                 .fixedSize(horizontal: false, vertical: true)
@@ -737,14 +778,16 @@ struct MemberView: View {
     }
     /// The Apple ID already holds the very product the button would buy.
     private var ownsOffer: Bool { offer(chosen).map { membership.owned.contains($0) } ?? false }
+    /// The product the button would buy is already bought and starts at the next renewal (`MembershipStore.renewsTo`).
+    private var offerPending: Bool { !ownsOffer && (offer(chosen).map { membership.renewsTo.contains($0) } ?? false) }
     private var buyTitle: String {
         let yearly = offer(chosen).map { MembershipProducts.yearly.contains($0) } ?? false
-        return MemberPage.buyTitle(plan: chosen.title, yearly: yearly, owned: ownsOffer)
+        return MemberPage.buyTitle(plan: chosen.title, yearly: yearly, owned: ownsOffer, pending: offerPending)
     }
     private var buyDisabled: Bool {
         guard let id = offer(chosen) else { return true }
         // The store pictures show the button as a buyer sees it; tapping it there does nothing (no product to buy).
-        return ownsOffer || (membership.products[id] == nil && !Self.demoStore)
+        return ownsOffer || offerPending || (membership.products[id] == nil && !Self.demoStore)
     }
     private var finePrint: String {
         MemberPage.finePrint(plan: chosen.title, price: offer(chosen).flatMap { quote($0) }?.slot)

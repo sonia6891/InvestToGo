@@ -31,6 +31,12 @@ enum MemberPage {
         period == .yearly && yearlyAvailable ? yearly : monthly
     }
 
+    /// The store pictures (`--demo-store`: store-member.png, review-member-ai.png, review-member-ai-yearly.png, taken
+    /// by a plain launch without scrolling) open with 月繳／年繳 and the plan cards at the top of the page: App Review
+    /// asks for the plan being sold to be in its picture, and the main button's block would cover the cards where
+    /// the page first opens.
+    static func showsPlansFirst(_ arguments: [String]) -> Bool { DemoArguments.has("--demo-store", in: arguments) }
+
     /// The plan this Apple ID holds, to open the page on (會員＋AI before 口袋會員, 年繳 before 月繳).
     static func heldProduct(_ owned: Set<String>) -> String? {
         [MembershipProducts.aiYearly, MembershipProducts.aiMonthly, MembershipProducts.pocketYearly, MembershipProducts.pocketMonthly]
@@ -95,9 +101,23 @@ enum MemberPage {
     }
 
     /// The main button: a purchase named by plan and period (there is no App Store trial: 前 7 天全開 is the app's own
-    /// and needs no button), or 「目前方案」 when the Apple ID already holds that very product.
-    static func buyTitle(plan: String, yearly: Bool, owned: Bool) -> String {
-        owned ? "目前方案" : "訂閱\(plan)・\(yearly ? Period.yearly.title : Period.monthly.title)"
+    /// and needs no button), 「目前方案」 when the Apple ID already holds that very product, or 「下期起改為…」 when it
+    /// is already bought and starts at the next renewal (`pending`).
+    static func buyTitle(plan: String, yearly: Bool, owned: Bool, pending: Bool = false) -> String {
+        let period = yearly ? Period.yearly.title : Period.monthly.title
+        if owned { return "目前方案" }
+        return pending ? "下期起改為\(plan)・\(period)" : "訂閱\(plan)・\(period)"
+    }
+
+    /// After a purchase the App Store accepted: what to say when the plan bought is not yet the one held. 月繳 ↔ 年繳 of
+    /// the same plan (one group level, Scripts/asc_app.py `yearly`) and 會員＋AI → 口袋會員 take effect at the next
+    /// renewal, so StoreKit still reports the old plan and the page would otherwise look as if nothing happened. nil
+    /// when the plan bought is held now (a new member, or an upgrade, which is immediate) or nothing is held.
+    static func changeNotice(bought: String, owned: Set<String>) -> String? {
+        guard !owned.contains(bought), !owned.isEmpty, MembershipProducts.all.contains(bought) else { return nil }
+        let plan = MembershipProducts.ai.contains(bought) ? "會員＋AI" : "口袋會員"
+        let period = MembershipProducts.yearly.contains(bought) ? Period.yearly.title : Period.monthly.title
+        return "已改成\(plan)・\(period)，下一期開始生效；這一期照舊。"
     }
 
     /// Under the button (App Review 3.1.2: price, period and auto-renewal beside the purchase): the chosen plan's price
@@ -138,7 +158,8 @@ enum MemberPage {
         [Perk(id: "understand", symbol: "chart.line.uptrend.xyaxis", title: "看懂", line: "過去每月定投，現在會有多少（回測）"),
          Perk(id: "plan", symbol: "target", title: "規劃", line: "存到目標，每月要投多少（目標反推）"),
          Perk(id: "review", symbol: "calendar", title: "回顧", line: "每月、每年自動整理成績單（月報年報）"),
-         Perk(id: "alerts", symbol: "bell", title: "提醒", line: "到價通知；看持股重疊、產業分布"),
+         // The mock's 持股重疊 is the app's 成分重疊, as in the table below and `MemberTools.short`.
+         Perk(id: "alerts", symbol: "bell", title: "提醒", line: "到價通知；看成分重疊、產業分布"),
          Perk(id: skinsPerk, symbol: "paintpalette", title: "外觀", line: "\(themes) 款主題全部解鎖")]
     }
 

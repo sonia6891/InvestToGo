@@ -476,6 +476,8 @@ jobs:
           # chosen, at its Taiwan price (`--demo-ai-plan`), by the month (`--demo-monthly`: NT$390) and by the year
           # (NT$2,990; the page opens on 年繳). Not store pages, so not named store-*: `screens.py collect` and the App
           # Store pages leave them out; the asc-subscription job uploads them. 口袋會員（年繳）'s is store-member.png.
+          # Under --demo-store the 會員 page opens with 月繳／年繳 and the plan cards at the top (MemberPage.showsPlansFirst),
+          # so these pictures show the plan being sold above the main button (UI test testStorePicturesShowThePlanCards).
           for REVIEW in "review-member-ai --demo-monthly" "review-member-ai-yearly"; do
             NAME="${REVIEW%% *}"
             EXTRA=""

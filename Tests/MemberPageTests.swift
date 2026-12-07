@@ -40,6 +40,16 @@ final class MemberPageTests: XCTestCase {
         XCTAssertTrue(MemberPage.showsPeriods(yearlyOnSale: false, demoStore: true))
     }
 
+    /// The store pictures are a plain launch and a screenshot (native-ui.yml), so they open with the plan cards at the
+    /// top, clear of the main button's block; a real launch opens on the mascot.
+    func testTheStorePicturesOpenOnThePlans() {
+        XCTAssertTrue(MemberPage.showsPlansFirst(["--ui-testing", "--demo-store", "--open", "member"]))
+        XCTAssertTrue(MemberPage.showsPlansFirst(["--ui-testing", "--demo-store", "--demo-ai-plan", "--open", "memberAI"]))
+        XCTAssertFalse(MemberPage.showsPlansFirst(["--ui-testing", "--open", "member"]))
+        XCTAssertFalse(MemberPage.showsPlansFirst(["--demo-store"]), "Never without --ui-testing")
+        XCTAssertFalse(MemberPage.showsPlansFirst([]))
+    }
+
     /// A card sells its yearly product only when 年繳 is chosen and that product is on sale; otherwise its monthly one.
     func testTheOfferFallsBackToMonthly() {
         let pocket = (MembershipProducts.pocketMonthly, MembershipProducts.pocketYearly)
@@ -127,9 +137,27 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(MemberPage.buyTitle(plan: "口袋會員", yearly: true, owned: false), "訂閱口袋會員・年繳")
         XCTAssertEqual(MemberPage.buyTitle(plan: "會員＋AI", yearly: false, owned: false), "訂閱會員＋AI・月繳")
         XCTAssertEqual(MemberPage.buyTitle(plan: "口袋會員", yearly: true, owned: true), "目前方案")
+        XCTAssertEqual(MemberPage.buyTitle(plan: "口袋會員", yearly: true, owned: false, pending: true), "下期起改為口袋會員・年繳",
+                       "Already bought, from the next renewal")
+        XCTAssertEqual(MemberPage.buyTitle(plan: "口袋會員", yearly: true, owned: true, pending: true), "目前方案")
         for yearly in [true, false] {
             XCTAssertFalse(MemberPage.buyTitle(plan: "口袋會員", yearly: yearly, owned: false).contains("試用"))
         }
+    }
+
+    /// 月繳 → 年繳 (and 會員＋AI → 口袋會員) start at the next renewal, so StoreKit still holds the old plan after the
+    /// purchase: the page says the change went through. A new member, an upgrade, or the plan already held: nothing.
+    func testChangeNotice() {
+        XCTAssertEqual(MemberPage.changeNotice(bought: MembershipProducts.pocketYearly, owned: [MembershipProducts.pocketMonthly]),
+                       "已改成口袋會員・年繳，下一期開始生效；這一期照舊。")
+        XCTAssertEqual(MemberPage.changeNotice(bought: MembershipProducts.aiMonthly, owned: [MembershipProducts.aiYearly]),
+                       "已改成會員＋AI・月繳，下一期開始生效；這一期照舊。")
+        XCTAssertEqual(MemberPage.changeNotice(bought: MembershipProducts.pocketMonthly, owned: [MembershipProducts.aiMonthly]),
+                       "已改成口袋會員・月繳，下一期開始生效；這一期照舊。")
+        XCTAssertNil(MemberPage.changeNotice(bought: MembershipProducts.pocketYearly, owned: []), "A new member")
+        XCTAssertNil(MemberPage.changeNotice(bought: MembershipProducts.aiMonthly, owned: [MembershipProducts.aiMonthly]),
+                     "An upgrade is held at once")
+        XCTAssertNil(MemberPage.changeNotice(bought: "tw.sonia.etftogo.other", owned: [MembershipProducts.pocketMonthly]))
     }
 
     /// Price, period and auto-renewal beside the purchase (App Review 3.1.2).
@@ -158,12 +186,16 @@ final class MemberPageTests: XCTestCase {
 
     // MARK: 會員多了什麼
 
-    func testPerks() {
+    @MainActor func testPerks() {
         let perks = MemberPage.perks(themes: 5)
         XCTAssertEqual(perks.map(\.title), ["看懂", "規劃", "回顧", "提醒", "外觀"])
         XCTAssertEqual(Set(perks.map(\.id)).count, perks.count)
         XCTAssertEqual(perks.last?.id, MemberPage.skinsPerk, "外觀 is the row that opens 外觀主題")
         XCTAssertEqual(perks.last?.line, "5 款主題全部解鎖")
+        // The same name as the table's row and the tool list: 成分重疊, not the mock's 持股重疊.
+        XCTAssertEqual(perks.first { $0.id == "alerts" }?.line, "到價通知；看成分重疊、產業分布")
+        XCTAssertTrue(MemberPage.compareRows.contains { $0.title.contains(MemberTools.short(.overlap)) })
+        XCTAssertFalse(perks.contains { $0.line.contains("持股重疊") })
         XCTAssertTrue(perks.allSatisfy { !$0.symbol.isEmpty && !$0.line.isEmpty })
     }
 
