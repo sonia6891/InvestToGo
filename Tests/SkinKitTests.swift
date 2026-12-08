@@ -203,7 +203,7 @@ import UIKit
         XCTAssertEqual(SkinDateRow.text(date, time: false, timeZone: TimeZone(identifier: "UTC")!), "2026/12/05")
     }
 
-    /// Every pre-skin picture in Assets.xcassets/Art is drawn as a skin picture; other names keep their own image.
+    /// Every pre-skin picture name (the removed Art set) is drawn as a skin picture; other names keep their own image.
     func testLegacyArtworkMapsToSkinRoles() {
         let legacy = ["cat-income", "cat-risk", "cat-saving", "div-calendar", "div-coins", "div-confirm", "div-paid", "div-pending",
                       "misc-bulb", "tool-alerts", "tool-backup", "tool-broker", "tool-compare", "tool-compound", "tool-dca",

@@ -277,8 +277,8 @@ struct StatusPill: View {
     }
 }
 /// One of the design's illustrations, scaled to fit a square; decorative, so hidden from VoiceOver. The pre-skin
-/// pictures in Assets.xcassets/Art match no skin, so each is drawn as the current skin's picture of the same role
-/// (`skinRole`); a name with no role still shows its own picture.
+/// picture names (the old Art set, whose plastic-looking pictures were removed on 2026-12-09) are drawn as the
+/// current skin's picture of the same role (`skinRole`); any other name shows the asset of that name.
 struct Artwork: View {
     let name: String
     var size: CGFloat
@@ -396,7 +396,7 @@ struct StatTile: View {
     let value: String
     var icon: String? = nil
     var tint: Color = Palette.blue
-    /// An illustration from Assets.xcassets/Art, shown instead of `icon`.
+    /// An illustration (`Artwork` name, drawn in the current skin), shown instead of `icon`.
     var art: String? = nil
     var body: some View {
         HStack(spacing: 10) {
