@@ -242,8 +242,7 @@ struct FaceToFaceResultMismatch: Error {
         case .guest where demo:
             return practice(opponentSide: .a, joinDelay: 0)
         case .host, .guest:
-            // Task 8: BluetoothNearbyLink
-            return MemoryNearbyLink()
+            return BluetoothNearbyLink()
         }
     }
 
