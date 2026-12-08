@@ -1,0 +1,419 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "demo decks, nonces all 0 and all f",
+      "deckA": [
+        {
+          "code": "0050",
+          "order": 1,
+          "series": "marketCap",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "00878",
+          "order": 2,
+          "series": "highDividend",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "006208",
+          "order": 3,
+          "series": "marketCap",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "00679B",
+          "order": 4,
+          "series": "bond",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "00713",
+          "order": 5,
+          "series": "highDividend",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        }
+      ],
+      "deckB": [
+        {
+          "code": "0056",
+          "order": 1,
+          "series": "highDividend",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "00919",
+          "order": 2,
+          "series": "highDividend",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "00720B",
+          "order": 3,
+          "series": "bond",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "00881",
+          "order": 4,
+          "series": "theme",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "00692",
+          "order": 5,
+          "series": "marketCap",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        }
+      ],
+      "nonceA": "0000000000000000000000000000000000000000000000000000000000000000",
+      "nonceB": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "canonicalA": "0050,1,marketCap,1,0,0,0,0,-;00878,2,highDividend,1,0,0,0,0,-;006208,3,marketCap,1,0,0,0,0,-;00679B,4,bond,1,0,0,0,0,-;00713,5,highDividend,1,0,0,0,0,-",
+      "canonicalB": "0056,1,highDividend,1,0,0,0,0,-;00919,2,highDividend,1,0,0,0,0,-;00720B,3,bond,1,0,0,0,0,-;00881,4,theme,1,0,0,0,0,-;00692,5,marketCap,1,0,0,0,0,-",
+      "commitA": "70c6439077b2eba9e3f05949c94967fd9967a7e778a3499f0a8b41bc4e3a06ad",
+      "commitB": "9c0455921caa33a60ed3561147ec26f7c83af7f62b8ab22fb337355ae3cf17ad",
+      "digest": "c8a85dbd375a281c718683a99fe162326b740f8559b0043d7bc48c935b0515b1",
+      "seed": "c8a85dbd375a281c",
+      "battleID": "f2f-718683a99fe162326b740f8559b0043d"
+    },
+    {
+      "name": "trained decks given out of order",
+      "deckA": [
+        {
+          "code": "00713",
+          "order": 5,
+          "series": "highDividend",
+          "level": 4,
+          "alloc": {
+            "atk": 0,
+            "def": 3,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "0050",
+          "order": 1,
+          "series": "marketCap",
+          "level": 10,
+          "alloc": {
+            "atk": 4,
+            "def": 2,
+            "hp": 2,
+            "spd": 1
+          },
+          "lv10": "boost"
+        },
+        {
+          "code": "00679B",
+          "order": 4,
+          "series": "bond",
+          "level": 10,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 9,
+            "spd": 0
+          },
+          "lv10": "move"
+        },
+        {
+          "code": "006208",
+          "order": 3,
+          "series": "marketCap",
+          "level": 2,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 1
+          }
+        },
+        {
+          "code": "00878",
+          "order": 2,
+          "series": "highDividend",
+          "level": 7,
+          "alloc": {
+            "atk": 2,
+            "def": 2,
+            "hp": 1,
+            "spd": 1
+          }
+        }
+      ],
+      "deckB": [
+        {
+          "code": "00692",
+          "order": 3,
+          "series": "marketCap",
+          "level": 10,
+          "alloc": {
+            "atk": 9,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          },
+          "lv10": "boost"
+        },
+        {
+          "code": "0056",
+          "order": 1,
+          "series": "highDividend",
+          "level": 3,
+          "alloc": {
+            "atk": 1,
+            "def": 0,
+            "hp": 1,
+            "spd": 0
+          }
+        },
+        {
+          "code": "00881",
+          "order": 5,
+          "series": "theme",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "00919",
+          "order": 2,
+          "series": "highDividend",
+          "level": 5,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 4
+          }
+        },
+        {
+          "code": "00720B",
+          "order": 4,
+          "series": "bond",
+          "level": 6,
+          "alloc": {
+            "atk": 0,
+            "def": 2,
+            "hp": 3,
+            "spd": 0
+          }
+        }
+      ],
+      "nonceA": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+      "nonceB": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+      "canonicalA": "0050,1,marketCap,10,4,2,2,1,boost;00878,2,highDividend,7,2,2,1,1,-;006208,3,marketCap,2,0,0,0,1,-;00679B,4,bond,10,0,0,9,0,move;00713,5,highDividend,4,0,3,0,0,-",
+      "canonicalB": "0056,1,highDividend,3,1,0,1,0,-;00919,2,highDividend,5,0,0,0,4,-;00692,3,marketCap,10,9,0,0,0,boost;00720B,4,bond,6,0,2,3,0,-;00881,5,theme,1,0,0,0,0,-",
+      "commitA": "1123c52970504baf3e4bc41860b603209e71c7889d8924f1f7a1ea56b51807f7",
+      "commitB": "c0a157942cb146c2fa47c2adeca49da7cd2d85b7a77b681a7dea87eb7a5b0523",
+      "digest": "97ef3079c4ac4c184294b9d15e00b2e056e31984b0beee65b303b757622a88e7",
+      "seed": "97ef3079c4ac4c18",
+      "battleID": "f2f-4294b9d15e00b2e056e31984b0beee65"
+    },
+    {
+      "name": "same decks, nonceB differs in its last character",
+      "deckA": [
+        {
+          "code": "00713",
+          "order": 5,
+          "series": "highDividend",
+          "level": 4,
+          "alloc": {
+            "atk": 0,
+            "def": 3,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "0050",
+          "order": 1,
+          "series": "marketCap",
+          "level": 10,
+          "alloc": {
+            "atk": 4,
+            "def": 2,
+            "hp": 2,
+            "spd": 1
+          },
+          "lv10": "boost"
+        },
+        {
+          "code": "00679B",
+          "order": 4,
+          "series": "bond",
+          "level": 10,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 9,
+            "spd": 0
+          },
+          "lv10": "move"
+        },
+        {
+          "code": "006208",
+          "order": 3,
+          "series": "marketCap",
+          "level": 2,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 1
+          }
+        },
+        {
+          "code": "00878",
+          "order": 2,
+          "series": "highDividend",
+          "level": 7,
+          "alloc": {
+            "atk": 2,
+            "def": 2,
+            "hp": 1,
+            "spd": 1
+          }
+        }
+      ],
+      "deckB": [
+        {
+          "code": "00692",
+          "order": 3,
+          "series": "marketCap",
+          "level": 10,
+          "alloc": {
+            "atk": 9,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          },
+          "lv10": "boost"
+        },
+        {
+          "code": "0056",
+          "order": 1,
+          "series": "highDividend",
+          "level": 3,
+          "alloc": {
+            "atk": 1,
+            "def": 0,
+            "hp": 1,
+            "spd": 0
+          }
+        },
+        {
+          "code": "00881",
+          "order": 5,
+          "series": "theme",
+          "level": 1,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 0
+          }
+        },
+        {
+          "code": "00919",
+          "order": 2,
+          "series": "highDividend",
+          "level": 5,
+          "alloc": {
+            "atk": 0,
+            "def": 0,
+            "hp": 0,
+            "spd": 4
+          }
+        },
+        {
+          "code": "00720B",
+          "order": 4,
+          "series": "bond",
+          "level": 6,
+          "alloc": {
+            "atk": 0,
+            "def": 2,
+            "hp": 3,
+            "spd": 0
+          }
+        }
+      ],
+      "nonceA": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+      "nonceB": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c0090",
+      "canonicalA": "0050,1,marketCap,10,4,2,2,1,boost;00878,2,highDividend,7,2,2,1,1,-;006208,3,marketCap,2,0,0,0,1,-;00679B,4,bond,10,0,0,9,0,move;00713,5,highDividend,4,0,3,0,0,-",
+      "canonicalB": "0056,1,highDividend,3,1,0,1,0,-;00919,2,highDividend,5,0,0,0,4,-;00692,3,marketCap,10,9,0,0,0,boost;00720B,4,bond,6,0,2,3,0,-;00881,5,theme,1,0,0,0,0,-",
+      "commitA": "1123c52970504baf3e4bc41860b603209e71c7889d8924f1f7a1ea56b51807f7",
+      "commitB": "6307668761e0d1a7b1dfab5c3a6109df3a547d7ca18602a0294292fe019b205d",
+      "digest": "d009db7e10dd1f9393c44c4bfa9a3c7c8a127b6e8588d27e4d1ee406643731e3",
+      "seed": "d009db7e10dd1f93",
+      "battleID": "f2f-93c44c4bfa9a3c7c8a127b6e8588d27e"
+    }
+  ]
+}
