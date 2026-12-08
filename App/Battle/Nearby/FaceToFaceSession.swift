@@ -213,6 +213,13 @@ struct FaceToFaceResultMismatch: Error {
         return { fixed }
     }
 
+    /// The room number this phone opens under: fixed in a simulated launch (`PracticeOpponent.roomCode`, 4821), so
+    /// the UI tests' screenshots of the room are always the same; random otherwise.
+    static func roomCodeSource(arguments: [String]) -> () -> String {
+        guard AccountStore.simulatedLaunch(arguments: arguments) else { return FaceToFaceSession.randomRoomCode }
+        return { PracticeOpponent.roomCode }
+    }
+
     /// 跟小存練習, or a simulated launch with `--demo-nearby`: an in-memory link with 小存 on the other end (as B
     /// joining the player's room about a second later, or as A in room 4821 when the player looks for rooms).
     /// Otherwise the phone's Bluetooth.

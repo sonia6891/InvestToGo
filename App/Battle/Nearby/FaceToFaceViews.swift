@@ -19,7 +19,6 @@ private struct FaceToFaceRun {
 struct FaceToFaceHomeView: View {
     @EnvironmentObject private var store: PortfolioStore
     @ObservedObject private var service = BattleService.shared
-    @ObservedObject private var account = AccountStore.shared
     @Environment(\.skin) private var skin
     /// The room being played in; nil shows the three buttons.
     @State private var run: FaceToFaceRun?
@@ -163,10 +162,12 @@ struct FaceToFaceRoomView: View {
          arguments: [String] = ProcessInfo.processInfo.arguments, onLeave: @escaping (Bool) -> Void) {
         self.nickname = nickname
         self.onLeave = onLeave
-        // Made once for this view's life (the autoclosure), with the fixed nonces of a simulated launch.
+        // Made once for this view's life (the autoclosure), with the fixed nonces and room number of a simulated
+        // launch.
         _session = StateObject(wrappedValue: FaceToFaceSession(
             mode: mode, link: FaceToFaceSession.link(for: mode, arguments: arguments), nickname: nickname,
-            store: store, nonce: FaceToFaceSession.nonceSource(for: mode, arguments: arguments)))
+            store: store, nonce: FaceToFaceSession.nonceSource(for: mode, arguments: arguments),
+            roomCode: FaceToFaceSession.roomCodeSource(arguments: arguments)))
     }
 
     var body: some View {

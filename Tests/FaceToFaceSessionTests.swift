@@ -377,6 +377,12 @@ final class FaceToFaceSessionTests: XCTestCase {
                                                       nonceB: FaceToFaceSession.simulatedNonceB))
     }
 
+    /// A simulated launch opens its room under 4821, so the UI tests' pictures of the room never change.
+    @MainActor func testSimulatedLaunchHostsRoom4821() {
+        XCTAssertEqual(FaceToFaceSession.roomCodeSource(arguments: ["--ui-testing"])(), PracticeOpponent.roomCode)
+        XCTAssertEqual(PracticeOpponent.roomCode, "4821")
+    }
+
     func testFailureTexts() {
         XCTAssertEqual(FaceToFaceSession.text(for: .versionMismatch), "版本不同，請兩支手機都更新到最新版。")
         XCTAssertEqual(FaceToFaceSession.text(for: .protocolError), "連線出了問題，這場不算。")

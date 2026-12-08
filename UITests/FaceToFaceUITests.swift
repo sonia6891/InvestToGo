@@ -18,7 +18,11 @@ final class FaceToFaceUITests: XCTestCase {
     /// kept) → 離開.
     func testHostAgainstXiaoCun() {
         let app = launch(nearby)
-        hostAndPlay(app)
+        openFaceToFace(app)
+        tap(app, "f2f-host", bringing: "f2f-room-code")
+        XCTAssertEqual(element(app, "f2f-room-code").label, "4821", "A simulated launch hosts room 4821")
+        tap(app, "f2f-start", bringing: "f2f-ready", timeout: 15)
+        play(app)
         tap(app, "f2f-again", bringing: "f2f-ready")
         XCTAssertTrue(element(app, "f2f-status").exists, "Picking again shows the opponent's state")
         tap(app, "f2f-leave", bringing: "f2f-host")
@@ -56,7 +60,9 @@ final class FaceToFaceUITests: XCTestCase {
         sleep(2)
         tap(app, "f2f-leave", bringing: "f2f-practice")
         back(app, bringing: "battle-training")
-        XCTAssertFalse(element(app, "battle-row-tag-f2f").exists, "A practice battle is not in 對戰紀錄")
+        // --reset starts with no battles, so any row at all would be the practice match.
+        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'battle-row-'"))
+        XCTAssertEqual(rows.count, 0, "A practice battle is not in 對戰紀錄")
     }
 
     /// A face-to-face battle is in 對戰紀錄 with the 「面對面」 tag.
@@ -81,19 +87,26 @@ final class FaceToFaceUITests: XCTestCase {
         XCTAssertTrue(element(app, "f2f-collect").exists, "The page says how many cards are missing")
     }
 
-    /// Signed out and with no nickname: 開房間 asks for one, kept on this phone, then the room opens.
+    /// Signed out (先不登入) and with no nickname: 開房間 asks for one, kept on this phone, then the room opens.
     func testLocalNicknameWithoutSignIn() {
-        let app = launch(["--signed-out", "--demo-cards", "--demo-nearby"])
+        let app = launch(["--signed-out", "--allow-skip-sign-in", "--demo-cards", "--demo-nearby"])
+        // As AccountFlowUITests.testSkippingSignInWhenAllowed: past the sign-in screen with 先不登入.
+        let later = app.buttons["login-later"]
+        XCTAssertTrue(later.waitForExistence(timeout: 10), "The sign-in screen offers 先不登入")
+        later.tap()
+        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "先不登入 opens the lobby")
         openFaceToFace(app)
         tap(app, "f2f-host", bringing: "nickname-field")
         let field = reveal(app, "nickname-field")
         field.tap()
-        field.typeText("阿明")
+        field.typeText("Amin")
+        XCTAssertEqual(field.value as? String, "Amin", "The nickname was typed")
         tap(app, "nickname-save")
         XCTAssertTrue(element(app, "f2f-room-code").waitForExistence(timeout: 15), "The room opens once the nickname is saved")
     }
 
-    /// Every 外觀主題: 面對面對戰's first page, the room list, picking while 小存 picks, and the practice result.
+    /// Every 外觀主題: 面對面對戰's first page, the room list, picking while 小存 picks, the host's room with 小存 in,
+    /// and the practice result.
     func testFaceToFaceScreensInEverySkin() {
         continueAfterFailure = true
         for id in skins {
@@ -102,22 +115,32 @@ final class FaceToFaceUITests: XCTestCase {
                 sleep(1)
                 capture(app, "f2f-home-\(id)")
             }
-            tap(app, "f2f-join")
-            if element(app, "f2f-room-4821").waitForExistence(timeout: 10) {
+            tap(app, "f2f-join", bringing: "f2f-room-4821")
+            if element(app, "f2f-room-4821").exists {
                 sleep(1)
                 capture(app, "f2f-rooms-\(id)")
             }
-            tap(app, "f2f-room-4821")
-            tap(app, "f2f-start", timeout: 15)
-            if element(app, "f2f-status").waitForExistence(timeout: 10) {
+            tap(app, "f2f-room-4821", bringing: "f2f-start")
+            tap(app, "f2f-start", bringing: "f2f-status", timeout: 15)
+            if element(app, "f2f-status").exists {
                 sleep(1)
                 capture(app, "f2f-picking-\(id)")
             }
             app.terminate()
 
+            // The host's room once 小存 is in: room 4821 (fixed in a simulated launch), 『小存』加入了 and 開打. The
+            // room's 「等朋友加入…」 lasts only the second before 小存 joins, so it is not the picture.
+            app = launch(nearby + ["--skin", id, "--open", "faceToFace"])
+            tap(app, "f2f-host", bringing: "f2f-room-code", timeout: 20)
+            if element(app, "f2f-start").waitForExistence(timeout: 15) {
+                sleep(1)
+                capture(app, "f2f-room-\(id)")
+            }
+            app.terminate()
+
             app = launch(["--demo-cards", "--demo-nickname", "--skin", id, "--open", "faceToFace"])
-            tap(app, "f2f-practice", timeout: 20)
-            tap(app, "f2f-start", timeout: 15)
+            tap(app, "f2f-practice", bringing: "f2f-start", timeout: 20)
+            tap(app, "f2f-start", bringing: "f2f-ready", timeout: 15)
             for code in deck { tap(app, "deck-card-\(code)") }
             tap(app, "f2f-ready")
             tap(app, "replay-skip", timeout: 20)
