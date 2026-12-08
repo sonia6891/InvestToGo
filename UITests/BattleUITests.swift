@@ -137,6 +137,10 @@ final class BattleUITests: XCTestCase {
         _ = target.waitForExistence(timeout: timeout)
         for _ in 0..<6 where !(target.exists && target.isHittable) { app.swipeUp() }
         for _ in 0..<8 where !(target.exists && target.isHittable) { app.swipeDown() }
+        // On the lobby the dock (找 ETF … 工具) is a bottom inset the page scrolls under: a button half behind it counts
+        // as hittable while its middle is on the dock (run 48010288611 tapped 對戰 there and opened 工具).
+        let dock = app.buttons["lobby-find"]
+        for _ in 0..<4 where target.exists && dock.exists && dock.isHittable && target.frame.maxY > dock.frame.minY - 4 { app.swipeUp() }
         return target
     }
 

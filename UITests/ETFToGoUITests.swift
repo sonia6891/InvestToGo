@@ -201,9 +201,13 @@ final class ETFToGoUITests: XCTestCase {
             XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "\(id): the lobby is up")
             for (entry, title) in objects {
                 let button = app.buttons[entry]
-                // 對戰 and 設定 sit further down the page, under the quests.
+                // 對戰 and 設定 sit further down the page, under the quests. The dock (找 ETF … 工具) is a bottom inset the
+                // page scrolls under, so a button half behind it still counts as hittable while its middle is on the
+                // dock: run 48010288611 tapped 對戰 there and opened 工具. Scrolled until it clears the dock.
                 _ = button.waitForExistence(timeout: 10)
-                for _ in 0..<4 where !(button.exists && button.isHittable) { app.swipeUp() }
+                let dock = app.buttons["lobby-find"]
+                for _ in 0..<4 where !(button.exists && button.isHittable)
+                    || (dock.exists && dock.isHittable && button.frame.maxY > dock.frame.minY - 4) { app.swipeUp() }
                 let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)
                 XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "\(id): \(entry) can be tapped")
                 button.tap()
