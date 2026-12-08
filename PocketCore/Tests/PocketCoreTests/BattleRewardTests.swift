@@ -10,11 +10,11 @@ final class BattleRewardTests: XCTestCase {
     private var now: Date { date(2026, 12, 6) }
 
     private func record(_ id: String, won: Bool = true, playedAt: Date? = nil, mySide: BattleSide = .a,
-                        deck: [DeckCard] = Battle.demoDeckA) -> BattleRecord {
+                        deck: [DeckCard] = Battle.demoDeckA, kind: BattleKind = .cloud) -> BattleRecord {
         let winner: BattleSide = won ? mySide : mySide.other
         return BattleRecord(id: id, playedAt: playedAt ?? now, mySide: mySide, opponent: "對手",
                             deckA: mySide == .a ? deck : Battle.demoDeckB, deckB: mySide == .a ? Battle.demoDeckB : deck,
-                            seed: Battle.demoSeed, winner: winner, winsA: winner == .a ? 3 : 1, winsB: winner == .b ? 3 : 1)
+                            seed: Battle.demoSeed, winner: winner, winsA: winner == .a ? 3 : 1, winsB: winner == .b ? 3 : 1, kind: kind)
     }
 
     /// Five cards, `count` of them of `series` and the rest one each of the other series in turn, so no other series
@@ -183,5 +183,39 @@ final class BattleRewardTests: XCTestCase {
         XCTAssertTrue(old.battleHistory.isEmpty)
         XCTAssertTrue(old.battleWonSeries.isEmpty)
         XCTAssertEqual(old.unseenBattles, 0)
+    }
+
+    func testOldRecordReadsAsCloud() throws {
+        let json = #"{"id":"b1","playedAt":0,"mySide":"a","opponent":"對手","deckA":[],"deckB":[],"seed":"0123456789abcdef","winner":"a","winsA":3,"winsB":1}"#
+        let r = try JSONDecoder().decode(BattleRecord.self, from: Data(json.utf8))
+        XCTAssertEqual(r.kind, .cloud)
+    }
+
+    func testUnknownKindReadsAsCloud() throws {
+        let json = #"{"id":"b1","playedAt":0,"mySide":"a","opponent":"對手","deckA":[],"deckB":[],"seed":"0123456789abcdef","winner":"a","winsA":3,"winsB":1,"kind":"teleport"}"#
+        let r = try JSONDecoder().decode(BattleRecord.self, from: Data(json.utf8))
+        XCTAssertEqual(r.kind, .cloud)
+    }
+
+    func testFaceToFaceKindRoundTrips() throws {
+        let r = record("f1", kind: .faceToFace)
+        let back = try JSONDecoder().decode(BattleRecord.self, from: JSONEncoder().encode(r))
+        XCTAssertEqual(back.kind, .faceToFace)
+    }
+
+    func testFaceToFaceSharesTheDailyTrainingCap() {
+        var g = GameState()
+        for i in 0..<Battle.trainedBattlesPerDay { g.recordBattle(record("c\(i)"), now: now) }
+        let reward = g.recordBattle(record("f1", kind: .faceToFace), now: now)
+        XCTAssertTrue(reward.new)
+        XCTAssertEqual(reward.training, 0)
+    }
+
+    func testFaceToFaceSharesTheDailyCoinCap() {
+        var g = GameState()
+        for i in 0..<Battle.paidWinsPerDay { g.recordBattle(record("c\(i)"), now: now) }
+        let reward = g.recordBattle(record("f1", kind: .faceToFace), now: now)
+        XCTAssertTrue(reward.new)
+        XCTAssertEqual(reward.coins, 0)
     }
 }

@@ -22,9 +22,58 @@ enum BattleText {
     static let privacy = "對手只看得到你的暱稱和出戰的卡，看不到持股、金額和電子郵件。"
     static let wheel = "剋到對方傷害 ×1.5，被剋 ×0.75，對角不加不減。這只是遊戲規則，跟市場上誰好誰壞沒有關係。"
 
+    // 面對面對戰 (design 2026-12-08 §5.8, word for word; f2fBroken from §5.4, f2fCannotHost from §5.3).
+    static let f2fBluetoothOff = "藍牙沒開。從控制中心打開藍牙，再試一次。"
+    static let f2fUnauthorized = "存股獸沒有藍牙權限。到『設定 › 存股獸』打開藍牙，就能面對面對戰。"
+    static let f2fUnsupported = "這支手機不能用藍牙對戰。"
+    static let f2fNoRooms = "附近還沒有房間。請朋友按『開房間』，兩支手機靠近一點。"
+    static let f2fBusy = "這個房間已經有人了。"
+    static let f2fVersion = "版本不同，請兩支手機都更新到最新版。"
+    static let f2fDisconnected = "連線中斷了，這場不算。"
+    static let f2fDeckMismatch = "對方的牌組對不上，這場不算。"
+    static let f2fResultMismatch = "雙方算出的結果不同，請兩支手機都更新到最新版。"
+    static let f2fOpponentLeft = "對方離開了。"
+    /// A message that can not be read or comes out of order.
+    static let f2fBroken = "連線出了問題，這場不算。"
+    /// The 開房間 button's note on a phone that can not host.
+    static let f2fCannotHost = "這支手機只能加入房間，請朋友開房間"
+    /// The replay's endings after a face-to-face or practice battle.
+    static let f2fAgain = "再打一場"
+    static let f2fPracticeAgain = "再練一場"
+    static let f2fLeave = "離開"
+    static let f2fPracticeNote = "練習賽不算獎勵"
+    /// 面對面對戰's own screens (design 2026-12-08 §5.1 and §5.9; their words where the design has them).
+    static let f2fTitle = "面對面對戰"
+    static let f2fHost = "開房間"
+    static let f2fJoin = "加入"
+    static let f2fPractice = "跟小存練習"
+    static let f2fFriendTitle = "和旁邊的朋友對戰"
+    static let f2fFriendSubtitle = "一人開房間、一人加入，用藍牙連線，不用登入、不用連網"
+    static let f2fPracticeTitle = "練習"
+    static let f2fPracticeSubtitle = "跟小存打一場，不用藍牙；練習賽不算獎勵"
+    static let f2fRoomNumber = "房號"
+    static let f2fWaitingFriend = "等朋友加入…"
+    /// 跟小存練習 before 小存 is in: no room number, 小存 is on its way.
+    static let f2fPracticeJoining = "小存加入中…"
+    static let f2fRoomsTitle = "附近的房間"
+    static let f2fRoomsSubtitle = "訊號強的排前面，點一個就開始連線"
+    static let f2fConnecting = "連線中…"
+    static let f2fStart = "開打"
+    static let f2fWaitStart = "等對方按「開打」…"
+    static let f2fReady = "準備好了"
+    static let f2fYouReady = "你準備好了"
+    static let f2fOpponentPicking = "對方挑牌中…"
+    static let f2fOpponentReady = "對方準備好了"
+    static let f2fSettings = "打開設定"
+
     static func serverDown(_ status: Int) -> String { "對戰伺服器暫時無法使用（\(status)），請稍後再試。" }
     static func collectMore(_ count: Int) -> String { "收集 5 張圖鑑卡才能組牌組（目前 \(count) 張）" }
     static func daysLeft(_ days: Int) -> String { "還有 \(days) 天" }
+    static func f2fRoom(_ code: String) -> String { "房號 \(code)" }
+    static func f2fJoined(_ name: String) -> String { "『\(name)』加入了" }
+    static func f2fConfirm(_ name: String) -> String { "要和『\(name)』對戰嗎？" }
+    static func f2fNickname(_ name: String) -> String { "暱稱：\(name)" }
+    static func f2fOpponent(_ name: String) -> String { "對手：\(name)" }
 }
 
 /// One line at the foot of every battle screen: the numbers are a game.

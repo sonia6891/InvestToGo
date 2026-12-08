@@ -3,20 +3,24 @@ import SwiftUI
 /// 取暱稱: the name opponents see. Checked with the server's own rules as the person types (`NicknameRules`), then
 /// saved to the account. A first nickname starts from the name Apple gave at sign-in when this phone kept one
 /// (`AccountStore.appleName`), otherwise empty; the person still edits and confirms it, and an e-mail address is never
-/// offered as a nickname.
+/// offered as a nickname. With `local`, for 面對面對戰 without a cloud nickname (design 2026-12-08 §5.7): the same
+/// `NicknameRules` check, then kept on this phone as `GameState.faceToFaceNickname`; the server is never called.
 struct NicknameSheet: View {
     @ObservedObject private var service = BattleService.shared
+    @EnvironmentObject private var store: PortfolioStore
     @Environment(\.skin) private var skin
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
     @State private var saving = false
     @State private var failure: String?
     @FocusState private var focused: Bool
+    private let local: Bool
     private let onSaved: () -> Void
 
-    /// `initial` is the nickname being changed, if any.
-    init(initial: String = "", onSaved: @escaping () -> Void = {}) {
+    /// `initial` is the nickname being changed, if any; `local` keeps it on this phone only (面對面對戰).
+    init(initial: String = "", local: Bool = false, onSaved: @escaping () -> Void = {}) {
         _text = State(initialValue: initial)
+        self.local = local
         self.onSaved = onSaved
     }
 
@@ -82,6 +86,10 @@ struct NicknameSheet: View {
         saving = true
         failure = nil
         focused = false
+        if local {
+            saveLocally()
+            return
+        }
         Task {
             do {
                 try await service.setNickname(text)
@@ -92,6 +100,21 @@ struct NicknameSheet: View {
                 saving = false
                 failure = BattleService.message(error)
             }
+        }
+    }
+
+    /// 面對面對戰's nickname, folded as the cloud one is, kept with the game progress (it is backed up with it, but
+    /// never sent to the battle server or shown to anyone but the phone across the table).
+    private func saveLocally() {
+        let folded = NicknameRules.fold(text)
+        do {
+            try store.updateGame { $0.faceToFaceNickname = folded }
+            saving = false
+            onSaved()
+            dismiss()
+        } catch {
+            saving = false
+            failure = BattleText.unknown
         }
     }
 }

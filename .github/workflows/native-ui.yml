@@ -154,7 +154,8 @@ jobs:
     # the Release compile and the App Store screens below (up to about 15 more: two of them wait for real data, a
     # first 回測 download alone takes about four minutes). 130 since 2026-12-08: run 47929339067 passed every UI test
     # (68 minutes, after a 7.5 minute simulator boot) and was then stopped at 100 during the Release compile.
-    timeout-minutes: 130
+    # 160 since the face-to-face battle: its UI tests and the practice match recording (up to 8 minutes) add to 130.
+    timeout-minutes: 160
     steps:
       - uses: actions/checkout@v4
       - name: Generate complete Xcode project
@@ -417,6 +418,34 @@ jobs:
         with:
           name: ETFToGo-opening-video
           path: build/opening/*.mp4
+          if-no-files-found: warn
+          retention-days: 14
+      # 跟小存練習 as video, for the App Review notes (design 2026-12-08 §8): the screen recorded while the UI test plays
+      # a practice match to its result. Its own result bundle and artifact; a failure here is only a warning (the same
+      # test runs again with the others below, where it counts).
+      - name: Record the practice match
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          DEVICE: ${{ steps.device.outputs.udid }}
+        run: |
+          set -uo pipefail
+          mkdir -p build/practice
+          xcrun simctl terminate "$DEVICE" tw.sonia.etftogo.uireview || true
+          xcrun simctl io "$DEVICE" recordVideo --codec h264 --force build/practice/practice.mp4 &
+          RECORDER=$!
+          sleep 1
+          xcodebuild test-without-building -project ETFToGo.xcodeproj -scheme ETFToGo -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath build/DerivedData -resultBundlePath build/PracticeVideo.xcresult -only-testing:ETFToGoUITests/FaceToFaceUITests/testPracticeGivesNoReward -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/practice-video.log || echo "::warning::the practice match test did not pass while recording"
+          kill -INT "$RECORDER" || true
+          wait "$RECORDER" || true
+          ls -l build/practice || echo "::warning::no practice video was recorded"
+      - name: Publish the practice video
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ETFToGo-practice-video
+          path: build/practice/*.mp4
           if-no-files-found: warn
           retention-days: 14
       - name: Publish screenshots immediately for inspection

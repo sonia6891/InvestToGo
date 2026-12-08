@@ -109,6 +109,8 @@ targets:
         # the app the moment it asks without these keys. Tests/InfoPlistKeysTests.swift checks both.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: 語音記帳時用麥克風收音，只在你按下開始後才收；錄音不會存下，也不會傳到存股獸的伺服器。
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: 把你說的記帳內容轉成文字，讓你確認後再記下；手機支援時只在手機上辨識。
+        # 面對面對戰 (App/Battle/Nearby/BluetoothNearbyLink.swift): Bluetooth LE between the two phones; iOS ends the app without it.
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: 面對面對戰時，用藍牙找到旁邊朋友的手機，直接交換暱稱和出戰的卡；不會用來定位。
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   # The 連續定投 widget (small and medium). It compiles PocketCore's sources for the streak rules and the skins, but not the
   # fund data (it never reads it); it reads only the amount-free widget.json in the App Group.

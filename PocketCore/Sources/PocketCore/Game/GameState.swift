@@ -38,6 +38,8 @@ struct GameState: Codable, Equatable {
     var questsDone: [String: Set<String>] = [:]
     /// The habit picked in onboarding; nil until then (callers use `habit ?? .dca`).
     var habit: Habit? = nil
+    /// The nickname shown to a face-to-face opponent; lives on this phone, nil until chosen.
+    var faceToFaceNickname: String? = nil
     /// Event counters for achievements whose data source has no record of its own (see `count(_:)`).
     var counts: [String: Int] = [:]
     /// The highest level whose LEVEL×UP has been shown (spec 5.12). Saved, so each level is celebrated once.
@@ -141,6 +143,7 @@ extension GameState {
         unlocked = try c.decodeIfPresent([String: Date].self, forKey: .unlocked) ?? [:]
         questsDone = try c.decodeIfPresent([String: Set<String>].self, forKey: .questsDone) ?? [:]
         habit = try c.decodeIfPresent(Habit.self, forKey: .habit)
+        faceToFaceNickname = try c.decodeIfPresent(String.self, forKey: .faceToFaceNickname)
         counts = try c.decodeIfPresent([String: Int].self, forKey: .counts) ?? [:]
         // Progress saved before celebrations were recorded: the levels already held are not new.
         celebratedLevel = try c.decodeIfPresent(Int.self, forKey: .celebratedLevel) ?? GameRules.level(xp: xp)

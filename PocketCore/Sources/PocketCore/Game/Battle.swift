@@ -427,6 +427,12 @@ enum Battle {
     }
 }
 
+/// How a battle was played. Records saved before face-to-face battles, or with a kind this build does not know, are
+/// `cloud`. `practice` is never kept in the history (the face-to-face session sees to that).
+enum BattleKind: String, Codable {
+    case cloud, faceToFace, practice
+}
+
 /// A finished battle, kept in `GameState.battleHistory` (newest first, at most `Battle.historyLimit`). JSON keys are
 /// the property names. The decks and seed are stored, so the replay is computed again rather than saved.
 struct BattleRecord: Codable, Equatable, Identifiable {
@@ -444,13 +450,14 @@ struct BattleRecord: Codable, Equatable, Identifiable {
     var winner: BattleSide
     var winsA: Int
     var winsB: Int
+    var kind: BattleKind = .cloud
     var seen = false
 
     var won: Bool { winner == mySide }
     var myDeck: [DeckCard] { mySide == .a ? deckA : deckB }
 }
 
-/// `seen` falls back to false; everything else must be there (in an extension to keep the memberwise initializer).
+/// `seen` falls back to false and `kind` to cloud; everything else must be there (in an extension to keep the memberwise initializer).
 extension BattleRecord {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -464,6 +471,7 @@ extension BattleRecord {
         winner = try c.decode(BattleSide.self, forKey: .winner)
         winsA = try c.decode(Int.self, forKey: .winsA)
         winsB = try c.decode(Int.self, forKey: .winsB)
+        kind = (try? c.decodeIfPresent(BattleKind.self, forKey: .kind)) ?? .cloud
         seen = try c.decodeIfPresent(Bool.self, forKey: .seen) ?? false
     }
 }

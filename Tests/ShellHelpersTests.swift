@@ -188,6 +188,10 @@ final class ShellHelpersTests: XCTestCase {
         XCTAssertEqual(AppRoute.notices.barTitle, "通知中心")
         XCTAssertEqual(AppRoute.feature(.find).barTitle, Feature.find.title)
         XCTAssertEqual(AppRoute.deckBuilder(preselect: nil, challenge: nil).barTitle, "對戰")
+        // 面對面對戰 sits above 對戰首頁, under the same bar name.
+        XCTAssertEqual(AppRoute.launchStack(testing + ["faceToFace"]), [.battleHome, .faceToFace])
+        XCTAssertNil(AppRoute.launchStack(["--open", "faceToFace"]), "Test-only stacks need --ui-testing")
+        XCTAssertEqual(AppRoute.faceToFace.barTitle, "對戰")
     }
 
     /// Every screen added for the 2026-12 release has an `--open` hook, as the app reaches it, and only for UI tests.

@@ -26,6 +26,13 @@ final class InfoPlistKeysTests: XCTestCase {
         XCTAssertTrue(speech.contains("文字"), speech)
     }
 
+    func testFaceToFaceCanAskForBluetooth() {
+        // 面對面對戰 (App/Battle/Nearby/BluetoothNearbyLink.swift) asks the first time a room is opened or looked for.
+        let bluetooth = info("NSBluetoothAlwaysUsageDescription") ?? ""
+        XCTAssertFalse(bluetooth.isEmpty, "面對面對戰 needs NSBluetoothAlwaysUsageDescription")
+        XCTAssertTrue(bluetooth.contains("面對面對戰"), bluetooth)
+    }
+
     func testTheAppIsCalledByItsName() {
         XCTAssertEqual(info("CFBundleDisplayName"), "存股獸")
     }
