@@ -42,10 +42,38 @@ enum BattleText {
     static let f2fPracticeAgain = "再練一場"
     static let f2fLeave = "離開"
     static let f2fPracticeNote = "練習賽不算獎勵"
+    /// 面對面對戰's own screens (design 2026-12-08 §5.1 and §5.9; their words where the design has them).
+    static let f2fTitle = "面對面對戰"
+    static let f2fHost = "開房間"
+    static let f2fJoin = "加入"
+    static let f2fPractice = "跟小存練習"
+    static let f2fFriendTitle = "和旁邊的朋友對戰"
+    static let f2fFriendSubtitle = "一人開房間、一人加入，用藍牙連線，不用登入、不用連網"
+    static let f2fPracticeTitle = "練習"
+    static let f2fPracticeSubtitle = "跟小存打一場，不用藍牙；練習賽不算獎勵"
+    static let f2fRoomNumber = "房號"
+    static let f2fWaitingFriend = "等朋友加入…"
+    /// 跟小存練習 before 小存 is in: no room number, 小存 is on its way.
+    static let f2fPracticeJoining = "小存加入中…"
+    static let f2fRoomsTitle = "附近的房間"
+    static let f2fRoomsSubtitle = "訊號強的排前面，點一個就開始連線"
+    static let f2fConnecting = "連線中…"
+    static let f2fStart = "開打"
+    static let f2fWaitStart = "等對方按「開打」…"
+    static let f2fReady = "準備好了"
+    static let f2fYouReady = "你準備好了"
+    static let f2fOpponentPicking = "對方挑牌中…"
+    static let f2fOpponentReady = "對方準備好了"
+    static let f2fSettings = "打開設定"
 
     static func serverDown(_ status: Int) -> String { "對戰伺服器暫時無法使用（\(status)），請稍後再試。" }
     static func collectMore(_ count: Int) -> String { "收集 5 張圖鑑卡才能組牌組（目前 \(count) 張）" }
     static func daysLeft(_ days: Int) -> String { "還有 \(days) 天" }
+    static func f2fRoom(_ code: String) -> String { "房號 \(code)" }
+    static func f2fJoined(_ name: String) -> String { "『\(name)』加入了" }
+    static func f2fConfirm(_ name: String) -> String { "要和『\(name)』對戰嗎？" }
+    static func f2fNickname(_ name: String) -> String { "暱稱：\(name)" }
+    static func f2fOpponent(_ name: String) -> String { "對手：\(name)" }
 }
 
 /// One line at the foot of every battle screen: the numbers are a game.

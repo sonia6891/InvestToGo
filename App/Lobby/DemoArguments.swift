@@ -14,6 +14,9 @@ import Foundation
 /// - `--demo-training <n>`: n training points to spend, under one ledger key (`train|demo`).
 /// - `--demo-battle`: the demo battle against 「小存」 finished and not yet seen (`Battle.demoRecord`), with its deck's
 ///   cards collected, so 對戰紀錄 has a replay (`--open battleReplay`).
+/// - `--demo-nearby`: 面對面對戰 without a second phone (`FaceToFaceSession.link(for:arguments:)`): 「小存」 joins the
+///   room this phone opens about a second later, and 加入 lists 小存's room 4821. Both sides use fixed nonces, so the
+///   battle is the same every run (`--open faceToFace` opens the page).
 /// - `--demo-store`: the App Store screenshots' state. `--demo-member`, `--demo-pocket` and `--demo-active` in one, and
 ///   on top of them someone a year in (`seedStoreGame`, `seedStore`).
 /// - `--demo-ai-plan`: with `--demo-store`, the 會員 page also lists 會員＋AI at its screenshot price

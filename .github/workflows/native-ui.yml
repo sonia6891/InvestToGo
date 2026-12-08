@@ -419,6 +419,34 @@ jobs:
           path: build/opening/*.mp4
           if-no-files-found: warn
           retention-days: 14
+      # 跟小存練習 as video, for the App Review notes (design 2026-12-08 §8): the screen recorded while the UI test plays
+      # a practice match to its result. Its own result bundle and artifact; a failure here is only a warning (the same
+      # test runs again with the others below, where it counts).
+      - name: Record the practice match
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          DEVICE: ${{ steps.device.outputs.udid }}
+        run: |
+          set -uo pipefail
+          mkdir -p build/practice
+          xcrun simctl terminate "$DEVICE" tw.sonia.etftogo.uireview || true
+          xcrun simctl io "$DEVICE" recordVideo --codec h264 --force build/practice/practice.mp4 &
+          RECORDER=$!
+          sleep 1
+          xcodebuild test-without-building -project ETFToGo.xcodeproj -scheme ETFToGo -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath build/DerivedData -resultBundlePath build/PracticeVideo.xcresult -only-testing:ETFToGoUITests/FaceToFaceUITests/testPracticeGivesNoReward -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/practice-video.log || echo "::warning::the practice match test did not pass while recording"
+          kill -INT "$RECORDER" || true
+          wait "$RECORDER" || true
+          ls -l build/practice || echo "::warning::no practice video was recorded"
+      - name: Publish the practice video
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ETFToGo-practice-video
+          path: build/practice/*.mp4
+          if-no-files-found: warn
+          retention-days: 14
       - name: Publish screenshots immediately for inspection
         if: always()
         uses: actions/upload-artifact@v4

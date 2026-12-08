@@ -120,6 +120,10 @@ struct BattleHomeView: View {
                     .disabled(!canPlay)
                     .opacity(canPlay ? 1 : 0.4)
                     .accessibilityIdentifier("battle-issue")
+                // 面對面對戰 (design 2026-12-08 §5.1): no sign-in, no network; its page checks the cards itself.
+                NavigationLink(value: AppRoute.faceToFace) { Text(BattleText.f2fTitle) }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of(BattleText.f2fTitle), stretch: true))
+                    .accessibilityIdentifier("battle-f2f")
                 SkinDivider(seed: 3)
                 HStack(spacing: 10) {
                     SkinField("6 位數挑戰碼", text: $code, keyboard: .numberPad, identifier: "battle-code-field", focus: $codeFocused)
@@ -191,25 +195,37 @@ struct BattleHomeView: View {
         }
     }
 
+    /// A battle played: opens its replay. A face-to-face one carries the 「面對面」 tag, beside the link rather than in it
+    /// (a link reads as one element, which would hide the tag from VoiceOver's own stop and from the UI tests); a tap
+    /// on the tag or the arrow opens the replay as well.
     private func historyRow(_ record: BattleRecord) -> some View {
-        NavigationLink(value: AppRoute.battleReplay(id: record.id)) {
-            SkinCard {
-                HStack(spacing: 10) {
-                    if !record.seen {
-                        Circle().fill(skin.color(\.up)).frame(width: 9, height: 9).accessibilityLabel("新")
+        SkinCard {
+            HStack(spacing: 10) {
+                NavigationLink(value: AppRoute.battleReplay(id: record.id)) {
+                    HStack(spacing: 10) {
+                        if !record.seen {
+                            Circle().fill(skin.color(\.up)).frame(width: 9, height: 9).accessibilityLabel("新")
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(record.opponent)　\(BattleDeck.outcome(record))").skinFont(.body(15)).lineLimit(1)
+                            Text(BattleDeck.dateText(record.playedAt)).skinFont(.mono(11)).foregroundStyle(skin.color(\.sub))
+                        }
+                        Spacer(minLength: 8)
                     }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(record.opponent)　\(BattleDeck.outcome(record))").skinFont(.body(15)).lineLimit(1)
-                        Text(BattleDeck.dateText(record.playedAt)).skinFont(.mono(11)).foregroundStyle(skin.color(\.sub))
-                    }
-                    Spacer(minLength: 8)
-                    Text("›").skinFont(.title(18)).foregroundStyle(skin.color(\.sub)).accessibilityHidden(true)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("battle-row-\(record.id)")
+                if record.kind == .faceToFace {
+                    SkinTag("面對面")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("battle-row-tag-f2f")
+                }
+                Text("›").skinFont(.title(18)).foregroundStyle(skin.color(\.sub)).accessibilityHidden(true)
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("battle-row-\(record.id)")
+        .contentShape(Rectangle())
+        .onTapGesture { navigation.push(.battleReplay(id: record.id)) }
     }
 
     // MARK: Actions

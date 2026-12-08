@@ -68,6 +68,8 @@ extension AppRoute {
         case "battleReplay" where testing: return [.battleHome, .battleReplay(id: "demo-battle")]
         case "training" where testing: return [.feature(.find), .dexCard(symbol), .cardTraining(code: symbol)]
         case "challenge" where testing: return [.battleHome, .challenge(code: "123456")]
+        // 面對面對戰 (design 2026-12-08): with `--demo-nearby` 小存 is on the other end.
+        case "faceToFace" where testing: return [.battleHome, .faceToFace]
         // 配息行事曆 and 交易紀錄 (screenshots and UI tests).
         case "dividend-calendar" where testing: return [.feature(.dividends), .dividendCalendar]
         case "trades" where testing: return [.feature(.tools), .trades]
@@ -102,7 +104,7 @@ extension AppRoute {
         switch self {
         case .feature(let feature): return feature.title
         case .dexBook: return "圖鑑"
-        case .battleHome, .deckBuilder, .battleReplay, .challenge: return "對戰"
+        case .battleHome, .deckBuilder, .battleReplay, .challenge, .faceToFace: return "對戰"
         case .cardTraining: return "訓練"
         case .reminders: return "提醒中心"
         case .notices: return "通知中心"
