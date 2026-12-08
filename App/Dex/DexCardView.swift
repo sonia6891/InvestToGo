@@ -555,7 +555,7 @@ struct DexBattleInfo: Equatable {
 /// on a dark plate at its foot; five block bars in the series' colour; the 特技 box; the collection line. Each series
 /// has its own colour, like a card game's element. The rim and body follow the skin's own card (rounded, pixel block,
 /// stitched paper, hand-drawn sheet). A fund the user holds is a foil card: a glowing gold rim with a glint that runs
-/// round it; the picture itself is never lit (使用者 2026-12-09: 閃的是框，不是人物).
+/// round it; the picture itself is never lit (the owner, 2026-12-09: the rim shines, not the character).
 /// A frame bought in 金幣商店 (`cosmeticFrame`) is a band outside that rim (`CardFrameMat`): the rim, gold or the
 /// series' colour, and the foil glint stay as they are, so a frame never hides that a fund is held.
 struct DexCard: View {
@@ -788,7 +788,7 @@ extension DexSeries {
     }
 }
 
-/// The foil card's shine, on its rim only (使用者 2026-12-09: 閃卡是框架閃閃發亮，不是人物; light over the character made
+/// The foil card's shine, on its rim only (the owner, 2026-12-09: a foil card shines on its rim, not on the character; light over the character made
 /// it look blurred). The gold rim glows softly all the time; a short rainbow-white glint runs once round it, then
 /// rests, every four seconds. Under Reduce Motion and UI tests only the glow is drawn, so screenshots stay still.
 struct DexFoilGlint<Rim: Shape>: View {
