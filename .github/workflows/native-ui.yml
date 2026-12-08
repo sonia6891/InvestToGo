@@ -49,7 +49,11 @@ jobs:
         run: |
           set -euo pipefail
           node design/3d/skins/harvest/harvest.mjs "$RUNNER_TEMP/harvest"
-          diff -r "$RUNNER_TEMP/harvest" design/3d/skins/harvest --exclude=harvest.mjs
+          diff -r "$RUNNER_TEMP/harvest" design/3d/skins/harvest --exclude='*.mjs'
+          # The chest and the import sheet (2026-12-09) come from their own script, into design/3d/chest-import.
+          mkdir -p "$RUNNER_TEMP/harvest-chest"
+          node design/3d/skins/harvest/harvest_chest_import.mjs "$RUNNER_TEMP/harvest-chest"
+          diff -r "$RUNNER_TEMP/harvest-chest" design/3d/chest-import/harvest --exclude=compare.png
   skin-matrix:
     # The five-skin screenshot matrix (Task 13): every skin × the screens on the design canvas, named
     # <skin>-<screen>.png, then one contact sheet laid out like the canvas. Its own job beside `simulator` so the

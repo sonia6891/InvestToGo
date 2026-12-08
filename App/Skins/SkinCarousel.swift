@@ -46,10 +46,10 @@ extension Skin {
     var pitch: String {
         switch id {
         case "voxel": return "方塊疊出來的世界，硬陰影配 8-bit 的「叮」。"
-        case "stitch": return "牛皮紙剪貼，一圈縫線，硬幣被縫進口袋。"
+        case "stitch": return "牛皮紙剪貼，一圈縫線，硬幣被縫進寶箱。"
         case "sketch": return "白紙上的鉛筆塗鴉，最安靜的一套。"
         case "harvest": return "剪紙稻穗配米白紙底，風一吹就輕輕擺動。"
-        default: return "啞光黑黏土配漆金，金幣掉進錢袋。"
+        default: return "啞光黑黏土配漆金，金幣掉進寶箱。"
         }
     }
 }
@@ -198,8 +198,9 @@ struct SkinsView: View {
     }
 }
 
-/// The cards: each skin's own pocket on its own page colour, nothing else, and no figures (spec 5.13). The middle card
-/// is full size with a white frame; its neighbours peek in at the sides, smaller and tilted.
+/// The cards: each one a small lobby in its own skin (使用者 2026-12-09: 滑動就直接看外觀, 口袋換成怪獸): the page colour
+/// and decoration, the monster on that skin's stage, and the four lobby entries in its own art and font. No figures
+/// (spec 5.13). The middle card is full size with a white frame; its neighbours peek in at the sides, smaller and tilted.
 struct SkinCarousel: View {
     @Binding var focus: String?
     @Binding var tryOn: String?
@@ -249,8 +250,7 @@ struct SkinCarousel: View {
             if item.style.button == .paperStitch {
                 StitchSeam(color: item.color(\.dim), cornerRadius: 22, inset: 7, lineWidth: 1.5)
             }
-            SkinImage(.pocket).environment(\.skin, item)
-                .frame(width: 160, height: 160)
+            MiniLobby().environment(\.skin, item)
         }
         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
         .clipShape(RoundedRectangle(cornerRadius: 28))
@@ -265,7 +265,7 @@ struct SkinCarousel: View {
                 }
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.name)外觀主題的口袋")
+        .accessibilityLabel("\(item.name)外觀主題的大廳")
         .accessibilityHint("長按可以全螢幕試穿")
         .accessibilityAddTraits(.isImage)
         // VoiceOver cannot hold a card: 「試穿」 opens the preview and the next action (or escape) closes it.
@@ -274,7 +274,7 @@ struct SkinCarousel: View {
     }
 }
 
-/// Holding a card: the whole screen in that skin, drawn at the root above the bottom bar, decoration, its pocket, a tag and a button, without changing
+/// Holding a card: the whole screen in that skin, drawn at the root above the bottom bar, decoration, the monster, a tag and a button, without changing
 /// anything. Lifting the finger puts the page back.
 struct TryOnPreview: View {
     let skin: Skin
@@ -284,7 +284,7 @@ struct TryOnPreview: View {
             SkinDecor(page: .lobby)
             VStack(spacing: 18) {
                 Text("試穿中").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
-                SkinStage(size: 250) { SkinImage(.pocket).frame(width: 210, height: 210) }
+                SkinStage(size: 250) { Image("Mascot").resizable().interpolation(.high).scaledToFit().padding(18) }
                 Text(skin.name).skinFont(.title(34)).skinForeground(\.ink)
                 SkinTag("放開就還原")
                 SkinButton("換上這套", primary: true) {}.allowsHitTesting(false)
@@ -300,5 +300,35 @@ struct TryOnPreview: View {
         // Opened from VoiceOver's 「試穿」 action there is no finger to lift: activating or escaping ends it.
         .accessibilityAction { SkinStore.shared.tryOn = nil }
         .accessibilityAction(.escape) { SkinStore.shared.tryOn = nil }
+    }
+}
+
+/// A skin card's picture: the lobby in miniature, in whatever skin the environment carries. The monster stands on
+/// the skin's stage with the decoration around it, and under a rule the four lobby entries sit in their own art.
+private struct MiniLobby: View {
+    @Environment(\.skin) private var skin
+    private static let entries: [Feature] = [.find, .dividends, .pocket, .tools]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                SkinDecor(page: .lobby)
+                SkinStage(size: 128) { Image("Mascot").resizable().interpolation(.high).scaledToFit().padding(8) }
+            }
+            .frame(height: 210)
+            Rectangle().fill(skin.color(\.line)).frame(height: 1).padding(.horizontal, 12)
+            HStack(spacing: 0) {
+                ForEach(Self.entries, id: \.self) { entry in
+                    VStack(spacing: 4) {
+                        SkinImage(entry.art).frame(width: 30, height: 30)
+                        Text(entry.title).skinFont(.title(9)).skinForeground(\.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 6)
+            .frame(maxHeight: .infinity)
+        }
+        .accessibilityHidden(true)
     }
 }
