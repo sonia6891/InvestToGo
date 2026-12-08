@@ -163,6 +163,10 @@ final class FaceToFaceSessionTests: XCTestCase {
         XCTAssertEqual(game(p.storeB).coins, coinsB)
         XCTAssertEqual(game(p.storeA).battleHistory.count, 1)
         XCTAssertEqual(game(p.storeB).battleHistory.count, 1)
+        // The replay stays on screen even after a protocol error (end() keeps it), so only 再打一場 tells them apart:
+        // had the duplicate reveal broken the session, A would now show .failed instead of picking the next game.
+        p.a.again()
+        await waitUntil("A picks the next game") { p.a.screen == .picking }
     }
 
     @MainActor func testPracticeRecordsNothing() async throws {
