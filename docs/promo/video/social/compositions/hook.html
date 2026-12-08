@@ -1,0 +1,54 @@
+<template>
+  <style>
+    @font-face { font-family: "Noto Sans TC"; src: url("assets/fonts/NotoSansTC-Bold.ttf"); font-weight: 700; }
+    @font-face { font-family: "Anton"; src: url("assets/fonts/Anton-Regular.ttf"); }
+    #root { position: absolute; inset: 0; }
+    #hook-stage { position: absolute; left: 260px; top: 590px; width: 500px; height: 720px; perspective: 1800px; transform: scale(0.85); transform-origin: 50% 0; }
+    #hook-back, #hook-front { left: 0; top: 0; backface-visibility: hidden; }
+    #hook-back { background: #232327; display: flex; align-items: center; justify-content: center; }
+    #hook-back img { width: 400px; height: 400px; object-fit: contain; }
+    #hook-back .mark { position: absolute; bottom: 60px; left: 0; right: 0; text-align: center; font-family: "Noto Sans TC"; font-size: 44px; color: #f5b82e; }
+    #hook-badge { left: 680px; top: 530px; }
+    #hook-badge .n8 { position: absolute; }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1080" data-height="1920">
+    <div id="hook-title" class="headline">你的 <em>0050</em><br />幾等了？</div>
+
+    <div id="hook-stage">
+      <div id="hook-back" class="dexcard">
+        <img src="assets/mascot/hold.webp" alt="" />
+        <div class="mark">存股獸</div>
+      </div>
+      <div id="hook-front" class="dexcard">
+        <div class="top"><span class="series">市值型</span><span class="stars">No.001</span></div>
+        <img class="art" src="assets/cards/0050.webp" alt="" />
+        <div class="char">金甲老將軍</div>
+        <div class="code">0050</div>
+        <div class="name">元大台灣50</div>
+        <div id="hook-foil" class="foil"></div>
+      </div>
+    </div>
+
+    <div id="hook-badge" class="hexbadge">
+      <b id="hook-lv7">7</b>
+      <small>LV</small>
+    </div>
+    <div id="hook-badge8" class="hexbadge" style="left: 680px; top: 530px;">
+      <b>8</b>
+      <small>LV</small>
+    </div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    // 卡背翻成正面：第 12 格開始，背面轉到 90 度，正面從 -90 度轉回來。
+    tl.fromTo("#hook-back", { rotationY: 0 }, { rotationY: 90, duration: 0.17, ease: "power2.in" }, 0.4);
+    tl.fromTo("#hook-front", { rotationY: -90 }, { rotationY: 0, duration: 0.22, ease: "back.out(1.6)" }, 0.57);
+    tl.fromTo("#hook-foil", { xPercent: 0 }, { xPercent: 420, duration: 0.7, ease: "power2.inOut" }, 0.8);
+    // 等級徽章：7 先出來，第 36 格換成 8 彈出來。
+    tl.fromTo("#hook-badge", { scale: 0, rotation: -20 }, { scale: 1, rotation: 0, duration: 0.3, ease: "back.out(1.6)" }, 0.75);
+    tl.fromTo("#hook-badge", { opacity: 1 }, { opacity: 0, duration: 0.05 }, 1.2);
+    tl.fromTo("#hook-badge8", { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: "elastic.out(1, 0.5)" }, 1.2);
+    window.__timelines["hook"] = tl;
+  </script>
+</template>

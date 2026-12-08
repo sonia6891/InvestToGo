@@ -1,0 +1,9 @@
+# HyperFrames 的快取與審片圖
+.hyperframes/
+.thumbnails/
+.waveform-cache/
+renders/
+node_modules/
+# 腳本會重新產生的：配樂（make_audio.py、prepare_preview.py）與字型（從 App/Resources/Fonts 複製）
+*.wav
+*/assets/fonts/
