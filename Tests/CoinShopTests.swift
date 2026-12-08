@@ -130,7 +130,8 @@ final class CoinShopTests: XCTestCase {
         let fund = Fund(id: "0050", name: "元大台灣50", strategy: .saving)
         for skin in Skins.all {
             for frame in CardFrameLook.allCases {
-                let card = DexCard(fund: fund, facts: DexFacts(), among: [fund], art: 120, held: frame == .aurora, cosmeticFrame: frame)
+                let card = DexCard(fund: fund, facts: DexFacts(), among: [fund], art: 120, held: frame == .aurora,
+                                   stage: frame == .aurora ? .foil : .lit, cosmeticFrame: frame)
                     .frame(width: 320)
                     .environment(\.skin, skin)
                 XCTAssertNotNil(render(card), "\(skin.id) \(frame.rawValue)")

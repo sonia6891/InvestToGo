@@ -439,7 +439,9 @@ final class ETFToGoUITests: XCTestCase {
         // 0050's own game character tops the card.
         let character = app.descendants(matching: .any)["dex-character"]
         XCTAssertTrue(character.waitForExistence(timeout: 5), "The card shows the fund's character")
-        XCTAssertEqual(character.label, "金甲老將軍")
+        // Nothing is held after --reset, so 0050 is still a shadow card: the outline, no name (DexCardStage.shadow).
+        XCTAssertEqual(character.label, "還沒點亮的角色")
+        XCTAssertEqual(app.staticTexts["dex-character-name"].label, "？？？")
         for bar in ["size", "yield", "volatility"] {
             XCTAssertNotEqual(app.descendants(matching: .any)["dex-bar-\(bar)"].value as? String, "—", "\(bar) comes from the bundled snapshot")
         }
@@ -525,12 +527,16 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["dex-reveal"].waitForExistence(timeout: 3), "A collected card does not play the reveal again")
     }
 
-    func testDexRevealOpensTheCard() {
+    /// One button, 收進圖鑑: the card goes into the book and the page it was opened on shows again (使用者 2026-12-09).
+    func testDexRevealHasOneButton() {
         let app = launch(["--open", "detail", "--symbol", "0050"])
-        let open = app.buttons["dex-reveal-open"]
-        XCTAssertTrue(open.waitForExistence(timeout: 5), "The reveal offers 看圖鑑")
-        open.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["dex-bar-fee"].waitForExistence(timeout: 5), "The card opens after the cover has gone")
+        let accept = app.buttons["dex-reveal-accept"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 5), "The reveal offers 收進圖鑑")
+        XCTAssertEqual(accept.label, "收進圖鑑")
+        XCTAssertFalse(app.buttons["dex-reveal-open"].exists, "看圖鑑 is gone")
+        accept.tap()
+        XCTAssertTrue(app.staticTexts["detail-code"].waitForExistence(timeout: 5), "The detail shows after the cover has gone")
+        XCTAssertFalse(app.descendants(matching: .any)["dex-reveal"].waitForExistence(timeout: 2), "The reveal has closed")
     }
 
     /// Past this month's three cards no experience is promised, and the reveal says so.

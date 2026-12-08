@@ -22,6 +22,18 @@ final class DexRevealTests: XCTestCase {
         XCTAssertEqual(DexReveal.spoken(fund, visit: FundVisit(new: true, cardXP: 0)), "收進圖鑑：0050 元大台灣50")
     }
 
+    /// A card that grew in the book says so: lit when the fund is held, foil after 90 days held.
+    func testUpgradeWording() {
+        let fund = Fund(id: "0050", name: "元大台灣50", strategy: .saving)
+        let lit = DexRevealItem(symbol: "0050", visit: FundVisit(), stage: .lit, upgrade: true)
+        let foil = DexRevealItem(symbol: "0050", visit: FundVisit(), stage: .foil, upgrade: true)
+        XCTAssertEqual(DexReveal.rewardText(lit), "點亮了")
+        XCTAssertEqual(DexReveal.rewardText(foil), "升級成閃卡")
+        XCTAssertEqual(DexReveal.spoken(fund, item: foil), "升級成閃卡：0050 元大台灣50")
+        let first = DexRevealItem(symbol: "0050", visit: FundVisit(new: true, cardXP: 30))
+        XCTAssertEqual(DexReveal.rewardText(first), DexReveal.rewardText(first.visit), "A first visit keeps its reward line")
+    }
+
     @MainActor func testRevealRendersInEverySkin() {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -29,7 +41,7 @@ final class DexRevealTests: XCTestCase {
         let store = PortfolioStore(url: directory.appendingPathComponent("p.json"))
         for skin in Skins.all {
             let view = DexRevealView(item: DexRevealItem(symbol: "0050", visit: FundVisit(new: true, cardXP: 30)),
-                                     onAccept: {}, onOpen: {})
+                                     onAccept: {})
                 .frame(width: 390, height: 844)
                 .environmentObject(store)
                 .environment(\.skin, skin)
@@ -38,7 +50,7 @@ final class DexRevealTests: XCTestCase {
             XCTAssertNotNil(renderer.uiImage, "\(skin.id) reveal back did not render")
             // The end state (face, reward, buttons): ImageRenderer never runs .task, so a seam opens there.
             let end = DexRevealView(item: DexRevealItem(symbol: "0050", visit: FundVisit(new: true, cardXP: 30)),
-                                    startPhase: .buttons, onAccept: {}, onOpen: {})
+                                    startPhase: .buttons, onAccept: {})
                 .frame(width: 390, height: 844)
                 .environmentObject(store)
                 .environment(\.skin, skin)

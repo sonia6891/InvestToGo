@@ -635,8 +635,6 @@ struct FundDetail: View {
     let fund: Fund
     /// The card reveal for this fund's first visit; presentation only (the card and its experience are already saved).
     @State private var reveal: DexRevealItem?
-    /// 「看圖鑑」 was tapped: the card screen opens once the cover has gone.
-    @State private var openCardAfterReveal = false
     @State private var section: Int
     private static let tabs = ["走勢", "持股", "配息", "價值", "資訊"]
     /// The 價值 tab, which 價值分析 (會員's tool list) opens the page on.
@@ -674,16 +672,12 @@ struct FundDetail: View {
         .onAppear {
             store.quoteFailure = nil
             store.liveFocus = fund.id; store.live.syncSoon()
-            // A later appear (after the cover or the card screen) finds the card already collected: no second reveal.
-            let visit = store.collectDexCard(fund.id)
-            if visit.new, !DemoArguments.quietToasts { setReveal(DexRevealItem(symbol: fund.id, visit: visit)) }
+            // A later appear (after the cover or the card screen) finds the card already collected: no second reveal,
+            // unless the card has since been lit or turned foil (`dexRevealOnOpen`), as on coming back from 加入怪獸.
+            showDexReveal()
         }
-        .fullScreenCover(item: $reveal, onDismiss: {
-            if openCardAfterReveal { openCardAfterReveal = false; navigation.push(.dexCard(fund.id)) }
-        }) { item in
-            DexRevealView(item: item,
-                          onAccept: { setReveal(nil) },
-                          onOpen: { openCardAfterReveal = true; setReveal(nil) })
+        .fullScreenCover(item: $reveal) { item in
+            DexRevealView(item: item, onAccept: { setReveal(nil) })
                 .environmentObject(store)
                 .environment(\.skin, skin)
                 .preferredColorScheme(SkinStore.shared.colorScheme)
@@ -758,6 +752,11 @@ struct FundDetail: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
         .background(skin.color(\.page).ignoresSafeArea(edges: .bottom))
+    }
+    /// Plays the card's reveal when there is one to play (`PortfolioStore.dexRevealOnOpen`); the demo screenshots skip it.
+    private func showDexReveal() {
+        guard reveal == nil, let item = store.dexRevealOnOpen(fund.id), !DemoArguments.quietToasts else { return }
+        setReveal(item)
     }
     /// Presents or dismisses the reveal; with Reduce Motion the cover appears and goes without animation.
     private func setReveal(_ item: DexRevealItem?) {

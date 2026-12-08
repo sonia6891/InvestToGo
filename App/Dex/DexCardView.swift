@@ -21,6 +21,8 @@ struct DexCardView: View {
     @State private var ranking: (facts: DexFacts, funds: [Fund])?
     /// The tab under the card; it stays as the user swipes.
     @State private var panel: DexCardPanel = .story
+    /// A card on screen that has been lit or turned foil since its last reveal plays it here (`pendingDexReveal`).
+    @State private var reveal: DexRevealItem?
 
     var body: some View {
         let current = swiped ?? symbol
@@ -40,8 +42,24 @@ struct DexCardView: View {
                 .accessibilityIdentifier("dex-footnote")
         }
         .task { if ranking == nil { ranking = (store.dexFacts(), store.dexFunds) } }
+        .onAppear { showReveal(current) }
+        .onChange(of: current) { _, code in showReveal(code) }
+        .fullScreenCover(item: $reveal) { item in
+            DexRevealView(item: item, onAccept: { reveal = nil })
+                .environmentObject(store)
+                .environment(\.skin, skin)
+                .preferredColorScheme(SkinStore.shared.colorScheme)
+        }
         .navigationTitle("ETF 圖鑑").navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+    }
+
+    /// Plays `code`'s reveal when the card has been lit or turned foil since it was last shown. Only the ETF page
+    /// collects a card: the card screen never does. The demo screenshots skip it.
+    private func showReveal(_ code: String) {
+        guard reveal == nil, !DemoArguments.quietToasts, let grown = store.pendingDexReveal(code) else { return }
+        store.markDexShown(code, grown)
+        reveal = DexRevealItem(symbol: code, visit: FundVisit(), stage: grown, upgrade: true)
     }
 
     /// How the bars are made and where the numbers come from (spec G5: facts only).
@@ -105,7 +123,7 @@ struct DexCardView: View {
         return ZStack {
             if let ranking {
                 DexCard(fund: fund, facts: ranking.facts, among: ranking.funds,
-                        held: store.data.holdings.contains { $0.symbol == fund.id },
+                        held: store.data.holdings.contains { $0.symbol == fund.id }, stage: store.dexLook(fund.id),
                         cosmeticFrame: CardFrameLook(store.data.game ?? GameState()))
                     .id(current)
                     .transition(transition)
@@ -554,8 +572,8 @@ struct DexBattleInfo: Equatable {
 /// series emblem, the character's name and the risk pips, the number; a big picture window with the code and the fund
 /// on a dark plate at its foot; five block bars in the series' colour; the 特技 box; the collection line. Each series
 /// has its own colour, like a card game's element. The rim and body follow the skin's own card (rounded, pixel block,
-/// stitched paper, hand-drawn sheet). A fund the user holds is a foil card: a glowing gold rim with a glint that runs
-/// round it; the picture itself is never lit (the owner, 2026-12-09: the rim shines, not the character).
+/// stitched paper, hand-drawn sheet). A fund held for `DexStage.foilDays` is a foil card: a glowing gold rim with a
+/// glint that runs round it; the picture itself is never lit (the owner, 2026-12-09: the rim shines, not the character).
 /// A frame bought in 金幣商店 (`cosmeticFrame`) is a band outside that rim (`CardFrameMat`): the rim, gold or the
 /// series' colour, and the foil glint stay as they are, so a frame never hides that a fund is held.
 struct DexCard: View {
@@ -564,8 +582,11 @@ struct DexCard: View {
     let among: [Fund]
     /// The picture window's height. The reveal makes it smaller when the whole card would not fit on the screen.
     var art: CGFloat = 200
-    /// The user holds this fund.
+    /// The user holds this fund: the 「持有中」 tag.
     var held = false
+    /// How far the card has grown (`DexCardStage`): a shadow hides the picture and the character's name, a foil card
+    /// gets the shining gold rim. The fund's own facts show at every stage.
+    var stage: DexCardStage = .lit
     /// The card frame worn from 金幣商店; nil for the plain card.
     var cosmeticFrame: CardFrameLook? = nil
     @Environment(\.skin) private var skin
@@ -614,7 +635,7 @@ struct DexCard: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 // The name is in the system font: the names' rare characters are left out of the skin fonts.
-                Text(DexCharacters.name(fund.id) ?? fund.name)
+                Text(stage == .shadow ? "？？？" : (DexCharacters.name(fund.id) ?? fund.name))
                     .font(.system(size: 19, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
                     .accessibilityIdentifier("dex-character-name")
                 HStack(spacing: 5) {
@@ -645,7 +666,16 @@ struct DexCard: View {
             Color(rgb: 0x1E1D22)
             if DexCharacters.asset(fund.id) != nil {
                 CharacterArt(code: fund.id, foot: art * CGFloat(CharacterFraming.cardFoot), fit: .upperBody,
-                             label: DexCharacters.name(fund.id) ?? fund.id, identifier: "dex-character")
+                             label: stage == .shadow ? "還沒點亮的角色" : (DexCharacters.name(fund.id) ?? fund.id),
+                             identifier: "dex-character")
+                    // A shadow card: the character as a dark outline until the fund is held.
+                    .grayscale(stage == .shadow ? 1 : 0)
+                    .brightness(stage == .shadow ? -0.5 : 0)
+                if stage == .shadow {
+                    Text("？").font(.system(size: art * 0.4, weight: .black)).foregroundStyle(.white.opacity(0.22))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityHidden(true)
+                }
             } else {
                 // A fund newer than the bundle: its series' object until it has a character of its own.
                 SkinImage(Self.art(series)).frame(width: 96, height: 96).padding(.bottom, 30).accessibilityHidden(true)
@@ -730,10 +760,11 @@ struct DexCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The skin's own card around it all, with a rim in the series' colour, or gold on a foil card.
+    /// The skin's own card around it all, with a rim in the series' colour, or gold on a foil card (`DexCardStage.foil`).
     @ViewBuilder private func framed<V: View>(_ content: V, hue: Color) -> some View {
         let card = skin.color(\.card)
-        let rim: AnyShapeStyle = held
+        let foil = stage == .foil
+        let rim: AnyShapeStyle = foil
             ? AnyShapeStyle(LinearGradient(colors: [Color(rgb: 0xF6D27A), Color(rgb: 0xB8862E), Color(rgb: 0xFBE7A8), Color(rgb: 0x9C6B1E)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing))
             : AnyShapeStyle(hue)
@@ -742,25 +773,25 @@ struct DexCard: View {
             content
                 .background(RoundedRectangle(cornerRadius: 20).fill(card))
                 .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(rim, lineWidth: 4))
-                .overlay { if held { DexFoilGlint(rim: RoundedRectangle(cornerRadius: 20).inset(by: 2), width: 4) } }
+                .overlay { if foil { DexFoilGlint(rim: RoundedRectangle(cornerRadius: 20).inset(by: 2), width: 4) } }
         case .pixelBlock:
             content
                 .background(Rectangle().fill(card).hardShadow(skin.extra(2, or: \.line)))
                 .overlay(Rectangle().strokeBorder(rim, lineWidth: 4))
-                .overlay { if held { DexFoilGlint(rim: Rectangle().inset(by: 2), width: 4) } }
+                .overlay { if foil { DexFoilGlint(rim: Rectangle().inset(by: 2), width: 4) } }
         case .paperStitch:
             content.padding(3)
                 .background(RoundedRectangle(cornerRadius: 16).fill(card).paperShadow())
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(rim, lineWidth: 3))
-                .overlay { if held { DexFoilGlint(rim: RoundedRectangle(cornerRadius: 16).inset(by: 1.5), width: 3) } }
+                .overlay { if foil { DexFoilGlint(rim: RoundedRectangle(cornerRadius: 16).inset(by: 1.5), width: 3) } }
                 .overlay(StitchSeam(color: skin.color(\.dim), cornerRadius: 12, inset: 6, lineWidth: 1.2))
         case .sketchBox:
             let seed = SkinSeed.of(fund.id)
             content.padding(2)
                 .background(SketchBoxShape(seed: seed, wobble: 2, overshoot: false).fill(card))
                 .overlay(SketchBoxShape(seed: seed, wobble: 2)
-                    .stroke(held ? rim : AnyShapeStyle(skin.color(\.ink)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)))
-                .overlay { if held { DexFoilGlint(rim: SketchBoxShape(seed: seed, wobble: 2), width: 3) } }
+                    .stroke(foil ? rim : AnyShapeStyle(skin.color(\.ink)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)))
+                .overlay { if foil { DexFoilGlint(rim: SketchBoxShape(seed: seed, wobble: 2), width: 3) } }
         }
     }
 

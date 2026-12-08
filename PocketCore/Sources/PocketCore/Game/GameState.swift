@@ -80,6 +80,9 @@ struct GameState: Codable, Equatable {
     /// The look worn in each slot, `CosmeticSlot.rawValue` -> item id; `Cosmetics.emptySlot` for a slot emptied on
     /// purpose, no key for one never chosen. Read it through `equipped(_:)`.
     var equippedCosmetics: [String: String] = [:]
+    /// The highest `DexCardStage` whose reveal each card has shown, code -> raw value; no key for a card collected
+    /// before stages existed (`DexStage.pendingReveal` takes its shadow as shown).
+    var dexShown: [String: Int] = [:]
 
     mutating func count(_ key: CounterKey) { counts[key.rawValue, default: 0] += 1 }
     func counter(_ key: CounterKey) -> Int { counts[key.rawValue, default: 0] }
@@ -164,5 +167,6 @@ extension GameState {
         // Saves from before the shop own nothing and wear the default looks; the coins they hold stay as they are.
         cosmetics = (try? c.decodeIfPresent([String: CosmeticPurchase].self, forKey: .cosmetics)) ?? [:]
         equippedCosmetics = (try? c.decodeIfPresent([String: String].self, forKey: .equippedCosmetics)) ?? [:]
+        dexShown = (try? c.decodeIfPresent([String: Int].self, forKey: .dexShown)) ?? [:]
     }
 }

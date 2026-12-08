@@ -8,6 +8,9 @@ struct DexBookSlot: Identifiable, Equatable {
     let collected: Bool
     /// Collected, but the catalogue no longer lists it: the card stays in the book, marked 「已下市」.
     let delisted: Bool
+    /// How far a collected card has grown (`DexCardStage`): a dark outline, in colour, or with the gold rim. Nil for a
+    /// card not collected.
+    var stage: DexCardStage? = nil
     var id: String { fund.id }
 }
 
@@ -16,6 +19,9 @@ struct DexBookShelf: Identifiable {
     let series: DexSeries
     let slots: [DexBookSlot]
     var got: Int { slots.filter(\.collected).count }
+    /// Cards lit (held at some time) or foil, and foil alone.
+    var lit: Int { slots.filter { ($0.stage ?? .shadow) >= .lit }.count }
+    var foil: Int { slots.filter { $0.stage == .foil }.count }
     var total: Int { slots.count }
     /// Every card on the shelf collected. Read from the shelf itself, so 「已收齊」 shows the moment the last card is in.
     var complete: Bool { total > 0 && got == total }
@@ -28,7 +34,8 @@ struct DexBookShelf: Identifiable {
 enum DexBook {
     /// Each series' slots in code order, numbered in it. A delisted card's fund comes from `fund` (the store's bare
     /// entry with the name it remembers).
-    static func shelves(funds: [Fund], collected: [String: Date], fund: (String) -> Fund) -> [DexBookShelf] {
+    static func shelves(funds: [Fund], collected: [String: Date], stage: (String) -> DexCardStage? = { _ in nil },
+                        fund: (String) -> Fund) -> [DexBookShelf] {
         let listed = Dictionary(funds.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return DexSeries.allCases.map { series -> DexBookShelf in
             let codes = DexSeries.members(series, funds: funds, collected: collected).sorted()
@@ -36,7 +43,8 @@ enum DexBook {
                 let code: String = entry.element
                 let known: Fund? = listed[code]
                 return DexBookSlot(fund: known ?? fund(code), number: entry.offset + 1,
-                                   collected: collected[code] != nil, delisted: known == nil)
+                                   collected: collected[code] != nil, delisted: known == nil,
+                                   stage: collected[code] != nil ? (stage(code) ?? .shadow) : nil)
             }
             return DexBookShelf(series: series, slots: slots)
         }
@@ -81,26 +89,28 @@ struct DexBookView: View {
 
     var body: some View {
         let game = store.data.game ?? GameState()
-        let shelves = DexBook.shelves(funds: store.dexFunds, collected: game.collected, fund: { store.dexFund($0) })
+        let shelves = DexBook.shelves(funds: store.dexFunds, collected: game.collected, stage: { store.dexStage($0) },
+                                      fund: { store.dexFund($0) })
         let got = shelves.reduce(0) { $0 + $1.got }, total = shelves.reduce(0) { $0 + $1.total }
+        let lit = shelves.reduce(0) { $0 + $1.lit }, foil = shelves.reduce(0) { $0 + $1.foil }
         let picked = shelves.filter { series == nil || $0.series == series }
         let found = picked.contains { !visible($0).isEmpty }
         Page {
-            header(got: got, total: total).enterStagger(0)
+            header(got: got, total: total, lit: lit, foil: foil).enterStagger(0)
             filters.enterStagger(1)
             ForEach(picked) { shelf in section(shelf) }
             if searching && !found {
                 Text("找不到符合的卡。").skinFont(.body(13)).skinForeground(\.sub)
                     .accessibilityIdentifier("dex-book-no-match")
             }
-            Text("打開一檔 ETF 的詳情就會收進圖鑑，不用買。收齊一個系列會解鎖成就。系列依名稱與基金類型歸類。")
+            Text("打開一檔 ETF 的詳情就會收進圖鑑，先是剪影；持有後卡片點亮，持有滿 \(DexStage.foilDays) 天變成閃卡。收齊一個系列會解鎖成就。系列依名稱與基金類型歸類。")
                 .skinFont(.body(11)).skinForeground(\.sub)
         }
         .navigationTitle("圖鑑收藏冊").navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
     }
 
-    private func header(got: Int, total: Int) -> some View {
+    private func header(got: Int, total: Int, lit: Int, foil: Int) -> some View {
         let share: Double = total > 0 ? Double(got) / Double(total) : 0.0
         return HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
@@ -108,6 +118,9 @@ struct DexBookView: View {
                 Text("ETF 圖鑑").skinFont(.title(34)).skinForeground(\.ink)
                 Text("已收集 \(got) / \(total)").skinFont(.mono(12)).skinForeground(\.sub)
                     .accessibilityIdentifier("dex-book-count")
+                // A card is lit by holding the fund, and turns foil after `DexStage.foilDays` held (使用者 2026-12-09).
+                Text("點亮 \(lit)・閃卡 \(foil)").skinFont(.mono(12)).skinForeground(\.ink)
+                    .accessibilityIdentifier("dex-book-lit")
                 SkinBar(value: share, height: 8, label: "收集進度")
                     .frame(width: 180)
                     .accessibilityHidden(true)
@@ -211,13 +224,20 @@ struct DexBookFace: View {
         .foregroundStyle(text)
         .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
         .padding(10)
-        .skinSlotFrame(filled: slot.collected, fill: Color(rgb: paper), cornerRadius: 12, seed: seed)
+        .skinSlotFrame(filled: slot.collected, fill: Color(rgb: paper), rim: slot.stage == .foil ? Color(rgb: 0xF4C24E) : nil,
+                       cornerRadius: 12, lineWidth: slot.stage == .foil ? 3 : 2, seed: seed)
+        // A foil card's rim glows, as on the full card (`DexFoilGlint`); the picture is never lit.
+        .shadow(color: slot.stage == .foil ? Color(rgb: 0xFBE7A8).opacity(0.7) : .clear, radius: 6)
         .contentShape(Rectangle())
     }
 
     @ViewBuilder private func picture(text: Color, tile: AnyShape) -> some View {
         if slot.collected, DexCharacters.asset(slot.fund.id) != nil {
-            CharacterArt(code: slot.fund.id, interpolation: .medium).aspectRatio(1, contentMode: .fit).clipShape(tile)
+            let shadow = slot.stage == .shadow
+            CharacterArt(code: slot.fund.id, interpolation: .medium).aspectRatio(1, contentMode: .fit)
+                // Not held yet: the character as a dark outline (`DexCardStage.shadow`).
+                .grayscale(shadow ? 1 : 0).brightness(shadow ? -0.5 : 0)
+                .clipShape(tile)
         } else if slot.collected {
             tile.fill(text.opacity(0.08)).aspectRatio(1, contentMode: .fit)
                 .overlay(SkinImage(DexCard.art(series)).padding(14))

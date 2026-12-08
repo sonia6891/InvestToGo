@@ -43,6 +43,44 @@ extension PortfolioStore {
         return visit
     }
 
+    /// The card's stage for this player (`DexStage`): nil while it is not in the book, else shadow, lit or foil.
+    func dexStage(_ symbol: String, now: Date = Date()) -> DexCardStage? {
+        DexStage.stage(symbol, collected: (data.game ?? GameState()).collected, portfolio: data, now: now)
+    }
+
+    /// How the card is drawn: its stage, or for a card not in the book yet the stage it will have once it is.
+    func dexLook(_ symbol: String, now: Date = Date()) -> DexCardStage {
+        DexStage.stage(symbol, collected: [symbol: now], portfolio: data, now: now) ?? .shadow
+    }
+
+    /// The reveal to play on opening this fund's page or card, if any: the first visit (which collects the card and
+    /// pays its experience, `collectDexCard`) at the stage the card has, or a card already in the book that has
+    /// grown since its last reveal. Records the stage as shown.
+    func dexRevealOnOpen(_ symbol: String, now: Date = Date()) -> DexRevealItem? {
+        let visit = collectDexCard(symbol, now: now)
+        if visit.new {
+            let stage = dexLook(symbol, now: now)
+            markDexShown(symbol, stage)
+            return DexRevealItem(symbol: symbol, visit: visit, stage: stage)
+        }
+        guard let grown = pendingDexReveal(symbol, now: now) else { return nil }
+        markDexShown(symbol, grown)
+        return DexRevealItem(symbol: symbol, visit: FundVisit(), stage: grown, upgrade: true)
+    }
+
+    /// The stage whose reveal is still to be shown for this card, or nil (`DexStage.pendingReveal`).
+    func pendingDexReveal(_ symbol: String, now: Date = Date()) -> DexCardStage? {
+        DexStage.pendingReveal(symbol, stage: dexStage(symbol, now: now), shown: (data.game ?? GameState()).dexShown)
+    }
+
+    /// Records that `stage`'s reveal of the card was shown, so it plays once. A failed save only means it may play
+    /// again; nothing else depends on it.
+    func markDexShown(_ symbol: String, _ stage: DexCardStage) {
+        try? updateGame { game in
+            if (game.dexShown[symbol] ?? 0) < stage.rawValue { game.dexShown[symbol] = stage.rawValue }
+        }
+    }
+
     /// Puts the fund in the three-fund comparison, dropping the oldest when it is full; nothing when it is already
     /// there. 「PK 比一比」 calls it directly, 「加入比較」 through `addToComparison`, which also reports the result.
     func appendToComparison(_ symbol: String) throws {

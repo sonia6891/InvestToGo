@@ -342,7 +342,7 @@ struct CoinShopFramePreview: View {
             let fund = store.dexFund(code)
             let held: Bool = store.data.holdings.contains { $0.symbol == fund.id }
             DexCard(fund: fund, facts: ranking.facts, among: ranking.funds, art: 140,
-                    held: held, cosmeticFrame: look)
+                    held: held, stage: store.dexLook(fund.id), cosmeticFrame: look)
                 .frame(width: Self.width)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
