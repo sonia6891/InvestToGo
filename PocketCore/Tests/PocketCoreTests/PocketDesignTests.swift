@@ -99,7 +99,7 @@ final class SkinsTests: XCTestCase {
     }
     func testArtNamesAndFolders() {
         XCTAssertEqual(SkinArtName.allCases.map(\.rawValue), ["hero_dollar", "pocket", "pocket_icon", "find", "dividends", "tools", "achievements",
-                                                             "crown", "calc", "fees", "reminder", "goal", "badge"])
+                                                             "crown", "calc", "fees", "reminder", "goal", "badge", "import_doc"])
         XCTAssertEqual(Skins.all.map(\.art.folder), ["Skins/blackgold", "Skins/voxel", "Skins/stitch", "Skins/sketch", "Skins/harvest"])
         XCTAssertEqual(Skins.named("stitch").art.image(.find), "Skins/stitch/find")
         XCTAssertEqual(Skins.named("sketch").art.image(named: "tally_5"), "Skins/sketch/tally_5")

@@ -11,6 +11,8 @@ Sources:
   sketch     design/3d/skins/sketch_doodle/*.svg  (node draw.mjs <dir>)
   harvest    design/3d/skins/harvest/*.svg        (node harvest.mjs <dir>; its badge is harvest/badge.svg)
   badge      design/3d/skins/badges/<skin>.svg    (node badges.mjs <dir>)
+  pocket, pocket_icon, import_doc  design/3d/chest-import/<skin>/ (the open chest and the import sheet, 2026-12-09:
+             build_chest_import.py for the 3D skins, skins/*/*_chest_import.mjs for the vector ones)
 
 PNGs go in the universal slot at their rendered size (no @2x/@3x re-render yet); an icon render whose drawing is off the
 middle of its square is moved there (`centred`). SVGs keep their vector data (theirs are drawn in the middle already).
@@ -34,6 +36,8 @@ OUT = ROOT / "App" / "Assets.xcassets" / "Skins"
 INFO = {"author": "xcode", "version": 1}
 
 # SkinArtName (PocketCore/Sources/PocketCore/Design/Skins.swift) → source file stem, per skin.
+CHEST = D3 / "chest-import"  # the open chest that replaced the pocket picture, and the import sheet (2026-12-09)
+
 ICONS = {"find": "icon_magnifier", "dividends": "icon_stack", "tools": "icon_calc", "calc": "icon_calc",
          "fees": "icon_bars", "reminder": "icon_bell", "achievements": "icon_target", "goal": "icon_target",
          "crown": "icon_crown"}
@@ -41,26 +45,29 @@ ICONS = {"find": "icon_magnifier", "dividends": "icon_stack", "tools": "icon_cal
 
 def mapping(skin):
     if skin == "blackgold":
-        m = {"hero_dollar": D3 / "blocks_dollar_cut.png", "pocket": D3 / "blocks_pocket_cut.png",
-             "pocket_icon": D3 / "blocks_pocket_icon.png"}
+        m = {"hero_dollar": D3 / "blocks_dollar_cut.png", "pocket": CHEST / "blackgold" / "chest.png",
+             "pocket_icon": CHEST / "blackgold" / "chest_icon.png", "import_doc": CHEST / "blackgold" / "import_doc.png"}
         m.update({k: D3 / f"{v}.png" for k, v in ICONS.items()})
         m["badge"] = SK / "badges" / "blackgold.svg"
         return m
     if skin == "voxel":
         src = SK / "voxel"
-        m = {"hero_dollar": src / "dollar.png", "pocket": src / "pocket_icon.png", "pocket_icon": src / "pocket_icon.png"}
+        m = {"hero_dollar": src / "dollar.png", "pocket": CHEST / "voxel" / "chest.png",
+             "pocket_icon": CHEST / "voxel" / "chest_icon.png", "import_doc": CHEST / "voxel" / "import_doc.png"}
         m.update({k: src / f"{v}.png" for k, v in ICONS.items()})
         m["badge"] = SK / "badges" / "pixel.svg"
         return m
     if skin == "harvest":
         src = SK / "harvest"
-        m = {"hero_dollar": src / "dollar.svg", "pocket": src / "pocket_icon.svg", "pocket_icon": src / "pocket_icon.svg"}
+        m = {"hero_dollar": src / "dollar.svg", "pocket": CHEST / "harvest" / "chest.svg",
+             "pocket_icon": CHEST / "harvest" / "chest.svg", "import_doc": CHEST / "harvest" / "import_doc.svg"}
         m.update({k: src / f"{v}.svg" for k, v in ICONS.items()})
         m["badge"] = src / "badge.svg"
         m.update({name: src / f"{name}.svg" for name in [f"digit_{n}" for n in range(10)] + ["patch"]})
         return m
     src = SK / ("stitch" if skin == "stitch" else "sketch_doodle")
-    m = {"hero_dollar": src / "dollar.svg", "pocket": src / "pocket_icon.svg", "pocket_icon": src / "pocket_icon.svg"}
+    m = {"hero_dollar": src / "dollar.svg", "pocket": CHEST / skin / "chest.svg", "pocket_icon": CHEST / skin / "chest.svg",
+         "import_doc": CHEST / skin / "import_doc.svg"}
     m.update({k: src / f"{v}.svg" for k, v in ICONS.items()})
     m["badge"] = SK / "badges" / f"{skin}.svg"
     extra = [f"digit_{n}" for n in range(10)]

@@ -30,7 +30,7 @@ struct ToolsView: View {
     private let tiles: [(art: SkinArtName, title: String, subtitle: String, route: AppRoute, id: String)] = [
         (.calc, "定期定額試算", "每月投多少，十年後多少", .calculator, "tool-dca"),
         (.fees, "三檔比較", "費用、殖利率、重疊一次看", .comparison, "tool-fees"),
-        (.pocketIcon, "券商持有資料", "匯入券商庫存 CSV", .broker, "tool-broker"),
+        (.importDoc, "券商持有資料", "匯入券商庫存 CSV", .broker, "tool-broker"),
         (.reminder, "提醒中心", "除息、入帳、扣款日通知你", .reminders, "tool-reminders"),
         (.goal, "領息目標試算", "每月想領多少，要準備多少", .goal, "tool-goal"),
         // The coin art the lobby's coin sheet uses (J, 金幣商店).

@@ -80,6 +80,8 @@ struct SkinArt: Equatable, Decodable {
 enum SkinArtName: String, CaseIterable {
     case heroDollar = "hero_dollar", pocket, pocketIcon = "pocket_icon", find, dividends, tools, achievements, crown
     case calc, fees, reminder, goal, badge
+    /// A table sheet with a down-arrow into a tray: importing a broker's holdings file (工具頁「券商持有資料」).
+    case importDoc = "import_doc"
 }
 
 struct SkinFeedback: Equatable, Decodable {

@@ -8,7 +8,7 @@ final class SkinArtSizeTests: XCTestCase {
     /// Edge length in points of each raster image; the PNGs sit in the universal 1x slot.
     private func expectedSide(skin: String, name: SkinArtName) -> CGFloat {
         switch (skin, name) {
-        case ("blackgold", .heroDollar), ("blackgold", .pocket), ("blackgold", .pocketIcon): return 1080
+        case ("blackgold", .heroDollar), ("blackgold", .pocket), ("voxel", .pocket): return 1080
         case ("voxel", .heroDollar): return 900
         default: return 720
         }
