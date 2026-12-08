@@ -441,9 +441,9 @@ final class ETFToGoUITests: XCTestCase {
         }
         capture(app, "dex-0050")
 
-        // Three tabs under the card, 為什麼長這樣 first, one panel at a time (使用者 2026-12-07).
+        // Three tabs under the card, 特質 first, one panel at a time (使用者 2026-12-07).
         let story = app.descendants(matching: .any)["dex-story"]
-        XCTAssertTrue(story.exists, "為什麼長這樣 is the first tab")
+        XCTAssertTrue(story.exists, "特質 is the first tab")
         app.buttons["dex-tab-skill"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["dex-skill"].waitForExistence(timeout: 5), "特技 shows the fund's skill")
         XCTAssertTrue(story.waitForNonExistence(timeout: 5), "One panel at a time")

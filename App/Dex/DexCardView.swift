@@ -2,7 +2,7 @@ import SwiftUI
 
 /// ETF 圖鑑卡 (spec 5.6), as redesigned (使用者 2026-12-07, design/redesign/3-dex-card.png): at the top the series, how
 /// many of it are collected and a thin bar of that, opening the 收藏冊; the collectible card (`DexCard`) with small round
-/// ‹ › buttons over its edges at the picture's middle; three tabs under it, one panel at a time (為什麼長這樣, 特技,
+/// ‹ › buttons over its edges at the picture's middle; three tabs under it, one panel at a time (特質, 特技,
 /// 對戰數值); 「加入怪獸」 as the one big button, 「PK 比一比 ›」 a link under it. 「拿去對戰」 and 「訓練」 for a collected
 /// card moved into the 對戰數值 panel. Swiping left or right (or ‹ ›) moves through the collected cards and stops at
 /// the first and the last; with Reduce Motion cards fade.
@@ -286,13 +286,14 @@ struct DexArrowFace: View {
     }
 }
 
-/// The three tabs under the card (使用者 2026-12-07).
+/// The three tabs under the card (使用者 2026-12-07). The first was 「為什麼長這樣」 until 使用者 2026-12-08 asked for
+/// a better name, 「特質」 for one: what about the fund the character is drawn from.
 enum DexCardPanel: String, CaseIterable, Hashable {
     case story, skill, battle
 
     var title: String {
         switch self {
-        case .story: return "為什麼長這樣"
+        case .story: return "特質"
         case .skill: return "特技"
         case .battle: return "對戰數值"
         }
@@ -304,8 +305,8 @@ enum DexCardPanel: String, CaseIterable, Hashable {
 
 /// The tabs: in black-gold a pill in the accent on a dark rounded track, as the mock draws them; the other skins' own
 /// filled segments (`SkinSegmented`), which mark the chosen one in their accent too. Each tab is at least 44pt tall.
-/// 使用者 2026-12-07: the three tabs share the track equally and each name is centred in its tab, the long
-/// 「為什麼長這樣」 too (`SegmentLayout`); a name that does not fit shrinks, and at the accessibility text sizes, if
+/// 使用者 2026-12-07: the three tabs share the track equally and each name is centred in its tab
+/// (`SegmentLayout`); a name that does not fit shrinks, and at the accessibility text sizes, if
 /// shrinking is not enough, wraps onto centred lines.
 struct DexPanelPicker: View {
     @Binding var selection: DexCardPanel
@@ -359,7 +360,7 @@ struct DexPanelPicker: View {
 }
 
 /// Under the card (使用者 2026-12-07): why the character looks the way it does, from its fund's facts, and three tags of
-/// those facts. Facts only, like the card's bars. Under the tab 「為什麼長這樣」 the tab names it, so no heading there.
+/// those facts. Facts only, like the card's bars. Under the tab 「特質」 the tab names it, so no heading there.
 struct DexStoryView: View {
     let name: String
     let story: CharacterStory
@@ -373,7 +374,7 @@ struct DexStoryView: View {
                     HStack(spacing: 8) {
                         SkinHeadingMark()
                         // The name is in the system font, as on the card: its rare characters are not in the skin fonts.
-                        Text("\(name)為什麼長這樣").font(.system(size: 15, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text("\(name)的特質").font(.system(size: 15, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .accessibilityAddTraits(.isHeader)
                 }

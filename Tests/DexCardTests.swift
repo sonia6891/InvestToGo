@@ -196,7 +196,7 @@ final class DexCardTests: XCTestCase {
 
     func testThreeTabsInTheApprovedOrder() {
         XCTAssertEqual(DexCardPanel.allCases, [.story, .skill, .battle])
-        XCTAssertEqual(DexCardPanel.allCases.map(\.title), ["為什麼長這樣", "特技", "對戰數值"])
+        XCTAssertEqual(DexCardPanel.allCases.map(\.title), ["特質", "特技", "對戰數值"])
         for word in adviceWords { XCTAssertFalse(DexCardPanel.noStory.contains(word), word) }
     }
 
