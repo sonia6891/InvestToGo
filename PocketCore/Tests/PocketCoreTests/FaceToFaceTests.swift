@@ -559,6 +559,56 @@ final class FaceToFaceTests: XCTestCase {
         XCTAssertFalse(b.resultMismatch)
     }
 
+    func testLateResultAfterTapAgainIsIgnored() throws {
+        var (a, b) = pickingPair()
+        let readyA = a.ready(deck: Battle.demoDeckA, nonce: nonceZero, now: now)
+        let readyB = b.ready(deck: Battle.demoDeckB, nonce: nonceF, now: now)
+        _ = b.receive(readyA[0], now: now)
+        let revealA = a.receive(readyB[0], now: now)
+        let fromB = b.receive(revealA[0], now: now)
+        XCTAssertEqual(b.phase, .finished)
+        // B presses 再打一場 before A's result reaches it.
+        let againB = b.tapAgain()
+        XCTAssertEqual(againB, [.again])
+        var resultA = [FaceToFaceMessage]()
+        for message in fromB + againB {
+            resultA += a.receive(message, now: now)
+        }
+        XCTAssertEqual(a.phase, .finished)
+        let first = try XCTUnwrap(a.record)
+        XCTAssertEqual(resultA, [.result(winner: first.winner, winsA: first.winsA, winsB: first.winsB)])
+        let late = b.receive(resultA[0], now: now)
+        XCTAssertEqual(late, [])
+        XCTAssertEqual(b.phase, .picking)
+        XCTAssertFalse(b.resultMismatch)
+        XCTAssertNil(b.record)
+        // The rematch completes normally on both sides.
+        let againA = a.tapAgain()
+        exchange(&a, &b, fromA: againA, fromB: [])
+        XCTAssertEqual(a.phase, .picking)
+        XCTAssertEqual(b.phase, .picking)
+        play(&a, &b, nonceA: nonceOne, nonceB: nonceTwo)
+        XCTAssertEqual(a.phase, .finished)
+        XCTAssertEqual(b.phase, .finished)
+        let ra = try XCTUnwrap(a.record)
+        XCTAssertEqual(ra.id, FaceToFace.battleID(nonceA: nonceOne, nonceB: nonceTwo))
+        XCTAssertEqual(try XCTUnwrap(b.record).id, ra.id)
+        XCTAssertFalse(a.resultMismatch)
+        XCTAssertFalse(b.resultMismatch)
+        // Only one late result is ignored: a second one is a protocol error.
+        var (c, d) = pickingPair()
+        play(&c, &d, nonceA: nonceZero, nonceB: nonceF)
+        let old = try XCTUnwrap(c.record)
+        _ = d.tapAgain()
+        let oldResult = FaceToFaceMessage.result(winner: old.winner, winsA: old.winsA, winsB: old.winsB)
+        let ignored = d.receive(oldResult, now: now)
+        XCTAssertEqual(ignored, [])
+        XCTAssertEqual(d.phase, .picking)
+        let second = d.receive(oldResult, now: now)
+        XCTAssertEqual(second, [])
+        XCTAssertEqual(d.phase, .failed(.protocolError))
+    }
+
     func testHostNeverRevealsBeforeGuestCommits() {
         var (a, b) = pickingPair()
         let readyA = a.ready(deck: Battle.demoDeckA, nonce: nonceZero, now: now)

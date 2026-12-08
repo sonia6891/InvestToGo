@@ -59,6 +59,9 @@ struct FaceToFaceMatch {
     private var nextCommit: String?
     /// After this phone's `tapAgain`, until the opponent's `again` comes in.
     private var awaitingPeerAgain = false
+    /// While `awaitingPeerAgain`: the previous game's `result` from the opponent may still arrive once (it was sent
+    /// before the opponent's `again`); it is ignored.
+    private var lateResultAllowed = false
 
     init(side: BattleSide, nickname: String, kind: BattleKind, opponentName: @escaping (String) -> String) {
         self.side = side
@@ -164,6 +167,13 @@ struct FaceToFaceMatch {
             // The opponent's 再打一場 crossing this phone's own.
             guard awaitingPeerAgain else { return fail(.protocolError) }
             awaitingPeerAgain = false
+            lateResultAllowed = false
+            return []
+
+        case (.picking, .result), (.committed, .result):
+            // The previous game's result, overtaken by this phone's 再打一場: ignored, once.
+            guard awaitingPeerAgain, lateResultAllowed else { return fail(.protocolError) }
+            lateResultAllowed = false
             return []
 
         default:
@@ -183,6 +193,7 @@ struct FaceToFaceMatch {
         record = nil
         resultMismatch = false
         awaitingPeerAgain = !peerWantsAgain
+        lateResultAllowed = awaitingPeerAgain
         peerWantsAgain = false
         phase = .picking
         return [.again]
