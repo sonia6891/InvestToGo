@@ -1,0 +1,46 @@
+<template>
+  <style>
+    @font-face { font-family: "Noto Sans TC"; src: url("assets/fonts/NotoSansTC-Bold.ttf"); font-weight: 700; }
+    @font-face { font-family: "Anton"; src: url("assets/fonts/Anton-Regular.ttf"); }
+    #root { position: absolute; inset: 0; }
+    #habit-tag { left: 120px; top: 568px; }
+    #habit-grid { position: absolute; left: 171px; top: 710px; width: 638px; height: 480px; transform-origin: 50% 50%; }
+    /* 金幣：App 大廳金幣的顏色；中間壓一個「存」字。 */
+    .coin { position: absolute; width: 140px; height: 140px; border-radius: 50%;
+      background: radial-gradient(circle at 38% 32%, #ffe6a0 0%, #f5b82e 45%, #b9851a 100%);
+      box-shadow: inset 0 0 0 10px #d99a1e, inset 0 0 0 14px #ffe08a, 0 10px 0 #6e4f10;
+      display: flex; align-items: center; justify-content: center;
+      font-family: "Noto Sans TC"; font-size: 58px; color: #8a5f0c; }
+    .coin small { position: absolute; bottom: -54px; left: 0; right: 0; text-align: center; font-size: 30px; color: rgba(246,241,231,.7); }
+  </style>
+  <div id="root" data-composition-id="habit" data-width="1080" data-height="1920">
+    <div id="habit-title" class="headline">存股，<br />從此<em>停不下來</em></div>
+    <div id="habit-tag" class="tag"><span>連續定期定額 <b id="habit-n">0</b> 個月</span></div>
+    <div id="habit-grid"></div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#habit-title", { opacity: 0.5, y: 40 }, { opacity: 1, y: 0, duration: 0.3, ease: "back.out(1.6)" }, 0);
+    tl.fromTo("#habit-tag", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.6)" }, 0.15);
+    // 12 枚金幣排 3 列 × 4 行，每 5 格掉一枚（第 0.4 秒起），一枚代表一個月。
+    const grid = document.getElementById("habit-grid");
+    for (let i = 0; i < 12; i++) {
+      const c = document.createElement("div");
+      c.className = "coin";
+      c.id = "habit-coin-" + i;
+      c.style.left = (i % 4) * 166 + "px";
+      c.style.top = Math.floor(i / 4) * 160 + "px";
+      c.textContent = "存";
+      grid.appendChild(c);
+      tl.fromTo(c, { y: -700, opacity: 0, rotation: -30 }, { y: 0, opacity: 1, rotation: 0, duration: 0.3, ease: "back.out(1.8)" }, 0.4 + i / 6);
+    }
+    const n = { v: 0 };
+    tl.fromTo(n, { v: 0 }, { v: 12, duration: 11 / 6 + 0.3, ease: "none", onUpdate: () => {
+      document.getElementById("habit-n").textContent = Math.floor(n.v); } }, 0.4);
+    // 最後一枚落下：整排一起跳一下。
+    tl.fromTo("#habit-grid", { scale: 1 }, { scale: 1.06, duration: 0.12, ease: "power2.out" }, 2.55);
+    tl.to("#habit-grid", { scale: 1, duration: 0.35, ease: "elastic.out(1, 0.5)" }, 2.67);
+    window.__timelines["habit"] = tl;
+  </script>
+</template>

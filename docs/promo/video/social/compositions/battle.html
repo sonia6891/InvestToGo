@@ -1,0 +1,129 @@
+<template>
+  <style>
+    @font-face { font-family: "Noto Sans TC"; src: url("assets/fonts/NotoSansTC-Bold.ttf"); font-weight: 700; }
+    @font-face { font-family: "Anton"; src: url("assets/fonts/Anton-Regular.ttf"); }
+    #root { position: absolute; inset: 0; }
+    .layer { position: absolute; inset: 0; }
+
+    /* A 段（0–2 s）：五張小卡插進牌組列。 */
+    .slot { position: absolute; top: 720px; width: 140px; height: 202px; border-radius: 18px; border: 5px dashed rgba(245, 184, 46, 0.55); }
+    .mini { position: absolute; top: 720px; width: 140px; height: 202px; border-radius: 18px; overflow: hidden;
+      border: 6px solid #f5b82e; background: #f3eee2; box-shadow: 0 14px 28px rgba(0,0,0,.5); }
+    .mini img { position: absolute; left: 10px; top: 10px; width: 108px; height: 108px; border-radius: 12px; object-fit: cover; }
+    .mini b { position: absolute; left: 0; right: 0; top: 126px; text-align: center; font-family: "Anton"; font-weight: 400; font-size: 42px; color: #1d1b18; line-height: 1.1; }
+    #battle-count { position: absolute; left: 120px; top: 980px; font-family: "Noto Sans TC"; font-size: 48px; color: #f6f1e7; }
+    #battle-count em { font-style: normal; color: #f5b82e; font-family: "Anton"; font-size: 64px; }
+
+    /* B 段（2–4.5 s）：對峙。卡縮成 0.6（300×432）。 */
+    #battle-left, #battle-right { top: 428px; transform-origin: 50% 50%; }
+    #battle-left { left: 18px; }
+    #battle-right { left: 473px; border-color: #e3363b; }
+    .hp { position: absolute; top: 540px; width: 275px; height: 34px; border-radius: 17px; background: #2c2c31; overflow: hidden; border: 3px solid #f6f1e7; }
+    .hp i { position: absolute; inset: 0; background: #4cd27a; transform-origin: 0 50%; }
+    #battle-hp-l { left: 130px; }
+    #battle-hp-r { left: 585px; }
+    #battle-vs { position: absolute; left: 0; right: 90px; top: 720px; text-align: center; font-family: "Anton"; font-size: 130px; color: #f5b82e; -webkit-text-stroke: 8px #18181b; paint-order: stroke fill; }
+    #battle-dmg { position: absolute; left: 640px; top: 600px; font-family: "Anton"; font-size: 130px; color: #e3363b; -webkit-text-stroke: 6px #18181b; paint-order: stroke fill; }
+    #battle-fine { top: 1050px; }
+
+    /* C 段（4.5–7 s）：面對面兩支手機。 */
+    #battle-p1, #battle-p2 { top: 600px; width: 290px; height: 520px; }
+    #battle-p1 { left: 130px; }
+    #battle-p2 { left: 570px; }
+    .pcard { position: absolute; left: 50%; top: 90px; margin-left: -80px; width: 160px; height: 230px; border-radius: 18px; overflow: hidden; border: 6px solid #f5b82e; background: #f3eee2; }
+    .pcard img { position: absolute; left: 11px; top: 11px; width: 126px; height: 126px; border-radius: 12px; object-fit: cover; }
+    .pcard b { position: absolute; left: 0; right: 0; top: 146px; text-align: center; font-family: "Anton"; font-weight: 400; font-size: 48px; color: #1d1b18; }
+    .pline { position: absolute; left: 0; right: 0; bottom: 60px; text-align: center; font-family: "Noto Sans TC"; font-size: 30px; color: #f5b82e; }
+    #battle-bt { position: absolute; left: 435px; top: 800px; width: 120px; height: 120px; }
+  </style>
+  <div id="root" data-composition-id="battle" data-width="1080" data-height="1920">
+    <!-- A 段 -->
+    <div id="battle-a" class="clip layer" data-start="0" data-duration="2">
+      <div id="battle-title-a" class="headline">挑 <em>5</em> 張卡</div>
+      <div class="slot" style="left: 130px"></div><div class="slot" style="left: 276px"></div><div class="slot" style="left: 422px"></div>
+      <div class="slot" style="left: 568px"></div><div class="slot" style="left: 714px"></div>
+      <div id="battle-m1" class="mini" style="left: 130px"><img src="assets/cards/0050.webp" alt="" /><b>0050</b></div>
+      <div id="battle-m2" class="mini" style="left: 276px"><img src="assets/cards/0056.webp" alt="" /><b>0056</b></div>
+      <div id="battle-m3" class="mini" style="left: 422px"><img src="assets/cards/00878.webp" alt="" /><b>00878</b></div>
+      <div id="battle-m4" class="mini" style="left: 568px"><img src="assets/cards/006208.webp" alt="" /><b style="font-size:34px; top:132px">006208</b></div>
+      <div id="battle-m5" class="mini" style="left: 714px"><img src="assets/cards/00919.webp" alt="" /><b>00919</b></div>
+      <div id="battle-count">我的牌組 <em id="battle-n">5</em> / 5</div>
+    </div>
+
+    <!-- B 段 -->
+    <div id="battle-b" class="clip layer" data-start="2" data-duration="2.5">
+      <div id="battle-title-b" class="headline">跟朋友<em>開打</em></div>
+      <div class="hp" id="battle-hp-l"><i></i></div>
+      <div class="hp" id="battle-hp-r"><i id="battle-hp-r-fill"></i></div>
+      <div id="battle-left" class="dexcard" data-layout-allow-occlusion>
+        <div class="top"><span class="series">市值型</span><span class="stars">Lv8</span></div>
+        <img class="art" src="assets/cards/0050.webp" alt="" />
+        <div class="char">金甲老將軍</div><div class="code">0050</div><div class="name">我</div>
+      </div>
+      <div id="battle-right" class="dexcard" data-layout-allow-occlusion>
+        <div class="top"><span class="series">高股息</span><span class="stars">Lv6</span></div>
+        <img class="art" src="assets/cards/00919.webp" alt="" />
+        <div class="char">鑑定師狐狸</div><div class="code">00919</div><div class="name">阿明</div>
+      </div>
+      <div id="battle-vs">VS</div>
+      <div id="battle-dmg">-24</div>
+      <div id="battle-fine" class="fine">對戰數值是遊戲規則，不代表 ETF 好壞</div>
+    </div>
+
+    <!-- C 段 -->
+    <div id="battle-c" class="clip layer" data-start="4.5" data-duration="2.5">
+      <div id="battle-title-c" class="headline">聚會時<br /><em>藍牙</em>面對面</div>
+      <div id="battle-p1" class="phone"><div class="screen"><div class="island"></div>
+        <div class="pcard"><img src="assets/cards/0050.webp" alt="" /><b>0050</b></div>
+        <div class="pline">房號 4821</div></div></div>
+      <div id="battle-p2" class="phone"><div class="screen"><div class="island"></div>
+        <div class="pcard"><img src="assets/cards/00878.webp" alt="" /><b>00878</b></div>
+        <div class="pline">準備好了</div></div></div>
+      <svg id="battle-bt" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="46" fill="#1f6bff" />
+        <path d="M34 34 L66 64 L50 79 L50 21 L66 36 L34 66" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" />
+      </svg>
+      <div class="fine" style="top: 1150px; font-size: 38px; color: rgba(246,241,231,.85)">遠端也能用 6 位數挑戰碼應戰</div>
+    </div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+
+    // A 段：每拍插一張。
+    tl.fromTo("#battle-title-a", { opacity: 0.5, y: 40 }, { opacity: 1, y: 0, duration: 0.3, ease: "back.out(1.6)" }, 0);
+    for (let i = 1; i <= 5; i++) {
+      tl.fromTo("#battle-m" + i, { y: -420, rotation: (i % 2 ? -14 : 14), opacity: 0 },
+        { y: 0, rotation: 0, opacity: 1, duration: 0.3, ease: "back.out(1.6)" }, 0.25 + (i - 1) * 0.5);
+    }
+    tl.fromTo("#battle-count", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 0.2);
+    const n = { v: 0 };
+    tl.fromTo(n, { v: 0 }, { v: 5, duration: 2.0, ease: "steps(5)", onUpdate: () => {
+      document.getElementById("battle-n").textContent = Math.min(5, Math.round(n.v)); } }, 0.0);
+
+    // B 段：對峙 → 左卡衝出 → 右卡被撞、-24、體力條掉。
+    tl.fromTo("#battle-title-b", { opacity: 0.5, y: 40 }, { opacity: 1, y: 0, duration: 0.3, ease: "back.out(1.6)" }, 2);
+    tl.fromTo("#battle-left", { x: -500, scale: 0.55 }, { x: 0, scale: 0.55, duration: 0.35, ease: "power3.out" }, 2);
+    tl.fromTo("#battle-right", { x: 500, scale: 0.55 }, { x: 0, scale: 0.55, duration: 0.35, ease: "power3.out" }, 2);
+    tl.fromTo("#battle-vs", { scale: 2.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: "back.out(1.6)" }, 2.2);
+    tl.fromTo(".hp", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 2.3);
+    tl.fromTo("#battle-fine", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 2.0);
+    tl.to("#battle-vs", { opacity: 0, duration: 0.1 }, 2.85);
+    tl.to("#battle-left", { x: 200, duration: 0.15, ease: "power2.in" }, 2.85);
+    tl.to("#battle-left", { x: 0, duration: 0.3, ease: "power2.out" }, 3.0);
+    tl.fromTo("#battle-right", { x: 0, rotation: 0 }, { x: 60, rotation: 8, duration: 0.08, ease: "power1.out", immediateRender: false }, 3.03);
+    tl.to("#battle-right", { x: 0, rotation: 0, duration: 0.45, ease: "elastic.out(1, 0.4)" }, 3.11);
+    tl.fromTo("#battle-dmg", { y: 40, scale: 0.4, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.35, ease: "elastic.out(1, 0.5)" }, 3.05);
+    tl.fromTo("#battle-hp-r-fill", { scaleX: 1 }, { scaleX: 0.38, duration: 0.5, ease: "power2.out" }, 3.1);
+
+    // C 段：兩支手機面對面，中間藍牙符號隨拍子跳。
+    tl.fromTo("#battle-title-c", { opacity: 0.5, y: 40 }, { opacity: 1, y: 0, duration: 0.3, ease: "back.out(1.6)" }, 4.5);
+    tl.fromTo("#battle-p1", { x: -460, rotation: 0 }, { x: 0, rotation: -6, duration: 0.4, ease: "power3.out" }, 4.5);
+    tl.fromTo("#battle-p2", { x: 460, rotation: 0 }, { x: 0, rotation: 6, duration: 0.4, ease: "power3.out" }, 4.5);
+    tl.fromTo("#battle-bt", { scale: 0 }, { scale: 1, duration: 0.3, ease: "back.out(1.6)" }, 4.8);
+    for (let k = 0; k < 4; k++) {
+      tl.fromTo("#battle-bt", { scale: 1.15 }, { scale: 1, duration: 0.4, ease: "power2.out", immediateRender: false }, 5.12 + k * 0.5);
+    }
+    window.__timelines["battle"] = tl;
+  </script>
+</template>
