@@ -120,7 +120,8 @@ import UIKit
             pumpNotifications()
         case .joined:
             guard let peripheral else { return }
-            writes += FaceToFaceFraming.chunks(message, size: peripheral.maximumWriteValueLength(for: .withResponse))
+            // ATT MTU - 3, so each piece is one plain write: Android hosts never have to handle prepared (long) writes.
+            writes += FaceToFaceFraming.chunks(message, size: peripheral.maximumWriteValueLength(for: .withoutResponse))
             pumpWrites()
         case .idle, .browsing, .joining:
             break
