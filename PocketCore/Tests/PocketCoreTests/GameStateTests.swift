@@ -269,4 +269,14 @@ final class GameStateTests: XCTestCase {
         XCTAssertEqual(bought["price"] as? Int, 600)
         XCTAssertNotNil(bought["at"])
     }
+
+    func testFaceToFaceNicknameRoundTripsAndDefaultsToNil() throws {
+        XCTAssertNil(GameState().faceToFaceNickname)
+        let old = try JSONDecoder().decode(GameState.self, from: Data(#"{"xp":40}"#.utf8))
+        XCTAssertNil(old.faceToFaceNickname)
+        var g = GameState()
+        g.faceToFaceNickname = "阿明"
+        let back = try JSONDecoder().decode(GameState.self, from: JSONEncoder().encode(g))
+        XCTAssertEqual(back.faceToFaceNickname, "阿明")
+    }
 }

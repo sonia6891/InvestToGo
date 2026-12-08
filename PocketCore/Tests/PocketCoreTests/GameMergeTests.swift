@@ -239,4 +239,23 @@ final class GameMergeTests: XCTestCase {
         a.equipCosmetic("decor.rainbow")
         XCTAssertEqual(SyncMerge.game(a, a), a.checkedForAdoption())
     }
+
+    func testFaceToFaceNicknamePrefersThisPhone() throws {
+        var a = base(), b = base()
+        a.faceToFaceNickname = "阿明"; b.faceToFaceNickname = "小存"
+        XCTAssertEqual(try XCTUnwrap(SyncMerge.game(a, b)).faceToFaceNickname, "阿明")
+        a.faceToFaceNickname = nil
+        XCTAssertEqual(try XCTUnwrap(SyncMerge.game(a, b)).faceToFaceNickname, "小存")
+    }
+
+    func testMergedHistoryKeepsTheKind() throws {
+        var a = base(), b = base()
+        var f = battle("f1", day: 5)
+        f.kind = .faceToFace
+        a.battleHistory = [f]
+        b.battleHistory = [battle("c1", day: 4)]
+        let merged = try XCTUnwrap(SyncMerge.game(a, b))
+        XCTAssertEqual(merged.battleHistory.first { $0.id == "f1" }?.kind, .faceToFace)
+        XCTAssertEqual(merged.battleHistory.first { $0.id == "c1" }?.kind, .cloud)
+    }
 }

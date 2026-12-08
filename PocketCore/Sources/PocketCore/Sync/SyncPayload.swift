@@ -244,6 +244,7 @@ enum SyncMerge {
         g.unlocked = a.unlocked.merging(b.unlocked) { min($0, $1) }
         g.questsDone = a.questsDone.merging(b.questsDone) { $0.union($1) }
         g.habit = a.habit ?? b.habit
+        g.faceToFaceNickname = a.faceToFaceNickname ?? b.faceToFaceNickname
         g.counts = a.counts.merging(b.counts) { max($0, $1) }
         g.celebratedLevel = max(a.celebratedLevel, b.celebratedLevel)
         g.lastAward = aLeads ? a.lastAward : b.lastAward
