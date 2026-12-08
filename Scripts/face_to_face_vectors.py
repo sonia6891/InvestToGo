@@ -97,8 +97,26 @@ CASES = [
     make_case("same decks, nonceB differs in its last character", TRAINED_A, TRAINED_B, NONCE_A, NONCE_B_ONE_OFF),
 ]
 
-# Task 2 adds "frames" here.
-OUT = {"version": 1, "cases": CASES}
+def wire(obj):
+    """A message as it goes over the air: keys in the given order, no spaces, non-ASCII as raw UTF-8."""
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+
+
+def make_frame(name, message, size):
+    """The message (UTF-8 JSON) behind a 4-byte big-endian length, cut into chunks of at most `size` bytes."""
+    body = message.encode("utf-8")
+    data = len(body).to_bytes(4, "big") + body
+    chunks = [data[i:i + size].hex() for i in range(0, len(data), size)]
+    return {"name": name, "message": message, "size": size, "chunks": chunks}
+
+
+HELLO = wire({"t": "hello", "v": 1, "nick": "小存"})
+FRAMES = [
+    make_frame("hello cut at 20 bytes", HELLO, 20),
+    make_frame("hello cut at 185 bytes", HELLO, 185),
+]
+
+OUT = {"version": 1, "cases": CASES, "frames": FRAMES}
 
 
 def main():

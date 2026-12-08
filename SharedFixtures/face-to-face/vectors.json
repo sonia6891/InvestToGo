@@ -415,5 +415,24 @@
       "seed": "d009db7e10dd1f93",
       "battleID": "f2f-93c44c4bfa9a3c7c8a127b6e8588d27e"
     }
+  ],
+  "frames": [
+    {
+      "name": "hello cut at 20 bytes",
+      "message": "{\"t\":\"hello\",\"v\":1,\"nick\":\"小存\"}",
+      "size": 20,
+      "chunks": [
+        "000000237b2274223a2268656c6c6f222c227622",
+        "3a312c226e69636b223a22e5b08fe5ad98227d"
+      ]
+    },
+    {
+      "name": "hello cut at 185 bytes",
+      "message": "{\"t\":\"hello\",\"v\":1,\"nick\":\"小存\"}",
+      "size": 185,
+      "chunks": [
+        "000000237b2274223a2268656c6c6f222c2276223a312c226e69636b223a22e5b08fe5ad98227d"
+      ]
+    }
   ]
 }
