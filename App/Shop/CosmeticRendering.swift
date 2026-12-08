@@ -114,7 +114,7 @@ enum CosmeticMotion {
 // MARK: - Card frame
 
 /// A bought card frame: a band around the card, outside the card's own rim (`DexCard`). Precedence: the rim keeps
-/// its series colour, or the gold of a held fund's foil card, and the foil light stays on the picture, so a frame
+/// its series colour, or the gold of a held fund's foil card, and the foil glint stays on that rim, so a frame
 /// never hides that a fund is held; no frame is gold. Nil draws the card as it is.
 struct CardFrameMat: ViewModifier {
     let look: CardFrameLook?

@@ -202,7 +202,7 @@ struct DexBattleButtons: View {
 
     init(code: String) { self.code = code }
 
-    /// Nonisolated, like `DexFoilSheen.phase`, so the unit tests can ask it off the main actor.
+    /// Nonisolated, like `DexFoilGlint.phase`, so the unit tests can ask it off the main actor.
     nonisolated static func shows(collected: [String: Date], code: String) -> Bool { collected[code] != nil }
 
     var body: some View {

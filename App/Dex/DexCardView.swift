@@ -554,9 +554,10 @@ struct DexBattleInfo: Equatable {
 /// series emblem, the character's name and the risk pips, the number; a big picture window with the code and the fund
 /// on a dark plate at its foot; five block bars in the series' colour; the 特技 box; the collection line. Each series
 /// has its own colour, like a card game's element. The rim and body follow the skin's own card (rounded, pixel block,
-/// stitched paper, hand-drawn sheet). A fund the user holds is a foil card: a gold rim and a light that sweeps the picture.
+/// stitched paper, hand-drawn sheet). A fund the user holds is a foil card: a glowing gold rim with a glint that runs
+/// round it; the picture itself is never lit (使用者 2026-12-09: 閃的是框，不是人物).
 /// A frame bought in 金幣商店 (`cosmeticFrame`) is a band outside that rim (`CardFrameMat`): the rim, gold or the
-/// series' colour, and the foil light stay as they are, so a frame never hides that a fund is held.
+/// series' colour, and the foil glint stay as they are, so a frame never hides that a fund is held.
 struct DexCard: View {
     let fund: Fund
     let facts: DexFacts
@@ -653,7 +654,6 @@ struct DexCard: View {
                 .blendMode(.screen)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            if held { DexFoilSheen() }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(fund.id).skinFont(.big(30)).lineLimit(1).minimumScaleFactor(0.5)
                     .accessibilityIdentifier("dex-code")
@@ -742,14 +742,17 @@ struct DexCard: View {
             content
                 .background(RoundedRectangle(cornerRadius: 20).fill(card))
                 .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(rim, lineWidth: 4))
+                .overlay { if held { DexFoilGlint(rim: RoundedRectangle(cornerRadius: 20).inset(by: 2), width: 4) } }
         case .pixelBlock:
             content
                 .background(Rectangle().fill(card).hardShadow(skin.extra(2, or: \.line)))
                 .overlay(Rectangle().strokeBorder(rim, lineWidth: 4))
+                .overlay { if held { DexFoilGlint(rim: Rectangle().inset(by: 2), width: 4) } }
         case .paperStitch:
             content.padding(3)
                 .background(RoundedRectangle(cornerRadius: 16).fill(card).paperShadow())
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(rim, lineWidth: 3))
+                .overlay { if held { DexFoilGlint(rim: RoundedRectangle(cornerRadius: 16).inset(by: 1.5), width: 3) } }
                 .overlay(StitchSeam(color: skin.color(\.dim), cornerRadius: 12, inset: 6, lineWidth: 1.2))
         case .sketchBox:
             let seed = SkinSeed.of(fund.id)
@@ -757,6 +760,7 @@ struct DexCard: View {
                 .background(SketchBoxShape(seed: seed, wobble: 2, overshoot: false).fill(card))
                 .overlay(SketchBoxShape(seed: seed, wobble: 2)
                     .stroke(held ? rim : AnyShapeStyle(skin.color(\.ink)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)))
+                .overlay { if held { DexFoilGlint(rim: SketchBoxShape(seed: seed, wobble: 2), width: 3) } }
         }
     }
 
@@ -784,39 +788,41 @@ extension DexSeries {
     }
 }
 
-/// The foil card's light: a soft rainbow band that sweeps across the picture, then rests, every four seconds. Under Reduce
-/// Motion and UI tests it is not drawn at all: held still mid-picture it read as a light leak over the character (使用者
-/// 2026-12-09, on the 0050 store screenshot: take the light out of the screenshots). The gold rim and 持有中 still say
-/// the fund is held.
-struct DexFoilSheen: View {
+/// The foil card's shine, on its rim only (使用者 2026-12-09: 閃卡是框架閃閃發亮，不是人物; light over the character made
+/// it look blurred). The gold rim glows softly all the time; a short rainbow-white glint runs once round it, then
+/// rests, every four seconds. Under Reduce Motion and UI tests only the glow is drawn, so screenshots stay still.
+struct DexFoilGlint<Rim: Shape>: View {
+    let rim: Rim
+    let width: CGFloat
     @Environment(\.motionReduced) private var reduceMotion
 
     var body: some View {
-        if !(reduceMotion || AmbientMotion.uiTesting) { sweep }
-    }
-
-    private var sweep: some View {
-        TimelineView(.animation) { context in
-            GeometryReader { g in
-                let phase = Self.phase(context.date.timeIntervalSinceReferenceDate)
-                LinearGradient(stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: Color(rgb: 0xFF9AD8).opacity(0.35), location: 0.4),
-                    .init(color: Color(rgb: 0x9AE8FF).opacity(0.45), location: 0.5),
-                    .init(color: Color(rgb: 0xFFF6A0).opacity(0.4), location: 0.6),
-                    .init(color: .clear, location: 1),
-                ], startPoint: .leading, endPoint: .trailing)
-                .frame(width: g.size.width * 0.55, height: g.size.height * 1.8)
-                .rotationEffect(.degrees(20))
-                .position(x: (-0.3 + 1.6 * phase) * g.size.width, y: g.size.height / 2)
-            }
+        ZStack {
+            rim.stroke(Color(rgb: 0xFBE7A8).opacity(0.55), lineWidth: width)
+                .blur(radius: 6)
+            if !(reduceMotion || AmbientMotion.uiTesting) { glint }
         }
-        .blendMode(.screen)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    /// Where the band is (0 = off the left edge, 1 = off the right): it crosses in the first 45% of each 4 s, then rests.
+    private var glint: some View {
+        TimelineView(.animation) { context in
+            let phase = Self.phase(context.date.timeIntervalSinceReferenceDate)
+            rim.stroke(AngularGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: Color(rgb: 0xFF9AD8), location: 0.05),
+                .init(color: .white, location: 0.09),
+                .init(color: Color(rgb: 0x9AE8FF), location: 0.13),
+                .init(color: Color(rgb: 0xFFF6A0), location: 0.17),
+                .init(color: .clear, location: 0.23),
+                .init(color: .clear, location: 1),
+            ], center: .center, angle: .degrees(phase * 360 - 45)), lineWidth: width)
+            .opacity(sin(.pi * phase))
+        }
+    }
+
+    /// How far round the glint is (0 at the start, 1 a full lap): it goes round in the first 45% of each 4 s, then rests.
     nonisolated static func phase(_ time: TimeInterval) -> Double {
         let cycle = time.truncatingRemainder(dividingBy: 4) / 4
         return min(1, cycle / 0.45)
