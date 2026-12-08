@@ -274,8 +274,8 @@ struct FaceToFaceResultMismatch: Error {
             case .unknown, .on: break
             }
         case .rooms(let found):
-            // Stronger signal first; the room number keeps the order steady.
-            rooms = found.sorted { $0.signal != $1.signal ? $0.signal > $1.signal : $0.code < $1.code }
+            // In the link's order: stronger signal first, kept steady (`NearbyEvent.rooms`).
+            rooms = found
         case .cannotHost:
             canHost = false
             if mode == .host, case .hosting = screen { end(BattleText.f2fCannotHost) }

@@ -10,7 +10,7 @@ enum NearbyRadio: Equatable {
 }
 
 /// A room found while browsing: `code` is the 4-digit room number the host shows, `signal` the strength (RSSI, a
-/// larger number is closer).
+/// larger number is closer; the Bluetooth link rounds it down to 10 dB).
 struct NearbyRoom: Identifiable, Equatable {
     let id: String
     let code: String
@@ -19,7 +19,8 @@ struct NearbyRoom: Identifiable, Equatable {
 
 enum NearbyEvent: Equatable {
     case radio(NearbyRadio)
-    /// Every room in reach while browsing (an empty list when there is none).
+    /// Every room in reach while browsing, in the order to show them (stronger first, kept steady; an empty list when
+    /// there is none).
     case rooms([NearbyRoom])
     /// This phone can only join (it can not be a Bluetooth peripheral).
     case cannotHost

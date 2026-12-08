@@ -56,7 +56,9 @@ import UIKit
 
     // Guest (central)
     private var centralManager: CBCentralManager?
-    private var found: [String: (peripheral: CBPeripheral, room: NearbyRoom, seen: Date)] = [:]
+    /// Rooms in reach by peripheral id: `order` is when the room was first heard (it keeps the list steady).
+    private var found: [String: (peripheral: CBPeripheral, room: NearbyRoom, seen: Date, order: Int)] = [:]
+    private var nextOrder = 0
     private var listed: [NearbyRoom]?
     private var pruneTask: Task<Void, Never>?
     private var joinTask: Task<Void, Never>?
@@ -280,9 +282,17 @@ import UIKit
         guard !closed, !lost, manager === centralManager, role == .browsing else { return }
         guard let name, FaceToFace.roomCode(name) else { return }
         let id = peripheral.identifier.uuidString
-        // 127 means the strength could not be read: keep the last one.
-        let signal = rssi == 127 ? (found[id]?.room.signal ?? -100) : rssi
-        found[id] = (peripheral, NearbyRoom(id: id, code: name, signal: signal), Date())
+        // 127 means the strength could not be read: keep the last one. Otherwise it is rounded down to 10 dB, so a
+        // room's place in the list moves only for a real change, not for every flicker of the signal.
+        let signal = rssi == 127 ? (found[id]?.room.signal ?? -100) : Self.bucket(rssi)
+        let order: Int
+        if let known = found[id]?.order {
+            order = known
+        } else {
+            order = nextOrder
+            nextOrder += 1
+        }
+        found[id] = (peripheral, NearbyRoom(id: id, code: name, signal: signal), Date(), order)
         listRooms()
     }
 
@@ -293,12 +303,19 @@ import UIKit
         listRooms()
     }
 
-    /// Posts the list, strongest first, when it changed.
+    /// RSSI rounded down to a multiple of 10 dB (-47 is -50, -40 stays -40).
+    private static func bucket(_ rssi: Int) -> Int {
+        Int((Double(rssi) / 10).rounded(.down)) * 10
+    }
+
+    /// Posts the list, stronger signal (in 10 dB steps) first, then in the order the rooms were first heard. Only a
+    /// change in which rooms are listed, their numbers or their order is posted, so rows never swap under a finger
+    /// for a signal that only flickers.
     private func listRooms() {
-        let rooms = found.values.map { $0.room }.sorted {
-            $0.signal != $1.signal ? $0.signal > $1.signal : ($0.code != $1.code ? $0.code < $1.code : $0.id < $1.id)
-        }
-        guard rooms != listed else { return }
+        let rooms = found.values.sorted {
+            $0.room.signal != $1.room.signal ? $0.room.signal > $1.room.signal : $0.order < $1.order
+        }.map { $0.room }
+        if let listed, listed.map(\.id) == rooms.map(\.id), listed.map(\.code) == rooms.map(\.code) { return }
         listed = rooms
         post(.rooms(rooms))
     }
@@ -358,9 +375,15 @@ import UIKit
         pumpWrites()
     }
 
-    private func guestValue(_ peripheral: CBPeripheral, characteristic: CBCharacteristic, value: Data?) {
-        guard !closed, !lost, peripheral === self.peripheral, characteristic.uuid == Self.toGuestID,
-              let value else { return }
+    private func guestValue(_ peripheral: CBPeripheral, characteristic: CBCharacteristic, value: Data?, failed: Bool) {
+        guard !closed, !lost, peripheral === self.peripheral, characteristic.uuid == Self.toGuestID else { return }
+        // A piece that came with an error is lost: the pieces after it would be put together wrong, so the
+        // connection ends here instead.
+        guard !failed else {
+            lose()
+            return
+        }
+        guard let value else { return }
         take(value)
     }
 
@@ -596,8 +619,11 @@ extension BluetoothNearbyLink: CBPeripheralDelegate {
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
                                 error: Error?) {
-        let value = error == nil ? characteristic.value : nil
-        MainActor.assumeIsolated { self.guestValue(peripheral, characteristic: characteristic, value: value) }
+        let failed = error != nil
+        let value = failed ? nil : characteristic.value
+        MainActor.assumeIsolated {
+            self.guestValue(peripheral, characteristic: characteristic, value: value, failed: failed)
+        }
     }
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic,
