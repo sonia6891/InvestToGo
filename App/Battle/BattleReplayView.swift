@@ -1,9 +1,5 @@
 import SwiftUI
 
-/// 對戰回放 (contract 2026-12-06 §C.5): the battle played again from its decks and seed, the two cards face to face with
-/// the mascot refereeing between them. Each hit steps the attacker forward, pops the damage over the card it hit and
-/// names the type bonus (「剋！」/「被剋」) and the moves that worked; the 體力 bars follow. With Reduce Motion (and in
-/// UI tests) nothing moves: frames fade, and under Reduce Motion a text log follows the battle.
 /// How a replay ends: the cloud battle as always, or a face-to-face or practice battle with its own buttons.
 enum ReplayEnding {
     case cloud
@@ -11,6 +7,10 @@ enum ReplayEnding {
     case practice(again: () -> Void, leave: () -> Void)
 }
 
+/// 對戰回放 (contract 2026-12-06 §C.5): the battle played again from its decks and seed, the two cards face to face with
+/// the mascot refereeing between them. Each hit steps the attacker forward, pops the damage over the card it hit and
+/// names the type bonus (「剋！」/「被剋」) and the moves that worked; the 體力 bars follow. With Reduce Motion (and in
+/// UI tests) nothing moves: frames fade, and under Reduce Motion a text log follows the battle.
 struct BattleReplayView: View {
     @EnvironmentObject private var store: PortfolioStore
     @ObservedObject private var service = BattleService.shared
