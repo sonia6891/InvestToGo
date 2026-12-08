@@ -89,13 +89,13 @@ enum FaceToFaceMessage: Equatable {
             switch scalar.value {
             case 0x22: out += "\\\""
             case 0x5c: out += "\\\\"
-            case 0x0a: out += "\n"
-            case 0x0d: out += "\r"
-            case 0x09: out += "\t"
-            case 0x08: out += "\b"
-            case 0x0c: out += "\f"
+            case 0x0a: out += "\\n"
+            case 0x0d: out += "\\r"
+            case 0x09: out += "\\t"
+            case 0x08: out += "\\b"
+            case 0x0c: out += "\\f"
             case 0..<0x20:
-                out += "\u00"
+                out += "\\u00"
                 out.append(hexDigits[Int(scalar.value >> 4)])
                 out.append(hexDigits[Int(scalar.value & 0x0f)])
             default:
