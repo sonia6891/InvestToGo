@@ -22,6 +22,22 @@ enum BattleText {
     static let privacy = "對手只看得到你的暱稱和出戰的卡，看不到持股、金額和電子郵件。"
     static let wheel = "剋到對方傷害 ×1.5，被剋 ×0.75，對角不加不減。這只是遊戲規則，跟市場上誰好誰壞沒有關係。"
 
+    // 面對面對戰 (design 2026-12-08 §5.8, word for word; f2fBroken from §5.4, f2fCannotHost from §5.3).
+    static let f2fBluetoothOff = "藍牙沒開。從控制中心打開藍牙，再試一次。"
+    static let f2fUnauthorized = "存股獸沒有藍牙權限。到『設定 › 存股獸』打開藍牙，就能面對面對戰。"
+    static let f2fUnsupported = "這支手機不能用藍牙對戰。"
+    static let f2fNoRooms = "附近還沒有房間。請朋友按『開房間』，兩支手機靠近一點。"
+    static let f2fBusy = "這個房間已經有人了。"
+    static let f2fVersion = "版本不同，請兩支手機都更新到最新版。"
+    static let f2fDisconnected = "連線中斷了，這場不算。"
+    static let f2fDeckMismatch = "對方的牌組對不上，這場不算。"
+    static let f2fResultMismatch = "雙方算出的結果不同，請兩支手機都更新到最新版。"
+    static let f2fOpponentLeft = "對方離開了。"
+    /// A message that can not be read or comes out of order.
+    static let f2fBroken = "連線出了問題，這場不算。"
+    /// The 開房間 button's note on a phone that can not host.
+    static let f2fCannotHost = "這支手機只能加入房間，請朋友開房間"
+
     static func serverDown(_ status: Int) -> String { "對戰伺服器暫時無法使用（\(status)），請稍後再試。" }
     static func collectMore(_ count: Int) -> String { "收集 5 張圖鑑卡才能組牌組（目前 \(count) 張）" }
     static func daysLeft(_ days: Int) -> String { "還有 \(days) 天" }
