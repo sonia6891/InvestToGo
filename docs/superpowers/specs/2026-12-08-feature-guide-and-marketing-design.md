@@ -67,8 +67,8 @@
 **文件、文案、官網放哪裡**（Claude 的決定，使用者沒反對）
 
 - 功能說明：`docs/2026-12-08-feature-guide.md`。
-- 商店文案與截圖說明：`docs/marketing/store-listing.md`。原本的 `marketing/listing/*.txt` 在主資料夾，被 `.git/info/exclude` 排除，`Scripts/asc_app.py` 會讀 `marketing/listing/subtitle.txt`；核准後由 Claude 把新文案同步到那幾個 txt。
-- 影片專案：`docs/marketing/video/`（HyperFrames 原始檔、腳本、分鏡）。MP4 成品放在 repo 外（主資料夾的 `marketing/video/`，已被排除），只把原始檔 commit。
+- 商店文案與截圖說明：`docs/promo/store-listing.md`。原本的 `marketing/listing/*.txt` 在主資料夾，被 `.git/info/exclude` 排除，`Scripts/asc_app.py` 會讀 `marketing/listing/subtitle.txt`；核准後由 Claude 把新文案同步到那幾個 txt。
+- 影片專案：`docs/promo/video/`（HyperFrames 原始檔、腳本、分鏡）。MP4 成品放在 repo 外（主資料夾的 `marketing/video/`，已被排除），只把原始檔 commit。
 - 官網：`investtogo-site` repo 另開分支 `claude/relaunch`（用 git worktree，不動主資料夾）。起點是目前 HEAD 加上主資料夾裡還沒 commit 的三個檔案（`index.html`、`privacy/index.html`、`support/index.html`：2026-12-04／12-06 登入功能時改好、未推送的改名與隱私權政策改寫，見 `docs/superpowers/plans/2026-12-04-account-login-and-cloud-sync.md`），先原樣 commit 成一筆，再在上面改。主資料夾的工作區不動。網址維持 `investtogo.pocketjoystudio.com`，因為 App 的隱私權連結和商店說明都指向這裡。
 
 ## 5. 怎麼做
