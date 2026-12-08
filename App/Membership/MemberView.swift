@@ -67,8 +67,16 @@ enum PlanPrice {
     var demoMember = MembershipStore.demoMember(from: ProcessInfo.processInfo.arguments)
     /// Whether this person may use a member feature. Reads `owned` and `open`, so views observing the store redraw on
     /// a change. The one gate: 前 3 天全開 opens every member feature through it, exactly as a membership does.
-    func has(_ feature: MemberFeature) -> Bool { isMember || demoMember || openNow }
+    func has(_ feature: MemberFeature) -> Bool { isMember || demoMember || openNow || developer }
     nonisolated static func demoMember(from args: [String]) -> Bool { DemoArguments.has("--demo-member", in: args) }
+    /// 開發者帳號 (`DeveloperAccess`): the signed-in account is on the server's developer list and its switch is on.
+    /// Every member tool and skin open and never the paywall, as for a member; the AI tools still need 會員＋AI.
+    @Published var developer = false {
+        // Switched off (or signed out): a member skin worn till now is judged like anyone else's.
+        didSet { if oldValue && !developer && answered { checkWornSkin() } }
+    }
+    /// Neither a 3 days' note nor its banner: a member, the demo member or a developer.
+    var seesAsMember: Bool { isMember || demoMember || developer }
 
     // MARK: 會員＋AI
 
@@ -126,7 +134,7 @@ enum PlanPrice {
     /// open past their end).
     var openNow: Bool { open.active && (open.end.map { memberOpen.date < $0 } ?? false) }
     /// 全部外觀主題 are a member's, and so the 3 days'.
-    var wearsMemberSkins: Bool { isMember || openNow }
+    var wearsMemberSkins: Bool { isMember || openNow || developer }
     private var openTurn: Task<Void, Never>?
 
     /// UI tests: StoreKit's answer is not waited for before the paywall (the simulator may never give one), as the
@@ -141,7 +149,7 @@ enum PlanPrice {
     /// `--member-open`, the unit-test host): the member tools stay closed and the rest works. Reads `open`, `owned`
     /// and `answered`, so views observing the store redraw on a change.
     var paywalled: Bool {
-        guard !isMember, !demoMember, answered || paywallSkipsAnswer, let end = open.end, !open.clockBehind else { return false }
+        guard !isMember, !demoMember, !developer, answered || paywallSkipsAnswer, let end = open.end, !open.clockBehind else { return false }
         return open.ended || memberOpen.date >= end
     }
 
@@ -163,7 +171,7 @@ enum PlanPrice {
 
     /// A member tool opened during the 3 days by someone who is not a member: kept on the device.
     func noteUse(_ feature: MemberFeature) {
-        guard openNow, !isMember, !demoMember else { return }
+        guard openNow, !seesAsMember else { return }
         memberOpen.noteUse(feature)
     }
 
@@ -182,7 +190,7 @@ enum PlanPrice {
 
     /// A 3 days' note (day 1's or the last day's) would really come up on this launch once the lobby is free, so it
     /// holds back the rating prompt (`LaunchPrompt`). Neither needs the App Store's price.
-    var memberOpenNoteWaiting: Bool { memberOpen.due(member: isMember || demoMember) != nil }
+    var memberOpenNoteWaiting: Bool { memberOpen.due(member: seesAsMember) != nil }
 
     /// Reads the prices and the membership, and follows purchases made elsewhere (renewals, Ask to Buy, refunds).
     func start() async {
@@ -475,7 +483,7 @@ struct MemberView: View {
             if lockedOut {
                 accountSection
             } else {
-                if membership.isMember || membership.openNow || membership.demoMember { toolList }
+                if membership.seesAsMember || membership.openNow { toolList }
                 if membership.showsAITools { aiToolList }
             }
         }
@@ -505,7 +513,7 @@ struct MemberView: View {
     /// 前 3 天全開 while it runs for someone who is not a member. The app's own days, not an App Store trial.
     @ViewBuilder private var openBanner: some View {
         if let line = MemberPage.openBanner(membership.open, open: membership.openNow, member: membership.isMember,
-                                            demoMember: membership.demoMember, answered: membership.answered || Self.uiTesting) {
+                                            demoMember: membership.demoMember || membership.developer, answered: membership.answered || Self.uiTesting) {
             SkinCard {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "gift.fill").font(.system(size: 17, weight: .semibold))

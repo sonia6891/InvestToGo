@@ -86,6 +86,20 @@ import XCTest
         XCTAssertFalse(store.paywalled)
     }
 
+    /// 開發者帳號 (`DeveloperAccess`): with its switch on, as a member; off, as anyone else.
+    func testADeveloperIsNeverBehindThePaywallUnlessSwitchedOff() {
+        let store = store(day: 4, clock: Clock(start))
+        XCTAssertTrue(store.paywalled)
+        store.developer = true
+        XCTAssertFalse(store.paywalled)
+        for feature in MemberFeature.allCases { XCTAssertTrue(store.has(feature), "\(feature) is open for a developer") }
+        XCTAssertTrue(store.wearsMemberSkins)
+        XCTAssertTrue(store.seesAsMember, "no 3 days' notes or banner")
+        XCTAssertFalse(store.hasAI, "the AI tools still need 會員＋AI")
+        store.developer = false
+        XCTAssertTrue(store.paywalled, "switched off: the paywall, to test it")
+    }
+
     /// No start, no paywall: the member tools stay closed and the rest of the app works.
     func testNoPaywallWithoutAStart() {
         let clock = Clock(start.addingTimeInterval(10 * day))

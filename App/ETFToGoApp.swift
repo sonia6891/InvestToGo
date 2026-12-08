@@ -60,6 +60,9 @@ import UserNotifications
         membership.achievements = { [weak store] in Set((store?.data.game?.unlocked ?? [:]).keys) }
         membership.recordsLocked = { [weak store] in store?.recordsLocked ?? false }
         membership.onLapse = { [weak store] notice in store?.pendingNotice = notice }
+        // 開發者帳號: the kept answer goes in before StoreKit's first answer judges the worn skin, so a developer's
+        // member skin is not taken off at launch. AccountStore reads the session from the Keychain synchronously.
+        DeveloperAccess.shared.load(user: AccountStore.shared.session?.userID)
         Task { await membership.start() }
     }
     var body: some Scene {
@@ -178,7 +181,10 @@ struct LaunchGate: View {
             store.reloadIfLocked()
             membership.refreshOpen()
             Task { await membership.refreshMembership() }
+            Task { await DeveloperAccess.shared.refresh() }
         }
+        // 開發者帳號: the kept answer at once, then the server's, for each account signed in (none: off).
+        .task(id: account.session?.userID) { await DeveloperAccess.shared.refresh() }
         .onAppear { if !opening { lock.openingEnded(onboarding: start != nil) } }
         .onChange(of: opening) { _, value in if !value { lock.openingEnded(onboarding: start != nil) } }
         // A moment after, so a lock that comes up as the app returns cancels it; the work itself runs in the

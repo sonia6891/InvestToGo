@@ -31,7 +31,7 @@ struct MemberOpenBanner: View {
     @Environment(\.lobbyNavigation) private var navigation
 
     var body: some View {
-        if membership.openNow, !membership.isMember, !membership.demoMember, membership.answered || memberOpenTesting,
+        if membership.openNow, !membership.seesAsMember, membership.answered || memberOpenTesting,
            let text = MemberOpenCopy.banner(membership.open) {
             Button { MemberOpenRoute.toMember(navigation) } label: {
                 SkinCard {
@@ -106,7 +106,7 @@ struct MemberOpenNotes: ViewModifier {
                 guard clear else { return }
                 try? await Task.sleep(for: .seconds(1.2))
                 guard !Task.isCancelled, clear, !LaunchPrompt.taken,
-                      let due = membership.memberOpen.due(member: membership.isMember || membership.demoMember) else { return }
+                      let due = membership.memberOpen.due(member: membership.seesAsMember) else { return }
                 // From here until the sheet has gone, 記一筆 waits for it.
                 router.memberNoteOpened()
                 presented = false

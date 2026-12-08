@@ -8,6 +8,7 @@ struct AccountView: View {
     @ObservedObject private var account = AccountStore.shared
     @ObservedObject private var sync = CloudSync.shared
     @ObservedObject private var membership = MembershipStore.shared
+    @ObservedObject private var developer = DeveloperAccess.shared
     @Environment(\.skin) private var skin
     @State private var signingOut = false
     @State private var deleting = false
@@ -26,6 +27,7 @@ struct AccountView: View {
             }
             dataSection
             subscriptionSection
+            if developer.listed { developerSection }
             if account.session != nil { leaving }
         }
         .navigationTitle("帳號與雲端備份").navigationBarTitleDisplayMode(.inline)
@@ -102,6 +104,15 @@ struct AccountView: View {
             note("會同步的資料", "持股、交易與配息紀錄、收藏與比較清單、到價提醒、記一筆預設、遊戲進度與圖鑑、試算與目標設定、外觀主題、提醒設定、我的券商 App（只記是哪一家）。每次修改後幾秒內自動上傳；換手機登入同一個帳號就會回來。")
             SkinDivider(seed: 5)
             note("不會同步的資料", "富果金鑰、App 上鎖密碼與 Face ID 只存在這支手機；會員資格由 Apple 管理，換手機用「恢復購買」；報價與走勢會自動重新下載。")
+        }
+    }
+
+    /// 開發者帳號 (`DeveloperAccess`): only for an account on the server's developer list. Off, the app is as anyone
+    /// else sees it, the paywall included; the paywall's 帳號 row leads back here to switch it on again.
+    private var developerSection: some View {
+        SkinSection("開發者", footer: "關掉就跟一般使用者一樣，3 天後會看到付費牆，方便測試。AI 工具仍要訂閱會員＋AI（TestFlight 裡購買不會扣款）。") {
+            Toggle("全部功能打開", isOn: $developer.on).toggleStyle(.skin)
+                .accessibilityIdentifier("account-developer")
         }
     }
 
