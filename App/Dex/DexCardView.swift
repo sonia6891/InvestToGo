@@ -784,16 +784,21 @@ extension DexSeries {
     }
 }
 
-/// The foil card's light: a soft rainbow band that sweeps across the picture, then rests, every four seconds. It holds still
-/// under Reduce Motion and UI tests.
+/// The foil card's light: a soft rainbow band that sweeps across the picture, then rests, every four seconds. Under Reduce
+/// Motion and UI tests it is not drawn at all: held still mid-picture it read as a light leak over the character (使用者
+/// 2026-12-09 on the 0050 store screenshot: 「為什麼會閃光？」 → 「截圖拿掉閃光」). The gold rim and 持有中 still say the
+/// fund is held.
 struct DexFoilSheen: View {
     @Environment(\.motionReduced) private var reduceMotion
 
     var body: some View {
-        let still = reduceMotion || AmbientMotion.uiTesting
-        TimelineView(.animation(minimumInterval: nil, paused: still)) { context in
+        if !(reduceMotion || AmbientMotion.uiTesting) { sweep }
+    }
+
+    private var sweep: some View {
+        TimelineView(.animation) { context in
             GeometryReader { g in
-                let phase = still ? 0.45 : Self.phase(context.date.timeIntervalSinceReferenceDate)
+                let phase = Self.phase(context.date.timeIntervalSinceReferenceDate)
                 LinearGradient(stops: [
                     .init(color: .clear, location: 0),
                     .init(color: Color(rgb: 0xFF9AD8).opacity(0.35), location: 0.4),
