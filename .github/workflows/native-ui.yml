@@ -154,7 +154,8 @@ jobs:
     # the Release compile and the App Store screens below (up to about 15 more: two of them wait for real data, a
     # first 回測 download alone takes about four minutes). 130 since 2026-12-08: run 47929339067 passed every UI test
     # (68 minutes, after a 7.5 minute simulator boot) and was then stopped at 100 during the Release compile.
-    timeout-minutes: 130
+    # 160 since the face-to-face battle: its UI tests and the practice match recording (up to 8 minutes) add to 130.
+    timeout-minutes: 160
     steps:
       - uses: actions/checkout@v4
       - name: Generate complete Xcode project
