@@ -4,13 +4,27 @@ import SwiftUI
 /// the mascot refereeing between them. Each hit steps the attacker forward, pops the damage over the card it hit and
 /// names the type bonus (「剋！」/「被剋」) and the moves that worked; the 體力 bars follow. With Reduce Motion (and in
 /// UI tests) nothing moves: frames fade, and under Reduce Motion a text log follows the battle.
+/// How a replay ends: the cloud battle as always, or a face-to-face or practice battle with its own buttons.
+enum ReplayEnding {
+    case cloud
+    case faceToFace(again: () -> Void, leave: () -> Void)
+    case practice(again: () -> Void, leave: () -> Void)
+}
+
 struct BattleReplayView: View {
     @EnvironmentObject private var store: PortfolioStore
     @ObservedObject private var service = BattleService.shared
     @Environment(\.skin) private var skin
     @Environment(\.motionReduced) private var reduceMotion
     @Environment(\.lobbyNavigation) private var navigation
-    private let id: String
+    /// Where the record comes from: the phone's history by id, or one handed in (a face-to-face battle, which its session stores itself).
+    private enum Source {
+        case stored(String)
+        case given(BattleRecord)
+    }
+
+    private let source: Source
+    private let ending: ReplayEnding
     @State private var script: BattleReplayScript?
     @State private var unreadable = false
     @State private var step = 0
@@ -20,9 +34,22 @@ struct BattleReplayView: View {
     @State private var skipping = false
     @State private var marked = false
 
-    init(id: String) { self.id = id }
+    init(id: String) {
+        source = .stored(id)
+        ending = .cloud
+    }
 
-    private var record: BattleRecord? { (store.data.game ?? GameState()).battleHistory.first { $0.id == id } }
+    init(record: BattleRecord, ending: ReplayEnding) {
+        source = .given(record)
+        self.ending = ending
+    }
+
+    private var record: BattleRecord? {
+        switch source {
+        case .stored(let id): return (store.data.game ?? GameState()).battleHistory.first { $0.id == id }
+        case .given(let given): return given
+        }
+    }
     /// No steps or pops: Reduce Motion, and UI tests (a screenshot must not catch a card mid-step).
     private var still: Bool { reduceMotion || AmbientMotion.uiTesting }
     private var animation: Animation { still ? .easeInOut(duration: 0.2) : .snappy(duration: 0.28) }
@@ -33,7 +60,10 @@ struct BattleReplayView: View {
                 if let script {
                     stage(script)
                     controls
-                    if finished { result(current) }
+                    if finished {
+                        result(current)
+                        endingButtons
+                    }
                     if reduceMotion { log(script) }
                 } else if unreadable {
                     BattleErrorCard("這場對戰的資料讀不出來，請更新 App 後再試。")
@@ -207,6 +237,33 @@ struct BattleReplayView: View {
         .transition(.opacity)
     }
 
+    /// The buttons after a face-to-face or practice battle; a cloud replay has none.
+    @ViewBuilder private var endingButtons: some View {
+        switch ending {
+        case .cloud:
+            EmptyView()
+        case .faceToFace(let again, let leave):
+            endingRow(again: again, leave: leave, againTitle: BattleText.f2fAgain)
+        case .practice(let again, let leave):
+            Text(BattleText.f2fPracticeNote)
+                .skinFont(.body(13)).foregroundStyle(skin.color(\.sub))
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("f2f-practice-note")
+            endingRow(again: again, leave: leave, againTitle: BattleText.f2fPracticeAgain)
+        }
+    }
+
+    private func endingRow(again: @escaping () -> Void, leave: @escaping () -> Void, againTitle: String) -> some View {
+        VStack(spacing: 10) {
+            Button(action: again) { Text(againTitle) }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of(againTitle), stretch: true))
+                .accessibilityIdentifier("f2f-again")
+            Button(action: leave) { Text(BattleText.f2fLeave) }
+                .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of(BattleText.f2fLeave), stretch: true))
+                .accessibilityIdentifier("f2f-leave")
+        }
+    }
+
     /// Reduce Motion's text log: every line so far.
     private func log(_ script: BattleReplayScript) -> some View {
         let last = min(max(step, 0), script.frames.count - 1)
@@ -268,8 +325,9 @@ struct BattleReplayView: View {
         withAnimation(animation) { finished = true }
     }
 
-    /// Opening the replay is what clears its red dot.
+    /// Opening a stored replay is what clears its red dot; a given record writes nothing (its session already stored it).
     private func markSeen() {
+        guard case .stored = source else { return }
         guard !marked, let current = record, !current.seen else { return }
         marked = true
         try? store.updateGame { $0.markBattleSeen(current.id) }

@@ -37,6 +37,11 @@ enum BattleText {
     static let f2fBroken = "連線出了問題，這場不算。"
     /// The 開房間 button's note on a phone that can not host.
     static let f2fCannotHost = "這支手機只能加入房間，請朋友開房間"
+    /// The replay's endings after a face-to-face or practice battle.
+    static let f2fAgain = "再打一場"
+    static let f2fPracticeAgain = "再練一場"
+    static let f2fLeave = "離開"
+    static let f2fPracticeNote = "練習賽不算獎勵"
 
     static func serverDown(_ status: Int) -> String { "對戰伺服器暫時無法使用（\(status)），請稍後再試。" }
     static func collectMore(_ count: Int) -> String { "收集 5 張圖鑑卡才能組牌組（目前 \(count) 張）" }
