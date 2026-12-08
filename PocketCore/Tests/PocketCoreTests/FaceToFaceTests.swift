@@ -294,4 +294,619 @@ final class FaceToFaceTests: XCTestCase {
         let okPrefix = [UInt8(limit >> 24 & 0xff), UInt8(limit >> 16 & 0xff), UInt8(limit >> 8 & 0xff), UInt8(limit & 0xff)]
         XCTAssertNoThrow(try atLimit.append(Data(okPrefix)))
     }
+
+    // MARK: - The match state machine (design 5.4-5.6)
+
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let nonceZero = String(repeating: "0", count: 64)
+    private let nonceF = String(repeating: "f", count: 64)
+    private let nonceOne = String(repeating: "1", count: 64)
+    private let nonceTwo = String(repeating: "2", count: 64)
+
+    private func match(_ side: BattleSide, nickname: String, kind: BattleKind = .faceToFace,
+                       opponentName: @escaping (String) -> String = { $0 }) -> FaceToFaceMatch {
+        FaceToFaceMatch(side: side, nickname: nickname, kind: kind, opponentName: opponentName)
+    }
+
+    /// Delivers each side's messages to the other, in order, until neither has anything left to send. Returns what
+    /// each side sent while answering (not the messages passed in).
+    @discardableResult
+    private func exchange(_ a: inout FaceToFaceMatch, _ b: inout FaceToFaceMatch,
+                          fromA: [FaceToFaceMessage], fromB: [FaceToFaceMessage]) -> (byA: [FaceToFaceMessage], byB: [FaceToFaceMessage]) {
+        var toB = fromA, toA = fromB
+        var byA = [FaceToFaceMessage](), byB = [FaceToFaceMessage]()
+        var rounds = 0
+        while !(toA.isEmpty && toB.isEmpty) && rounds < 20 {
+            rounds += 1
+            var nextToA = [FaceToFaceMessage](), nextToB = [FaceToFaceMessage]()
+            for message in toB {
+                let out = b.receive(message, now: now)
+                nextToA += out
+                byB += out
+            }
+            for message in toA {
+                let out = a.receive(message, now: now)
+                nextToB += out
+                byA += out
+            }
+            toA = nextToA
+            toB = nextToB
+        }
+        XCTAssertLessThan(rounds, 20, "the exchange never settled")
+        return (byA, byB)
+    }
+
+    /// Two phones (A 「阿明」, B 「小存」) that have said hello and both pressed 開打: both are picking.
+    private func pickingPair(kind: BattleKind = .faceToFace,
+                             opponentName: @escaping (String) -> String = { $0 }) -> (FaceToFaceMatch, FaceToFaceMatch) {
+        var a = match(.a, nickname: "阿明", kind: kind, opponentName: opponentName)
+        var b = match(.b, nickname: "小存", kind: kind, opponentName: opponentName)
+        let helloA = a.connected()
+        let helloB = b.connected()
+        exchange(&a, &b, fromA: helloA, fromB: helloB)
+        let startA = a.tapStart()
+        let startB = b.tapStart()
+        exchange(&a, &b, fromA: startA, fromB: startB)
+        XCTAssertEqual(a.phase, .picking)
+        XCTAssertEqual(b.phase, .picking)
+        return (a, b)
+    }
+
+    /// A picks the demo deck A, B the demo deck B; both press 準備好了 at the same time and every message arrives.
+    private func play(_ a: inout FaceToFaceMatch, _ b: inout FaceToFaceMatch, nonceA: String, nonceB: String) {
+        let readyA = a.ready(deck: Battle.demoDeckA, nonce: nonceA, now: now)
+        let readyB = b.ready(deck: Battle.demoDeckB, nonce: nonceB, now: now)
+        exchange(&a, &b, fromA: readyA, fromB: readyB)
+    }
+
+    private func isReveal(_ message: FaceToFaceMessage) -> Bool {
+        if case .reveal = message { return true }
+        return false
+    }
+
+    func testHappyPathBothRecordTheSameBattle() throws {
+        let file = try JSONDecoder().decode(VectorFile.self, from: Fixtures.data("face-to-face/vectors.json"))
+        let vector = file.cases[0]
+        XCTAssertEqual(vector.deckA, Battle.demoDeckA)
+        XCTAssertEqual(vector.deckB, Battle.demoDeckB)
+        XCTAssertEqual(vector.nonceA, nonceZero)
+        XCTAssertEqual(vector.nonceB, nonceF)
+        var (a, b) = pickingPair()
+        play(&a, &b, nonceA: vector.nonceA, nonceB: vector.nonceB)
+        XCTAssertEqual(a.phase, .finished)
+        XCTAssertEqual(b.phase, .finished)
+        let ra = try XCTUnwrap(a.record)
+        let rb = try XCTUnwrap(b.record)
+        XCTAssertEqual(ra.id, vector.battleID)
+        XCTAssertEqual(rb.id, vector.battleID)
+        XCTAssertEqual(ra.seed, vector.seed)
+        XCTAssertEqual(rb.seed, vector.seed)
+        XCTAssertEqual(ra.mySide, .a)
+        XCTAssertEqual(rb.mySide, .b)
+        XCTAssertEqual(ra.opponent, "小存")
+        XCTAssertEqual(rb.opponent, "阿明")
+        XCTAssertEqual(ra.kind, .faceToFace)
+        XCTAssertEqual(rb.kind, .faceToFace)
+        XCTAssertEqual(ra.playedAt, now)
+        XCTAssertEqual(rb.playedAt, now)
+        XCTAssertEqual(ra.deckA, Battle.demoDeckA)
+        XCTAssertEqual(ra.deckB, Battle.demoDeckB)
+        XCTAssertEqual(rb.deckA, Battle.demoDeckA)
+        XCTAssertEqual(rb.deckB, Battle.demoDeckB)
+        XCTAssertFalse(ra.seen)
+        XCTAssertEqual(ra.winner, rb.winner)
+        XCTAssertEqual(ra.winsA, rb.winsA)
+        XCTAssertEqual(ra.winsB, rb.winsB)
+        let seed = try XCTUnwrap(Battle.seed(hex: vector.seed))
+        let expected = try XCTUnwrap(Battle.simulate(deckA: Battle.demoDeckA, deckB: Battle.demoDeckB, seed: seed))
+        XCTAssertEqual(ra.winner, expected.winner)
+        XCTAssertEqual(ra.winsA, expected.winsA)
+        XCTAssertEqual(ra.winsB, expected.winsB)
+        XCTAssertFalse(a.resultMismatch)
+        XCTAssertFalse(b.resultMismatch)
+        XCTAssertEqual(a.opponentNickname, "小存")
+        XCTAssertEqual(b.opponentNickname, "阿明")
+    }
+
+    func testKindComesFromInit() throws {
+        var (a, b) = pickingPair(kind: .practice)
+        play(&a, &b, nonceA: nonceZero, nonceB: nonceF)
+        XCTAssertEqual(try XCTUnwrap(a.record).kind, .practice)
+        XCTAssertEqual(try XCTUnwrap(b.record).kind, .practice)
+    }
+
+    func testBothMustPressStart() {
+        var a = match(.a, nickname: "阿明")
+        var b = match(.b, nickname: "小存")
+        let helloA = a.connected()
+        XCTAssertEqual(helloA, [.hello(version: 1, nickname: "阿明")])
+        let helloB = b.connected()
+        let helloTwice = a.connected()
+        XCTAssertEqual(helloTwice, [])
+        exchange(&a, &b, fromA: helloA, fromB: helloB)
+        XCTAssertEqual(a.phase, .confirming)
+        XCTAssertEqual(b.phase, .confirming)
+        XCTAssertEqual(a.opponentNickname, "小存")
+        let startA = a.tapStart()
+        XCTAssertEqual(startA, [.start])
+        let secondTap = a.tapStart()
+        XCTAssertEqual(secondTap, [])
+        exchange(&a, &b, fromA: startA, fromB: [])
+        XCTAssertEqual(a.phase, .confirming)
+        XCTAssertEqual(b.phase, .confirming)
+        XCTAssertTrue(b.opponentStarted)
+        XCTAssertFalse(a.opponentStarted)
+        let startB = b.tapStart()
+        XCTAssertEqual(startB, [.start])
+        XCTAssertEqual(b.phase, .picking)
+        exchange(&a, &b, fromA: [], fromB: startB)
+        XCTAssertEqual(a.phase, .picking)
+    }
+
+    func testOpponentNameGoesThroughTheFilter() throws {
+        let filter: (String) -> String = { $0.isEmpty ? "對手" : $0 }
+        var b = match(.b, nickname: "小存", opponentName: filter)
+        _ = b.connected()
+        let out = b.receive(.hello(version: 1, nickname: ""), now: now)
+        XCTAssertEqual(out, [])
+        XCTAssertEqual(b.opponentNickname, "對手")
+        var (c, d) = pickingPair(opponentName: { _ in "對手" })
+        play(&c, &d, nonceA: nonceZero, nonceB: nonceF)
+        XCTAssertEqual(try XCTUnwrap(c.record).opponent, "對手")
+        XCTAssertEqual(try XCTUnwrap(d.record).opponent, "對手")
+    }
+
+    func testRematchGivesANewBattle() throws {
+        var (a, b) = pickingPair()
+        play(&a, &b, nonceA: nonceZero, nonceB: nonceF)
+        let first = try XCTUnwrap(a.record)
+        // Both press 再打一場 at once: each one's again crosses the other's while picking.
+        let againA = a.tapAgain()
+        let againB = b.tapAgain()
+        XCTAssertEqual(againA, [.again])
+        XCTAssertEqual(againB, [.again])
+        XCTAssertEqual(a.phase, .picking)
+        XCTAssertNil(a.record)
+        XCTAssertFalse(a.opponentReady)
+        XCTAssertFalse(a.resultMismatch)
+        let replies = exchange(&a, &b, fromA: againA, fromB: againB)
+        XCTAssertEqual(replies.byA, [])
+        XCTAssertEqual(replies.byB, [])
+        XCTAssertEqual(a.phase, .picking)
+        XCTAssertEqual(b.phase, .picking)
+        play(&a, &b, nonceA: nonceOne, nonceB: nonceTwo)
+        XCTAssertEqual(a.phase, .finished)
+        XCTAssertEqual(b.phase, .finished)
+        let ra = try XCTUnwrap(a.record)
+        let rb = try XCTUnwrap(b.record)
+        XCTAssertNotEqual(ra.id, first.id)
+        XCTAssertEqual(ra.id, FaceToFace.battleID(nonceA: nonceOne, nonceB: nonceTwo))
+        XCTAssertEqual(rb.id, ra.id)
+        XCTAssertEqual(ra.seed, FaceToFace.seed(nonceA: nonceOne, nonceB: nonceTwo))
+        XCTAssertEqual(rb.seed, ra.seed)
+        XCTAssertEqual(ra.mySide, .a)
+        XCTAssertEqual(rb.mySide, .b)
+        XCTAssertEqual(ra.winner, rb.winner)
+        XCTAssertEqual(ra.winsA, rb.winsA)
+        XCTAssertEqual(ra.winsB, rb.winsB)
+        let seed = try XCTUnwrap(Battle.seed(hex: ra.seed))
+        let expected = try XCTUnwrap(Battle.simulate(deckA: Battle.demoDeckA, deckB: Battle.demoDeckB, seed: seed))
+        XCTAssertEqual(ra.winner, expected.winner)
+        XCTAssertEqual(ra.winsA, expected.winsA)
+        XCTAssertEqual(ra.winsB, expected.winsB)
+    }
+
+    func testRematchWithAnEarlyCommitFromThePeer() throws {
+        var (a, b) = pickingPair()
+        play(&a, &b, nonceA: nonceZero, nonceB: nonceF)
+        let first = try XCTUnwrap(b.record)
+        // A presses 再打一場 and 準備好了 while B is still on the result screen.
+        let againA = a.tapAgain()
+        let readyA = a.ready(deck: Battle.demoDeckA, nonce: nonceOne, now: now)
+        XCTAssertEqual(readyA, [.commit(hash: FaceToFace.commitment(deck: Battle.demoDeckA, nonce: nonceOne))])
+        let onAgain = b.receive(againA[0], now: now)
+        let onCommit = b.receive(readyA[0], now: now)
+        XCTAssertEqual(onAgain, [])
+        XCTAssertEqual(onCommit, [])
+        XCTAssertEqual(b.phase, .finished)
+        XCTAssertEqual(b.record, first)
+        // B follows: the envelope it already has counts for the new game.
+        let againB = b.tapAgain()
+        XCTAssertEqual(againB, [.again])
+        XCTAssertEqual(b.phase, .picking)
+        XCTAssertTrue(b.opponentReady)
+        XCTAssertNil(b.record)
+        let onAgainB = a.receive(againB[0], now: now)
+        XCTAssertEqual(onAgainB, [])
+        XCTAssertEqual(a.phase, .committed)
+        let readyB = b.ready(deck: Battle.demoDeckB, nonce: nonceTwo, now: now)
+        XCTAssertEqual(readyB, [.commit(hash: FaceToFace.commitment(deck: Battle.demoDeckB, nonce: nonceTwo))])
+        exchange(&a, &b, fromA: [], fromB: readyB)
+        XCTAssertEqual(a.phase, .finished)
+        XCTAssertEqual(b.phase, .finished)
+        let ra = try XCTUnwrap(a.record)
+        let rb = try XCTUnwrap(b.record)
+        XCTAssertEqual(ra.id, FaceToFace.battleID(nonceA: nonceOne, nonceB: nonceTwo))
+        XCTAssertEqual(rb.id, ra.id)
+        XCTAssertNotEqual(rb.id, first.id)
+        XCTAssertEqual(ra.winner, rb.winner)
+    }
+
+    func testRematchWhenTheGuestIsReadyFirst() throws {
+        var (a, b) = pickingPair()
+        play(&a, &b, nonceA: nonceZero, nonceB: nonceF)
+        // B presses 再打一場 and 準備好了 while A is still on the result screen.
+        let againB = b.tapAgain()
+        let readyB = b.ready(deck: Battle.demoDeckB, nonce: nonceTwo, now: now)
+        XCTAssertEqual(readyB, [.commit(hash: FaceToFace.commitment(deck: Battle.demoDeckB, nonce: nonceTwo))])
+        let onAgain = a.receive(againB[0], now: now)
+        let onCommit = a.receive(readyB[0], now: now)
+        XCTAssertEqual(onAgain + onCommit, [])
+        XCTAssertEqual(a.phase, .finished)
+        let againA = a.tapAgain()
+        XCTAssertTrue(a.opponentReady)
+        // A holds B's envelope, so it opens its deck together with its own envelope.
+        let readyA = a.ready(deck: Battle.demoDeckA, nonce: nonceOne, now: now)
+        XCTAssertEqual(readyA, [.commit(hash: FaceToFace.commitment(deck: Battle.demoDeckA, nonce: nonceOne)),
+                                .reveal(deck: Battle.demoDeckA, nonce: nonceOne)])
+        exchange(&a, &b, fromA: againA + readyA, fromB: [])
+        XCTAssertEqual(a.phase, .finished)
+        XCTAssertEqual(b.phase, .finished)
+        let ra = try XCTUnwrap(a.record)
+        XCTAssertEqual(ra.id, FaceToFace.battleID(nonceA: nonceOne, nonceB: nonceTwo))
+        XCTAssertEqual(try XCTUnwrap(b.record).id, ra.id)
+        XCTAssertFalse(a.resultMismatch)
+        XCTAssertFalse(b.resultMismatch)
+    }
+
+    func testHostNeverRevealsBeforeGuestCommits() {
+        var (a, b) = pickingPair()
+        let readyA = a.ready(deck: Battle.demoDeckA, nonce: nonceZero, now: now)
+        XCTAssertEqual(readyA, [.commit(hash: FaceToFace.commitment(deck: Battle.demoDeckA, nonce: nonceZero))])
+        XCTAssertEqual(a.phase, .committed)
+        XCTAssertFalse(a.opponentReady)
+        let answer = b.receive(readyA[0], now: now)
+        XCTAssertEqual(answer, [])
+        XCTAssertTrue(b.opponentReady)
+        XCTAssertEqual(b.phase, .picking)
+        XCTAssertFalse((readyA + answer).contains(where: isReveal))
+        // Only B's envelope lets A open its deck, and B never opens first.
+        let readyB = b.ready(deck: Battle.demoDeckB, nonce: nonceF, now: now)
+        XCTAssertEqual(readyB, [.commit(hash: FaceToFace.commitment(deck: Battle.demoDeckB, nonce: nonceF))])
+        let afterB = a.receive(readyB[0], now: now)
+        XCTAssertEqual(afterB, [.reveal(deck: Battle.demoDeckA, nonce: nonceZero)])
+    }
+
+    func testHostRevealsWithItsCommitWhenTheGuestCommittedFirst() {
+        var (a, b) = pickingPair()
+        let readyB = b.ready(deck: Battle.demoDeckB, nonce: nonceF, now: now)
+        let early = a.receive(readyB[0], now: now)
+        XCTAssertEqual(early, [])
+        XCTAssertTrue(a.opponentReady)
+        XCTAssertEqual(a.phase, .picking)
+        let readyA = a.ready(deck: Battle.demoDeckA, nonce: nonceZero, now: now)
+        XCTAssertEqual(readyA, [.commit(hash: FaceToFace.commitment(deck: Battle.demoDeckA, nonce: nonceZero)),
+                                .reveal(deck: Battle.demoDeckA, nonce: nonceZero)])
+    }
+
+    func testGuestRevealsOnlyAfterCheckingHost() {
+        var (a, b) = pickingPair()
+        let readyB = b.ready(deck: Battle.demoDeckB, nonce: nonceF, now: now)
+        let readyA = a.ready(deck: Battle.demoDeckA, nonce: nonceZero, now: now)
+        XCTAssertEqual(readyA.count, 1)
+        let fromB = b.receive(readyA[0], now: now)
+        let revealA = a.receive(readyB[0], now: now)
+        XCTAssertEqual(revealA, [.reveal(deck: Battle.demoDeckA, nonce: nonceZero)])
+        var tampered = Battle.demoDeckA
+        tampered[0] = DeckCard(code: "0056", order: 1, series: .highDividend)
+        XCTAssertTrue(Battle.isValid(tampered))
+        let out = b.receive(.reveal(deck: tampered, nonce: nonceZero), now: now)
+        XCTAssertEqual(out, [])
+        XCTAssertFalse((fromB + out).contains(where: isReveal))
+        XCTAssertEqual(b.phase, .failed(.deckMismatch))
+        XCTAssertNil(b.record)
+        // The right deck with another nonce does not open the envelope either.
+        var (c, d) = pickingPair()
+        let readyD = d.ready(deck: Battle.demoDeckB, nonce: nonceF, now: now)
+        let readyC = c.ready(deck: Battle.demoDeckA, nonce: nonceZero, now: now)
+        _ = d.receive(readyC[0], now: now)
+        _ = c.receive(readyD[0], now: now)
+        let wrongNonce = d.receive(.reveal(deck: Battle.demoDeckA, nonce: nonceOne), now: now)
+        XCTAssertEqual(wrongNonce, [])
+        XCTAssertEqual(d.phase, .failed(.deckMismatch))
+        XCTAssertNil(d.record)
+    }
+
+    func testEarlyRevealIsAProtocolError() {
+        var (_, b) = pickingPair()
+        let out = b.receive(.reveal(deck: Battle.demoDeckA, nonce: nonceZero), now: now)
+        XCTAssertEqual(out, [])
+        XCTAssertEqual(b.phase, .failed(.protocolError))
+        // Committed, but the opponent's envelope has not come yet.
+        var (_, guest) = pickingPair()
+        _ = guest.ready(deck: Battle.demoDeckB, nonce: nonceF, now: now)
+        XCTAssertEqual(guest.phase, .committed)
+        let early = guest.receive(.reveal(deck: Battle.demoDeckA, nonce: nonceZero), now: now)
+        XCTAssertEqual(early, [])
+        XCTAssertEqual(guest.phase, .failed(.protocolError))
+        XCTAssertNil(guest.record)
+    }
+
+    func testDuplicateCommitIsAProtocolError() {
+        let hashA = FaceToFace.commitment(deck: Battle.demoDeckA, nonce: nonceZero)
+        let hashB = FaceToFace.commitment(deck: Battle.demoDeckB, nonce: nonceF)
+        // Picking.
+        var (_, b) = pickingPair()
+        _ = b.receive(.commit(hash: hashA), now: now)
+        XCTAssertEqual(b.phase, .picking)
+        let second = b.receive(.commit(hash: hashA), now: now)
+        XCTAssertEqual(second, [])
+        XCTAssertEqual(b.phase, .failed(.protocolError))
+        // Committed (the guest is still waiting for the host's reveal).
+        var (_, guest) = pickingPair()
+        _ = guest.ready(deck: Battle.demoDeckB, nonce: nonceF, now: now)
+        _ = guest.receive(.commit(hash: hashA), now: now)
+        XCTAssertEqual(guest.phase, .committed)
+        let guestSecond = guest.receive(.commit(hash: hashA), now: now)
+        XCTAssertEqual(guestSecond, [])
+        XCTAssertEqual(guest.phase, .failed(.protocolError))
+        // The host has already opened its deck: a second envelope does not make it open again.
+        var (host, _) = pickingPair()
+        _ = host.ready(deck: Battle.demoDeckA, nonce: nonceZero, now: now)
+        let opened = host.receive(.commit(hash: hashB), now: now)
+        XCTAssertEqual(opened, [.reveal(deck: Battle.demoDeckA, nonce: nonceZero)])
+        let hostSecond = host.receive(.commit(hash: hashB), now: now)
+        XCTAssertEqual(hostSecond, [])
+        XCTAssertEqual(host.phase, .failed(.protocolError))
+    }
+
+    func testMalformedCommitIsAProtocolError() {
+        for hash in ["abc", String(repeating: "A", count: 64), String(repeating: "a", count: 65), ""] {
+            var (_, b) = pickingPair()
+            let out = b.receive(.commit(hash: hash), now: now)
+            XCTAssertEqual(out, [], hash)
+            XCTAssertEqual(b.phase, .failed(.protocolError), hash)
+            XCTAssertFalse(b.opponentReady, hash)
+        }
+    }
+
+    func testDuplicateRevealAfterFinishKeepsTheRecord() throws {
+        var (a, b) = pickingPair()
+        play(&a, &b, nonceA: nonceZero, nonceB: nonceF)
+        let recordA = try XCTUnwrap(a.record)
+        let recordB = try XCTUnwrap(b.record)
+        let later = now.addingTimeInterval(60)
+        let outB = b.receive(.reveal(deck: Battle.demoDeckA, nonce: nonceZero), now: later)
+        let outA = a.receive(.reveal(deck: Battle.demoDeckB, nonce: nonceF), now: later)
+        XCTAssertEqual(outA, [])
+        XCTAssertEqual(outB, [])
+        XCTAssertEqual(a.phase, .finished)
+        XCTAssertEqual(b.phase, .finished)
+        XCTAssertEqual(a.record, recordA)
+        XCTAssertEqual(b.record, recordB)
+    }
+
+    func testInvalidDeckIsRefused() {
+        var six = Battle.demoDeckA
+        six.append(DeckCard(code: "0056", order: 6, series: .highDividend))
+        var repeated = Battle.demoDeckA
+        repeated[1] = DeckCard(code: "0050", order: 2, series: .marketCap)
+        var overTrained = Battle.demoDeckA
+        overTrained[0] = DeckCard(code: "0050", order: 1, series: .marketCap, level: 2, alloc: StatAllocation(atk: 3))
+        for (name, bad) in [("six cards", six), ("repeated card", repeated), ("level 2 with 3 points", overTrained)] {
+            XCTAssertFalse(Battle.isValid(bad), name)
+            var (host, guest) = pickingPair()
+            // This phone never sends a deck that is not valid.
+            let refused = host.ready(deck: bad, nonce: nonceZero, now: now)
+            XCTAssertEqual(refused, [], name)
+            XCTAssertEqual(host.phase, .picking, name)
+            // The envelope matches, so only the deck check can refuse it.
+            _ = guest.ready(deck: Battle.demoDeckB, nonce: nonceF, now: now)
+            _ = guest.receive(.commit(hash: FaceToFace.commitment(deck: bad, nonce: nonceZero)), now: now)
+            let out = guest.receive(.reveal(deck: bad, nonce: nonceZero), now: now)
+            XCTAssertEqual(out, [], name)
+            XCTAssertEqual(guest.phase, .failed(.deckMismatch), name)
+            XCTAssertNil(guest.record, name)
+        }
+        // A nonce that is not 64 lowercase hexadecimal characters is refused the same way.
+        var (_, guest) = pickingPair()
+        _ = guest.ready(deck: Battle.demoDeckB, nonce: nonceF, now: now)
+        _ = guest.receive(.commit(hash: FaceToFace.commitment(deck: Battle.demoDeckA, nonce: "abc")), now: now)
+        let out = guest.receive(.reveal(deck: Battle.demoDeckA, nonce: "abc"), now: now)
+        XCTAssertEqual(out, [])
+        XCTAssertEqual(guest.phase, .failed(.deckMismatch))
+        // This phone's own nonce must have that shape too.
+        var (host, _) = pickingPair()
+        let refused = host.ready(deck: Battle.demoDeckA, nonce: "abc", now: now)
+        XCTAssertEqual(refused, [])
+        XCTAssertEqual(host.phase, .picking)
+    }
+
+    func testVersionMismatch() {
+        var a = match(.a, nickname: "阿明")
+        _ = a.connected()
+        let out = a.receive(.hello(version: 2, nickname: "小存"), now: now)
+        XCTAssertEqual(out, [])
+        XCTAssertEqual(a.phase, .failed(.versionMismatch))
+        XCTAssertNil(a.opponentNickname)
+        // A failed match ignores everything after.
+        let later = a.receive(.start, now: now)
+        XCTAssertEqual(later, [])
+        let tap = a.tapStart()
+        XCTAssertEqual(tap, [])
+        a.disconnected()
+        XCTAssertEqual(a.phase, .failed(.versionMismatch))
+    }
+
+    func testDisconnectBeforeRevealRecordsNothing() {
+        var (a, b) = pickingPair()
+        let readyA = a.ready(deck: Battle.demoDeckA, nonce: nonceZero, now: now)
+        let readyB = b.ready(deck: Battle.demoDeckB, nonce: nonceF, now: now)
+        _ = b.receive(readyA[0], now: now)
+        let revealA = a.receive(readyB[0], now: now)
+        XCTAssertEqual(revealA.count, 1)
+        // A's reveal never arrives.
+        a.disconnected()
+        b.disconnected()
+        XCTAssertEqual(a.phase, .failed(.disconnected))
+        XCTAssertEqual(b.phase, .failed(.disconnected))
+        XCTAssertNil(a.record)
+        XCTAssertNil(b.record)
+    }
+
+    func testDisconnectAfterFinishKeepsTheRecord() throws {
+        var (a, b) = pickingPair()
+        play(&a, &b, nonceA: nonceZero, nonceB: nonceF)
+        let recordA = try XCTUnwrap(a.record)
+        let recordB = try XCTUnwrap(b.record)
+        a.disconnected()
+        b.disconnected()
+        XCTAssertEqual(a.phase, .finished)
+        XCTAssertEqual(b.phase, .finished)
+        XCTAssertEqual(a.record, recordA)
+        XCTAssertEqual(b.record, recordB)
+    }
+
+    func testGuestRecordsEvenIfItsRevealIsLost() throws {
+        var (a, b) = pickingPair()
+        let readyA = a.ready(deck: Battle.demoDeckA, nonce: nonceZero, now: now)
+        let readyB = b.ready(deck: Battle.demoDeckB, nonce: nonceF, now: now)
+        _ = b.receive(readyA[0], now: now)
+        let revealA = a.receive(readyB[0], now: now)
+        let fromB = b.receive(revealA[0], now: now)
+        XCTAssertEqual(b.phase, .finished)
+        let record = try XCTUnwrap(b.record)
+        XCTAssertEqual(fromB, [.reveal(deck: Battle.demoDeckB, nonce: nonceF),
+                               .result(winner: record.winner, winsA: record.winsA, winsB: record.winsB)])
+        // B's reveal is lost with the connection.
+        a.disconnected()
+        XCTAssertEqual(a.phase, .failed(.disconnected))
+        XCTAssertNil(a.record)
+    }
+
+    func testResultMismatchIsFlagged() throws {
+        var (a, b) = pickingPair()
+        play(&a, &b, nonceA: nonceZero, nonceB: nonceF)
+        let record = try XCTUnwrap(a.record)
+        // The same result again is fine.
+        let same = a.receive(.result(winner: record.winner, winsA: record.winsA, winsB: record.winsB), now: now)
+        XCTAssertEqual(same, [])
+        XCTAssertFalse(a.resultMismatch)
+        let other = a.receive(.result(winner: record.winner.other, winsA: record.winsB, winsB: record.winsA), now: now)
+        XCTAssertEqual(other, [])
+        XCTAssertTrue(a.resultMismatch)
+        XCTAssertEqual(a.phase, .finished)
+        XCTAssertEqual(a.record, record)
+        XCTAssertFalse(b.resultMismatch)
+    }
+
+    func testBusyAndBye() throws {
+        var guest = match(.b, nickname: "小存")
+        _ = guest.connected()
+        let busy = guest.receive(.busy, now: now)
+        XCTAssertEqual(busy, [])
+        XCTAssertEqual(guest.phase, .failed(.busy))
+        // Bye while picking.
+        var (a, b) = pickingPair()
+        let bye = a.receive(.bye, now: now)
+        XCTAssertEqual(bye, [])
+        XCTAssertEqual(a.phase, .failed(.opponentLeft))
+        let leaving = b.leave()
+        XCTAssertEqual(leaving, [.bye])
+        let leavingTwice = b.leave()
+        XCTAssertEqual(leavingTwice, [])
+        // Bye after the battle keeps the record.
+        var (c, d) = pickingPair()
+        play(&c, &d, nonceA: nonceZero, nonceB: nonceF)
+        let kept = try XCTUnwrap(c.record)
+        let byeAfter = c.receive(.bye, now: now)
+        XCTAssertEqual(byeAfter, [])
+        XCTAssertEqual(c.phase, .failed(.opponentLeft))
+        XCTAssertEqual(c.record, kept)
+        c.disconnected()
+        XCTAssertEqual(c.phase, .failed(.opponentLeft))
+        XCTAssertEqual(c.record, kept)
+    }
+
+    func testMessagesOutOfOrderAreProtocolErrors() {
+        // Start before hello.
+        var greeting = match(.a, nickname: "阿明")
+        _ = greeting.connected()
+        let start = greeting.receive(.start, now: now)
+        XCTAssertEqual(start, [])
+        XCTAssertEqual(greeting.phase, .failed(.protocolError))
+        // A second hello, or a commit before both pressed 開打.
+        var a = match(.a, nickname: "阿明")
+        _ = a.connected()
+        _ = a.receive(.hello(version: 1, nickname: "小存"), now: now)
+        XCTAssertEqual(a.phase, .confirming)
+        _ = a.receive(.hello(version: 1, nickname: "小存"), now: now)
+        XCTAssertEqual(a.phase, .failed(.protocolError))
+        var b = match(.b, nickname: "小存")
+        _ = b.connected()
+        _ = b.receive(.hello(version: 1, nickname: "阿明"), now: now)
+        _ = b.receive(.commit(hash: nonceZero), now: now)
+        XCTAssertEqual(b.phase, .failed(.protocolError))
+        // A second start.
+        var c = match(.b, nickname: "小存")
+        _ = c.connected()
+        _ = c.receive(.hello(version: 1, nickname: "阿明"), now: now)
+        _ = c.receive(.start, now: now)
+        XCTAssertEqual(c.phase, .confirming)
+        _ = c.receive(.start, now: now)
+        XCTAssertEqual(c.phase, .failed(.protocolError))
+        // A result before this phone finished.
+        var (_, picking) = pickingPair()
+        _ = picking.receive(.result(winner: .a, winsA: 3, winsB: 0), now: now)
+        XCTAssertEqual(picking.phase, .failed(.protocolError))
+        // Again while picking the first game: nobody pressed 再打一場.
+        var (_, first) = pickingPair()
+        _ = first.receive(.again, now: now)
+        XCTAssertEqual(first.phase, .failed(.protocolError))
+    }
+
+    func testOutOfOrderAfterFinishIsAProtocolError() {
+        let hash = FaceToFace.commitment(deck: Battle.demoDeckA, nonce: nonceOne)
+        // A commit with no again before it.
+        var (a, b) = pickingPair()
+        play(&a, &b, nonceA: nonceZero, nonceB: nonceF)
+        _ = b.receive(.commit(hash: hash), now: now)
+        XCTAssertEqual(b.phase, .failed(.protocolError))
+        XCTAssertNotNil(b.record)
+        // Again twice.
+        var (c, d) = pickingPair()
+        play(&c, &d, nonceA: nonceZero, nonceB: nonceF)
+        _ = d.receive(.again, now: now)
+        XCTAssertEqual(d.phase, .finished)
+        _ = d.receive(.again, now: now)
+        XCTAssertEqual(d.phase, .failed(.protocolError))
+        // Two envelopes for the next game.
+        var (e, f) = pickingPair()
+        play(&e, &f, nonceA: nonceZero, nonceB: nonceF)
+        _ = f.receive(.again, now: now)
+        _ = f.receive(.commit(hash: hash), now: now)
+        XCTAssertEqual(f.phase, .finished)
+        _ = f.receive(.commit(hash: hash), now: now)
+        XCTAssertEqual(f.phase, .failed(.protocolError))
+        // A start after the battle.
+        var (g, h) = pickingPair()
+        play(&g, &h, nonceA: nonceZero, nonceB: nonceF)
+        _ = h.receive(.start, now: now)
+        XCTAssertEqual(h.phase, .failed(.protocolError))
+    }
+
+    func testLocalActionsInTheWrongPhaseDoNothing() {
+        var a = match(.a, nickname: "阿明")
+        let early = a.tapStart() + a.ready(deck: Battle.demoDeckA, nonce: nonceZero, now: now) + a.tapAgain()
+        XCTAssertEqual(early, [])
+        XCTAssertEqual(a.phase, .greeting)
+        var (host, _) = pickingPair()
+        let notFinished = host.tapAgain()
+        XCTAssertEqual(notFinished, [])
+        XCTAssertEqual(host.phase, .picking)
+        _ = host.ready(deck: Battle.demoDeckA, nonce: nonceZero, now: now)
+        let readyTwice = host.ready(deck: Battle.demoDeckA, nonce: nonceOne, now: now)
+        XCTAssertEqual(readyTwice, [])
+        XCTAssertEqual(host.phase, .committed)
+    }
 }
