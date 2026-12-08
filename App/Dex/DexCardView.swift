@@ -786,8 +786,8 @@ extension DexSeries {
 
 /// The foil card's light: a soft rainbow band that sweeps across the picture, then rests, every four seconds. Under Reduce
 /// Motion and UI tests it is not drawn at all: held still mid-picture it read as a light leak over the character (使用者
-/// 2026-12-09 on the 0050 store screenshot: 「為什麼會閃光？」 → 「截圖拿掉閃光」). The gold rim and 持有中 still say the
-/// fund is held.
+/// 2026-12-09, on the 0050 store screenshot: take the light out of the screenshots). The gold rim and 持有中 still say
+/// the fund is held.
 struct DexFoilSheen: View {
     @Environment(\.motionReduced) private var reduceMotion
 
