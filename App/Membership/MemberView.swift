@@ -456,6 +456,11 @@ struct MemberView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(target, anchor: .top) }
                 }
         }
+        // Scrolled that far, the section above the plans shows through the status bar; in the store pictures the
+        // page's own colour covers it (a zero-height inset whose background reaches up into the safe area).
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if Self.plansFirst { Color.clear.frame(height: 0).background(Palette.page) }
+        }
     }
 
     /// `MemberPage.showsPlansFirst`: the store pictures open with the plans at the top.
@@ -471,7 +476,7 @@ struct MemberView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if showsPeriods { periodSwitch }
                 planCards
-                if membership.failed && !membership.loading {
+                if MemberPage.showsRetry(failed: membership.failed, loading: membership.loading, demoStore: Self.demoStore) {
                     Button { Task { await membership.loadProducts() } } label: { Text("再試一次") }
                         .buttonStyle(SkinButtonStyle(primary: false, seed: 3))
                         .frame(maxWidth: .infinity)

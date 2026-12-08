@@ -51,6 +51,14 @@ final class MemberPageTests: XCTestCase {
         XCTAssertFalse(MemberPage.showsPlansFirst([]))
     }
 
+    /// 「再試一次」 is for a real launch the App Store did not answer; the store pictures show their own prices instead.
+    func testRetryIsNeverInTheStorePictures() {
+        XCTAssertTrue(MemberPage.showsRetry(failed: true, loading: false, demoStore: false))
+        XCTAssertFalse(MemberPage.showsRetry(failed: true, loading: true, demoStore: false), "Not while asking again")
+        XCTAssertFalse(MemberPage.showsRetry(failed: false, loading: false, demoStore: false))
+        XCTAssertFalse(MemberPage.showsRetry(failed: true, loading: false, demoStore: true), "Not in the store pictures")
+    }
+
     /// A card sells its yearly product only when 年繳 is chosen and that product is on sale; otherwise its monthly one.
     func testTheOfferFallsBackToMonthly() {
         let pocket = (MembershipProducts.pocketMonthly, MembershipProducts.pocketYearly)

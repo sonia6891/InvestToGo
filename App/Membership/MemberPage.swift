@@ -42,6 +42,11 @@ enum MemberPage {
     /// the page first opens.
     static func showsPlansFirst(_ arguments: [String]) -> Bool { DemoArguments.has("--demo-store", in: arguments) }
 
+    /// 「再試一次」 under the plan cards: only when the App Store did not answer and is not being asked again. The store
+    /// pictures (`--demo-store`) show the screenshots' prices in place of the App Store's (`PlanPrice.text`), so the CI
+    /// simulator, which has no products to ask, does not put a failure into them.
+    static func showsRetry(failed: Bool, loading: Bool, demoStore: Bool) -> Bool { failed && !loading && !demoStore }
+
     /// The plan this Apple ID holds, to open the page on (會員＋AI before 怪獸會員, 年繳 before 月繳).
     static func heldProduct(_ owned: Set<String>) -> String? {
         [MembershipProducts.aiYearly, MembershipProducts.aiMonthly, MembershipProducts.pocketYearly, MembershipProducts.pocketMonthly]
