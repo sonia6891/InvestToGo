@@ -1067,3 +1067,65 @@ class MainTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProductPageTests(unittest.TestCase):
+    """asc_app.py listing: the 1.0 version's text and screenshot sets, never a version that is not editable."""
+
+    def run_page(self, state="PREPARE_FOR_SUBMISSION", old_shots=1):
+        calls = []
+
+        def fake(method, path, body=None):
+            calls.append((method, path.split("?")[0], body))
+            p = path.split("?")[0]
+            if p == "apps":
+                return {"data": [{"id": "A1", "attributes": {"bundleId": "tw.test", "name": "存股獸"}}]}
+            if p == "apps/A1/appStoreVersions":
+                return {"data": [{"id": "V1", "attributes": {"versionString": "1.0", "appStoreState": state}}]}
+            if p == "appStoreVersions/V1/appStoreVersionLocalizations":
+                return {"data": [{"id": "L1", "attributes": {"locale": "zh-Hant"}}]}
+            if p == "appStoreVersionLocalizations/L1/appScreenshotSets":
+                return {"data": [{"id": "S67", "attributes": {"screenshotDisplayType": "APP_IPHONE_67"}}]}
+            if method == "POST" and p == "appScreenshotSets":
+                return {"data": {"id": "S61", "attributes": {}}}
+            if p.endswith("/appScreenshots") and method == "GET":
+                return {"data": [{"id": f"old{i}"} for i in range(old_shots)] if "S67" in p else []}
+            if method == "POST" and p == "appScreenshots":
+                return {"data": {"id": "N" + body["data"]["attributes"]["fileName"], "attributes": {"uploadOperations": [
+                    {"url": "https://up.example/x", "offset": 0, "length": body["data"]["attributes"]["fileSize"]}]}}}
+            if method == "GET" and p.startswith("appScreenshots/"):
+                return {"data": {"attributes": {"assetDeliveryState": {"state": "COMPLETE"}}}}
+            return {}
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / "description.txt").write_text("描述\n", encoding="utf-8")
+            (root / "promo.txt").write_text("宣傳", encoding="utf-8")
+            for sub, size in (("6.9", (1320, 2868)), ("6.3", (1206, 2622))):
+                (root / sub).mkdir()
+                for name in ("02-b.png", "01-a.png", "_overview.png"):
+                    (root / sub / name).write_bytes(png(*size))
+            sent = []
+            with mock.patch.dict(os.environ, {"ETF_BUNDLE_ID": "tw.test"}), \
+                    mock.patch.object(asc_app, "call", side_effect=fake), \
+                    mock.patch.object(asc_app, "send_part", side_effect=lambda op, data: sent.append(len(data))), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                asc_app.product_page(folder)
+        return calls, sent
+
+    def test_text_and_both_sets_go_up_in_file_order_and_old_pictures_go(self):
+        calls, sent = self.run_page()
+        patch = next(c for c in calls if c[0] == "PATCH" and c[1] == "appStoreVersionLocalizations/L1")
+        self.assertEqual(patch[2]["data"]["attributes"], {"description": "描述", "promotionalText": "宣傳"})
+        self.assertIn(("DELETE", "appScreenshots/old0", None), calls)
+        made = [c[2]["data"]["attributes"]["fileName"] for c in calls if c[0] == "POST" and c[1] == "appScreenshots"]
+        self.assertEqual(made, ["01-a.png", "02-b.png", "01-a.png", "02-b.png"])
+        new_set = next(c for c in calls if c[0] == "POST" and c[1] == "appScreenshotSets")
+        self.assertEqual(new_set[2]["data"]["attributes"]["screenshotDisplayType"], "APP_IPHONE_61")
+        order = [c for c in calls if c[1] == "appScreenshotSets/S67/relationships/appScreenshots"]
+        self.assertEqual([d["id"] for d in order[0][2]["data"]], ["N01-a.png", "N02-b.png"])
+        self.assertEqual(len(sent), 4)
+
+    def test_a_version_in_review_is_never_touched(self):
+        with self.assertRaises(asc_app.ApiError):
+            self.run_page(state="WAITING_FOR_REVIEW")

@@ -1211,7 +1211,7 @@ def upload_screenshot(set_id: str, path: pathlib.Path) -> str:
     return made["id"]
 
 
-def listing(folder: str) -> None:
+def product_page(folder: str) -> None:
     root = pathlib.Path(folder)
     texts = {}
     for field, name in (("description", "description.txt"), ("keywords", "keywords.txt"), ("promotionalText", "promo.txt")):
@@ -1268,7 +1268,7 @@ def main(argv: list[str]) -> int:
         elif command == "pocket":
             pocket(argv[2] if len(argv) > 2 else None)
         elif command == "listing" and len(argv) > 2:
-            listing(argv[2])
+            product_page(argv[2])
         elif command == "yearly":
             yearly(picture_argument(argv, 2), picture_argument(argv, 3))
         else:
