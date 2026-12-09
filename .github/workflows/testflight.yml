@@ -19,6 +19,10 @@ on:
         description: Build number to hand to testers when not uploading (blank for the newest)
         required: false
         default: ''
+      listing_tag:
+        description: Release tag with store-listing.zip to put on the 1.0 product page (blank leaves the page alone)
+        required: false
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -248,6 +252,23 @@ jobs:
         env:
           APP_NAME: ${{ inputs.app_name }}
         run: '"$RUNNER_TEMP/asc-venv/bin/python" Scripts/asc_app.py rename "$APP_NAME"'
+      - name: Update the product page (text and screenshots)
+        # Scripts/asc_app.py listing: description, keywords, promotional text, subtitle and the 6.9/6.3 screenshots of
+        # the version still being prepared, from a release asset so the pictures never go into git. Nothing is submitted.
+        if: inputs.listing_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.listing_tag }}
+        run: |
+          set -euo pipefail
+          PY="$RUNNER_TEMP/asc-venv/bin/python"
+          mkdir -p "$RUNNER_TEMP/listing"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern store-listing.zip --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/store-listing.zip" -d "$RUNNER_TEMP/listing"
+          if [[ -f "$RUNNER_TEMP/listing/subtitle.txt" ]]; then
+            "$PY" Scripts/asc_app.py subtitle "$(cat "$RUNNER_TEMP/listing/subtitle.txt")"
+          fi
+          "$PY" Scripts/asc_app.py listing "$RUNNER_TEMP/listing"
       - name: List the team's distribution certificates
         run: '"$RUNNER_TEMP/asc-venv/bin/python" Scripts/asc_app.py certificates'
       - name: Wait for the build and give it to internal testers

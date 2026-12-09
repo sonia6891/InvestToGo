@@ -1169,6 +1169,89 @@ def picture_argument(argv: list[str], index: int) -> str | None:
     return None if value in ("", "-") else value
 
 
+# listing: the 1.0 product page (使用者 2026-12-09 「定稿」): the text and the screenshots of the version still being
+# prepared. The folder holds description.txt, keywords.txt, promo.txt and the pictures in 6.9/ (1320×2868) and 6.3/
+# (1206×2622), uploaded in file-name order. A set that already has pictures is emptied first: only the version not yet
+# sent for review is touched, never a version under review or on sale.
+EDITABLE = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY"}
+# Folder → screenshotDisplayType. The API has no 6.9-inch name: the largest iPhone set (1290×2796 and 1320×2868) is
+# APP_IPHONE_67; 1206×2622 belongs to the 6.1-inch (Dynamic Island, medium) set.
+SHOT_SETS = (("6.9", "APP_IPHONE_67"), ("6.3", "APP_IPHONE_61"))
+
+
+def editable_version(app: str) -> dict:
+    versions = call("GET", f"apps/{app}/appStoreVersions?filter[platform]=IOS&limit=20")["data"]
+    for version in versions:
+        state = version["attributes"].get("appVersionState") or version["attributes"].get("appStoreState")
+        if state in EDITABLE:
+            print(f"版本 {version['attributes']['versionString']}（{state}）")
+            return version
+    states = ", ".join(f"{v['attributes']['versionString']}={v['attributes'].get('appStoreState')}" for v in versions)
+    raise ApiError(f"沒有還能改的 iOS 版本（{states or '一個都沒有'}）。")
+
+
+def upload_screenshot(set_id: str, path: pathlib.Path) -> str:
+    data = path.read_bytes()
+    made = call("POST", "appScreenshots", {"data": {"type": "appScreenshots",
+        "attributes": {"fileName": path.name, "fileSize": len(data)},
+        "relationships": {"appScreenshotSet": {"data": {"type": "appScreenshotSets", "id": set_id}}}}})["data"]
+    for operation in made["attributes"].get("uploadOperations") or []:
+        send_part(operation, data)
+    call("PATCH", f"appScreenshots/{made['id']}", {"data": {"type": "appScreenshots", "id": made["id"],
+        "attributes": {"uploaded": True, "sourceFileChecksum": hashlib.md5(data).hexdigest()}}})
+    for _ in range(60):
+        state = (call("GET", f"appScreenshots/{made['id']}")["data"]["attributes"].get("assetDeliveryState") or {})
+        if state.get("state") == "COMPLETE":
+            print(f"  {path.name}: 上傳完成")
+            return made["id"]
+        if state.get("state") == "FAILED":
+            raise ApiError(f"{path.name} 被 App Store Connect 退回：{state.get('errors')}")
+        time.sleep(5)
+    print(f"::warning::{path.name} 還在處理中，App Store Connect 稍後會顯示。")
+    return made["id"]
+
+
+def listing(folder: str) -> None:
+    root = pathlib.Path(folder)
+    texts = {}
+    for field, name in (("description", "description.txt"), ("keywords", "keywords.txt"), ("promotionalText", "promo.txt")):
+        path = root / name
+        if path.exists():
+            texts[field] = path.read_text(encoding="utf-8").strip()
+    if len(texts.get("description", "")) > 4000 or len(texts.get("promotionalText", "")) > 170:
+        raise ApiError("描述最多 4000 字、宣傳文字最多 170 字。")
+    app = app_id()
+    version = editable_version(app)
+    locs = call("GET", f"appStoreVersions/{version['id']}/appStoreVersionLocalizations")["data"]
+    print("語言：" + ", ".join(l["attributes"]["locale"] for l in locs))
+    loc = next((l for l in locs if l["attributes"]["locale"] == "zh-Hant"), None)
+    if loc is None:
+        raise ApiError("這個版本沒有繁體中文（zh-Hant）的商店資料。")
+    if texts:
+        call("PATCH", f"appStoreVersionLocalizations/{loc['id']}",
+             {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": texts}})
+        print("文字已更新：" + ", ".join(f"{k} {len(v)} 字" for k, v in texts.items()))
+    sets = call("GET", f"appStoreVersionLocalizations/{loc['id']}/appScreenshotSets?limit=50")["data"]
+    print("現有截圖組：" + (", ".join(s["attributes"]["screenshotDisplayType"] for s in sets) or "沒有"))
+    for sub, display in SHOT_SETS:
+        pictures = sorted(p for p in (root / sub).glob("*.png") if not p.name.startswith("_"))
+        if not pictures:
+            continue
+        found = next((s for s in sets if s["attributes"]["screenshotDisplayType"] == display), None)
+        if found is None:
+            found = call("POST", "appScreenshotSets", {"data": {"type": "appScreenshotSets",
+                "attributes": {"screenshotDisplayType": display},
+                "relationships": {"appStoreVersionLocalization": {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"]}}}}})["data"]
+        old = call("GET", f"appScreenshotSets/{found['id']}/appScreenshots?limit=50")["data"]
+        for shot in old:
+            call("DELETE", f"appScreenshots/{shot['id']}")
+        print(f"{display}（{sub}）：拿掉舊的 {len(old)} 張，上傳 {len(pictures)} 張")
+        ids = [upload_screenshot(found["id"], p) for p in pictures]
+        call("PATCH", f"appScreenshotSets/{found['id']}/relationships/appScreenshots",
+             {"data": [{"type": "appScreenshots", "id": i} for i in ids]})
+    print("商店頁完成。")
+
+
 def main(argv: list[str]) -> int:
     command = argv[1] if len(argv) > 1 else ""
     try:
@@ -1184,11 +1267,13 @@ def main(argv: list[str]) -> int:
             subscription(argv[2] if len(argv) > 2 else None)
         elif command == "pocket":
             pocket(argv[2] if len(argv) > 2 else None)
+        elif command == "listing" and len(argv) > 2:
+            listing(argv[2])
         elif command == "yearly":
             yearly(picture_argument(argv, 2), picture_argument(argv, 3))
         else:
             raise SystemExit("usage: asc_app.py rename <name> | subtitle <text> | testflight [build] | certificates"
-                             " | pocket [review-member-pocket.png] | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]")
+                             " | listing <folder> | pocket [review-member-pocket.png] | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]")
     except ApiError as error:
         print(f"::error::{error}")
         return 1
