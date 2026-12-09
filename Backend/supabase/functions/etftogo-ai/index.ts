@@ -15,7 +15,7 @@
 //
 // Order of checks, so a use is only counted when the model is actually asked:
 //   method → token present → body size and JSON → kind → ETFTOGO_ANTHROPIC_API_KEY and ETFTOGO_AI_KEY set → who is asking
-//   (/auth/v1/user) → App Store entitlement (entitlement.ts) → input shape and size → take one use (SQL, as the user,
+//   (/auth/v1/user) → App Store entitlement (entitlement.ts), or else the developer list → input shape and size → take one use (SQL, as the user,
 //   signed with ETFTOGO_AI_KEY; counted against the account and against the subscription, which share one cap) → ask
 //   the model → on a failure ask SQL to give the use back. When Anthropic answered with an error status (overloaded,
 //   rate limited, a server error, our key or credit) nothing was billed, and the use always goes back. When the model
@@ -229,6 +229,29 @@ async function ask(ai: Anthropic, plan: Plan): Promise<Json> {
   return plan.shape(plan.schema ? JSON.parse(text) : text);
 }
 
+/**
+ * The account is on etftogo.developers (asked through etftogo_is_developer() as the user, the same question the app's
+ * DeveloperAccess asks). False on any failure: a developer who cannot be confirmed is treated like anyone else.
+ */
+async function isDeveloper(authorization: string): Promise<boolean> {
+  try {
+    return (await rpc("etftogo_is_developer", {}, authorization)) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 開發者帳號 (owner 2026-12-09: 「我要做測試」): an account on the developer list uses the AI tools without a
+ * 會員＋AI purchase, so it can test them. It is counted like a subscription of its own, named
+ * HMAC-SHA256(key, "developer:<user id>") so it can never be the name of a real subscription, with the same monthly
+ * cap; only asked when there is no valid purchase, so a developer who did buy is counted on the purchase.
+ */
+export async function developerSubscription(key: string, uid: string, developer: () => Promise<boolean>): Promise<string | null> {
+  if (!uid || !(await developer())) return null;
+  return await hmacHex(key, `developer:${uid}`);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Entry
 // ---------------------------------------------------------------------------------------------------------------------
@@ -277,7 +300,8 @@ Deno.serve(async (request) => {
     }
   }
 
-  const subscription = await verifyEntitlement(body.entitlement, entitlementRules(key));
+  const subscription = await verifyEntitlement(body.entitlement, entitlementRules(key)) ??
+    await developerSubscription(key, uid, () => isDeveloper(authorization));
   if (!subscription) return failure(kind, new Failure("member_required"));
 
   const plan = isObject(body.input) ? PLANS[kind as Kind](body.input) : null;

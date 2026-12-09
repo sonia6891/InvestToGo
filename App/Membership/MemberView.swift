@@ -70,7 +70,8 @@ enum PlanPrice {
     func has(_ feature: MemberFeature) -> Bool { isMember || demoMember || openNow || developer }
     nonisolated static func demoMember(from args: [String]) -> Bool { DemoArguments.has("--demo-member", in: args) }
     /// 開發者帳號 (`DeveloperAccess`): the signed-in account is on the server's developer list and its switch is on.
-    /// Every member tool and skin open and never the paywall, as for a member; the AI tools still need 會員＋AI.
+    /// Every member tool, skin and AI tool open and never the paywall, as for a 會員＋AI member, so the developer can
+    /// test everything (owner 2026-12-09). The AI server checks the same list itself (etftogo-ai `developerSubscription`).
     @Published var developer = false {
         // Switched off (or signed out): a member skin worn till now is judged like anyone else's.
         didSet { if oldValue && !developer && answered { checkWornSkin() } }
@@ -87,8 +88,8 @@ enum PlanPrice {
     var demoAI = MembershipStore.demoAI(from: ProcessInfo.processInfo.arguments)
     nonisolated static func demoAI(from args: [String]) -> Bool { DemoArguments.has("--demo-ai", in: args) }
     /// Whether the AI tools open. 前 3 天全開 does not open them: each answer is a paid model call, and the
-    /// server asks for the 會員＋AI subscription itself.
-    var hasAI: Bool { isAIMember || demoAI }
+    /// server asks for the 會員＋AI subscription itself (or finds the account on the developer list).
+    var hasAI: Bool { isAIMember || demoAI || developer }
     /// The App Store has one of 會員＋AI's products (and so its price) for this storefront.
     var aiOnSale: Bool { MembershipProducts.ai.contains { products[$0] != nil } }
     /// The App Store has at least one yearly plan for this storefront: the 會員 page then offers 月繳／年繳.

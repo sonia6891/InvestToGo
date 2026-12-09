@@ -116,8 +116,17 @@ struct AIClient {
         if MembershipStore.demoAI(from: ProcessInfo.processInfo.arguments) { return demo }
         return AIClient(
             token: { try await AccountStore.shared.accessToken() },
-            entitlement: { await AIClient.currentEntitlement() },
+            entitlement: {
+                AIClient.entitlement(purchase: await AIClient.currentEntitlement(),
+                                     developer: await MainActor.run { MembershipStore.shared.developer })
+            },
             send: { body, token in try await AIClient.post(body, token: token) })
+    }
+
+    /// What is sent as `entitlement`: the 會員＋AI purchase's JWS; for a 開發者帳號 without one, an empty string, and the
+    /// server checks the developer list itself (etftogo-ai `developerSubscription`); otherwise nil (`AIError.notMember`).
+    nonisolated static func entitlement(purchase: String?, developer: Bool) -> String? {
+        purchase ?? (developer ? "" : nil)
     }
 
     // MARK: Kinds

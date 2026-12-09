@@ -452,4 +452,12 @@ final class AIClientTests: XCTestCase {
             XCTAssertEqual(error as? AIError, .badRequest)
         }
     }
+
+    /// 開發者帳號 without a purchase: an empty entitlement goes, and the server checks the developer list itself.
+    func testADeveloperWithoutAPurchaseSendsAnEmptyEntitlement() {
+        XCTAssertEqual(AIClient.entitlement(purchase: "jws", developer: true), "jws", "a purchase is always sent")
+        XCTAssertEqual(AIClient.entitlement(purchase: "jws", developer: false), "jws")
+        XCTAssertEqual(AIClient.entitlement(purchase: nil, developer: true), "")
+        XCTAssertNil(AIClient.entitlement(purchase: nil, developer: false), "anyone else: 會員＋AI first")
+    }
 }

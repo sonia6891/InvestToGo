@@ -95,7 +95,7 @@ import XCTest
         for feature in MemberFeature.allCases { XCTAssertTrue(store.has(feature), "\(feature) is open for a developer") }
         XCTAssertTrue(store.wearsMemberSkins)
         XCTAssertTrue(store.seesAsMember, "no 3 days' notes or banner")
-        XCTAssertFalse(store.hasAI, "the AI tools still need 會員＋AI")
+        XCTAssertTrue(store.hasAI, "the AI tools open too, so the developer can test them")
         store.developer = false
         XCTAssertTrue(store.paywalled, "switched off: the paywall, to test it")
     }
