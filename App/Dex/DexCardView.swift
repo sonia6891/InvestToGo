@@ -34,6 +34,10 @@ struct DexCardView: View {
         Page {
             seriesHeader(series, got: progress.got, total: progress.total)
             cardStack(fund, current: current, deck: deck)
+            // 企劃 1: a held fund's monster grows with the real holding; the section says how far to the next stage.
+            if store.data.holdings.contains(where: { $0.symbol == current }) {
+                growthSection(store.monsterGrowth(for: current))
+            }
             DexPanelPicker(selection: $panel)
             panelView(fund, current: current, series: series, game: game)
             actions(current)
@@ -124,7 +128,8 @@ struct DexCardView: View {
             if let ranking {
                 DexCard(fund: fund, facts: ranking.facts, among: ranking.funds,
                         held: store.data.holdings.contains { $0.symbol == fund.id }, stage: store.dexLook(fund.id),
-                        cosmeticFrame: CardFrameLook(store.data.game ?? GameState()))
+                        cosmeticFrame: CardFrameLook(store.data.game ?? GameState()),
+                        growth: store.data.holdings.contains { $0.symbol == fund.id } ? store.monsterGrowth(for: fund.id) : nil)
                     .id(current)
                     .transition(transition)
             }
@@ -237,6 +242,52 @@ struct DexCardView: View {
         guard !reduceMotion else { return .opacity }
         return .asymmetric(insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
                            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
+    }
+
+    /// 成長階段與往下一階的進度（企劃 1）：階段由這支 ETF 的真實持股決定，進化就是資產長大的樣子。
+    private func growthSection(_ growth: MonsterGrowth.Progress) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text("成長階段").skinFont(.title(12)).skinForeground(\.sub)
+                Text(growth.stage.label).skinFont(.title(12)).skinForeground(\.ink)
+                if let next = growth.next {
+                    Text("→ \(next.label)").skinFont(.body(12)).skinForeground(\.sub)
+                }
+            }
+            if let next = growth.next {
+                growthBar(growth.fraction)
+                Text(Self.growthHint(growth, next: next)).skinFont(.body(12)).skinForeground(\.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("已是完全體：這隻怪獸被你存到最大了。").skinFont(.body(12)).skinForeground(\.sub)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dex-growth")
+    }
+
+    private func growthBar(_ fraction: Double) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(skin.color(\.line))
+                Capsule().fill(skin.color(\.accent))
+                    .frame(width: fraction > 0 ? max(6, proxy.size.width * CGFloat(min(1, fraction))) : 0)
+            }
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
+    }
+
+    /// 「再存多少進化」的一句話：把還差的路都講出來，使用者自己挑走哪條（存股數、市值或領息）。
+    static func growthHint(_ growth: MonsterGrowth.Progress, next: MonsterStage) -> String {
+        if growth.stage == .unheld { return "買進第一股，這隻怪獸就會醒來，跟著你一起存。" }
+        var paths: [String] = []
+        if growth.sharesShortfall > 0 { paths.append("再存 \(decimal(growth.sharesShortfall)) 股湊滿一張") }
+        if growth.valueShortfall > 0 { paths.append("市值再累積約 \(money(growth.valueShortfall)) 元") }
+        if growth.dividendsShortfall > 0 { paths.append("再領約 \(money(growth.dividendsShortfall)) 元配息") }
+        guard !paths.isEmpty else { return "就差一點點了。" }
+        return paths.joined(separator: "，或") + "，就進化成\(next.label)。"
     }
 
     // MARK: Actions
@@ -589,6 +640,10 @@ struct DexCard: View {
     var stage: DexCardStage = .lit
     /// The card frame worn from 金幣商店; nil for the plain card.
     var cosmeticFrame: CardFrameLook? = nil
+    /// How far this fund's monster has grown on the viewer's real holding (企劃 1: growth follows the real
+    /// position, so evolving is the portfolio growing, made visible). Nil where growth is not shown (the
+    /// reveal), which draws the character at its plain size with no badge.
+    var growth: MonsterGrowth.Progress? = nil
     @Environment(\.skin) private var skin
 
     var body: some View {
@@ -671,6 +726,8 @@ struct DexCard: View {
                     // A shadow card: the character as a dark outline until the fund is held.
                     .grayscale(stage == .shadow ? 1 : 0)
                     .brightness(stage == .shadow ? -0.5 : 0)
+                    // 企劃 1: the character grows with its stage (the window clips it).
+                    .scaleEffect(growthScale, anchor: .bottom)
                 if stage == .shadow {
                     Text("？").font(.system(size: art * 0.4, weight: .black)).foregroundStyle(.white.opacity(0.22))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -680,7 +737,7 @@ struct DexCard: View {
                 // A fund newer than the bundle: its series' object until it has a character of its own.
                 SkinImage(Self.art(series)).frame(width: 96, height: 96).padding(.bottom, 30).accessibilityHidden(true)
             }
-            RadialGradient(colors: [hue.opacity(0.55), .clear], center: .bottom, startRadius: 0, endRadius: art * 0.8)
+            RadialGradient(colors: [hue.opacity(glowOpacity), .clear], center: .bottom, startRadius: 0, endRadius: art * 0.8)
                 .blendMode(.screen)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -710,6 +767,32 @@ struct DexCard: View {
         }
         // Where the picture is, for the dex card's ‹ › buttons (`DexArtBoundsKey`); nothing else reads it.
         .anchorPreference(key: DexArtBoundsKey.self, value: .bounds) { $0 }
+        .overlay(alignment: .topLeading) {
+            if let growth, growth.stage != .unheld {
+                Text(growth.stage.label).font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Capsule().fill(.black.opacity(0.65)))
+                    .overlay(Capsule().strokeBorder(hue.opacity(0.8), lineWidth: 1))
+                    .padding(8)
+                    .accessibilityLabel("成長階段 \(growth.stage.label)")
+                    .accessibilityIdentifier("dex-growth-badge")
+            }
+        }
+    }
+
+    /// The character grows with its stage (企劃 1): a seedling is drawn a little small, a fully grown one fills more
+    /// of the window. No growth (the reveal, a card not held) keeps CharacterArt's own framing.
+    private var growthScale: CGFloat {
+        guard let growth else { return 1 }
+        let factor: [MonsterStage: CGFloat] = [.unheld: 1, .seedling: 0.96, .growing: 1.02, .mature: 1.09, .ultimate: 1.17]
+        return factor[growth.stage] ?? 1
+    }
+
+    /// The series glow under the character, stronger the further the monster has grown.
+    private var glowOpacity: Double {
+        guard let growth else { return 0.55 }
+        return 0.4 + 0.1 * Double(growth.stage.rawValue)
     }
 
     private var windowShape: AnyShape {
