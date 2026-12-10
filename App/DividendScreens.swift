@@ -134,9 +134,9 @@ struct DividendsView: View {
         let year = DividendYear.of(store.data.dividends, now: now)
         let newbie = store.data.dividends.isEmpty && store.data.holdings.isEmpty
         Page {
-            Text("DIV×\(String(Calendar.current.component(.year, from: now)))").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
+            Text("\(String(Calendar.current.component(.year, from: now))) 年").skinFont(.body(12)).skinForeground(\.sub)
                 .enterStagger(0)
-            hero(year).enterStagger(1)
+            hero(year, newbie: newbie).enterStagger(1)
             if store.officialFailed || connectivity.offline {
                 // Newcomer or not, what is below is the last data that came through (spec 9 讀取失敗).
                 LoadFailed(message: connectivity.offline ? "目前沒有網路，先顯示上次的配息公告。" : "配息公告這次沒有更新成功，先顯示上次的公告。",
@@ -169,12 +169,14 @@ struct DividendsView: View {
 
     // MARK: Hero
 
-    private func hero(_ year: DividendYear) -> some View {
+    private func hero(_ year: DividendYear, newbie: Bool) -> some View {
+        // UX review #21: a big pile for a newcomer; with records, a smaller one so 今年已領 and 即將除息 reach the first screen.
+        let side: CGFloat = newbie ? 200 : 112
         // The coin pile is read as what it stands for.
-        SkinImage(.dividends)
+        return SkinImage(.dividends)
             .accessibilityElement()
             .accessibilityLabel(year.total > 0 ? "金幣堆，今年已領股息 NT$ \(shown(money(year.total), hidden: hidden))" : "金幣堆，今年還沒有領到股息")
-            .frame(width: 200, height: 200)
+            .frame(width: side, height: side)
             .frame(maxWidth: .infinity)
     }
 
@@ -207,7 +209,7 @@ struct DividendsView: View {
                 let done = year.months.contains(month), isNow = month == current
                 VStack(spacing: 5) {
                     SkinCheck(done: done, size: 18)
-                    Text("\(month)").underline(isNow).skinFont(.mono(9))
+                    Text("\(month)").underline(isNow).skinFont(.mono(11))
                         .foregroundStyle(skin.color(isNow ? \SkinColors.ink : \SkinColors.dim))
                 }
                 .frame(maxWidth: .infinity)

@@ -422,7 +422,7 @@ struct AllocationSection: View {
                     SkinTag("提醒")
                     VStack(alignment: .leading, spacing: 2) {
                         Text("前二大持股占比 \(decimal(topTwo))%").skinFont(.title(14)).skinForeground(\.ink)
-                        Text("建議適度分散，降低單一標的的風險").skinFont(.body(11)).skinForeground(\.sub)
+                        Text("各檔占比可在資產總覽查看").skinFont(.body(11)).skinForeground(\.sub)
                     }
                     Spacer(minLength: 4)
                     Text("›").skinFont(.mono(16)).skinForeground(\.sub).accessibilityHidden(true)

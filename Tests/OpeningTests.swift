@@ -145,4 +145,18 @@ final class OpeningTests: XCTestCase {
         for i in 0...100 { XCTAssertLessThanOrEqual(Opening.settle(Double(i) / 100, bounce: 0), 1) }
         XCTAssertGreaterThan((0...100).map { Opening.settle(Double($0) / 100, bounce: 0.55) }.max() ?? 0, 1, "Stitch still overshoots")
     }
+
+    func testOncePerDay() {
+        XCTAssertEqual(Opening.play(firstLaunch: false, arguments: [], fromNotification: false, playedToday: true), .off)
+        XCTAssertEqual(Opening.play(firstLaunch: true, arguments: [], fromNotification: false, playedToday: true), .animated)
+        XCTAssertEqual(Opening.play(firstLaunch: false, arguments: ["--opening"], fromNotification: false, playedToday: true), .animated)
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Asia/Taipei")!
+        XCTAssertEqual(Opening.day(Date(timeIntervalSince1970: 1_797_000_000), calendar: cal), "2026-12-11")
+    }
+
+    func testLobbyReplaysOnlyAfterLongAway() {
+        XCTAssertFalse(LobbyReturn.replays(away: 60))
+        XCTAssertFalse(LobbyReturn.replays(away: 29 * 60))
+        XCTAssertTrue(LobbyReturn.replays(away: 30 * 60))
+    }
 }

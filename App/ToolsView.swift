@@ -34,7 +34,7 @@ struct ToolsView: View {
         (.reminder, "提醒中心", "除息、入帳、扣款日通知你", .reminders, "tool-reminders"),
         (.goal, "領息目標試算", "每月想領多少，要準備多少", .goal, "tool-goal"),
         // The coin art the lobby's coin sheet uses (J, 金幣商店).
-        (.dividends, "金幣商店", "用金幣換卡框、卡背和大廳裝飾", .coinShop, "tool-coin-shop"),
+        (.dividends, "金幣商店", "用遊戲金幣（不是錢）換卡框、卡背和大廳裝飾", .coinShop, "tool-coin-shop"),
         (.crown, "會員・外觀主題", ThemeCount.phrase, .member, "tool-member"),
     ]
     private let groups: [ToolGroup] = [
@@ -73,7 +73,7 @@ struct ToolsView: View {
     var body: some View {
         Page {
             VStack(alignment: .leading, spacing: 6) {
-                Text("TOOLS").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
+                Text("試算・研究・紀錄").skinFont(.body(12)).skinForeground(\.sub)
                 Text("工具箱").skinFont(.title(34)).skinForeground(\.ink)
             }
             .enterStagger(0)
@@ -152,7 +152,6 @@ struct ToolsView: View {
             HStack(spacing: 8) {
                 SkinHeadingMark()
                 Text(group.title).skinFont(.title(16)).skinForeground(\.ink)
-                Text(group.code).skinFont(.mono(10)).tracking(1.5).skinForeground(\.sub).accessibilityHidden(true)
             }
             .padding(.top, 6)
             .accessibilityAddTraits(.isHeader)

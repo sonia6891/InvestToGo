@@ -57,6 +57,8 @@ struct LobbyView: View {
     @State private var opened = LobbyOpening.skippedAtLaunch
     /// The app went to the background: the next time the lobby is seen, the opening plays again.
     @State private var opensAgain = false
+    /// When the app last went to the background: back within `LobbyReturn.replayAfter`, the lobby shows at once.
+    @State private var backgroundAt: Date?
     /// Taps on each object, to play its ring.
     @State private var taps: [Feature: Int] = [:]
     /// The object the viewer just came back from, while it gives its one small bounce.
@@ -201,7 +203,13 @@ struct LobbyView: View {
         // App Store 評分視窗: never over the lobby's replay (coins flying, the bar filling).
         .onChange(of: replayer.playing, initial: true) { _, playing in ReviewPrompt.shared.hold("replay", while: playing) }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { opensAgain = true } else if phase == .active, onScreen { playOpening() }
+            if phase == .background {
+                backgroundAt = Date()
+            } else if phase == .active, let away = backgroundAt {
+                backgroundAt = nil
+                if LobbyReturn.replays(away: Date().timeIntervalSince(away)) { opensAgain = true }
+                if onScreen { playOpening() }
+            }
         }
         // Earned while the lobby is in front (or the records were read late): replayed there and then.
         .onChange(of: LobbySnapshot.of(game, records: store.data, now: now)) { _, _ in arrive(lead: 0.15) }
@@ -846,4 +854,11 @@ struct ZoomSource: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if let namespace { content.matchedTransitionSource(id: feature, in: namespace) } else { content }
     }
+}
+
+/// UX review #10: a quick look at another app (the broker's, say) and back shows the lobby as it was; only a return
+/// after `replayAfter` drops 存股獸 and the objects in again.
+enum LobbyReturn {
+    static let replayAfter: TimeInterval = 30 * 60
+    static func replays(away: TimeInterval) -> Bool { away >= replayAfter }
 }

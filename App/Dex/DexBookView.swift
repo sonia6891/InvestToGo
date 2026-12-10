@@ -114,7 +114,7 @@ struct DexBookView: View {
         let share: Double = total > 0 ? Double(got) / Double(total) : 0.0
         return HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("DEX×\(String(format: "%03d", got))").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
+                Text("存股獸收藏冊").skinFont(.body(12)).skinForeground(\.sub)
                 Text("ETF 圖鑑").skinFont(.title(34)).skinForeground(\.ink)
                 Text("已收集 \(got) / \(total)").skinFont(.mono(12)).skinForeground(\.sub)
                     .accessibilityIdentifier("dex-book-count")
@@ -192,7 +192,8 @@ struct DexBookView: View {
         if item.collected {
             NavigationLink(value: AppRoute.dexCard(fund.id)) { DexBookFace(slot: item, series: series, growth: growthStage(fund.id)) }
                 .buttonStyle(.plain)
-                .accessibilityLabel(item.delisted ? "\(fund.id) \(fund.name)，已收集，已下市" : "\(fund.id) \(fund.name)，已收集")
+                .accessibilityLabel((item.delisted ? "\(fund.id) \(fund.name)，已收集，已下市" : "\(fund.id) \(fund.name)，已收集")
+                    + (growthStage(fund.id).map { $0 == .unheld ? "" : "，怪獸\($0.label)" } ?? ""))
                 .accessibilityHint("打開圖鑑卡")
                 .accessibilityIdentifier("dex-slot-\(fund.id)")
         } else {
