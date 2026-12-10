@@ -132,6 +132,14 @@ struct DexBookView: View {
             Text("No.\(String(format: "%03d", number))").skinFont(.mono(9)).tracking(0.8)
             Text(fund.id).skinFont(.big(22)).lineLimit(1).minimumScaleFactor(0.5)
             Text(collected ? fund.name : "？？？").skinFont(.body(10)).lineLimit(1)
+            // 企劃 1: a held fund's monster shows how far it has grown, right in the book.
+            if collected {
+                let stage = store.monsterGrowth(for: fund.id).stage
+                if stage != .unheld {
+                    Text(stage.label).skinFont(.mono(9)).foregroundStyle(skin.color(\.accent))
+                        .accessibilityLabel("成長階段 \(stage.label)")
+                }
+            }
         }
         .foregroundStyle(text)
         .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
