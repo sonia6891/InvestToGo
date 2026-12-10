@@ -27,7 +27,7 @@
 還沒完成：
 1. **TestFlight 上的最新建置是 1.0 (3.26)**（run #26，來源 `bda0216`，2026-12-08）。之後 `claude/complete-app` 又有 85 個提交沒有打包，包括藍牙面對面對戰、圖鑑三階段、外觀主題卡、開發者帳號測 AI。商品頁已經寫了面對面對戰，所以**送審前一定要先上傳新建置**。run #27～#30 只改商品頁或發給測試員，沒有重新打包。
 2. `claude/complete-app` 最新的 `ad7ee7b` 還沒跑過 native-ui（上一次通過是 `26be174`）。
-3. Apple 提醒 ITMS-90725：用 iOS 26.5 SDK 打包，2027 年 4 月起要 Xcode 27。現在還能上傳；要不要改 workflow 等使用者決定。
+3. Apple 提醒 ITMS-90725：用 iOS 26.5 SDK 打包，2027 年 4 月起要 Xcode 27。使用者 12/11 決定改用 Xcode 27：這個分支的 native-ui、testflight 已改到 GitHub `xcode-27` 建置機（PR #18 在 `main` 上的同一個改動，12/11 已確認建置機上有 Xcode 27）。改完要先跑一次 native-ui，iOS 27 SDK 可能讓畫面有差異。
 4. App Store Connect 手動項目（指令在 `Backend/supabase/PRODUCTION_CHECKLIST.md` §6 與 §I）：訂閱群組與月繳改名「怪獸會員」、月繳改價 NT$150、兩個年繳商品、訂閱審查截圖換新、App 隱私問卷、年齡分級、審查備註填挑戰碼。沒有 App Store Connect 金鑰，這次沒辦法查是否已做。
 5. 實機驗收（`TEST_GUIDE.md`）與結果寫回這一節。
 6. 強制登入：UX 檢查 §9 提過審核準則 5.1.1(v) 的風險；使用者 2026-12-04 決定必須登入。被退件時把 `AccountStore.skipSignInEnabled` 改成 `true` 就會出現「先不登入」。
