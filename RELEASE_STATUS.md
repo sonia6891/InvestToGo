@@ -1,6 +1,6 @@
 # 存股獸 — 發佈紀錄
 
-更新日期：2026-12-06（台灣時間）。開發分支 `claude/complete-app`，基於 `main` 的 `e4a0406`（PR #14 `claude/etf-name-and-login`：改名存股獸、Apple／Google 登入與雲端同步、圖鑑卡）。只把有 CI 紀錄或使用者回報的事情寫成「已驗證」。
+更新日期：2026-12-11（台灣時間）。開發分支 `claude/complete-app`，基於 `main` 的 `e4a0406`（PR #14 `claude/etf-name-and-login`：改名存股獸、Apple／Google 登入與雲端同步、圖鑑卡）。只把有 CI 紀錄或使用者回報的事情寫成「已驗證」。
 
 ## 1.0（存股獸）
 
@@ -14,16 +14,24 @@
   - `Scripts/asc_app.py subtitle` 用假的 App Store Connect 回應檢查過，沒有連線。
 - 待補：這個分支合併後的 `native-ui` 與 `testflight` run 編號與結果（CI 要花錢，由使用者決定何時跑）。
 
-### 尚未完成（依序，指令在 `Backend/supabase/PRODUCTION_CHECKLIST.md`）
+### 2026-12-11 盤點（只讀查核，台灣時間清晨）
 
-1. 正式 Supabase：~~套用雲端同步 SQL~~（2026-12-07 已套用，使用者在 TestFlight 登入後看到「找不到 etftogo_sync_get」才決定先套；套用前 `etftogo` 不存在、pgcrypto 在 `extensions`；套用後三個函式都在、`anon` 呼叫被拒〔42501〕、資料表開 RLS 且沒有直接權限；advisors 對 etftogo 只有預期中的兩類：RLS 沒有 policy〔本來就只走函式〕、登入者可執行 SECURITY DEFINER 函式〔每個只看 auth.uid()〕）。還要套對戰 SQL，再跑一次 advisors。
-   - Google 登入設定（第 5 項的 Google 部分）2026-12-07 也已完成，見 `Backend/supabase/PRODUCTION_CHECKLIST.md` §5。
-2. 部署 `etftogo-delete-account` 與 `etftogo-battle`（verify_jwt 開），設定 `APPLE_*` secrets。
-3. Supabase 登入設定：Apple、Google、`etftogo://auth-callback`；Google 同意畫面改名存股獸。
-4. App Store Connect：名稱存股獸、副標題「ETF 圖鑑卡牌」、描述與關鍵字、App 隱私標籤（加姓名、遊戲內容）、新截圖、審查備註。
-5. 官網 `investtogo-site`：隱私權政策、首頁、支援頁改名並寫清楚帳號、雲端、對戰與刪除（本機已改好，未推送）。
-6. TestFlight 上傳這個分支，使用者用 `TEST_GUIDE.md` 在 iPhone 上驗收：Apple 與 Google 登入、第一次同步、換手機還原、刪除帳號、恢復購買、兩個帳號對戰、分享圖片存進照片。
-7. 驗收結果寫回這一節（日期、建置號、誰在哪支手機上確認了什麼）。
+查核方式：讀 GitHub（分支、PR、Actions）、正式 Supabase（只讀 SQL 與函式清單）、App Store Connect 寄來的信、官網隱私權政策頁。沒有改動任何正式環境。
+
+已經完成（查核當下看得到）：
+- 正式 Supabase `etftogo` schema：`user_data`、`battles`、`ai_usage`、`developers` 四張表都在；雲端同步、對戰、AI 次數、開發者帳號的函式都在。
+- Edge Functions `etftogo-delete-account`、`etftogo-battle`、`etftogo-ai` 都是 ACTIVE，三支都開 `verify_jwt`。
+- 官網隱私權政策：標題「存股獸 隱私權政策」、生效日期 2026 年 12 月 9 日，已寫 AI 助手、對戰暱稱、藍牙面對面、刪除帳號。
+- App Store Connect 1.0 商品頁：TestFlight run #28（`f411d28`）用 release `store-listing-2026-12-09` 上了描述、關鍵字、宣傳文字、副標題與 6.9／6.3 吋各 10 張截圖。`docs/promo/store-listing.md` 的 App Store 描述已改成跟這份 release 一字不差（拿掉「iPhone 和 Android 可以互打」，Android 版還沒上架；圖鑑卡改寫成三階段）。
+
+還沒完成：
+1. **TestFlight 上的最新建置是 1.0 (3.26)**（run #26，來源 `bda0216`，2026-12-08）。之後 `claude/complete-app` 又有 85 個提交沒有打包，包括藍牙面對面對戰、圖鑑三階段、外觀主題卡、開發者帳號測 AI。商品頁已經寫了面對面對戰，所以**送審前一定要先上傳新建置**。run #27～#30 只改商品頁或發給測試員，沒有重新打包。
+2. `claude/complete-app` 最新的 `ad7ee7b` 還沒跑過 native-ui（上一次通過是 `26be174`）。
+3. Apple 提醒 ITMS-90725：用 iOS 26.5 SDK 打包，2027 年 4 月起要 Xcode 27。現在還能上傳；要不要改 workflow 等使用者決定。
+4. App Store Connect 手動項目（指令在 `Backend/supabase/PRODUCTION_CHECKLIST.md` §6 與 §I）：訂閱群組與月繳改名「怪獸會員」、月繳改價 NT$150、兩個年繳商品、訂閱審查截圖換新、App 隱私問卷、年齡分級、審查備註填挑戰碼。沒有 App Store Connect 金鑰，這次沒辦法查是否已做。
+5. 實機驗收（`TEST_GUIDE.md`）與結果寫回這一節。
+6. 強制登入：UX 檢查 §9 提過審核準則 5.1.1(v) 的風險；使用者 2026-12-04 決定必須登入。被退件時把 `AccountStore.skipSignInEnabled` 改成 `true` 就會出現「先不登入」。
+7. PR #17（怪獸與真實持股連動）是從 `main` 開的，但 `main` 停在 PR #14，比 `claude/complete-app` 少 85 個以上的提交；合併到 `main` 不會進到要送審的分支。
 
 ---
 
