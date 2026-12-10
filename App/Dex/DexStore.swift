@@ -27,6 +27,17 @@ extension PortfolioStore {
         return facts
     }
 
+    /// 這支 ETF 的怪獸成長進度（企劃 1：怪獸與真實持股連動）。股數、市值與歷來入帳配息餵進 PocketCore 的
+    /// `MonsterGrowth`；市值缺報價時依成本計（與口袋總覽的算法一致），配息只計已入帳的，預估與已公告不算養分。
+    func monsterGrowth(for symbol: String) -> MonsterGrowth.Progress {
+        let mine = data.holdings.filter { $0.symbol == symbol }
+        let summary = MonsterHoldingSummary(
+            shares: mine.reduce(0) { $0 + $1.shares },
+            marketValue: mine.reduce(0) { $0 + (marketValue(of: $1) ?? $1.cost) },
+            totalDividendsReceived: data.dividends.filter { $0.symbol == symbol && $0.status == .paid }.reduce(0) { $0 + $1.amount })
+        return MonsterGrowth.progress(for: summary)
+    }
+
     /// The collected cards in code order, plus the card that was opened and the one on screen, even when collecting
     /// them was not saved: what the dex card swipes through.
     func dexDeck(opened: String, showing: String) -> [String] {
