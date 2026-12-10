@@ -28,7 +28,7 @@
 
 ## 建置
 
-1. 裝 Xcode 26（CI 用 `macos-26` 與 Xcode 26.6）和 XcodeGen。
+1. 裝 Xcode 27（CI 用 GitHub 的 `xcode-27` 建置機與其中最新的 Xcode 27；2027 年 4 月起上傳 App Store 必須用 iOS 27 SDK）和 XcodeGen。
 2. 執行 `xcodegen generate`，用產生的 `ETFToGo.xcodeproj` 開啟。**版本庫裡那份 `ETFToGo.xcodeproj` 是舊的**（2026-11-14 之後沒更新，缺大廳、圖鑑、帳號等來源），CI 每次都重新產生；請不要直接開它。
 3. 測試用 Bundle ID 是 `tw.sonia.etftogo.uireview`；正式封存用 CI 變數 `ETF_BUNDLE_ID`（`com.sonia.etftogo`），App Store Connect App ID `6822974128`。
 

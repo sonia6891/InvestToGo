@@ -49,7 +49,7 @@ jobs:
   upload:
     needs: prerequisites
     if: inputs.upload
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 40
     env:
       ETF_BUNDLE_ID: ${{ vars.ETF_BUNDLE_ID }}
@@ -62,8 +62,12 @@ jobs:
       - name: Generate release project
         run: |
           set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          # The xcode-27 image carries one major Xcode (macOS 27, Apple silicon); pick its newest Xcode 27, or keep the
+          # image default when the app is named differently. From April 2027 App Store uploads need the iOS 27 SDK.
+          XCODE_APP=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [[ -n "$XCODE_APP" ]]; then sudo xcode-select -s "$XCODE_APP/Contents/Developer"; fi
           xcodebuild -version
+          case "$(xcodebuild -version | head -n 1)" in 'Xcode 27'*) ;; *) echo "::error::Expected Xcode 27"; exit 1 ;; esac
           brew install xcodegen
           xcodegen generate
       - name: Create temporary signing with the API key
