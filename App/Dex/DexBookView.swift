@@ -181,10 +181,16 @@ struct DexBookView: View {
         }
     }
 
+    /// The growth stage of a held fund's monster (企劃 1); nil when the fund is not held.
+    private func growthStage(_ code: String) -> MonsterStage? {
+        guard store.data.holdings.contains(where: { $0.symbol == code }) else { return nil }
+        return store.monsterGrowth(for: code).stage
+    }
+
     @ViewBuilder private func slot(_ item: DexBookSlot, series: DexSeries) -> some View {
         let fund = item.fund
         if item.collected {
-            NavigationLink(value: AppRoute.dexCard(fund.id)) { DexBookFace(slot: item, series: series) }
+            NavigationLink(value: AppRoute.dexCard(fund.id)) { DexBookFace(slot: item, series: series, growth: growthStage(fund.id)) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.delisted ? "\(fund.id) \(fund.name)，已收集，已下市" : "\(fund.id) \(fund.name)，已收集")
                 .accessibilityHint("打開圖鑑卡")
@@ -205,6 +211,8 @@ struct DexBookView: View {
 struct DexBookFace: View {
     let slot: DexBookSlot
     let series: DexSeries
+    /// The monster's growth stage on the real holding (企劃 1); nil for a fund not held.
+    var growth: MonsterStage? = nil
     @Environment(\.skin) private var skin
 
     var body: some View {
@@ -219,6 +227,11 @@ struct DexBookFace: View {
             Text(slot.collected ? slot.fund.name : "？？？").skinFont(.body(10)).lineLimit(1)
             if slot.delisted {
                 Text("已下市").skinFont(.mono(9)).opacity(0.75)
+            }
+            // 企劃 1: a held fund's monster shows how far it has grown, right in the book.
+            if let growth, growth != .unheld {
+                Text(growth.label).skinFont(.mono(9)).foregroundStyle(skin.color(\.accent))
+                    .accessibilityLabel("成長階段 \(growth.label)")
             }
         }
         .foregroundStyle(text)
