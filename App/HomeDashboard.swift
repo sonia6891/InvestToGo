@@ -1,16 +1,16 @@
 import SwiftUI
 
-/* ---------- 口袋 (spec 5.7) ---------- */
+/* ---------- 怪獸 (spec 5.7) ---------- */
 /// Opens 找 ETF, optionally with the search field focused. Sent by the pocket page.
 struct DiscoverRequest: Equatable {
     var search: Bool
     let id = UUID()
 }
 
-/// 口袋: the skin's pocket, 「我的口袋 · N 檔」, the total value in the big face, the total gain or loss as a tag, the
+/// 怪獸: the skin's pocket, 「我的怪獸 · N 檔」, the total value in the big face, the total gain or loss as a tag, the
 /// allocation bar, a row per holding and 「＋ 加一檔」. An empty pocket is the object, one sentence and one button —
-/// never an NT$ 0 (ruling R15). The lobby now carries the market, watchlist and dividend teasers the old home page
-/// had; search, watchlist, notices and settings stay as small icons along the top.
+/// never an NT$ 0 (ruling R15). Search, watchlist, notices and settings stay as small icons along the top, on one
+/// strip of the skin's card. A pocket emptied after some trading still reaches its 交易紀錄 and 資產總覽.
 struct HomeView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin
@@ -33,9 +33,8 @@ struct HomeView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        // Pulling down refreshes prices, so 口袋 has no pull-to-lobby (ruling R21).
+        // Pulling down refreshes prices, so 怪獸 has no pull-to-lobby (ruling R21).
         .refreshable {
-            await store.refreshIndices()
             let symbols = store.data.holdings.map(\.symbol) + store.data.favorites.sorted()
             if !symbols.isEmpty { await store.refresh(symbols: symbols) }
         }
@@ -44,11 +43,18 @@ struct HomeView: View {
     // MARK: Top bar
 
     private func topBar(count: Int, filled: Bool) -> some View {
-        let read = Set(readNotices.split(separator: ",").map(String.init))
-        let unread = AppNotice.all(store).filter { !read.contains($0.id) }.count
+        let unread = AppNotice.unreadCount(store, readNotices: readNotices)
         return HStack(spacing: 0) {
             Text("PKT×\(String(format: "%03d", count))").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
             Spacer(minLength: 8)
+            icons(unread: unread, filled: filled)
+        }
+    }
+
+    /// The small icons on one strip of the skin's card, so they wear the skin's surface rather than float as bare
+    /// system symbols.
+    private func icons(unread: Int, filled: Bool) -> some View {
+        HStack(spacing: 0) {
             Button { openDiscover(search: true) } label: { glyph("magnifyingglass") }
                 .buttonStyle(.plain).accessibilityLabel("搜尋 ETF").accessibilityIdentifier("home-search")
             NavigationLink(value: AppRoute.watchlist) { glyph("star") }
@@ -66,6 +72,8 @@ struct HomeView: View {
             NavigationLink(value: AppRoute.settings) { glyph("gearshape") }
                 .buttonStyle(.plain).accessibilityLabel("設定")
         }
+        .padding(.horizontal, 4)
+        .skinCardSurface()
     }
 
     private func glyph(_ name: String) -> some View {
@@ -84,17 +92,33 @@ struct HomeView: View {
     private var newbie: some View {
         VStack(spacing: 18) {
             SkinImage(.pocket).frame(width: 220, height: 220)
-                .accessibilityElement().accessibilityLabel("空的口袋")
-            Text("口袋還是空的，放進第一檔 ETF 開始追蹤。")
+                .accessibilityElement().accessibilityLabel("空的怪獸")
+            Text("怪獸還是空的，放進第一檔 ETF 開始追蹤。")
                 .skinFont(.body(15)).skinForeground(\.ink).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("pocket-newbie")
             NavigationLink(value: AppRoute.holdingForm(id: nil, symbol: nil)) { Text("＋ 加一檔") }
                 .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("＋ 加一檔")))
                 .accessibilityIdentifier("pocket-add")
+            if !(store.data.trades ?? []).isEmpty { emptiedRecords }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 24)
+    }
+
+    /// Everything sold or removed: the trade log and the overview are still there to look back on, as under a filled
+    /// pocket (they used to be reachable only while something was held).
+    private var emptiedRecords: some View {
+        SkinCard {
+            VStack(spacing: 0) {
+                NavigationLink(value: AppRoute.trades) { SkinLinkRow(title: "交易紀錄", subtitle: "買進、賣出、調整與匯入") }
+                    .buttonStyle(.plain).accessibilityIdentifier("pocket-newbie-trades")
+                divider
+                NavigationLink(value: AppRoute.overview) { SkinLinkRow(title: "資產總覽", subtitle: "報酬、配息與配置一次看") }
+                    .buttonStyle(.plain).accessibilityIdentifier("pocket-newbie-overview")
+            }
+        }
+        .padding(.top, 8)
     }
 
     // MARK: Hero
@@ -103,8 +127,8 @@ struct HomeView: View {
         VStack(spacing: 8) {
             // The 3D pocket is read as what it holds.
             SkinImage(.pocket).frame(width: 200, height: 200)
-                .accessibilityElement().accessibilityLabel("我的口袋，\(count) 檔 ETF")
-            Text("我的口袋 · \(count) 檔").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
+                .accessibilityElement().accessibilityLabel("我的怪獸，\(count) 檔 ETF")
+            Text("我的怪獸 · \(count) 檔").skinFont(.mono(11)).tracking(1.5).skinForeground(\.sub)
             Text(summary.total.map { "NT$ \(shown(money($0), hidden: hidden))" } ?? "NT$ —")
                 .skinFont(.big(42)).skinForeground(\.ink)
                 .lineLimit(1).minimumScaleFactor(0.4)
@@ -174,6 +198,11 @@ struct HomeView: View {
                     divider
                     NavigationLink(value: AppRoute.combo) { SkinLinkRow(title: "ETF 組合試算", subtitle: "3、5、10 年資產預估") }
                         .buttonStyle(.plain).accessibilityIdentifier("home-combo")
+                    divider
+                    // 使用者 2026-12-07 (the lobby redesign): 提醒 left the lobby's side objects; the reminders that follow
+                    // these holdings are one tap from 怪獸 (an empty pocket reaches them through the bell's 通知中心).
+                    NavigationLink(value: AppRoute.reminders) { SkinLinkRow(title: "提醒中心", subtitle: "除息、入帳、扣款日通知你") }
+                        .buttonStyle(.plain).accessibilityIdentifier("home-reminders")
                 }
             }
             Text("報價日期 \(dates.last?.replacingOccurrences(of: "-", with: "/") ?? "—") · 下拉更新 · 行情更新不等於券商持股同步")

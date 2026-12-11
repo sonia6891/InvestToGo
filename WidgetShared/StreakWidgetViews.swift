@@ -23,12 +23,13 @@ struct StreakWidgetBackground: View {
     }
 }
 
-/// The big number and the words around it. The medium tile, which has the room, also shows the best run after a
-/// break (「最長紀錄 5 個月」).
+/// The big number and the words around it, and after a break the best run (「最長紀錄 5 個月」, spec §5): on the
+/// small tile too, so a broken streak never reads as a bare fresh start. The medium tile's left block is the same
+/// view at the same height, so the four lines fit both.
 struct StreakSmallView: View {
     let snapshot: WidgetSnapshot
     let skin: Skin
-    var showsRecord = false
+    var showsRecord = true
     var body: some View {
         let hero = WidgetHero.of(snapshot)
         VStack(alignment: .leading, spacing: 0) {
@@ -114,14 +115,14 @@ struct StreakWidgetView: View {
     /// What VoiceOver says for the redacted placeholder.
     static let placeholderLabel = "連續定投"
 
-    /// 「連續定投 12 個月」 or 「第 1 個月，今天開始」 (the lobby's words); after a break the medium widget, which shows
-    /// it, adds 「，最長紀錄 5 個月」, and the medium widget always ends with 「，本月任務 2/3」.
+    /// 「連續定投 12 個月」 or 「第 1 個月，今天開始」 (the lobby's words); after a break both widgets, which show it,
+    /// add 「，最長紀錄 5 個月」, and the medium widget always ends with 「，本月任務 2/3」.
     static func spoken(_ s: WidgetSnapshot, family: WidgetFamily) -> String {
         let hero = WidgetHero.of(s)
         let medium = family == .systemMedium
         var line: String
         if s.streak > 0 { line = "\(hero.top) \(hero.value) \(hero.bottom)" }
-        else { line = [hero.bottom, hero.top, medium ? hero.record : nil].compactMap { $0 }.joined(separator: "，") }
+        else { line = [hero.bottom, hero.top, hero.record].compactMap { $0 }.joined(separator: "，") }
         if medium { line += "，\(s.questLine)" }
         return line
     }

@@ -1,13 +1,17 @@
 import SwiftUI
 
-/// The bar under every feature screen (spec 4.3): 「‹ 大廳」 on the left, the skin's quick-pick button in the middle,
-/// the page name in gold on the right. The quick button opens the quick pick over a dimmed screen and turns into ✕.
-/// Put it in a full-screen overlay aligned to the bottom; screens keep `GameBottomBar.height` clear with
-/// `gameBarSpace()`.
+/// The bar under every feature screen (spec 4.3, changed 使用者 2026-12-07: the big button in the middle looked like the
+/// way home but opened the quick pick). In the middle, the skin's big button with a house and 「大廳」: back to the
+/// lobby. On the left, 「‹ 上一頁」 on a screen below a feature's first page (nothing on the first page: the middle
+/// button is the way out). On the right, the page's name with 「▴」 in a light outline: tap it to switch to another
+/// feature (the quick pick), which dims the screen. Put it in a full-screen overlay aligned to the bottom; screens keep
+/// `GameBottomBar.height` clear with `gameBarSpace()`.
 struct GameBottomBar: View {
     let title: String
     var onLobby: () -> Void
     var onPick: (Feature) -> Void
+    /// One screen back; nil on a feature's first page.
+    var onBack: (() -> Void)? = nil
     @Environment(\.skin) private var skin
     @Environment(\.motionReduced) private var reduceMotion
     @State private var open = false
@@ -31,33 +35,21 @@ struct GameBottomBar: View {
     }
 
     private var bar: some View {
-        let label = skin.lightText ? skin.color(\.accent) : skin.color(\.ink)
-        return HStack(spacing: 0) {
-            Button(action: onLobby) {
-                Text("‹ 大廳").skinFont(.mono(12)).skinForeground(\.sub)
-                    .frame(minWidth: 80, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("回大廳")
-            .accessibilityIdentifier("bar-lobby")
-            Spacer(minLength: 8)
-            Button { open.toggle() } label: { QuickButton(open: open) }
+        HStack(spacing: 0) {
+            back.frame(width: 96, alignment: .leading)
+            Spacer(minLength: 4)
+            Button { open = false; onLobby() } label: { LobbyHomeButton() }
                 .buttonStyle(.plain)
-                .accessibilityLabel(open ? "收起快選" : "快選")
-                .accessibilityIdentifier("bar-quick")
-            Spacer(minLength: 8)
-            Text(title).skinFont(.mono(12)).foregroundStyle(label)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(minWidth: 80, alignment: .trailing)
-                .allowsHitTesting(false)
-                .accessibilityIdentifier("bar-title")
+                .accessibilityLabel("回大廳")
+                .accessibilityIdentifier("bar-lobby")
+            Spacer(minLength: 4)
+            switcher.frame(width: 96, alignment: .trailing)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 20)
         .frame(height: Self.height)
         .background(alignment: .bottom) {
-            // A solid page-coloured backing behind the whole bar, so list rows scrolling past never show under
-            // 「‹ 大廳」 or the page name (spec 3.3), with a short fade just above it. Never takes taps.
+            // A solid page-coloured backing behind the whole bar, so list rows scrolling past never show under its
+            // buttons (spec 3.3), with a short fade just above it. Never takes taps.
             VStack(spacing: 0) {
                 LinearGradient(colors: [skin.color(\.page).opacity(0), skin.color(\.page)], startPoint: .top, endPoint: .bottom)
                     .frame(height: Self.fade)
@@ -69,21 +61,55 @@ struct GameBottomBar: View {
             .accessibilityHidden(true)
         }
     }
+
+    @ViewBuilder private var back: some View {
+        if let onBack {
+            Button { open = false; onBack() } label: {
+                Text("‹ 上一頁").skinFont(.body(14)).skinForeground(\.ink)
+                    .frame(minWidth: 80, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("上一頁")
+            .accessibilityIdentifier("bar-back")
+        }
+    }
+
+    /// The page's name, which switches feature: 「▴」 says it opens upwards, the outline says it can be tapped.
+    private var switcher: some View {
+        Button { open.toggle() } label: {
+            HStack(spacing: 4) {
+                Text(title).skinFont(.body(13)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(open ? "▾" : "▴").font(.system(size: 10, weight: .bold))
+            }
+            .skinForeground(\.ink)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .overlay(Capsule().strokeBorder(skin.color(\.sub).opacity(0.6), lineWidth: 1))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityHint(open ? "收起功能選單" : "切換到其他功能")
+        .accessibilityIdentifier("bar-title")
+    }
 }
 
-/// The quick-pick button in the skin's style (`style.quick`): a gold hexagon (black-gold), a pink block with a white
-/// frame and hard shadow (pixel), a red paper disc with a seam (stitch), a hand-drawn yellow circle (sketch).
-/// Shows ✕ while the quick pick is open.
-struct QuickButton: View {
-    let open: Bool
+/// The lobby button in the skin's style (`style.quick`): a gold hexagon (black-gold), a pink block with a white
+/// frame and hard shadow (pixel), a red paper disc with a seam (stitch), a hand-drawn yellow circle (sketch), with a
+/// house and 「大廳」 on it, so it says where it goes.
+struct LobbyHomeButton: View {
     @Environment(\.skin) private var skin
 
     var body: some View {
         ZStack {
             chrome
-            if open {
-                Text("✕").font(.system(size: 22, weight: .bold)).foregroundStyle(skin.onFill(skin.colors.accent))
+            VStack(spacing: 1) {
+                Image(systemName: "house.fill").font(.system(size: 19, weight: .bold))
+                Text("大廳").font(.system(size: 11, weight: .heavy))
             }
+            .foregroundStyle(skin.onFill(skin.colors.accent))
+            .accessibilityHidden(true)
         }
         .frame(width: 66, height: 62)
         .contentShape(Rectangle())

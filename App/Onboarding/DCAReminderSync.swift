@@ -6,6 +6,12 @@ import UserNotifications
     func pendingIDs() async -> [String]
     func remove(_ ids: [String])
     func add(_ request: DCAReminderRequest) async
+    /// Takes reminders already shown out of the notification centre.
+    func removeDelivered(_ ids: [String])
+}
+
+extension ReminderCenter {
+    func removeDelivered(_ ids: [String]) {}
 }
 
 /// `UNUserNotificationCenter`, one one-shot calendar notification per planned request.
@@ -20,15 +26,31 @@ import UserNotifications
         center.removePendingNotificationRequests(withIdentifiers: ids)
     }
 
+    func removeDelivered(_ ids: [String]) {
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+
     func add(_ request: DCAReminderRequest) async {
         let content = UNMutableNotificationContent()
         content.title = request.title
         content.body = request.body
         content.userInfo = request.userInfo
         content.sound = .default
-        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: request.fire)
+        let parts = Self.triggerParts(request.fire)
         try? await center.add(UNNotificationRequest(identifier: request.id, content: content,
                                                     trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+    }
+}
+
+extension SystemReminderCenter {
+    /// The trigger's date in Taipei time, with the calendar and time zone in it (QUICKDCA-FOLLOWUPS M3): the plan
+    /// is made in Taipei time, so a phone set to another zone still fires at the planned moment.
+    nonisolated static func triggerParts(_ fire: Date) -> DateComponents {
+        let calendar = GameRules.taipei
+        var parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+        parts.calendar = calendar
+        parts.timeZone = calendar.timeZone
+        return parts
     }
 }
 
@@ -82,6 +104,8 @@ import UserNotifications
             let pending = await center.pendingIDs()
             guard started == generation else { continue }
             center.remove(DCAReminders.ownIDs(in: pending))
+            // This month is on record: its reminders already shown go too (QUICKDCA-FOLLOWUPS M1).
+            if let inputs, inputs.loggedThisMonth { center.removeDelivered(DCAReminderPlan.ids(month: inputs.month)) }
             var replaced = false
             for request in plan {
                 guard started == generation else { replaced = true; break }

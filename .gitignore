@@ -24,3 +24,6 @@ Support/ETFToGoWidget-Info.plist
 
 # The 1024 px character renders (about 430 MB); the app ships the 512 px JPEGs in Assets.xcassets/Characters
 design/characters/originals/
+
+# Python bytecode from Scripts/ (subset_fonts.py and the other tools).
+__pycache__/

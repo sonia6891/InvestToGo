@@ -11,4 +11,12 @@ final class SkinStatusTests: XCTestCase {
         XCTAssertEqual(SkinStatus.unlocked.tag(h, level: 1, member: false, achievements: ["exDividendSkin"]), "除息季成就 · 已解鎖")
         XCTAssertEqual(SkinStatus.unlocked.tag(h, level: 1, member: true, achievements: []), "會員 · 已解鎖")
     }
+
+    /// LEVEL×UP's 「去換上」 asks 外觀主題 to open on the skin it just unlocked; the request is used once.
+    func testSkinsFocusIsAOneShotRequest() {
+        SkinsFocus.request("sketch")
+        XCTAssertEqual(SkinsFocus.pending, "sketch")
+        SkinsFocus.clear()
+        XCTAssertNil(SkinsFocus.pending)
+    }
 }

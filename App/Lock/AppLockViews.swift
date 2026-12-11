@@ -574,7 +574,7 @@ struct LockFlowSheet: View {
 
     private func useBiometry() {
         Task {
-            switch await lock.biometricCheck(reason: "關閉 存股獸的 App 上鎖") {
+            switch await lock.biometricCheck(reason: "關閉存股獸的 App 上鎖") {
             case .success:
                 lock.turnOff()
                 onNote(nil)
