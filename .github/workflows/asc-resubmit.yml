@@ -1,11 +1,9 @@
-# Read-only look at App Review state (Scripts/asc_review_status.py): which submission and items Apple rejected, the
-# version's state and build, subscription and in-app purchase states. Linux only, GET requests only.
-name: App Review status (read-only)
+# Resubmits the rejected 1.0 (3.32) App Review submission unchanged (Scripts/asc_resubmit.py). Owner said go 2026-12-11.
+name: App Review resubmit
 on:
-  workflow_dispatch:
   push:
-    branches: [claude/asc-review-status]
-    paths: [Scripts/asc_review_status.py, .github/workflows/asc-review-status.yml]
+    branches: [claude/asc-resubmit]
+    paths: [Scripts/asc_resubmit.py, .github/workflows/asc-resubmit.yml]
 permissions:
   contents: read
 jobs:
@@ -33,8 +31,8 @@ jobs:
           PY
           python3 -m venv "$RUNNER_TEMP/asc-venv"
           "$RUNNER_TEMP/asc-venv/bin/pip" install --quiet cryptography
-      - name: Read App Review state
-        run: '"$RUNNER_TEMP/asc-venv/bin/python" Scripts/asc_review_status.py'
+      - name: Resubmit for review
+        run: '"$RUNNER_TEMP/asc-venv/bin/python" Scripts/asc_resubmit.py'
       - name: Remove the key
         if: always()
         run: rm -rf "$RUNNER_TEMP/etf-signing"
