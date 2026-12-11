@@ -5,7 +5,9 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 - **完成（向量）**：規則已移到 `android/core`，用 `SharedFixtures/vectors` 和 iPhone 對答案，兩邊的 CI（`.github/workflows/android.yml`）每次都跑。
 - **待做**：還沒有 Android 畫面或功能。
 - **等 iPhone 合併**：iPhone 的功能還在分支上，合併到 main 之後才移植。
+- **完成**：Android 畫面與功能已做好、有測試，行為與 iPhone 相同。
 - iPhone 之後新增的功能，補一列，標「Android 待跟上」。
+- 2026-12-11：11/22 之後 iPhone 新增的功能補在第四節（依 `docs/2026-12-08-feature-guide.md` 與 `App/HomeScreens.swift` 的 `AppRoute`）。App 名稱改為「存股獸」，商品與價格以第四節為準（第二節 6.9 的「口袋會員」與舊價格已作廢）。
 
 ## 一、規則核心（A1）
 
@@ -21,7 +23,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 回測、口袋月報／年報、賣出成本、持股變化 | `Analytics/*` | 完成（向量） | `vectors/analytics`；`analytics/*Tests` |
 | 券商 CSV 匯入、截圖匯入解析 | `Import/BrokerImportCore.swift`、`ScreenshotImport.swift` | 完成（向量） | `vectors/importing`；`importing/BrokerImportTests`、`ScreenshotImportTests` |
 | 外觀主題資料、方塊數字、口袋形狀 | `Design/*`、`Resources/skins.json` | 完成（向量） | `vectors/design`；`design/BlockGlyphsTests`、`PocketDesignTests` |
-| 記一筆（本月定投快速記錄） | `Game/QuickDCA.swift` | 等 iPhone 合併 | — |
+| 記一筆（本月定投快速記錄） | `Game/QuickDCA.swift` | Android 待跟上 | — |
 
 ## 二、設計文件第 6 節的功能
 
@@ -108,3 +110,60 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 組合試算：結果 | `comboResult` | 待做 | — |
 | 交易紀錄 | `trades` | 待做 | — |
 | 資產配置 | `allocation` | 待做 | — |
+
+## 四、11/22 之後 iPhone 新增的功能（2026-12-11 補列）
+
+| iPhone 畫面或功能 | iPhone 識別碼或 route | Android 狀態 | 對應測試 |
+|---|---|---|---|
+| 規則核心：怪獸跟真實持股成長 | `Game/MonsterGrowth.swift` | Android 待跟上 | — |
+| 規則核心：圖鑑三階段、角色、角色故事與畫格 | `Game/Dex.swift`、`DexStage.swift`、`dex-character*.json` | Android 待跟上 | — |
+| 規則核心：卡牌對戰、招式、訓練、相剋輪、獎勵與每日上限 | `Game/Battle.swift`、`BattleMoves.swift`、`Training.swift` | Android 待跟上 | — |
+| 規則核心：面對面對戰（種子、對戰識別碼、蓋牌承諾、訊息分包） | `Game/FaceToFace*.swift`、`SharedFixtures/face-to-face` | Android 待跟上 | — |
+| 規則核心：每日一題、簽到 | `Game/DailyQuiz.swift`、`quiz-bank.json` | Android 待跟上 | — |
+| 規則核心：金幣商店（外觀主題卡、裝扮） | `Game/Cosmetics.swift` | Android 待跟上 | — |
+| 規則核心：扣款日提醒排程、小工具資料 | `Game/DCAReminderPlan.swift`、`WidgetSnapshot.swift` | Android 待跟上 | — |
+| 規則核心：前 3 天全開、到期鎖住、會員功能清單 | `Models/MemberOpen.swift`、`MemberFeature.swift` | Android 待跟上 | — |
+| 規則核心：雲端同步合併 | `Sync/SyncPayload.swift` | Android 待跟上 | — |
+| 規則核心：配息指標、價值指標、估值、產業分布 | `Analytics/DividendMetrics.swift`、`ValueMetrics.swift`、`IndustryExposure.swift`、`Sources/ValuationCore.swift` | Android 待跟上 | — |
+| 規則核心：收成主題（第 5 套外觀主題） | `Resources/skins.json` | Android 待跟上 | — |
+| App 名稱「存股獸」 | `strings.xml` `app_name` | Android 待跟上 | — |
+| 開場動畫（存股獸動畫） | `ETFToGoApp.swift` 開場 | Android 待跟上 | — |
+| Google 登入（Android 只有 Google）、登入過期、帳號被刪 | `Account/ProviderSignIn.swift`、`AuthClient.swift`、`AccountGate.swift` | Android 待跟上 | — |
+| 第一次同步：合併、用雲端取代、用手機取代、復原副本 | `Account/CloudSync.swift` | Android 待跟上 | — |
+| 帳號與雲端備份頁、登出、刪除帳號與雲端資料 | `account`（`AccountView.swift`） | Android 待跟上 | — |
+| 開發者帳號（付費牆與 AI 工具開放測試） | `Account/DeveloperAccess.swift` | Android 待跟上 | — |
+| 大廳：頂端三塊牌子、怪獸會員全開橫幅、小獸 3D、四個圓形物件、底部列 | `Lobby/*`、`Mascot3D.swift` | Android 待跟上 | — |
+| 大廳：「＋ 記一筆本月定投」小卡 | `Lobby/QuickDCASheet.swift` | Android 待跟上 | — |
+| 大廳：打開我的券商 | `Lobby/BrokerLink.swift` | Android 待跟上 | — |
+| 大廳：每日卡、怪獸月報出爐卡 | `Battle/DailyCard.swift`、大廳卡片 | Android 待跟上 | — |
+| 等級說明、金幣說明 | `Lobby/LevelInfoSheet.swift`、`CoinInfoSheet.swift` | Android 待跟上 | — |
+| 圖鑑收藏冊、圖鑑卡三階段、翻卡揭曉 | `dexBook`、`dexCard`、`Dex/*` | Android 待跟上 | — |
+| 卡牌對戰首頁、暱稱 | `battleHome`、`NicknameSheet.swift` | Android 待跟上 | — |
+| 挑牌組、發出挑戰（6 位數挑戰碼）、輸入挑戰碼應戰 | `deckBuilder`、`challenge` | Android 待跟上 | — |
+| 對戰回放 | `battleReplay` | Android 待跟上 | — |
+| 卡牌訓練 | `cardTraining` | Android 待跟上 | — |
+| 挑戰連結 `etftogo://battle?code=…` | 深層連結 | Android 待跟上 | — |
+| 面對面藍牙對戰（開房間、加入、跟小存練習），iPhone 對 Android | `faceToFace`、`Battle/Nearby/*` | Android 待跟上 | `SharedFixtures/face-to-face` |
+| 金幣商店 | `coinShop`、`Shop/*` | Android 待跟上 | — |
+| 配息行事曆 | `dividendCalendar` | Android 待跟上 | — |
+| 持有的配息紀錄 | `holdingDividends(UUID)` | Android 待跟上 | — |
+| 某月交易紀錄 | `tradesMonth(YearMonth)` | Android 待跟上 | — |
+| 成分股反查【怪獸會員】 | `stockLookup` | Android 待跟上 | — |
+| 產業分布【怪獸會員】 | `industry` | Android 待跟上 | — |
+| ETF 價值分析、詳情 › 價值【怪獸會員】 | `valueAnalysis`、`fundValue(String)` | Android 待跟上 | — |
+| 問怪獸【會員＋AI】 | `askPocket` | Android 待跟上 | — |
+| 組合體檢【會員＋AI】 | `checkup` | Android 待跟上 | — |
+| 配息白話解讀【會員＋AI】 | `dividendExplain(String)` | Android 待跟上 | — |
+| 怪獸戰報【會員＋AI】 | `pocketNarrative(YearMonth)` | Android 待跟上 | — |
+| 說明書重點【會員＋AI】 | `prospectus` | Android 待跟上 | — |
+| 語音記帳【會員＋AI】 | `voiceEntry` | Android 待跟上 | — |
+| 集保 PDF 匯入 | `holdingsPDF` | Android 待跟上 | — |
+| 會員方案頁：怪獸會員 NT$150／月、NT$1,290／年；會員＋AI NT$390／月、NT$2,990／年 | `member`、`memberAI`、`Membership/*` | Android 待跟上 | — |
+| Google Play 帳款服務（程式庫 9.2.1）、恢復購買、管理訂閱 | `Membership/MemberView.swift`（StoreKit 的對應） | Android 待跟上 | — |
+| 前 3 天全開（不綁卡）、全開橫幅、第 4 天起只剩方案頁 | `Membership/MemberLock.swift`、`MemberOpenViews.swift`、`PaywallView.swift` | Android 待跟上 | — |
+| 挽回（到期後回來的方案頁） | `Membership/*` | Android 待跟上 | — |
+| 年繳續訂前 7 天提醒 | `Membership/YearlyRenewalReminder.swift` | Android 待跟上 | — |
+| 後端：AI 驗證 Google Play 購買 | `Backend/supabase/functions/etftogo-ai/entitlement.ts` | Android 待跟上 | — |
+| 評分邀請 | `Review/ReviewPrompt.swift` | Android 待跟上 | — |
+| 當機回報、匿名使用統計（可關） | `Telemetry/*` | Android 待跟上 | — |
+| 小工具預覽（除錯用） | `widgetPreview` | Android 待跟上（除錯用） | — |
