@@ -3,7 +3,6 @@ import UserNotifications
 
 @main struct ETFToGoApp: App {
     @StateObject private var store: PortfolioStore
-    @AppStorage("appearance") private var appearance = "light"
     /// The skin decides light or dark text; every screen redraws when it changes.
     @ObservedObject private var skins = SkinStore.shared
     init() {
@@ -25,6 +24,8 @@ import UserNotifications
         ReportSettings.reset(args)
         LobbyShownStore.reset(args)
         BacktestSettings.reset(args)
+        GoalPlannerSettings.reset(args)
+        BrokerApps.reset(args)
         // Someone upgrading with records on the phone has started already: no first-launch flow for them.
         Onboarding.adoptExisting(store.data)
         // One-time migrations of the game progress: DCA months backfilled from the records, with no experience.
@@ -59,6 +60,9 @@ import UserNotifications
         membership.achievements = { [weak store] in Set((store?.data.game?.unlocked ?? [:]).keys) }
         membership.recordsLocked = { [weak store] in store?.recordsLocked ?? false }
         membership.onLapse = { [weak store] notice in store?.pendingNotice = notice }
+        // 開發者帳號: the kept answer goes in before StoreKit's first answer judges the worn skin, so a developer's
+        // member skin is not taken off at launch. AccountStore reads the session from the Keychain synchronously.
+        DeveloperAccess.shared.load(user: AccountStore.shared.session?.userID)
         Task { await membership.start() }
     }
     var body: some Scene {
@@ -77,6 +81,9 @@ import UserNotifications
 /// App 上鎖 (2026-11-22 design) comes after the opening: with the lock on, the opening goes on to the lock screen, and
 /// the lobby is built only once it is passed. Onboarding is never locked. The lock screen and the privacy cover are in
 /// `LockWindow`, above the app's window; the scene's phases reach `AppLock` from here.
+///
+/// After the 3 days (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md) a non-member gets the paywall
+/// (`PaywallView`) in place of the lobby, past the lock and sign-in; a purchase brings the lobby back.
 struct LaunchGate: View {
     @AppStorage(Onboarding.doneKey) private var onboarded = false
     @Environment(\.motionReduced) private var reduceMotion
@@ -84,6 +91,9 @@ struct LaunchGate: View {
     @ObservedObject private var lock = AppLock.shared
     /// 帳號登入 (2026-12-04 design): the app is used only once the account is ready (signed in, first sync done).
     @ObservedObject private var account = AccountStore.shared
+    /// 前 3 天全開，到期鎖住: `paywalled` puts the paywall in place of the lobby.
+    @ObservedObject private var membership = MembershipStore.shared
+    @EnvironmentObject private var store: PortfolioStore
     /// Decided once per launch, so finishing the flow is what leaves it (also when a screenshot forced it open).
     @State private var start: OnboardingStart?
     /// How the opening plays at this launch, decided once with `start`.
@@ -101,11 +111,12 @@ struct LaunchGate: View {
         return start == nil ? lock.lobbyReleased : pastSplash
     }
 
-    /// App Store 評分視窗: the app is in front past the opening, onboarding and the lock (and its cover). Each time this
-    /// turns true the day of use is counted and, on an eligible day, the rating sheet waits for a free moment
-    /// (`ReviewPrompt`); turning false cancels the wait.
+    /// App Store 評分視窗: the app is in front past the opening, onboarding and the lock (and its cover), and not behind
+    /// the paywall. Each time this turns true the day of use is counted and, on an eligible day, the rating sheet waits
+    /// for a free moment (`ReviewPrompt`); turning false cancels the wait.
     private var reviewReady: Bool {
         phase == .active && !opening && start == nil && lock.lobbyReleased && !lock.locked && !lock.covered && account.phase == .ready
+            && !membership.paywalled
     }
 
     init() {
@@ -115,8 +126,11 @@ struct LaunchGate: View {
         // `didReceive` usually arrives after this init, so `fromNotification` is mostly still false here: the real
         // handling is in SplashView (its onChange, and the check in `begin()`). `played`: a scene iOS builds again while
         // the process lives does not replay the opening.
+        let today = Opening.day(Date())
         let play = Opening.play(firstLaunch: start == .splash, arguments: arguments, fromNotification: launch.fromNotification,
-                                alreadyPlayed: launch.played)
+                                alreadyPlayed: launch.played,
+                                playedToday: UserDefaults.standard.string(forKey: Opening.lastDayKey) == today)
+        if play == .animated { UserDefaults.standard.set(today, forKey: Opening.lastDayKey) }
         _start = State(initialValue: start)
         _play = State(initialValue: play)
         _opening = State(initialValue: start == nil && play == .animated)
@@ -138,10 +152,13 @@ struct LaunchGate: View {
                 .transition(.opacity)
             } else if lock.lobbyReleased {
                 // Signed out (the sign-in expired, 登出, the account deleted): the sign-in screen, the records kept.
-                if account.phase == .ready {
-                    RootView().transition(.opacity)
-                } else {
+                if account.phase != .ready {
                     AccountGate().transition(.opacity)
+                } else if membership.paywalled {
+                    // After the 3 days, without a plan: the plans and the account, nothing else (RootView is not built).
+                    PaywallView().environmentObject(store).transition(.opacity)
+                } else {
+                    RootView().transition(.opacity)
                 }
             } else {
                 // Until the cold launch is decided and, with the lock on, passed: the cover, never the lobby.
@@ -153,7 +170,24 @@ struct LaunchGate: View {
             }
         }
         .background(LockWindowAnchor().frame(width: 0, height: 0).accessibilityHidden(true))
+        // A battle challenge's link (etftogo://battle?code=…): kept until the lobby exists (past the lock and the
+        // sign-in), which then opens the accept screen. Only here, so one tap never opens it twice.
+        .onOpenURL { url in if let code = AppURL.battleCode(from: url) { AppRouter.shared.challengeCode = code } }
         .onChange(of: phase, initial: true) { _, value in lock.scene(value) }
+        // The 3 days are judged again on every return to the front, here as well as in RootView, which is not built
+        // behind the paywall (the end itself wakes `MembershipStore` on its own). The plans held are asked again too:
+        // a subscription that simply runs out sends no `Transaction.updates`, and the app goes behind the paywall only
+        // once `owned` says so. Records not read at a launch on a locked phone are read here as well, so the paywall's
+        // 匯出備份 has them (RootView, which also does it, is not built behind the paywall).
+        .onChange(of: phase) { _, value in
+            guard value == .active else { return }
+            store.reloadIfLocked()
+            membership.refreshOpen()
+            Task { await membership.refreshMembership() }
+            Task { await DeveloperAccess.shared.refresh() }
+        }
+        // 開發者帳號: the kept answer at once, then the server's, for each account signed in (none: off).
+        .task(id: account.session?.userID) { await DeveloperAccess.shared.refresh() }
         .onAppear { if !opening { lock.openingEnded(onboarding: start != nil) } }
         .onChange(of: opening) { _, value in if !value { lock.openingEnded(onboarding: start != nil) } }
         // A moment after, so a lock that comes up as the app returns cancels it; the work itself runs in the
@@ -171,7 +205,7 @@ struct LaunchGate: View {
 }
 
 /// The lobby is the navigation root; every feature is pushed above it (spec 4.1). Feature screens share the bottom
-/// bar: 「‹ 大廳」, the quick pick, the page name.
+/// bar: 「大廳」, the quick pick, the page name.
 struct RootView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.scenePhase) private var phase
@@ -181,6 +215,14 @@ struct RootView: View {
     @State private var path: NavigationPath
     /// The feature at the bottom of the stack; nil in the lobby and on screens pushed straight from it.
     @State private var feature: Feature?
+    /// A screen opened straight from the lobby (圖鑑, 對戰, 通知, 設定…, `LobbyNavigation.openFromLobby`): the bar shows
+    /// its own name and 「大廳」 and a swipe back lead to the lobby (LOBBY-BAR-TITLE).
+    @State private var rootRoute: AppRoute?
+    /// The 解鎖成就 moment on screen (ACH-UNLOCK): over the lobby only, never together with LEVEL×UP.
+    @State private var unlock: AchievementUnlockMoment?
+    /// Both reminder signatures read the lock's switch, so a lock change must redraw this view; the lobby's ambient
+    /// motion also pauses under the lock (AMBIENT-COVERED, read in `LobbyView`).
+    @ObservedObject private var appLock = AppLock.shared
     @ObservedObject private var skins = SkinStore.shared
     /// The LEVEL×UP on screen (spec 5.12); the level is saved as celebrated when it is accepted. It comes up only over
     /// the lobby, once its experience bar has filled (`celebrateIfDue`, spec 5.4).
@@ -217,6 +259,8 @@ struct RootView: View {
             var first: Feature?
             if case .feature(let bottom) = stack.first { first = bottom }
             _feature = State(initialValue: first)
+            // A stack that starts on a screen of its own (`--open settings`, `--open battle`) is one opened from the lobby.
+            _rootRoute = State(initialValue: first == nil ? stack.first : nil)
             _returningFrom = State(initialValue: first)
             _path = State(initialValue: NavigationPath(stack))
         } else {
@@ -239,17 +283,27 @@ struct RootView: View {
             .environment(\.lobbyNamespace, lobby)
             .environment(\.celebrateIfDue, celebrateIfDue)
             .environment(\.returningFrom, returningFrom)
-            .environment(\.lobbyCovered, levelUp != nil)
-            .environment(\.lobbyModalPending, levelUp != nil || celebration != nil)
+            .environment(\.lobbyCovered, levelUp != nil || unlock != nil)
+            .environment(\.lobbyModalPending, levelUp != nil || celebration != nil || unlock != nil)
             .tint(Palette.blue)
             .id(skins.skin.id)
             // The toast region (ruling R25): 記一筆配息's coin drop and 「+20」, and one-line notices such as the
             // membership lapse. On the stack, not the whole column, so while offline it sits below 「離線中」 and never hides it.
             .overlay(alignment: .top) { RewardToast() }
+            // 解鎖成就 (ACH-UNLOCK). On the stack, because this view already presents LEVEL×UP and one view presents one
+            // cover at a time; `showUnlockIfDue` never brings it up while LEVEL×UP is due or on screen.
+            .fullScreenCover(item: $unlock, onDismiss: { store.clearPendingUnlocks() }) { moment in
+                AchievementUnlockView(ids: moment.ids, onDone: { unlock = nil }, onOpenWall: { unlock = nil; navigation.open(.achievements) })
+                    .environmentObject(store)
+                    .environment(\.skin, skins.skin)
+                    .preferredColorScheme(skins.colorScheme)
+            }
         }
         .overlay(alignment: .bottom) {
-            if !path.isEmpty, let feature {
-                GameBottomBar(title: feature.title, onLobby: navigation.toLobby, onPick: navigation.open)
+            // Not over a form (FORM-DISCARD): 大廳, 上一頁 and the quick pick would drop what is half typed.
+            if !path.isEmpty, router.formsOnTop == 0, let title = barTitle {
+                GameBottomBar(title: title, onLobby: navigation.toLobby, onPick: navigation.open,
+                              onBack: path.count > 1 ? { move { path.removeLast() } } : nil)
                     .ignoresSafeArea(.keyboard)
             }
         }
@@ -261,10 +315,25 @@ struct RootView: View {
         // Back in the lobby, the feature that was last above it is where the replay's coins come from.
         // A tapped reminder: back to the lobby, which opens 記一筆 there.
         .onChange(of: router.quickDCARequested) { if $1 { navigation.toLobby() } }
-        .onChange(of: path) { _, value in if value.isEmpty { feature = nil } else { returningFrom = feature } }
-        // Crossing a whole level shows LEVEL×UP once, over the lobby when its bar fills (spec 5.4).
+        .onChange(of: path) { _, value in
+            if value.isEmpty {
+                feature = nil; rootRoute = nil
+                router.formsReset()
+                showUnlockIfDue()
+            } else {
+                returningFrom = feature
+            }
+        }
+        // Achievements reached while away from the lobby wait for it; reached in it, they show at once.
+        .onChange(of: store.pendingUnlocks) { _, _ in showUnlockIfDue() }
+        // Crossing a whole level shows LEVEL×UP once, over the lobby when its bar fills (spec 5.4). 「去換上」 goes to
+        // 外觀主題 on the skin it unlocked (the same stack as `--open skins`).
         .fullScreenCover(item: $levelUp) { moment in
-            LevelUpView(moment: moment) { accept(moment) }
+            LevelUpView(moment: moment, onAccept: { accept(moment) }, onWear: { id in
+                accept(moment)
+                SkinsFocus.request(id)
+                move { feature = .tools; rootRoute = nil; path = NavigationPath([AppRoute.feature(.tools), AppRoute.member, AppRoute.skins]) }
+            })
                 .environmentObject(store)
                 .environment(\.skin, skins.skin)
                 .preferredColorScheme(skins.colorScheme)
@@ -272,6 +341,19 @@ struct RootView: View {
         .modifier(SkinKitLaunch())
         // A tap on the 連續定投 widget (etftogo://lobby): back to the lobby.
         .onOpenURL { if AppURL.opensLobby($0) { navigation.toLobby() } }
+        // A battle link kept by `LaunchGate` (also from before this view existed): the accept screen, from the lobby.
+        .onChange(of: router.challengeCode, initial: true) { _, code in
+            guard let code else { return }
+            router.challengeCode = nil
+            navigation.openFromLobby(.challenge(code: code))
+        }
+        // A tapped notification's screen (到價提醒 → 到價提醒's list, 除息提醒 → 配息行事曆), inside its feature
+        // (PRICE-ALERT-TAP, EXDATE-REMINDER).
+        .onChange(of: router.requestedRoute, initial: true) { _, route in
+            guard let route else { return }
+            router.requestedRoute = nil
+            navigation.openIn(route.notificationFeature, route)
+        }
         // App Store 評分視窗: never over LEVEL×UP, nor while it is on its way (waiting for a reward toast to finish).
         .onChange(of: levelUpComing, initial: true) { _, coming in ReviewPrompt.shared.hold("levelUp", while: coming) }
         // Nor over 記一筆, from the tap (or tapped reminder) until the sheet has gone; its release asks again.
@@ -280,8 +362,11 @@ struct RootView: View {
         .task {
             // The cached lists are read after the first screen is up; the fetch below judges what they already hold.
             await store.ensureSideFiles()
+            checkIn()
             if !ProcessInfo.processInfo.arguments.contains("--ui-testing") { await store.refreshCatalog(automatic: true) }
         }
+        // Records read only now (a launch on a locked phone): today's check-in happens then.
+        .onChange(of: store.recordsLocked) { _, locked in if !locked { checkIn() } }
         // Live prices while the app is in front during the trading session; stopped in the background, where iOS
         // would suspend the connection anyway. Indices and prices are also refreshed once on every return.
         // The widget's file follows the worn skin; this also runs on first appear (the first write after an update).
@@ -293,8 +378,10 @@ struct RootView: View {
             // Also asks the widget to read its file again, written or not (a tile drawn before the first unlock).
             WidgetSync.shared.returned(store.data)
             if !store.recordsLocked && !store.readFailed { await DCAReminders.sync(reminderInputs) }
-            // 口袋會員前 7 天全開: judged again on every return, wherever the app is (not only over the lobby), so the
-            // tools close at the end on any screen.
+            // A new day while the app was away: its check-in.
+            checkIn()
+            // 前 3 天全開: judged again on every return, wherever the app is (not only over the lobby), so the app goes
+            // behind the paywall at the end on any screen.
             MembershipStore.shared.refreshOpen()
             // 雲端同步: another phone's changes are fetched on the way back (at most every 30 seconds).
             await CloudSync.shared.returned()
@@ -309,17 +396,21 @@ struct RootView: View {
         .task(id: reminderInputs) { if !store.recordsLocked && !store.readFailed { await DCAReminders.sync(reminderInputs) } }
         .onChange(of: phase) { _, value in if value == .background { store.live.stop(); PriceAlertMonitor.scheduleNext(); CloudSync.shared.leaving() } }
         // Locked records are empty, not gone: the reminders already scheduled stay until they can be read.
-        .task(id: store.data.dividends.map(\.id)) { if !store.recordsLocked { await DividendReminders.syncIfEnabled(store.data.dividends) } }
+        // Rewritten when a record's day, status or amount changes, or the privacy switches or 除息提醒's share change
+        // (DIV-REMINDER-RESYNC), not only when a record is added or deleted.
+        .task(id: DividendReminders.signature(store.data.dividends)) { if !store.recordsLocked { await DividendReminders.syncIfEnabled(store.data.dividends) } }
+        // 除息提醒: rebuilt when the official record, the holdings or 自選, the records or the privacy switches change.
+        .task(id: ExDividendReminders.signature(official: store.official, portfolio: store.data)) { if !store.recordsLocked && !store.readFailed { await ExDividendReminders.syncIfEnabled(official: store.official, portfolio: store.data) } }
         .alert("存股獸", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) { Button("知道了", role: .cancel) { store.message = nil } } message: { Text(store.message ?? "") }
     }
 
     /// LEVEL×UP, when one is due and the lobby is the screen in front (spec 5.4): never over a feature screen, where it
-    /// waits for the next time the lobby is seen, nor over 記一筆 or a 口袋會員全開 note, after which the lobby asks again
+    /// waits for the next time the lobby is seen, nor over 記一筆 or a 怪獸會員全開 note, after which the lobby asks again
     /// (their `onDismiss`).
     /// The lobby calls this once its bar has filled.
     private func celebrateIfDue() {
         guard path.isEmpty, levelUp == nil, celebration == nil, !router.quickDCAShowing, !router.memberNoteShowing,
-              store.data.game?.levelUpDue != nil else { return }
+              store.data.game?.levelUpDue != nil else { showUnlockIfDue(); return }
         celebration = Task {
             await celebrateWhenDue()
             celebration = nil
@@ -343,21 +434,49 @@ struct RootView: View {
         guard !Task.isCancelled, levelUp == nil, path.isEmpty, !router.quickDCAShowing, !router.memberNoteShowing,
               let level = store.data.game?.levelUpDue else { return }
         try? store.updateGame { _ = $0.refreshAchievements(store.data, now: Date()) }
-        levelUp = LevelUp.moment(store.data.game ?? GameState(), level: level, now: Date())
+        levelUp = LevelUp.moment(store.data.game ?? GameState(), level: level, now: Date(), member: MembershipStore.shared.wearsMemberSkins,
+                                 records: store.data)
+        // LEVEL×UP's rewards already list the 新成就 reached with it.
+        store.clearPendingUnlocks()
     }
+
+    /// 解鎖成就 (ACH-UNLOCK): the achievements just reached, over the lobby once nothing else is up or due (LEVEL×UP
+    /// first; 記一筆 and a member note keep it waiting). Not in UI tests unless asked (`--show-unlocks`), so a test that
+    /// starts with demo progress is never covered.
+    private func showUnlockIfDue() {
+        let args = ProcessInfo.processInfo.arguments
+        guard unlock == nil, levelUp == nil, celebration == nil, path.isEmpty, !router.quickDCAShowing, !router.memberNoteShowing,
+              store.data.game?.levelUpDue == nil,
+              !args.contains("--ui-testing") || args.contains("--show-unlocks") else { return }
+        unlock = AchievementUnlockMoment.of(store.pendingUnlocks)
+    }
+
+    /// The day's check-in (contract §D.7): opening the app is enough. Then the battles, at most every five minutes.
+    private func checkIn() {
+        guard !store.recordsLocked, !store.readFailed else { return }
+        if !(store.data.game ?? GameState()).checkedIn(on: GameState.day(Date())) {
+            try? store.updateGame { _ = $0.checkIn(now: Date()) }
+        }
+        Task { await BattleService.shared.refreshIfStale(store: store) }
+    }
+
+    /// The name on the bottom bar: the feature's, or the screen's own when it was opened straight from the lobby.
+    private var barTitle: String? { feature?.title ?? rootRoute?.barTitle }
 
     /// 收下: saved as celebrated, so it is never shown again (not after leaving a screen, nor after a relaunch).
     private func accept(_ moment: LevelUpMoment) {
         do { try store.updateGame { $0.celebrate(moment.level) } } catch { store.message = error.localizedDescription }
         levelUp = nil
+        showUnlockIfDue()
     }
 
     private var navigation: LobbyNavigation {
         LobbyNavigation(
-            toLobby: { move { path = NavigationPath(); feature = nil } },
-            open: { next in move { feature = next; path = NavigationPath([AppRoute.feature(next)]) } },
+            toLobby: { move { path = NavigationPath(); feature = nil; rootRoute = nil } },
+            open: { next in move { feature = next; rootRoute = nil; path = NavigationPath([AppRoute.feature(next)]) } },
             push: { route in move { path.append(route) } },
-            openIn: { parent, route in move { feature = parent; path = NavigationPath([AppRoute.feature(parent), route]) } })
+            openIn: { parent, route in move { feature = parent; rootRoute = nil; path = NavigationPath([AppRoute.feature(parent), route]) } },
+            openFromLobby: { route in move { feature = nil; rootRoute = route; path = NavigationPath([route]) } })
     }
 
     /// With Reduce Motion, screens change without the push or zoom; the new screen fades in instead (spec 3.5).

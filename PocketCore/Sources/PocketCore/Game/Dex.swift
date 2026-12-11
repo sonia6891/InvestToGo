@@ -28,12 +28,68 @@ enum DexSeries: String, CaseIterable {
         return broadMarketWords.contains { name.contains($0) } && !sliceWords.contains { name.contains($0) }
     }
 
-    /// The bundled catalogue's codes per series: what 收齊 a series means for its achievement. Empty when the
-    /// catalogue is not bundled (the widget).
-    static let bundledCodes: [DexSeries: Set<String>] = {
-        let funds = CatalogSnapshot.bundled()?.funds ?? []
-        return Dictionary(grouping: funds, by: { DexSeries.of($0) }).mapValues { Set($0.map(\.id)) }
+    /// The bundled catalogue's funds, one per code. Empty when the catalogue is not bundled (the widget).
+    static let bundledFunds: [Fund] = {
+        var seen = Set<String>()
+        return (CatalogSnapshot.bundled()?.funds ?? []).filter { seen.insert($0.id).inserted }
     }()
+
+    /// The bundled catalogue's codes per series: the series achievements' fixed `goal`, shown until the live
+    /// catalogue is handed over (`useListing`). Empty when the catalogue is not bundled (the widget).
+    static let bundledCodes: [DexSeries: Set<String>] = {
+        Dictionary(grouping: DexSeries.bundledFunds, by: { DexSeries.of($0) }).mapValues { Set($0.map(\.id)) }
+    }()
+
+    /// The bundled catalogue's series by code: where a collected card that the live catalogue no longer lists sits.
+    static let bundledSeries: [String: DexSeries] = DexSeries.codes(DexSeries.bundledFunds)
+
+    /// Series by code for `funds`; a code listed twice keeps its first entry.
+    static func codes(_ funds: [Fund]) -> [String: DexSeries] {
+        var out: [String: DexSeries] = [:]
+        for fund in funds where out[fund.id] == nil { out[fund.id] = DexSeries.of(fund) }
+        return out
+    }
+
+    // One definition of what a series holds, shared by the dex book and the series achievements (DEX-SERIES-GOAL):
+    // the funds listed now, plus every collected card the listing has dropped (the book keeps it, marked 已下市).
+    // Counting the bundled catalogue instead made a delisted fund an impossible goal, and a new listing a slot that
+    // never counted. The listing is the live catalogue the app shows, handed over with `useListing`; until then, and
+    // where there is none (tests, the widget), the bundled one.
+    private static let listingLock = NSLock()
+    private static var liveListing: [String: DexSeries]? = nil
+
+    /// The series of every fund listed now.
+    static var listing: [String: DexSeries] {
+        listingLock.lock()
+        defer { listingLock.unlock() }
+        return liveListing ?? DexSeries.bundledSeries
+    }
+
+    /// The codes listed now.
+    static var listedCodes: Set<String> { Set(listing.keys) }
+
+    /// The app hands over the catalogue its dex book shows, at launch and whenever the catalogue is replaced. An
+    /// empty list is ignored: a catalogue that failed to load must not empty every series.
+    static func useListing(_ funds: [Fund]) {
+        guard !funds.isEmpty else { return }
+        let next = codes(funds)
+        listingLock.lock()
+        liveListing = next
+        listingLock.unlock()
+    }
+
+    /// The codes of series `s`: those `funds` lists, plus collected codes it no longer lists, placed by the bundled
+    /// catalogue's series (a card neither the listing nor the bundled catalogue knows has no series to sit in).
+    static func members(_ s: DexSeries, funds: [Fund], collected: [String: Date]) -> Set<String> {
+        members(s, listing: codes(funds), collected: collected)
+    }
+
+    /// The same from a listing of series by code (`DexSeries.listing` for the current one).
+    static func members(_ s: DexSeries, listing: [String: DexSeries], collected: [String: Date]) -> Set<String> {
+        var out = Set(listing.filter { $0.value == s }.keys)
+        for code in collected.keys where listing[code] == nil && DexSeries.bundledSeries[code] == s { out.insert(code) }
+        return out
+    }
 }
 
 /// The 規模, 殖利率 and 波動 facts of every ETF from one day's official open data (Scripts/build_dex_facts.py), so each
@@ -141,15 +197,29 @@ extension GameState {
         let month = YearMonth(now)
         let earlier = collected.values.filter { YearMonth($0) == month }.count
         collected[symbol] = now
+        // The week's new-card training points, paid even when the month's card experience is used up (§A.11).
+        earnTraining(Training.key(.newcard, Training.weekKey(now)), Training.Source.newcard.points)
         guard earlier < GameRules.dexXPPerMonth else { return [] }
         award(.firstDexCard, at: now)
         return [.firstDexCard]
     }
 
-    /// Funds of series `s` in `funds` vs how many of them are collected.
+    /// Series `s` as the book `funds` shows it: its members (listed, plus collected cards no longer listed) and how
+    /// many of them are collected. The same membership the series achievement counts.
     func seriesProgress(_ s: DexSeries, funds: [Fund]) -> (got: Int, total: Int) {
-        let inSeries = funds.filter { DexSeries.of($0) == s }
-        return (inSeries.filter { collected[$0.id] != nil }.count, inSeries.count)
+        let members = DexSeries.members(s, funds: funds, collected: collected)
+        return (members.filter { collected[$0] != nil }.count, members.count)
+    }
+
+    /// The codes series `s` holds for this player now: listed in the current catalogue, plus collected cards it no
+    /// longer lists. The series achievement's goal.
+    func seriesMembers(_ s: DexSeries) -> Set<String> {
+        DexSeries.members(s, listing: DexSeries.listing, collected: collected)
+    }
+
+    /// Members of series `s` collected: the series achievement's progress, always reachable.
+    func seriesCollected(_ s: DexSeries) -> Int {
+        seriesMembers(s).filter { collected[$0] != nil }.count
     }
 
     /// Cards of the bundled catalogue's series `s` collected (the series achievements count these).
@@ -172,4 +242,117 @@ enum DexCharacters {
 
     /// The asset name of `code`'s character, nil when it has none.
     static func asset(_ code: String) -> String? { names[code] == nil ? nil : "Characters/\(code)" }
+
+    static let frames: [String: CharacterFrame] = {
+        struct Measured: Decodable { let box: [Int]; let bg: [String] }
+        guard let url = CoreBundle.bundle.url(forResource: "dex-character-frames", withExtension: "json"),
+              let bytes = try? Data(contentsOf: url),
+              let value = try? JSONDecoder().decode([String: Measured].self, from: bytes) else { return [:] }
+        return value.compactMapValues { m in
+            guard m.box.count == 4, m.bg.count == 2, let top = UInt32(m.bg[0], radix: 16),
+                  let foot = UInt32(m.bg[1], radix: 16) else { return nil }
+            let side = Double(CharacterFrame.side)
+            return CharacterFrame(left: Double(m.box[0]) / side, top: Double(m.box[1]) / side,
+                                  right: Double(m.box[2]) / side, bottom: Double(m.box[3]) / side,
+                                  topColour: top, footColour: foot)
+        }
+    }()
+
+    /// Where `code`'s character stands in its render; nil when it has none (or the bundle has no frame for it).
+    static func frame(_ code: String) -> CharacterFrame? { frames[code] }
+
+    /// Each character's story (dex-character-stories.json, 使用者 2026-12-07: say under the card why the character
+    /// looks the way it does and what the fund is like): which of its looks come from which of the fund's facts, and
+    /// three tags of those facts. Facts only, never advice; checked against the fund data when written.
+    static let stories: [String: CharacterStory] = {
+        guard let url = CoreBundle.bundle.url(forResource: "dex-character-stories", withExtension: "json"),
+              let bytes = try? Data(contentsOf: url),
+              let value = try? JSONDecoder().decode([String: CharacterStory].self, from: bytes) else { return [:] }
+        return value
+    }()
+
+    /// `code`'s character's story; nil when it has none.
+    static func story(_ code: String) -> CharacterStory? { stories[code] }
+}
+
+/// Why a character looks the way it does (`why`, one or two sentences) and three short tags of its fund's facts.
+struct CharacterStory: Decodable, Equatable, Sendable {
+    let why: String
+    let traits: [String]
+}
+
+/// Where a character stands in its square render (dex-character-frames.json, measured by Scripts/export_characters.py):
+/// the box around it and whatever it holds, in fractions of the square's side, and the render's backdrop at the
+/// square's left and right edges near its top and at its foot.
+struct CharacterFrame: Equatable, Sendable {
+    /// The renders' side in pixels; the measured boxes are in these.
+    static let side = 1024
+    let left, top, right, bottom: Double
+    /// 0xRRGGBB.
+    let topColour, footColour: UInt32
+}
+
+/// Lays a square character render in a window of any shape so its head and as much of it as `Fit` asks show, at about
+/// one size on every card (使用者 2026-12-07: filling a wide window cut heads and feet off, and the characters, drawn at
+/// different sizes and places in their squares, came out big on one card and small on the next; then: the dex card
+/// shows at least the upper body, big, and the whole body is for elsewhere).
+///
+/// The top `fit.upper` of the character's height, or 3/4 of its width when that is more (a stingray, a robot ball with
+/// arms), takes `fill` of the window's height above `foot`, the strip a card keeps for its code plate; the character is
+/// never wider than `wide` of the window, and a small one is not blown up past `fit.zoom` times that height. A character
+/// that then fits whole stands in the middle of that space; a taller one keeps its head just under the window's top and
+/// runs on behind the plate and out of the window. A square that covers the window is kept from showing its edges, as
+/// far as the character stays in its space. Where it does not cover (most cards are wider than tall), the view paints
+/// the render's backdrop colours and fades the square's edges into them.
+enum CharacterFraming {
+    static let fill = 0.9
+    static let breadth = 0.75
+    static let wide = 0.92
+    /// The share of each side of the square that fades into the painted backdrop.
+    static let fade = 0.14
+    /// The share of a card's picture window its code plate covers at the foot.
+    static let cardFoot = 0.2
+
+    /// How much of the character a window shows.
+    struct Fit: Equatable, Sendable {
+        /// The share of the character's height, from its top, that shows above the foot.
+        let upper: Double
+        /// How far a small character may be blown up, in heights of the space above the foot.
+        let zoom: Double
+
+        /// The whole character: the battle tiles and the 收藏冊.
+        static let whole = Fit(upper: 1, zoom: 1.6)
+        /// Head to about the hips, big: the dex card.
+        static let upperBody = Fit(upper: 0.6, zoom: 2.2)
+    }
+
+    /// The square's side and its top-left corner in the window, in the window's units.
+    struct Placement: Equatable, Sendable {
+        let side: Double
+        let x: Double
+        let y: Double
+    }
+
+    static func place(_ frame: CharacterFrame, width: Double, height: Double, foot: Double = 0,
+                      fit: Fit = .whole) -> Placement {
+        let room = max(height - foot, 1)
+        let tallness = max(frame.bottom - frame.top, 0.01)
+        let breadthNeeded = breadth * (frame.right - frame.left)
+        let shown = max(fit.upper * tallness, breadthNeeded, 0.01)
+        let side = min(fill * room / shown, wide * width / max(frame.right - frame.left, 0.01), fit.zoom * room)
+        var x = width / 2 - (frame.left + frame.right) / 2 * side
+        var y: Double
+        if tallness * side <= fill * room + 0.000001 {
+            y = room / 2 - (frame.top + frame.bottom) / 2 * side
+        } else {
+            y = (1 - fill) / 2 * room - frame.top * side
+        }
+        if side >= width { x = min(max(x, width - side), 0) }
+        if side >= height { y = min(max(y, height - side), 0) }
+        // Hiding the square's edges never pushes the character (its shown part) out of its space.
+        let shownBottom = frame.top + fit.upper * tallness
+        x = min(max(x, -frame.left * side), width - frame.right * side)
+        y = min(max(y, -frame.top * side), room - shownBottom * side)
+        return Placement(side: side, x: x, y: y)
+    }
 }

@@ -22,7 +22,7 @@ SKINS = [
     ("sketch", "手繪", "SKN 004"),
     ("harvest", "收成", "SKN 005"),
 ]
-# Columns, left to right, in the order of the brief (Task 13), then two 口袋會員 pages as a member: (file id, label).
+# Columns, left to right, in the order of the brief (Task 13), then two 怪獸會員 pages as a member: (file id, label).
 SCREENS = [
     ("splash", "開機"),
     ("onboarding1", "引導 1"),
@@ -30,7 +30,7 @@ SCREENS = [
     ("find", "找 ETF"),
     ("detail", "詳情"),
     ("dex", "圖鑑卡"),
-    ("pocket", "口袋"),
+    ("pocket", "怪獸"),
     ("dividends", "配息"),
     ("tools", "工具"),
     ("skins", "外觀主題"),

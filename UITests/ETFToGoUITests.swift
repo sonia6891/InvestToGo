@@ -31,10 +31,10 @@ final class ETFToGoUITests: XCTestCase {
     private func launch(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--reset", "--skip-onboarding"] + arguments; app.launch(); return app
     }
-    /// Switches feature with the bottom bar's quick pick.
+    /// Switches feature with the bottom bar's quick pick (the page name on the right).
     private func quickPick(_ app: XCUIApplication, _ feature: String, file: StaticString = #filePath, line: UInt = #line) {
-        let button = app.buttons["bar-quick"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "The bottom bar has the quick-pick button", file: file, line: line)
+        let button = app.buttons["bar-title"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "The bottom bar has the page name that opens the quick pick", file: file, line: line)
         button.tap()
         let disc = app.buttons["quick-\(feature)"]
         XCTAssertTrue(disc.waitForExistence(timeout: 5), "quick-\(feature) pops out", file: file, line: line)
@@ -105,7 +105,7 @@ final class ETFToGoUITests: XCTestCase {
         app.buttons["home-search"].tap()
         let search = app.textFields["fund-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5), "The pocket's search opens 找 ETF")
-        waitForLabel(app.staticTexts["bar-title"], "找 ETF")
+        waitForLabel(app.buttons["bar-title"], "找 ETF")
         let done = app.buttons["完成搜尋"]
         XCTAssertTrue(done.waitForExistence(timeout: 5), "The search focuses the field")
         done.tap()
@@ -130,9 +130,24 @@ final class ETFToGoUITests: XCTestCase {
         if (name.value as? String) == "名稱（清單沒有時填寫）" { name.tap(); name.typeText("Test ETF") }
         app.textFields["holding-shares"].tap(); app.textFields["holding-shares"].typeText("1000")
         app.textFields["holding-cost"].tap(); app.textFields["holding-cost"].typeText("50")
-        if let broker { app.textFields["holding-broker"].tap(); app.textFields["holding-broker"].typeText(broker) }
+        if let broker {
+            // The skin field's 「完成」 bar over the number pad lies across 券商 (y 518 against the field's 510–532):
+            // a tap there lands on the bar, so close the keyboard first, then reach the field.
+            closeKeyboard(app)
+            let field = app.textFields["holding-broker"]
+            reveal(app, field, file: file, line: line)
+            field.typeText(broker)
+            closeKeyboard(app)
+        }
         app.buttons["save-holding"].tap()
         XCTAssertTrue(app.buttons["save-holding"].waitForNonExistence(timeout: 5), "The form closes after saving", file: file, line: line)
+    }
+    /// Ends editing with the skin's keyboard 「完成」 (`keyboard-done`) when it is up, and waits for the keyboard to go.
+    private func closeKeyboard(_ app: XCUIApplication) {
+        let done = app.buttons["keyboard-done"].firstMatch
+        guard done.exists else { return }
+        done.tap()
+        _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 3)
     }
     func testHoldingSurvivesRelaunch() {
         let app = launch(["--open", "pocket"])
@@ -162,6 +177,89 @@ final class ETFToGoUITests: XCTestCase {
         }
     }
 
+    /// The skin kit's form controls (toggles, fields, date rows, segments) in each skin, for the CI screenshots.
+    func testSkinControlsSheet() {
+        for id in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
+            let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--reset", "--skip-onboarding", "--skin", id, "--open", "skinControls"]; app.launch()
+            let page = app.descendants(matching: .any)["skincontrols-root"]
+            XCTAssertTrue(page.waitForExistence(timeout: 10) || app.descendants(matching: .any)["skinkit-root"].waitForExistence(timeout: 2),
+                          "\(id): the form controls page opens")
+            sleep(1)
+            capture(app, "skincontrols-\(id)")
+            app.terminate()
+        }
+    }
+
+    /// LOBBY-BAR-TITLE in every skin: each round object beside the mascot, 對戰 on the 每日 card and the 設定 plate at the
+    /// foot (使用者 2026-12-07 lobby redesign) open their own screen on their own; the bar names that screen (never
+    /// 「找 ETF」 or 「工具」), and 大廳 comes straight back. Top to bottom, so the page only ever scrolls further down.
+    func testLobbyObjectsNameTheirScreensInEverySkin() {
+        let objects: [(String, String)] = [("lobby-side-dex", "圖鑑"), ("lobby-side-notices", "通知中心"), ("lobby-side-member", "會員"),
+                       ("lobby-battle", "對戰"), ("lobby-settings", "設定")]
+        for id in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
+            let app = launch(["--demo-streak", "3", "--quiet-toasts", "--skin", id])
+            XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "\(id): the lobby is up")
+            for (entry, title) in objects {
+                let button = app.buttons[entry]
+                // 對戰 and 設定 sit further down the page, under the quests. The dock (找 ETF … 工具) is a bottom inset the
+                // page scrolls under, so a button half behind it still counts as hittable while its middle is on the
+                // dock: run 48010288611 tapped 對戰 there and opened 工具. Scrolled until it clears the dock.
+                _ = button.waitForExistence(timeout: 10)
+                let dock = app.buttons["lobby-find"]
+                for _ in 0..<4 where !(button.exists && button.isHittable)
+                    || (dock.exists && dock.isHittable && button.frame.maxY > dock.frame.minY - 4) { app.swipeUp() }
+                let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)
+                XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "\(id): \(entry) can be tapped")
+                button.tap()
+                waitForLabel(app.buttons["bar-title"], title)
+                if entry == "lobby-side-dex" { capture(app, "lobby-dex-\(id)") }
+                app.buttons["bar-lobby"].tap()
+                XCTAssertTrue(app.buttons["bar-lobby"].waitForNonExistence(timeout: 5), "\(id) \(entry): 大廳 returns to the lobby")
+            }
+            sleep(1); capture(app, "lobby-objects-\(id)")
+            app.terminate()
+        }
+    }
+
+    /// LOBBY-PLATES: the level medal and the coins explain themselves in a sheet, and 完成 closes it.
+    func testLobbyPlatesExplainThemselves() {
+        let app = launch(["--demo-streak", "3", "--demo-xp", "160", "--quiet-toasts"])
+        for (plate, sheet) in [("lobby-level", "lobby-level-sheet"), ("lobby-coins", "lobby-coins-sheet")] {
+            let button = app.buttons[plate]
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)
+            XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "\(plate) can be tapped")
+            button.tap()
+            let done = app.buttons["lobby-info-done"]
+            XCTAssertTrue(done.waitForExistence(timeout: 5), "\(plate) opens its explanation")
+            XCTAssertTrue(app.descendants(matching: .any)[sheet].exists || app.staticTexts[plate == "lobby-level" ? "怎麼得到經驗" : "怎麼得到金幣"].exists)
+            capture(app, sheet)
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 5), "完成 closes it")
+        }
+    }
+
+    /// 「打開我的券商」 (使用者 2026-12-07): with no broker remembered it asks 「你用哪一家券商？」 first; 「其他（不記住）」 only
+    /// closes, so the next tap asks again. Picking a broker would leave the app for the App Store, so no test taps one.
+    func testOpenBrokerAsksWhichBrokerFirst() {
+        let app = launch(["--demo-streak", "3", "--quiet-toasts"])
+        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "The lobby is up")
+        let open = app.buttons["lobby-open-broker"]
+        for _ in 0..<2 {
+            _ = open.waitForExistence(timeout: 5)
+            for _ in 0..<4 where !(open.exists && open.isHittable) { app.swipeUp() }
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: open)
+            XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "打開我的券商 can be tapped")
+            open.tap()
+            let other = app.buttons["broker-pick-other"]
+            XCTAssertTrue(app.buttons["broker-pick-pocket"].waitForExistence(timeout: 5), "The picker lists the brokers")
+            XCTAssertTrue(app.buttons["broker-pick-cathay"].exists)
+            capture(app, "broker-picker")
+            for _ in 0..<6 where !(other.exists && other.isHittable) { app.swipeUp() }
+            other.tap()
+            XCTAssertTrue(other.waitForNonExistence(timeout: 5), "其他（不記住） closes the picker")
+        }
+    }
+
     /// The 連續定投 widget's tiles in the app (the unsigned build may have no App Group container): running, broken and newbie.
     func testWidgetPreviewStates() {
         let app = XCUIApplication(); app.launchArguments = ["--ui-testing", "--reset", "--skip-onboarding", "--open", "widgetPreview"]; app.launch()
@@ -179,25 +277,27 @@ final class ETFToGoUITests: XCTestCase {
     // MARK: Lobby and quick pick (spec 4.2, 4.3)
 
     func testLobbyEntriesAndBack() {
-        let app = launch(["--demo-streak", "12"])
+        // --demo-unlogged: the 12 months end at last month. The lobby counts this month only once a buy is on record
+        // (ruling §10.4, `GameState.standingMonths`) and the demo seeds no trades, so a run that ends this month reads 11.
+        let app = launch(["--demo-streak", "12", "--demo-unlogged"])
         XCTAssertTrue(app.descendants(matching: .any)["連續定投 12 個月"].waitForExistence(timeout: 10), "The hero shows the streak")
         XCTAssertEqual(app.descendants(matching: .any)["lobby-xp"].value as? String, "0 經驗")
         sleep(1); capture(app, "lobby-streak-12")
         let pages: [(String, XCUIElement, String)] = [
             ("lobby-find", app.textFields["fund-search"], "找 ETF"),
             ("lobby-dividends", app.buttons["dividends-log"], "配息"),
-            ("lobby-pocket", app.buttons["pocket-add"], "口袋"),
+            ("lobby-pocket", app.buttons["pocket-add"], "怪獸"),
             ("lobby-tools", app.buttons["tool-backup"], "工具"),
-            ("lobby-achievements", app.staticTexts["bar-title"], "成就"),
+            ("lobby-achievements", app.buttons["bar-title"], "成就"),
         ]
         for (entry, marker, title) in pages {
             let button = app.buttons[entry]
             XCTAssertTrue(button.waitForExistence(timeout: 5), "\(entry) is in the lobby")
             button.tap()
             XCTAssertTrue(marker.waitForExistence(timeout: 5), "\(entry) opens its page")
-            waitForLabel(app.staticTexts["bar-title"], title)
+            waitForLabel(app.buttons["bar-title"], title)
             app.buttons["bar-lobby"].tap()
-            XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "\(entry): ‹ 大廳 returns to the lobby")
+            XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "\(entry): 大廳 returns to the lobby")
             XCTAssertTrue(app.buttons["bar-lobby"].waitForNonExistence(timeout: 5), "\(entry): the lobby has no bottom bar")
         }
         app.descendants(matching: .any)["連續定投 12 個月"].tap()
@@ -208,33 +308,54 @@ final class ETFToGoUITests: XCTestCase {
     func testQuickPickSwitchesEveryFeature() {
         let app = launch(["--demo-streak", "12", "--open", "find"])
         XCTAssertTrue(app.textFields["fund-search"].waitForExistence(timeout: 10))
-        waitForLabel(app.staticTexts["bar-title"], "找 ETF")
-        let titles = ["dividends": "配息", "pocket": "口袋", "tools": "工具", "achievements": "成就", "find": "找 ETF"]
+        waitForLabel(app.buttons["bar-title"], "找 ETF")
+        let titles = ["dividends": "配息", "pocket": "怪獸", "tools": "工具", "achievements": "成就", "find": "找 ETF"]
         for feature in ["dividends", "pocket", "tools", "achievements", "find"] {
-            app.buttons["bar-quick"].tap()
+            app.buttons["bar-title"].tap()
             let disc = app.buttons["quick-\(feature)"]
             XCTAssertTrue(disc.waitForExistence(timeout: 5), "quick-\(feature) pops out")
             if feature == "dividends" { sleep(1); capture(app, "quick-pick-open") }
             disc.tap()
-            waitForLabel(app.staticTexts["bar-title"], titles[feature]!)
+            waitForLabel(app.buttons["bar-title"], titles[feature]!)
         }
-        app.buttons["bar-quick"].tap()
+        app.buttons["bar-title"].tap()
         for feature in titles.keys { XCTAssertTrue(app.buttons["quick-\(feature)"].waitForExistence(timeout: 5), "quick-\(feature) is shown") }
-        app.buttons["bar-quick"].tap()
+        app.buttons["bar-title"].tap()
         for feature in titles.keys { XCTAssertTrue(app.buttons["quick-\(feature)"].waitForNonExistence(timeout: 5), "quick-\(feature) folds away") }
+    }
+
+    /// The bottom bar (使用者 2026-12-07): no 「上一頁」 on a feature's first page; one level down it goes back one screen,
+    /// and the middle button, with its house and 「大廳」, goes home.
+    func testBottomBarBackAndHome() {
+        let app = launch(["--open", "find"])
+        let search = app.textFields["fund-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["bar-back"].exists, "No 上一頁 on 找 ETF's first page")
+        search.tap(); search.typeText("0050\n")
+        let row = app.staticTexts["元大台灣50"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "0050 is listed"); row.tap()
+        acceptDexReveal(app)
+        let back = app.buttons["bar-back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "上一頁 on the detail"); back.tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "上一頁 returns to 找 ETF")
+        waitForLabel(app.buttons["bar-title"], "找 ETF")
+        app.buttons["bar-lobby"].tap()
+        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "大廳 goes home")
     }
 
     func testNewbieLobby() {
         let app = launch([])
-        XCTAssertTrue(app.staticTexts["今天開始"].waitForExistence(timeout: 10), "A newbie starts today")
-        XCTAssertTrue(app.staticTexts["設定第一筆定投"].exists, "The newbie quest is listed")
+        // The streak plate reads 「今天開始」 (使用者 2026-12-07 lobby redesign); its VoiceOver label says it in full.
+        XCTAssertTrue(app.descendants(matching: .any)["第 1 個月，今天開始"].waitForExistence(timeout: 10), "A newbie starts today")
+        XCTAssertTrue(app.descendants(matching: .any)["lobby-quest-firstPlanSet"].exists, "The newbie quest is listed")
         XCTAssertFalse(app.descendants(matching: .any)["連續定投 0 個月"].exists, "Never a bare 0")
         sleep(1); capture(app, "lobby-newbie")
     }
 
     func testHugeStreakFits() {
         for skin in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
-            let app = launch(["--demo-streak", "120", "--skin", skin])
+            // --demo-unlogged: the run ends at last month, as in testLobbyEntriesAndBack (no buy on record this month).
+            let app = launch(["--demo-streak", "120", "--demo-unlogged", "--skin", skin])
             let hero = app.descendants(matching: .any)["連續定投 120 個月"]
             XCTAssertTrue(hero.waitForExistence(timeout: 10), "\(skin): the hero shows 120")
             let window = app.windows.firstMatch.frame
@@ -274,7 +395,7 @@ final class ETFToGoUITests: XCTestCase {
         let app = launch(["--open", "find"])
         let search = app.textFields["fund-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10))
-        waitForLabel(app.staticTexts["bar-title"], "找 ETF")
+        waitForLabel(app.buttons["bar-title"], "找 ETF")
 
         // 高股息 leaves only high-dividend funds, and every row shows its move as an arrow plus a percentage.
         app.buttons["高股息"].tap()
@@ -314,15 +435,29 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["dex-bar-fee"].label.hasPrefix("低費用"))
         XCTAssertTrue(app.descendants(matching: .any)["dex-bar-history"].label.hasPrefix("上市時間"))
         XCTAssertTrue(app.buttons["PK 比一比"].exists)
-        XCTAssertTrue(app.buttons["加入口袋"].exists)
+        XCTAssertTrue(app.buttons["加入怪獸"].exists)
         // 0050's own game character tops the card.
         let character = app.descendants(matching: .any)["dex-character"]
         XCTAssertTrue(character.waitForExistence(timeout: 5), "The card shows the fund's character")
-        XCTAssertEqual(character.label, "金甲老將軍")
+        // Nothing is held after --reset, so 0050 is still a shadow card: the outline, no name (DexCardStage.shadow).
+        XCTAssertEqual(character.label, "還沒點亮的角色")
+        XCTAssertEqual(app.staticTexts["dex-character-name"].label, "？？？")
         for bar in ["size", "yield", "volatility"] {
             XCTAssertNotEqual(app.descendants(matching: .any)["dex-bar-\(bar)"].value as? String, "—", "\(bar) comes from the bundled snapshot")
         }
         capture(app, "dex-0050")
+
+        // Three tabs under the card, 特質 first, one panel at a time (使用者 2026-12-07).
+        let story = app.descendants(matching: .any)["dex-story"]
+        XCTAssertTrue(story.exists, "特質 is the first tab")
+        app.buttons["dex-tab-skill"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["dex-skill"].waitForExistence(timeout: 5), "特技 shows the fund's skill")
+        XCTAssertTrue(story.waitForNonExistence(timeout: 5), "One panel at a time")
+        app.buttons["dex-tab-battle"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["dex-battle-level"].waitForExistence(timeout: 5), "對戰數值 shows the card's level")
+        capture(app, "dex-0050-battle")
+        app.buttons["dex-tab-story"].tap()
+        XCTAssertTrue(story.waitForExistence(timeout: 5))
 
         // The 收藏冊 from the card: 0050 is collected and opens its card again.
         app.buttons["dex-open-book"].tap()
@@ -392,12 +527,16 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["dex-reveal"].waitForExistence(timeout: 3), "A collected card does not play the reveal again")
     }
 
-    func testDexRevealOpensTheCard() {
+    /// One button, 收進圖鑑: the card goes into the book and the page it was opened on shows again (使用者 2026-12-09).
+    func testDexRevealHasOneButton() {
         let app = launch(["--open", "detail", "--symbol", "0050"])
-        let open = app.buttons["dex-reveal-open"]
-        XCTAssertTrue(open.waitForExistence(timeout: 5), "The reveal offers 看圖鑑")
-        open.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["dex-bar-fee"].waitForExistence(timeout: 5), "The card opens after the cover has gone")
+        let accept = app.buttons["dex-reveal-accept"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 5), "The reveal offers 收進圖鑑")
+        XCTAssertEqual(accept.label, "收進圖鑑")
+        XCTAssertFalse(app.buttons["dex-reveal-open"].exists, "看圖鑑 is gone")
+        accept.tap()
+        XCTAssertTrue(app.staticTexts["detail-code"].waitForExistence(timeout: 5), "The detail shows after the cover has gone")
+        XCTAssertFalse(app.descendants(matching: .any)["dex-reveal"].waitForExistence(timeout: 2), "The reveal has closed")
     }
 
     /// Past this month's three cards no experience is promised, and the reveal says so.
@@ -444,13 +583,13 @@ final class ETFToGoUITests: XCTestCase {
             XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "\(id): the lobby opens")
             sleep(2); capture(app, "lobby-\(id)")
             app.buttons["lobby-find"].tap()
-            XCTAssertTrue(app.buttons["bar-quick"].waitForExistence(timeout: 5)); app.buttons["bar-quick"].tap()
+            XCTAssertTrue(app.buttons["bar-title"].waitForExistence(timeout: 5)); app.buttons["bar-title"].tap()
             XCTAssertTrue(app.buttons["quick-pocket"].waitForExistence(timeout: 5)); sleep(1); capture(app, "quickpick-\(id)")
             app.terminate()
         }
     }
 
-    // MARK: 口袋 and 配息 (spec 5.7, 5.8)
+    // MARK: 怪獸 and 配息 (spec 5.7, 5.8)
 
     /// Ruling R15: a newbie's pocket and dividends show the object, one sentence and one button, never NT$ 0.
     func testNewbiePocketAndDividendsHaveNoZeroHero() {
@@ -588,7 +727,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["quick-dca-save"].isEnabled, "Nothing can be saved for it")
     }
 
-    /// 口袋 and 配息 with sample holdings in each skin, to compare with the canvas. A loss is shown honestly: ▼ and
+    /// 怪獸 and 配息 with sample holdings in each skin, to compare with the canvas. A loss is shown honestly: ▼ and
     /// its size, spoken as 下跌.
     func testPocketAndDividendsInEverySkin() {
         for id in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
@@ -597,7 +736,7 @@ final class ETFToGoUITests: XCTestCase {
             XCTAssertTrue(total.waitForExistence(timeout: 10), "\(id): the pocket shows its total")
             XCTAssertTrue(total.label.hasPrefix("NT$ "), "\(id): the total is in NT$: \(total.label)")
             XCTAssertNotEqual(total.label, "NT$ —", "\(id): the sample holdings are priced")
-            XCTAssertTrue(app.staticTexts["我的口袋 · 4 檔"].exists, "\(id): the pocket counts its ETFs")
+            XCTAssertTrue(app.staticTexts["我的怪獸 · 4 檔"].exists, "\(id): the pocket counts its ETFs")
             let loss = app.staticTexts["pocket-change-00679B"]
             XCTAssertTrue(loss.waitForExistence(timeout: 5), "\(id): the losing holding is listed")
             XCTAssertTrue((loss.value as? String ?? "").hasPrefix("▼ "), "\(id): a loss shows ▼: \(String(describing: loss.value))")
@@ -631,6 +770,19 @@ final class ETFToGoUITests: XCTestCase {
     private func waitForLabel(_ element: XCUIElement, containing text: String, file: StaticString = #filePath, line: UInt = #line) {
         let found = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", text), object: element)
         XCTAssertEqual(XCTWaiter().wait(for: [found], timeout: 5), .completed, "Expected …\(text)…, got \(element.exists ? element.label : "nothing")", file: file, line: line)
+    }
+    /// Taps `button` and asserts that `next` comes. On CI a synthesized tap is now and then lost: the app stays where it
+    /// was with the button untouched (run 47908872164: 開始 on onboarding page 4 and 換上這套 on 外觀主題, both of which
+    /// worked in the same run's other tests). Only then, with the button still there, hittable and unchanged, is it
+    /// tapped once more. A button that does nothing still fails: neither tap brings `next`.
+    private func tap(_ button: XCUIElement, bringing next: XCUIElement, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
+        let label = button.label
+        button.tap()
+        if !next.waitForExistence(timeout: 4), button.exists, button.isHittable, button.label == label {
+            // Named, so a first tap that is lost every time (a real bug the retry would hide) shows in the log.
+            XCTContext.runActivity(named: "Tap '\(label)' again: the first tap brought nothing") { _ in button.tap() }
+        }
+        XCTAssertTrue(next.waitForExistence(timeout: 5), message, file: file, line: line)
     }
     /// The screenshot's colour at a point given as fractions of the screen, as 0xRRGGBB.
     private func pixel(_ app: XCUIApplication, _ at: CGVector) -> UInt32 {
@@ -684,10 +836,11 @@ final class ETFToGoUITests: XCTestCase {
         waitForLabel(status, containing: "已解鎖")
         waitForLabel(apply, "換上這套")
         sleep(1); capture(app, "skins-sketch")
-        apply.tap()
-        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "換上這套 goes back to the lobby")
+        tap(apply, bringing: app.buttons["lobby-find"], "換上這套 goes back to the lobby")
         sleep(2); capture(app, "lobby-after-sketch")
-        let points = [CGVector(dx: 0.5, dy: 0.035), CGVector(dx: 0.5, dy: 0.15), CGVector(dx: 0.5, dy: 0.25)]
+        // The page at its left edge: since the lobby redesign the middle column is the stage (the mascot's bubble, the
+        // mascot and the light behind it), so only the edge is bare paper, as in testSkinSwitchLeavesNoOldColor.
+        let points = [CGVector(dx: 0.015, dy: 0.3), CGVector(dx: 0.015, dy: 0.5), CGVector(dx: 0.015, dy: 0.7)]
         let colours = points.map { pixel(app, $0) }
         XCTAssertGreaterThanOrEqual(colours.filter { sameColour($0, 0xFAF8F3) }.count, 2,
                                     "The lobby is on sketch paper: \(colours.map { String(format: "%06X", $0) })")
@@ -704,8 +857,7 @@ final class ETFToGoUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS '即將推出' OR value CONTAINS '即將推出'"))
         XCTAssertEqual(promised.count, 0, "Never 「即將推出」")
         sleep(1); capture(app, "skins-harvest-locked")
-        app.buttons["skin-apply"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["achievement-exDividendSkin"].waitForExistence(timeout: 5), "看成就 opens the wall at 除息季")
+        tap(app.buttons["skin-apply"], bringing: app.descendants(matching: .any)["achievement-exDividendSkin"], "看成就 opens the wall at 除息季")
     }
 
     /// The same locked page at the largest accessibility text: 「7–9 月記一筆配息解鎖」 wraps, nothing is cut off.
@@ -725,10 +877,13 @@ final class ETFToGoUITests: XCTestCase {
         app.buttons["skin-badge-harvest"].tap()
         waitForLabel(app.descendants(matching: .any)["skin-status"], containing: "除息季成就 · 已解鎖")
         waitForLabel(app.buttons["skin-apply"], "換上這套")
-        app.buttons["skin-apply"].tap()
-        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "換上這套 goes back to the lobby")
+        tap(app.buttons["skin-apply"], bringing: app.buttons["lobby-find"], "換上這套 goes back to the lobby")
         sleep(2); capture(app, "lobby-after-harvest")
-        XCTAssertTrue(sameColour(pixel(app, CGVector(dx: 0.5, dy: 0.15)), 0xF5EEDC), "The lobby is on rice paper")
+        // The page at its left edge; the middle column is the stage (see testSkinCarousel).
+        let points = [CGVector(dx: 0.015, dy: 0.3), CGVector(dx: 0.015, dy: 0.5), CGVector(dx: 0.015, dy: 0.7)]
+        let colours = points.map { pixel(app, $0) }
+        XCTAssertGreaterThanOrEqual(colours.filter { sameColour($0, 0xF5EEDC) }.count, 2,
+                                    "The lobby is on rice paper: \(colours.map { String(format: "%06X", $0) })")
     }
 
     /// The carousel cards show no figures (spec 5.13): no label on the page is a bare number.
@@ -846,8 +1001,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '已登入，持股與紀錄會自動備份到雲端'")).firstMatch.exists, "Says where the data lives")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '同意服務條款'")).firstMatch.exists, "No terms line")
         sleep(1); capture(app, "onboarding-4-start")
-        start.tap()
-        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "開始 goes to the lobby")
+        tap(start, bringing: app.buttons["lobby-find"], "開始 goes to the lobby")
         XCTAssertFalse(app.buttons["splash"].exists)
         app.terminate(); app.launchArguments = ["--ui-testing"]; app.launch()
         XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "The next launch goes straight to the lobby")
@@ -875,7 +1029,8 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Apple'")).firstMatch.exists, "Signed in with Apple")
         XCTAssertTrue(app.buttons["account-delete"].exists, "刪除帳號 is on the page")
         sleep(1); capture(app, "account")
-        app.buttons["account-sign-out"].tap()
+        // 登出 now sits below the backup, data and subscription sections.
+        reveal(app, app.buttons["account-sign-out"])
         let keep = app.buttons["保留資料並登出"]
         XCTAssertTrue(keep.waitForExistence(timeout: 5), "登出 asks whether to keep the records")
         keep.tap()
@@ -929,7 +1084,7 @@ final class ETFToGoUITests: XCTestCase {
         let app = launch(["--demo-streak", "12", "--open", "achievements"])
         let punch = app.descendants(matching: .any)["achievement-dcaPunchCard"]
         XCTAssertTrue(punch.waitForExistence(timeout: 10), "定期定額打卡 is on the wall")
-        waitForLabel(app.staticTexts["bar-title"], "成就")
+        waitForLabel(app.buttons["bar-title"], "成就")
         let unlocked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH '已解鎖 '"), object: punch)
         XCTAssertEqual(XCTWaiter().wait(for: [unlocked], timeout: 5), .completed, "Twelve months unlock 定期定額打卡: \(String(describing: punch.value))")
         let value = punch.value as? String ?? ""
@@ -937,23 +1092,25 @@ final class ETFToGoUITests: XCTestCase {
         let locked = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'achievement-' AND value MATCHES %@", "^[0-9]+ / [0-9]+$"))
         XCTAssertGreaterThan(locked.count, 0, "A locked achievement shows its progress as numbers")
-        // No feature counts 體檢完成 or 口袋年報 yet: they are not on the wall, and nothing on it says 「即將推出」
-        // (App Review, guideline 2.1). 除息季限定外觀主題 is on it. The count is out of the thirteen that can be reached.
-        XCTAssertTrue(app.staticTexts["achievements-count"].label.hasSuffix(" / 13"), app.staticTexts["achievements-count"].label)
+        // Nothing on the wall says 「即將推出」 (App Review, guideline 2.1); 怪獸年報 and 體檢完成 (組合體檢 is in the app)
+        // are on it, and so is 除息季限定外觀主題. The count is out of the nineteen that can be reached
+        // (11 habits, 4 series, 4 battle).
+        XCTAssertTrue(app.staticTexts["achievements-count"].label.hasSuffix(" / 19"), app.staticTexts["achievements-count"].label)
         let milestone = app.descendants(matching: .any)["achievement-dividendMilestone"]
         if !milestone.exists { app.swipeUp() }
         XCTAssertTrue(milestone.waitForExistence(timeout: 5))
-        for hidden in ["checkupDone", "yearReport"] {
-            XCTAssertFalse(app.descendants(matching: .any)["achievement-\(hidden)"].exists, "\(hidden) is not shown")
-        }
         let season = app.descendants(matching: .any)["achievement-exDividendSkin"]
         XCTAssertTrue(season.exists, "除息季限定外觀主題 is on the wall")
         XCTAssertEqual(season.value as? String, "0 / 1")
         XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "value == %@ OR label CONTAINS %@", "即將推出", "即將推出")).count, 0)
         sleep(1); capture(app, "achievements")
-        // The four 系列收齊 badges close the wall.
-        let last = app.descendants(matching: .any)["achievement-dexSeriesTheme"]
-        for _ in 0..<4 where !last.exists { app.swipeUp() }
+        // 體檢完成 sits just above 除息季限定外觀主題 in the habits; the grid is lazy, so look one screen up if needed.
+        let checkup = app.descendants(matching: .any)["achievement-checkupDone"]
+        if !checkup.exists { app.swipeDown() }
+        XCTAssertTrue(checkup.waitForExistence(timeout: 5), "體檢完成 is on the wall")
+        // The 對戰 group closes the wall (Achievements.all order), after the four 系列收齊 badges.
+        let last = app.descendants(matching: .any)["achievement-battleWins10"]
+        for _ in 0..<6 where !last.exists { app.swipeUp() }
         XCTAssertTrue(last.waitForExistence(timeout: 5), "The last one on the wall is in view, so the whole wall has been drawn")
     }
 
@@ -1067,8 +1224,8 @@ final class ETFToGoUITests: XCTestCase {
         find.tap()
         let search = app.textFields["fund-search"]
         assertReachable(app, search, "The search field")
-        XCTAssertTrue(app.buttons["bar-lobby"].isHittable, "‹ 大廳 can be tapped")
-        XCTAssertTrue(app.buttons["bar-quick"].isHittable, "The quick pick can be tapped")
+        XCTAssertTrue(app.buttons["bar-lobby"].isHittable, "大廳 can be tapped")
+        XCTAssertTrue(app.buttons["bar-title"].isHittable, "The quick pick can be tapped")
         sleep(1); capture(app, "largest-text-find")
         search.tap(); search.typeText("0050\n")
         let row = app.staticTexts["元大台灣50"]
@@ -1079,11 +1236,11 @@ final class ETFToGoUITests: XCTestCase {
         sleep(1); capture(app, "largest-text-detail")
         assertReachable(app, app.buttons["走勢"], "走勢")
         assertReachable(app, app.buttons["資訊"], "資訊")
-        XCTAssertTrue(app.buttons["bar-lobby"].isHittable, "‹ 大廳 can be tapped on the detail")
+        XCTAssertTrue(app.buttons["bar-lobby"].isHittable, "大廳 can be tapped on the detail")
     }
 
-    /// Whether any pixel of the screenshot is within ±6 of the colour on every channel.
-    private func screenshotContains(_ shot: XCUIScreenshot, _ colour: UInt32) -> Bool {
+    /// Whether at least `minimum` pixels of the screenshot are within ±6 of the colour on every channel.
+    private func screenshotContains(_ shot: XCUIScreenshot, _ colour: UInt32, atLeast minimum: Int = 1) -> Bool {
         guard let image = shot.image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return false }
         let width = image.width, height = image.height
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -1094,9 +1251,12 @@ final class ETFToGoUITests: XCTestCase {
         }
         guard drawn else { return false }
         let r = Int((colour >> 16) & 0xFF), g = Int((colour >> 8) & 0xFF), b = Int(colour & 0xFF)
-        var i = 0
+        var i = 0, found = 0
         while i < bytes.count {
-            if abs(Int(bytes[i]) - r) <= 6, abs(Int(bytes[i + 1]) - g) <= 6, abs(Int(bytes[i + 2]) - b) <= 6 { return true }
+            if abs(Int(bytes[i]) - r) <= 6, abs(Int(bytes[i + 1]) - g) <= 6, abs(Int(bytes[i + 2]) - b) <= 6 {
+                found += 1
+                if found >= minimum { return true }
+            }
             i += 4
         }
         return false
@@ -1108,8 +1268,7 @@ final class ETFToGoUITests: XCTestCase {
         openSkins(app)
         app.buttons["skin-badge-sketch"].tap()
         waitForLabel(app.buttons["skin-apply"], "換上這套")
-        app.buttons["skin-apply"].tap()
-        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 5), "換上這套 goes back to the lobby")
+        tap(app.buttons["skin-apply"], bringing: app.buttons["lobby-find"], "換上這套 goes back to the lobby")
         let screens: [(String, XCUIElement)] = [
             ("lobby", app.buttons["lobby-find"]),
             ("find", app.textFields["fund-search"]),
@@ -1127,7 +1286,10 @@ final class ETFToGoUITests: XCTestCase {
             let colours = points.map { pixel(app, $0) }
             XCTAssertGreaterThanOrEqual(colours.filter { sameColour($0, 0xFAF8F3) }.count, 2,
                                         "\(name) is on sketch paper: \(colours.map { String(format: "%06X", $0) })")
-            XCTAssertFalse(screenshotContains(shot, 0xF2B632), "\(name) has no black-gold gold left")
+            // The lobby's 3D mascot is the same picture in every skin, and its amber iris has 6 pixels within ±6 of
+            // black-gold's gold (the same 6 in the sketch and harvest lobbies). Any black-gold control or text left over
+            // would cover far more than 40 pixels; every other screen still allows none.
+            XCTAssertFalse(screenshotContains(shot, 0xF2B632, atLeast: name == "lobby" ? 40 : 1), "\(name) has no black-gold gold left")
         }
     }
 
@@ -1139,6 +1301,11 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(bar.label.hasPrefix("離線中"), "It says 離線中: \(bar.label)")
         XCTAssertTrue(app.buttons["再試一次"].waitForExistence(timeout: 5), "找 ETF offers 「再試一次」")
         XCTAssertTrue(app.descendants(matching: .any)["load-failed-last"].exists, "The time of the last good data is shown")
+        // 0050 is the 14th row of the catalog, below the 找 ETF / 反查股票 tabs and the offline card: a lazy list need not
+        // have built it, so look it up in the last data.
+        let search = app.textFields["fund-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "找 ETF has its search field offline")
+        search.tap(); search.typeText("0050\n")
         XCTAssertTrue(app.staticTexts["0050"].waitForExistence(timeout: 5), "The list still shows the last data")
         sleep(1); capture(app, "offline-find")
     }
@@ -1248,7 +1415,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(filled.waitForExistence(timeout: 5), "A member lands on the form")
         XCTAssertEqual(filled.value as? String, "0050", "The form starts with this fund's code")
     }
-    /// 口袋月報／年報 is a member feature: a non-member sees the lock; a member sees the three tabs and the card, with
+    /// 怪獸月報／年報 is a member feature: a non-member sees the lock; a member sees the three tabs and the card, with
     /// the dividend amount on it until 顯示領息金額 is switched off. Nothing is downloaded here.
     func testReportLockAndMember() {
         let app = launch(["--demo-pocket", "--open", "report"])
@@ -1284,9 +1451,10 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1", "顯示領息金額 starts switched on")
         let dividendWords = card.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "領息"))
         XCTAssertTrue(dividendWords.firstMatch.exists, "Switched on, the card speaks of 領息")
-        // The switch itself sits at the row's trailing edge; a tap on the words beside it does nothing.
+        // The skin's switch (`.toggleStyle(.skin)`) is one button across the whole row; the system knob inside its
+        // accessibility stand-in has a zero frame and cannot be tapped, so tap the row.
         let knob = toggle.switches.firstMatch
-        if knob.exists { knob.tap() } else { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
+        if knob.exists && knob.isHittable { knob.tap() } else { toggle.tap() }
         waitForValue(toggle, "0")
         XCTAssertFalse(dividends.exists, "Switched off, the amount is gone from the card")
         XCTAssertFalse(dividendWords.firstMatch.exists, "and so is the line that counts the payments")
@@ -1323,22 +1491,23 @@ final class ETFToGoUITests: XCTestCase {
             app.buttons[tab].tap()
         }
         XCTAssertTrue(app.descendants(matching: .any)["member-lock-\(feature)"].waitForExistence(timeout: 10), "A non-member sees the \(feature) lock on \(route)", file: file, line: line)
-        XCTAssertTrue(app.buttons["看看口袋會員"].exists, "The lock has 「看看口袋會員」", file: file, line: line)
+        XCTAssertTrue(app.buttons["看看怪獸會員"].exists, "The lock has 「看看怪獸會員」", file: file, line: line)
         XCTAssertTrue(app.staticTexts["示意畫面，非真實資料"].exists, "The lock card says the preview below it is a sample", file: file, line: line)
         XCTAssertFalse(shown(app).exists, "A non-member does not see \(route) itself", file: file, line: line)
         app.terminate()
     }
-    // MARK: 口袋會員前 7 天全開 (docs/superpowers/specs/2026-11-22-member-open-7-days-design.md)
+    // MARK: 前 3 天全開，到期鎖住 (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md)
 
-    /// Day 2 of the 7 (`--member-open 2`): the lobby's line says when they end and how many days are left, opens 會員,
+    /// Day 2 of the 3 (`--member-open 2`): the lobby's line says when they end and how many days are left, opens 會員,
     /// and a member tool opens without its lock card. Day 2 has no note over the lobby.
     func testMemberOpenBanner() {
         let app = launch(["--member-open", "2"])
         let banner = app.buttons["member-open-banner"]
-        XCTAssertTrue(banner.waitForExistence(timeout: 10), "The lobby has the 7 days' line")
-        XCTAssertTrue(banner.label.hasPrefix("口袋會員全開中・"), banner.label)
+        XCTAssertTrue(banner.waitForExistence(timeout: 10), "The lobby has the 3 days' line")
+        XCTAssertTrue(banner.label.hasPrefix("怪獸會員全開中・"), banner.label)
         XCTAssertTrue(banner.label.contains(" 結束・"), "The end is said with its time: \(banner.label)")
-        XCTAssertTrue(banner.label.hasSuffix("還剩 6 天"), banner.label)
+        XCTAssertTrue(banner.label.hasSuffix("還剩 2 天"), banner.label)
+        XCTAssertFalse(app.descendants(matching: .any)["member-paywall"].exists, "No paywall during the 3 days")
         capture(app, "member-open-banner")
         XCTAssertFalse(app.descendants(matching: .any)["member-open-note"].firstMatch.exists, "No note on day 2")
         banner.tap()
@@ -1346,33 +1515,37 @@ final class ETFToGoUITests: XCTestCase {
         app.terminate()
 
         let tool = launch(["--member-open", "2", "--open", "backtest"])
-        XCTAssertTrue(tool.buttons["backtest-run"].waitForExistence(timeout: 10), "回測 opens during the 7 days")
+        XCTAssertTrue(tool.buttons["backtest-run"].waitForExistence(timeout: 10), "回測 opens during the 3 days")
         XCTAssertFalse(tool.descendants(matching: .any)["member-lock-backtest"].exists, "with no lock card")
     }
 
-    /// Day 8 (`--member-open 8`): the summary sheet comes up over the lobby with its main button (「看看口袋會員」 here: the
-    /// simulator has no App Store price; a real launch shows it only with the price and 「訂閱口袋會員」), the line is gone, and
-    /// the member tool is locked again.
-    func testMemberOpenEnds() {
-        let app = launch(["--member-open", "8"])
-        let summary = app.descendants(matching: .any)["member-open-summary"].firstMatch
-        XCTAssertTrue(summary.waitForExistence(timeout: 10), "The summary sheet comes up after day 7")
-        XCTAssertTrue(app.staticTexts["7 天的口袋會員全開結束了"].exists)
-        XCTAssertTrue(app.buttons["member-open-subscribe"].exists, "with its main button")
-        XCTAssertEqual(app.buttons["member-open-subscribe"].label, "看看口袋會員", "no App Store price here: not 訂閱口袋會員")
-        XCTAssertTrue(app.buttons["先用免費版"].exists, "and a way to close it")
-        capture(app, "member-open-summary")
-        app.buttons["先用免費版"].tap()
-        XCTAssertTrue(summary.waitForNonExistence(timeout: 5), "The sheet closes")
-        XCTAssertFalse(app.buttons["member-open-banner"].exists, "No line after the 7 days")
+    /// Day 4 (`--member-open 4`): the 3 days are over and no plan is held, so the paywall stands in place of the lobby:
+    /// its card, the plans with the buy button, and 帳號與資料 (刪除帳號 must stay within reach, guideline 5.1.1(v)). No
+    /// lobby, no 3 days' line, no way to close it.
+    func testMemberOpenEndsInThePaywall() {
+        let app = launch(["--member-open", "4"])
+        let paywall = app.descendants(matching: .any)["member-paywall"].firstMatch
+        XCTAssertTrue(paywall.waitForExistence(timeout: 10), "The paywall comes up after day 3")
+        XCTAssertTrue(app.descendants(matching: .any)["member-paywall-card"].firstMatch.exists, "with its card")
+        XCTAssertTrue(app.buttons["member-buy"].exists, "and the buy button")
+        XCTAssertFalse(app.buttons["lobby-find"].exists, "No lobby behind it")
+        XCTAssertFalse(app.buttons["member-open-banner"].exists, "No 3 days' line after them")
+        XCTAssertFalse(app.descendants(matching: .any)["member-open-note"].firstMatch.exists, "No note: the paywall says it")
+        sleep(1); capture(app, "member-paywall")
+        let account = app.descendants(matching: .any)["member-paywall-account"].firstMatch
+        reveal(app, account)
+        XCTAssertTrue(app.descendants(matching: .any)["account-card"].firstMatch.waitForExistence(timeout: 5),
+                      "帳號 opens from the paywall (登出, 刪除帳號, 管理訂閱)")
         app.terminate()
 
-        let tool = launch(["--member-open", "8", "--open", "backtest"])
-        // The summary waits for the lobby; should it come up over this screen anyway, it is closed first.
-        let late = tool.buttons["先用免費版"]
-        if late.waitForExistence(timeout: 3) { late.tap() }
-        XCTAssertTrue(tool.descendants(matching: .any)["member-lock-backtest"].waitForExistence(timeout: 10), "回測 is locked again")
-        XCTAssertFalse(tool.buttons["backtest-run"].exists, "and its form is not shown")
+        // A screen asked for at launch is not shown either: the paywall stands in place of the whole app.
+        let tool = launch(["--member-open", "4", "--open", "backtest"])
+        XCTAssertTrue(tool.descendants(matching: .any)["member-paywall"].firstMatch.waitForExistence(timeout: 10),
+                      "The paywall, not 回測")
+        XCTAssertTrue(tool.buttons["member-buy"].exists)
+        XCTAssertFalse(tool.buttons["backtest-run"].exists, "回測's form is not shown")
+        XCTAssertFalse(tool.descendants(matching: .any)["member-lock-backtest"].exists, "nor its lock card: the whole app is locked")
+        XCTAssertFalse(tool.buttons["lobby-find"].exists, "No lobby")
     }
     /// 組合試算's 基準 is free; 保守, 樂觀 and 壓力測試 are the member's (`MemberFeature.scenarios`). A non-member who
     /// picks one of them sees the lock instead of its figures and can go back to 基準; a member sees every scenario.
@@ -1406,7 +1579,7 @@ final class ETFToGoUITests: XCTestCase {
     /// there, and picking one leads to its lock card, never to 基準's figures passed off as the answer; a member gets
     /// the scenario's own figures and sees no crown.
     func testScenarioPickedInSettingsOpensOnIt() {
-        let lock = "member-lock-scenarios", crown = "口袋會員專屬"
+        let lock = "member-lock-scenarios", crown = "怪獸會員專屬"
         let app = launch(["--open", "tools"])
         openComboSettings(app)
         let picked = app.buttons["combo-scenario-conservative"]
@@ -1437,13 +1610,46 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(member.descendants(matching: .any)[lock].exists)
         XCTAssertNotEqual(member.buttons["壓力測試"].value as? String, crown)
     }
+    /// App Review's pictures of the plans (native-ui.yml: review-member-ai, review-member-ai-yearly, review-member-pocket
+    /// for 怪獸會員（月繳）, and store-member, which is also 怪獸會員（年繳）'s) are a plain launch and a screenshot, with no
+    /// scrolling: the plan cards being sold must be on screen there, above the main button's block
+    /// (PRODUCTION_CHECKLIST.md §6 step 5.4, §I steps 5 and 5a).
+    func testStorePicturesShowThePlanCards() {
+        let launches: [(arguments: [String], cards: [String])] = [
+            (["--demo-ai-plan", "--demo-monthly", "--open", "memberAI"], ["member-plan-pocket", "member-plan-ai"]),
+            (["--demo-ai-plan", "--open", "memberAI"], ["member-plan-pocket", "member-plan-ai"]),
+            (["--open", "member"], ["member-plan-pocket"]),
+            (["--demo-monthly", "--open", "member"], ["member-plan-pocket"]),
+        ]
+        for (arguments, cards) in launches {
+            let app = launch(["--quiet-toasts", "--demo-store"] + arguments)
+            let buy = app.buttons["member-buy"]
+            XCTAssertTrue(buy.waitForExistence(timeout: 10), "\(arguments): 會員 opens")
+            // The page moves the plans up a moment after it appears; the CI pictures wait six seconds.
+            sleep(2)
+            for id in cards {
+                let card = app.buttons[id]
+                XCTAssertTrue(card.exists, "\(arguments): \(id) is on the page")
+                XCTAssertGreaterThan(card.frame.minY, 0, "\(arguments): \(id) is not above the screen")
+                XCTAssertLessThanOrEqual(card.frame.maxY, buy.frame.minY, "\(arguments): \(id) is not under the main button's block")
+                XCTAssertTrue(card.isHittable, "\(arguments): \(id) can be tapped where it is")
+            }
+            let name = (arguments.last ?? "") + (arguments.contains("--demo-monthly") ? "-monthly" : "")
+            capture(app, "member-plans-\(name)")
+            app.terminate()
+        }
+    }
+
     /// App Review readiness (guideline 2.1): nothing on screen only says that it is coming or under development, and
     /// no button is there that can never be pressed. The paywall lists the two plans there are.
     func testNoUpcomingContentIsShown() {
         let soon = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "即將推出", "開發中", "待串接")
         let paywall = launch(["--open", "member"])
         XCTAssertTrue(paywall.buttons["member-plan-pocket"].waitForExistence(timeout: 10), "會員 opens")
-        XCTAssertTrue(paywall.buttons["member-plan-free"].exists)
+        // 2026-12-08 (3 days, then the paywall): there is no free plan, neither a card, a column nor a line.
+        XCTAssertTrue(paywall.descendants(matching: .any)["member-compare"].exists)
+        XCTAssertFalse(paywall.buttons["member-plan-free"].exists)
+        XCTAssertFalse(paywall.descendants(matching: .any)["member-free-line"].exists, "No line about a free version")
         XCTAssertFalse(paywall.descendants(matching: .any)["member-plan-ai"].exists, "會員＋AI is not offered and not shown")
         XCTAssertEqual(paywall.descendants(matching: .any).matching(soon).count, 0)
         XCTAssertEqual(paywall.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "會員＋AI", "AI 問答")).count, 0)
@@ -1452,8 +1658,8 @@ final class ETFToGoUITests: XCTestCase {
         paywall.terminate()
 
         let backup = launch(["--open", "backup"])
-        XCTAssertTrue(backup.navigationBars["備份與券商資料"].waitForExistence(timeout: 10), "備份 opens")
-        XCTAssertTrue(backup.staticTexts["券商對帳匯入"].exists, "What works is still there")
+        XCTAssertTrue(backup.navigationBars["備份與雲端"].waitForExistence(timeout: 10), "備份 opens")
+        XCTAssertTrue(backup.staticTexts["復原副本"].exists, "What works is still there")
         XCTAssertFalse(backup.staticTexts["券商連結設定"].exists, "Broker linking is not built: its section is not shown")
         XCTAssertFalse(backup.descendants(matching: .any)["backup-broker-link"].exists)
         XCTAssertEqual(backup.descendants(matching: .any).matching(soon).count, 0)
@@ -1470,6 +1676,27 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(sources.buttons["連結帳戶"].exists)
         XCTAssertEqual(sources.descendants(matching: .any).matching(soon).count, 0)
         sleep(1); capture(sources, "sources-no-external")
+    }
+    /// 工具箱's 金幣商店 tile opens the shop (two taps from the lobby: 工具, then the tile), and 會員's 價值分析 opens
+    /// its page to choose a fund (`--open valueAnalysis`).
+    func testCoinShopTileAndValueAnalysisOpen() {
+        let app = launch(["--open", "tools"])
+        let tile = app.buttons["tool-coin-shop"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 10), "工具箱 has 金幣商店")
+        reveal(app, tile)
+        XCTAssertTrue(app.descendants(matching: .any)["shop-balance"].waitForExistence(timeout: 5), "金幣商店 opens with the balance")
+        sleep(1); capture(app, "coin-shop")
+        app.terminate()
+
+        let value = launch(["--open", "valueAnalysis"])
+        XCTAssertTrue(value.buttons["value-pick-other"].waitForExistence(timeout: 10), "價值分析 offers the whole ETF list")
+        value.terminate()
+    }
+    /// 持有明細's 「查看全部」 opens the holding's 配息紀錄 through the shared route (`--open holdingDividends`).
+    func testHoldingDividendsOpens() {
+        let app = launch(["--demo-held", "--open", "holdingDividends"])
+        XCTAssertTrue(app.navigationBars["配息紀錄"].waitForExistence(timeout: 10), "配息紀錄 opens over 持有明細")
+        XCTAssertTrue(app.buttons["holding-dividends-add"].waitForExistence(timeout: 5), "The demo holding is found, with a way to add a record")
     }
     /// 工具 → ETF 組合試算 → 設定試算: on 試算設定.
     private func openComboSettings(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {

@@ -1,0 +1,65 @@
+<template>
+  <style>
+    @font-face { font-family: "Noto Sans TC"; src: url("assets/fonts/NotoSansTC-Bold.ttf"); font-weight: 700; }
+    @font-face { font-family: "Anton"; src: url("assets/fonts/Anton-Regular.ttf"); }
+    #root { position: absolute; inset: 0; }
+    #collect-sub { top: 570px; }
+    /* 扇形：每張卡 500×720 縮成 0.56，中心點放在 (540, 1010)。 */
+    #root .dexcard { left: 260px; top: 470px; transform-origin: 50% 100%; }
+  </style>
+  <div id="root" data-composition-id="collect" data-width="1080" data-height="1920">
+    <div id="collect-title" class="headline">每一檔 ETF<br />都是一張<em>卡</em></div>
+    <div id="collect-sub" class="sub">359 張圖鑑卡，等你收集</div>
+
+    <div id="collect-c1" class="dexcard" data-layout-allow-occlusion>
+      <div class="top"><span class="series" data-layout-allow-overlap>高股息</span><span class="stars"></span></div>
+      <img class="art" src="assets/cards/0056.webp" alt="" />
+      <div class="char" data-layout-allow-overlap>紳士帽老松鼠</div><div class="code" data-layout-allow-overlap>0056</div><div class="name" data-layout-allow-overlap>元大高股息</div>
+    </div>
+    <div id="collect-c2" class="dexcard" data-layout-allow-occlusion>
+      <div class="top"><span class="series" data-layout-allow-overlap>市值型</span><span class="stars"></span></div>
+      <img class="art" src="assets/cards/006208.webp" alt="" />
+      <div class="char" data-layout-allow-overlap>年輕輕裝騎士</div><div class="code" data-layout-allow-overlap>006208</div><div class="name" data-layout-allow-overlap>富邦台50</div>
+    </div>
+    <div id="collect-c3" class="dexcard" data-layout-allow-occlusion>
+      <div class="top"><span class="series" data-layout-allow-overlap>高股息</span><span class="stars"></span></div>
+      <img class="art" src="assets/cards/00919.webp" alt="" />
+      <div class="char" data-layout-allow-overlap>鑑定師狐狸</div><div class="code" data-layout-allow-overlap>00919</div><div class="name" data-layout-allow-overlap>群益台灣精選高息</div>
+    </div>
+    <div id="collect-c4" class="dexcard" data-layout-allow-occlusion>
+      <div class="top"><span class="series" data-layout-allow-overlap>高股息</span><span class="stars"></span></div>
+      <img class="art" src="assets/cards/00878.webp" alt="" />
+      <div class="char" data-layout-allow-overlap>金幣小樹精</div><div class="code" data-layout-allow-overlap>00878</div><div class="name" data-layout-allow-overlap>國泰永續高股息</div>
+      <div id="collect-foil4" class="foil"></div>
+    </div>
+    <div id="collect-c5" class="dexcard" data-layout-allow-occlusion>
+      <div class="top"><span class="series" data-layout-allow-overlap>市值型</span><span class="stars">No.001</span></div>
+      <img class="art" src="assets/cards/0050.webp" alt="" />
+      <div class="char" data-layout-allow-overlap>金甲老將軍</div><div class="code" data-layout-allow-overlap>0050</div><div class="name" data-layout-allow-overlap>元大台灣50</div>
+      <div id="collect-foil5" class="foil"></div>
+    </div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#collect-title", { opacity: 0.5, y: 40 }, { opacity: 1, y: 0, duration: 0.3, ease: "back.out(1.6)" }, 0);
+    tl.fromTo("#collect-sub", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, 0.15);
+    // 每拍發一張（0.25 s 起，每 0.5 s 一張），從畫面下方飛進扇形位置。
+    const fan = [
+      { id: "#collect-c1", x: -235, r: -15, y: 46 },
+      { id: "#collect-c2", x: -118, r: -7, y: 12 },
+      { id: "#collect-c3", x: 118, r: 7, y: 12 },
+      { id: "#collect-c4", x: 235, r: 15, y: 46 },
+      { id: "#collect-c5", x: 0, r: 0, y: 0 },
+    ];
+    fan.forEach((c, i) => {
+      tl.fromTo(c.id, { x: 0, y: 1100, rotation: c.r * 2, scale: 0.5 },
+        { x: c.x, y: c.y, rotation: c.r, scale: c.id === "#collect-c5" ? 0.58 : 0.5, duration: 0.34, ease: "back.out(1.4)" },
+        0.25 + i * 0.5);
+    });
+    // 持有的兩張是閃卡：彩虹光掃過。
+    tl.fromTo("#collect-foil4", { xPercent: 0 }, { xPercent: 420, duration: 0.8, ease: "power2.inOut" }, 2.8);
+    tl.fromTo("#collect-foil5", { xPercent: 0 }, { xPercent: 420, duration: 0.8, ease: "power2.inOut" }, 3.0);
+    window.__timelines["collect"] = tl;
+  </script>
+</template>

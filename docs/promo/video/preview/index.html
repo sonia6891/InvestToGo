@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=886, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      /* 商店預覽草稿（App Store 6.9 吋直式 886×1920）。只放 App 畫面；上方一句大標。
+         暫代畫面：2026-12-05／06 的實機截圖；對戰、面對面、配息月曆還沒有畫面，先放「待換」字卡。 */
+      @font-face { font-family: "Noto Sans TC"; src: url("assets/fonts/NotoSansTC-Bold.ttf"); font-weight: 700; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 886px; height: 1920px; overflow: hidden; background: #18181b; }
+      #root { width: 100%; height: 100%; position: relative; font-family: "Noto Sans TC"; font-weight: 700; }
+      .scene { position: absolute; inset: 0; }
+      .cap { position: absolute; left: 70px; right: 70px; top: 150px; text-align: center; font-size: 76px; line-height: 1.18; color: #f6f1e7; }
+      .cap em { font-style: normal; color: #f5b82e; }
+      .shot { position: absolute; left: 106px; top: 400px; width: 674px; height: 1480px; border-radius: 44px; overflow: hidden;
+        box-shadow: 0 0 0 6px #2e2e33, 0 30px 60px rgba(0,0,0,.55); background: #111; }
+      .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+      .todo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center;
+        border: 6px dashed rgba(245,184,46,.7); background: #202024; color: #f6f1e7; padding: 60px; }
+      .todo b { font-size: 54px; color: #f5b82e; }
+      .todo span { font-size: 38px; line-height: 1.5; color: rgba(246,241,231,.8); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="28" data-width="886" data-height="1920">
+      <div id="s1" class="scene clip" data-start="0" data-duration="4" data-track-index="1">
+        <div id="s1-cap" class="cap">把存 ETF<br />變成<em>養成遊戲</em></div>
+        <div id="s1-shot" class="shot"><img src="assets/screens/lobby.webp" alt="" /></div>
+      </div>
+      <div id="s2" class="scene clip" data-start="4" data-duration="4" data-track-index="1">
+        <div id="s2-cap" class="cap">每一檔 ETF<br />都是一張<em>卡</em></div>
+        <div id="s2-shot" class="shot"><img src="assets/screens/dex.webp" alt="" /></div>
+      </div>
+      <div id="s3" class="scene clip" data-start="8" data-duration="4" data-track-index="1">
+        <div id="s3-cap" class="cap">挑 5 張卡<br />跟朋友<em>開打</em></div>
+        <div id="s3-shot" class="shot todo"><b>待換：對戰回放</b><span>實機錄影：挑牌組 → 發出 6 位數挑戰碼 → 0050 對 00919 的回放，打出傷害數字</span></div>
+      </div>
+      <div id="s4" class="scene clip" data-start="12" data-duration="3" data-track-index="1">
+        <div id="s4-cap" class="cap">聚會時<br /><em>藍牙</em>面對面</div>
+        <div id="s4-shot" class="shot todo"><b>待換：面對面對戰</b><span>實機錄影：開房間顯示房號 → 朋友加入 → 兩邊按「準備好了」→ 一起翻牌</span></div>
+      </div>
+      <div id="s5" class="scene clip" data-start="15" data-duration="3" data-track-index="1">
+        <div id="s5-cap" class="cap">哪個月領多少<br /><em>一眼看懂</em></div>
+        <div id="s5-shot" class="shot todo"><b>待換：配息月曆</b><span>實機錄影：示範持股一年的配息分布，點開其中一個月</span></div>
+      </div>
+      <div id="s6" class="scene clip" data-start="18" data-duration="4.5" data-track-index="1">
+        <div id="s6-cap" class="cap">整個 App<br />一起<em>換裝</em></div>
+        <div id="s6-shot" class="shot">
+          <img id="th1" src="assets/screens/theme-1.webp" alt="" /><img id="th2" src="assets/screens/theme-2.webp" alt="" />
+          <img id="th3" src="assets/screens/theme-3.webp" alt="" /><img id="th4" src="assets/screens/theme-4.webp" alt="" />
+          <img id="th5" src="assets/screens/theme-5.webp" alt="" />
+        </div>
+      </div>
+      <div id="s7" class="scene clip" data-start="22.5" data-duration="2.5" data-track-index="1">
+        <div id="s7-cap" class="cap"><em>359</em> 檔 ETF<br />一次找齊</div>
+        <div id="s7-shot" class="shot"><img src="assets/screens/find.webp" alt="" /></div>
+      </div>
+      <div id="s8" class="scene clip" data-start="25" data-duration="3" data-track-index="1">
+        <div id="s8-cap" class="cap">前 3 天<br /><em>全部功能打開</em></div>
+        <div id="s8-shot" class="shot"><img src="assets/screens/lobby.webp" alt="" /></div>
+      </div>
+      <audio id="bed" class="clip" src="assets/audio/bed28.wav" data-start="0" data-duration="28" data-track-index="2" data-volume="0.85"></audio>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      const starts = { s1: 0, s2: 4, s3: 8, s4: 12, s5: 15, s6: 18, s7: 22.5, s8: 25 };
+      const lens = { s1: 4, s2: 4, s3: 4, s4: 3, s5: 3, s6: 4.5, s7: 2.5, s8: 3 };
+      for (const id in starts) {
+        const t = starts[id];
+        // 大標從 50% 不透明開始，切點不會空一格；畫面慢慢推近一點點。
+        tl.fromTo("#" + id + "-cap", { opacity: 0.5, y: 30 }, { opacity: 1, y: 0, duration: 0.35, ease: "back.out(1.6)" }, t);
+        tl.fromTo("#" + id + "-shot", { scale: 1 }, { scale: 1.035, duration: lens[id], ease: "none" }, t);
+      }
+      // 外觀主題：每 0.8 秒換一套（黑金、像素、縫線、手繪、收成）。
+      for (let i = 2; i <= 5; i++) tl.set("#th" + i, { opacity: 0 }, 0);
+      for (let i = 2; i <= 5; i++) {
+        tl.set("#th" + (i - 1), { opacity: 0 }, 18 + 0.4 + (i - 1) * 0.8);
+        tl.set("#th" + i, { opacity: 1 }, 18 + 0.4 + (i - 1) * 0.8);
+      }
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

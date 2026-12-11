@@ -199,7 +199,10 @@ final class HoldingsClientTests: XCTestCase {
     func testUnknownIssuerWithoutKey() async throws {
         let transport = FakeHoldingsTransport { _ in Data() }
         let clock = saturday()
-        do { _ = try await client(transport, clock).components(symbol: "00939", fundName: "統一台灣高息動能"); XCTFail("Expected an error") } catch { expect(error, "這家投信暫不支援") }
+        // The company is named, with the way around it (ACTIVE-ISSUERS).
+        do { _ = try await client(transport, clock).components(symbol: "00939", fundName: "統一台灣高息動能"); XCTFail("Expected an error") } catch {
+            expect(error, "統一投信暫不支援；在設定的「富果行情連線」存自己的金鑰，就能讀到它的成分股。")
+        }
         var asked = await transport.urls()
         XCTAssertTrue(asked.isEmpty, "Nobody is asked about a fund from another company")
         // With a 富果 key saved, 富果 answers for the companies the app does not read itself.
@@ -209,6 +212,24 @@ final class HoldingsClientTests: XCTestCase {
         XCTAssertTrue(asked.isEmpty)
         let issuers = await reported.issuers
         XCTAssertTrue(issuers.isEmpty)
+    }
+
+    /// The message names the company when the name says which, and stays general when it does not.
+    func testUnsupportedMessageNamesTheCompany() {
+        XCTAssertEqual(HoldingsClient.unsupportedMessage(fundName: "主動野村臺灣優選"), "野村投信暫不支援；在設定的「富果行情連線」存自己的金鑰，就能讀到它的成分股。")
+        XCTAssertTrue(HoldingsClient.unsupportedMessage(fundName: "主動第一金優股息").hasPrefix("第一金投信暫不支援"))
+        XCTAssertTrue(HoldingsClient.unsupportedMessage(fundName: "某某台灣").hasPrefix(HoldingsClient.unsupported))
+    }
+
+    /// `isSupported`: a stock ETF of one of the six companies, by the given name or the bundled list's.
+    func testIsSupported() {
+        XCTAssertTrue(HoldingsClient.isSupported(symbol: "0050", fundName: "元大台灣50"))
+        XCTAssertTrue(HoldingsClient.isSupported(symbol: "00982A", fundName: "主動群益台灣強棒"))
+        XCTAssertFalse(HoldingsClient.isSupported(symbol: "00981A", fundName: "主動統一台股增長"), "統一 is not read yet")
+        XCTAssertFalse(HoldingsClient.isSupported(symbol: "00679B", fundName: "元大美債20年"), "a bond ETF has no stock holdings")
+        XCTAssertFalse(HoldingsClient.isSupported(symbol: "00982D", fundName: "主動富邦動態入息", fundType: "國外成分證券主動式交易所交易基金(債券)"))
+        XCTAssertFalse(HoldingsClient.isSupported(symbol: "not a code", fundName: "元大台灣50"))
+        XCTAssertFalse(HoldingsClient.isSupported(symbol: "99999X"), "a code missing from the list, with no name")
     }
 
     // MARK: Fallback and reporting

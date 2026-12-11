@@ -56,13 +56,29 @@ class ApiError(Exception):
     pass
 
 
+def url(path: str) -> str:
+    """API + path, or the path itself when it is already a whole address: a /v2/ resource, or the `links.next` of a
+    long list, which Apple hands back whole. Only Apple's API host: the token goes with every call."""
+    if not path.startswith("https://"):
+        return API + path
+    if not path.startswith(API.removesuffix("v1/")):
+        raise ApiError(f"不會把 API 金鑰送到 App Store Connect 以外的網址：{path.split('?')[0]}")
+    return path
+
+
 def call(method: str, path: str, body: dict | None = None) -> dict:
-    request = urllib.request.Request(API + path, method=method, data=None if body is None else json.dumps(body).encode(),
-                                     headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
+    # Accept: a few list endpoints (subscription price points and their equalizations) are documented as text/csv too;
+    # this always asks for the JSON the callers read.
+    request = urllib.request.Request(url(path), method=method, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json",
+                                              "Accept": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             raw = response.read()
+        try:
             return json.loads(raw) if raw else {}
+        except ValueError:
+            raise ApiError(f"App Store Connect {method} {path.split('?')[0]}: 回覆不是 JSON（開頭是 {raw[:60]!r}）。") from None
     except urllib.error.HTTPError as error:
         detail = error.read().decode(errors="replace")
         try:

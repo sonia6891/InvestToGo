@@ -118,7 +118,7 @@ final class StoreDemoTests: XCTestCase {
         XCTAssertGreaterThan(year.total, 0)
         XCTAssertGreaterThan(year.count, 0)
 
-        // 口袋月報 for the month it opens on. The clock is pinned (as in `testDemoStoreGameIsAYearIn`), one launch in
+        // 怪獸月報 for the month it opens on. The clock is pinned (as in `testDemoStoreGameIsAYearIn`), one launch in
         // each month of a year: which sample dividends fall in 「last month」 depends on the month, so with the real
         // clock this would be a different test every month.
         for month in 0..<12 {
@@ -158,31 +158,35 @@ final class StoreDemoTests: XCTestCase {
 
     /// The price slot: the App Store's price whenever it has one; without one only `--demo-store` shows a figure.
     func testPriceSlot() {
-        XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: true), "NT$120 / 月")
-        XCTAssertEqual(PlanPrice.text(product: nil, loading: true, demoStore: true), "NT$120 / 月", "Never 「…」 in a store picture")
-        XCTAssertEqual(PlanPrice.text(product: "NT$150 / 月", loading: false, demoStore: true), "NT$150 / 月", "A real product's price wins")
-        XCTAssertEqual(PlanPrice.text(product: "NT$150 / 月", loading: false, demoStore: false), "NT$150 / 月")
+        XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: true), "NT$150 / 月")
+        XCTAssertEqual(PlanPrice.text(product: nil, loading: true, demoStore: true), "NT$150 / 月", "Never 「…」 in a store picture")
+        XCTAssertEqual(PlanPrice.text(product: "NT$170 / 月", loading: false, demoStore: true), "NT$170 / 月", "A real product's price wins")
+        XCTAssertEqual(PlanPrice.text(product: "NT$170 / 月", loading: false, demoStore: false), "NT$170 / 月")
         XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: false), "—", "A real launch never shows a made-up price")
         XCTAssertEqual(PlanPrice.text(product: nil, loading: true, demoStore: false), "…")
+        XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: true, demoPrice: PlanPrice.demoStoreAI), "NT$390 / 月",
+                       "會員＋AI's own price in the store pictures")
+        XCTAssertEqual(PlanPrice.text(product: nil, loading: false, demoStore: false, demoPrice: PlanPrice.demoStoreAI), "—")
+    }
+
+    /// App Review's picture of 會員＋AI (`--demo-ai-plan`) exists only in the store pictures' state.
+    func testTheAIPlanPictureNeedsTheStoreState() {
+        XCTAssertTrue(MembershipStore.demoAIPlan(from: ["--ui-testing", "--demo-store", "--demo-ai-plan"]))
+        XCTAssertFalse(MembershipStore.demoAIPlan(from: ["--ui-testing", "--demo-ai-plan"]), "Only with --demo-store")
+        XCTAssertFalse(MembershipStore.demoAIPlan(from: ["--demo-store", "--demo-ai-plan"]), "Never without --ui-testing")
+        XCTAssertFalse(MembershipStore.demoAIPlan(from: ["--ui-testing", "--demo-store"]))
     }
 
     /// The detail line breaks only after a 「・」, into lines of about the same length.
     @MainActor func testPlanDetailBreaksAtTheDot() {
         let detail = MemberView.Plan.pocket.detail
-        XCTAssertEqual(detail, "成分重疊・回測・目標反推・到價提醒・月報年報・全部外觀主題", "The line itself is unchanged")
-        XCTAssertEqual(MemberView.detailLines(detail, count: 2), ["成分重疊・回測・目標反推・", "到價提醒・月報年報・全部外觀主題"])
+        XCTAssertEqual(detail, "成分重疊・主動式追蹤・多情境試算・目標反推・月報年報・回測・到價提醒・價值分析・成分股反查・產業分布・全部外觀主題", "The tools this build opens, then the skins")
+        XCTAssertEqual(MemberView.detailLines(detail, count: 2), ["成分重疊・主動式追蹤・多情境試算・目標反推・月報年報・", "回測・到價提醒・價值分析・成分股反查・產業分布・全部外觀主題"])
         let three = MemberView.detailLines(detail, count: 3)
-        XCTAssertEqual(three, ["成分重疊・回測・", "目標反推・到價提醒・", "月報年報・全部外觀主題"])
+        XCTAssertEqual(three, ["成分重疊・主動式追蹤・多情境試算・", "目標反推・月報年報・回測・到價提醒・", "價值分析・成分股反查・產業分布・全部外觀主題"])
         XCTAssertEqual(three.joined(), detail, "Nothing is lost or added")
-        XCTAssertEqual(MemberView.detailLines(MemberView.Plan.free.detail, count: 2), [MemberView.Plan.free.detail], "Nothing to cut at")
+        XCTAssertEqual(MemberView.detailLines("記帳、配息、提醒、圖鑑", count: 2), ["記帳、配息、提醒、圖鑑"], "Nothing to cut at")
         XCTAssertEqual(MemberView.detailLines("甲・乙", count: 3), ["甲・乙"], "Too few parts for three lines")
-    }
-
-    /// The first screenful ends above the buy button's block, and is never a negative height.
-    @MainActor func testFirstScreenStopsAboveTheBuyButton() {
-        XCTAssertEqual(MemberView.firstScreen(height: 700, footer: 100), 578)
-        XCTAssertEqual(MemberView.firstScreen(height: 60, footer: 100), 0)
-        XCTAssertLessThan(MemberView.stageSizes.lowerBound, MemberView.stageSizes.upperBound)
     }
 
     // MARK: 回測's form

@@ -1,5 +1,7 @@
 # 口袋會員前 7 天全開（短設計）
 
+> **已被取代（2026-12-08）**：改成前 3 天全開、到期沒訂閱就鎖住整個 App（沒有免費版），見 [`2026-12-08-three-days-then-paywall-design.md`](2026-12-08-three-days-then-paywall-design.md)。以下保留做紀錄。
+
 Owner, 2026-11-22:
 - 「評分系統有了嗎？PRO 七天全開有了嗎？」
 - Earlier, about the workstation: 「完全比照喵的要上班了的方式」.

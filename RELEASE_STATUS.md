@@ -1,4 +1,41 @@
-# 投資袋著走 — TestFlight 發佈紀錄
+# 存股獸 — 發佈紀錄
+
+更新日期：2026-12-11（台灣時間）。開發分支 `claude/complete-app`，基於 `main` 的 `e4a0406`（PR #14 `claude/etf-name-and-login`：改名存股獸、Apple／Google 登入與雲端同步、圖鑑卡）。只把有 CI 紀錄或使用者回報的事情寫成「已驗證」。
+
+## 1.0（存股獸）
+
+版本 `MARKETING_VERSION 1.0`，TestFlight 建置號是 `3.<testflight run 編號>`。最低 iOS 18。
+
+### 已驗證
+
+- 本機（Windows，2026-12-06）：
+  - `Backend/supabase/20261204_etftogo_cloud_sync.sql` 與 `20261207_etftogo_battles.sql` 在 PGlite 0.5.8（PostgreSQL 18.3，含 pgcrypto；正式專案的版本可能不同）上套用、重複套用、反過來的順序都成功；暱稱規則的 16 個測試向量、牌組檢查的每一個錯誤、發出／查看／應戰／列表／單場、錯誤碼次數限制、過期、刪除帳號，全部照合約。這是本機模擬，**不是正式專案**。
+  - `functions/etftogo-battle/index.ts` 與 `etftogo-delete-account/index.ts` 通過 `deno check`；對戰函式接上同一份 SQL（模擬 PostgREST 與登入）跑過 42 項檢查。
+  - `Scripts/asc_app.py subtitle` 用假的 App Store Connect 回應檢查過，沒有連線。
+- 待補：這個分支合併後的 `native-ui` 與 `testflight` run 編號與結果（CI 要花錢，由使用者決定何時跑）。
+
+### 2026-12-11 盤點（只讀查核，台灣時間清晨）
+
+查核方式：讀 GitHub（分支、PR、Actions）、正式 Supabase（只讀 SQL 與函式清單）、App Store Connect 寄來的信、官網隱私權政策頁。沒有改動任何正式環境。
+
+已經完成（查核當下看得到）：
+- 正式 Supabase `etftogo` schema：`user_data`、`battles`、`ai_usage`、`developers` 四張表都在；雲端同步、對戰、AI 次數、開發者帳號的函式都在。
+- Edge Functions `etftogo-delete-account`、`etftogo-battle`、`etftogo-ai` 都是 ACTIVE，三支都開 `verify_jwt`。
+- 官網隱私權政策：標題「存股獸 隱私權政策」、生效日期 2026 年 12 月 9 日，已寫 AI 助手、對戰暱稱、藍牙面對面、刪除帳號。
+- App Store Connect 1.0 商品頁：TestFlight run #28（`f411d28`）用 release `store-listing-2026-12-09` 上了描述、關鍵字、宣傳文字、副標題與 6.9／6.3 吋各 10 張截圖。`docs/promo/store-listing.md` 的 App Store 描述已改成跟這份 release 一字不差（拿掉「iPhone 和 Android 可以互打」，Android 版還沒上架；圖鑑卡改寫成三階段）。
+
+還沒完成：
+1. **TestFlight 上的最新建置是 1.0 (3.26)**（run #26，來源 `bda0216`，2026-12-08）。之後 `claude/complete-app` 又有 85 個提交沒有打包，包括藍牙面對面對戰、圖鑑三階段、外觀主題卡、開發者帳號測 AI。商品頁已經寫了面對面對戰，所以**送審前一定要先上傳新建置**。run #27～#30 只改商品頁或發給測試員，沒有重新打包。
+2. `claude/complete-app` 最新的 `ad7ee7b` 還沒跑過 native-ui（上一次通過是 `26be174`）。
+3. Apple 提醒 ITMS-90725：用 iOS 26.5 SDK 打包，2027 年 4 月起要 Xcode 27。使用者 12/11 決定改用 Xcode 27：這個分支的 native-ui、testflight 已改到 GitHub `xcode-27` 建置機（PR #18 在 `main` 上的同一個改動，12/11 已確認建置機上有 Xcode 27）。改完要先跑一次 native-ui，iOS 27 SDK 可能讓畫面有差異。
+4. App Store Connect 手動項目（指令在 `Backend/supabase/PRODUCTION_CHECKLIST.md` §6 與 §I）：訂閱群組與月繳改名「怪獸會員」、月繳改價 NT$150、兩個年繳商品、訂閱審查截圖換新、App 隱私問卷、年齡分級、審查備註填挑戰碼。沒有 App Store Connect 金鑰，這次沒辦法查是否已做。
+5. 實機驗收（`TEST_GUIDE.md`）與結果寫回這一節。
+6. 強制登入：UX 檢查 §9 提過審核準則 5.1.1(v) 的風險；使用者 2026-12-04 決定必須登入。被退件時把 `AccountStore.skipSignInEnabled` 改成 `true` 就會出現「先不登入」。
+7. PR #17（怪獸與真實持股連動）是從 `main` 開的，但 `main` 停在 PR #14，比 `claude/complete-app` 少 85 個以上的提交；合併到 `main` 不會進到要送審的分支。
+
+---
+
+以下是改名之前（投資袋著走、ETF 袋著走）的歷史紀錄，保留原文。
 
 更新日期：2026-10-29（台灣時間）。唯一持續開發來源為本 SwiftUI 工程，開發分支為 `ui/pocket-redesign`。**0.3.0 已於 2026-10-18 上傳 TestFlight 並交給內部測試；尚未確認使用者已在 iPhone 安裝這個版本。**
 
