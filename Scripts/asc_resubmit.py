@@ -32,16 +32,20 @@ def main() -> int:
         return 1
     sub = open_ones[0]
     items = call("GET", f"reviewSubmissions/{sub['id']}/items?limit=50")["data"]
-    version_items = [i for i in items if rel(i, "appStoreVersion")]
-    if len(version_items) != 1:
-        print(f"::error::Expected one app version item, found {len(version_items)}. Nothing changed.")
+    rejected = [i for i in items if i["attributes"].get("state") == "REJECTED"]
+    if len(rejected) != 1:
+        print(f"::error::Expected one rejected item, found {len(rejected)}. Nothing changed.")
         return 1
-    version_id = rel(version_items[0], "appStoreVersion")
-    version = call("GET", f"appStoreVersions/{version_id}")["data"]["attributes"]
+    versions = call("GET", f"apps/{app}/appStoreVersions?filter[platform]=IOS&filter[versionString]={VERSION}&limit=5")["data"]
+    if len(versions) != 1:
+        print(f"::error::Expected one version {VERSION}, found {len(versions)}. Nothing changed.")
+        return 1
+    version_id = versions[0]["id"]
+    version = versions[0]["attributes"]
     build = (call("GET", f"appStoreVersions/{version_id}/build").get("data") or {}).get("attributes", {})
     print(f"version {version.get('versionString')} state {version.get('appStoreState')}, build {build.get('version')}")
-    if version.get("versionString") != VERSION or build.get("version") != BUILD:
-        print(f"::error::Expected version {VERSION} with build {BUILD}. Nothing changed.")
+    if version.get("appStoreState") != "REJECTED" or build.get("version") != BUILD:
+        print(f"::error::Expected version {VERSION} REJECTED with build {BUILD}. Nothing changed.")
         return 1
     for item in items:
         print(f"  item {item['id']}: {json.dumps(item['attributes'], ensure_ascii=False)}")
