@@ -6,6 +6,7 @@
 //
 //   {"kind":"usage"}                                                → {"kind":"usage","usage":{"month","kinds":{…}}}
 //   {"kind":"<kind>","entitlement":"<StoreKit 2 JWS>","input":{…}} → {"kind","output":{…},"usage":{"month","used","cap"}}
+//   {"kind":"<kind>","googlePlay":{"purchaseToken":"…","productId":"…"},"input":{…}}  (Android; google_play.ts)
 //   Any failure                                                     → {"error":"<token>","message":"<中文>", …}
 //
 // Kinds and their input / output shapes are written next to each plan in plans.ts (and in the I1 report's
@@ -30,8 +31,9 @@
 // productId, expiresDate still in the future and no revocationDate. X.509 parsing and chain checks use
 // @peculiar/x509 (npm, pinned 1.12.3); the JWS signature itself is checked with WebCrypto. The JWS is never stored or
 // logged: only a keyed hash of its originalTransactionId (below) goes to SQL, to stop one subscription being shared by
-// many accounts and to count the subscription's uses. Deploy the folder as a whole (index.ts imports entitlement.ts
-// and plans.ts; the *_test.ts files stay).
+// many accounts and to count the subscription's uses. Deploy the folder as a whole (index.ts imports entitlement.ts,
+// google_play.ts and plans.ts; the *_test.ts files stay). Android purchases: google_play.ts, secret
+// ETFTOGO_GOOGLE_PLAY_SERVICE_ACCOUNT (a service account JSON key with financial-data access to this app in Play Console).
 //
 // ETFTOGO_AI_KEY is the same 256-bit key SQL keeps in etftogo.ai_key (copied from there once). With it the function
 // names a subscription by HMAC-SHA256(key, "<environment>:<originalTransactionId>") instead of a plain hash anyone with
@@ -56,6 +58,7 @@
 import Anthropic from "npm:@anthropic-ai/sdk@1.8.0";
 
 import { APPLE_ROOT_G3_SHA256, type EntitlementRules, hmacHex, isKey, verifyEntitlement } from "./entitlement.ts";
+import { type GooglePlayRules, serviceAccount, verifyGooglePlay } from "./google_play.ts";
 import { BUDGET, isObject, type Json, type Kind, KINDS, num, type Plan, PLANS, sentChars } from "./plans.ts";
 
 // ETFTOGO_AI_MODEL swaps the model without a code change (a retired id, say); the replacement must take adaptive
@@ -78,6 +81,17 @@ function entitlementRules(key: string): EntitlementRules {
     productIds: AI_PRODUCTS,
     allowSandbox: Deno.env.get("ETFTOGO_AI_SANDBOX") !== "off",
     rootSha256: APPLE_ROOT_G3_SHA256,
+    now: Date.now(),
+    subscriptionKey: key,
+  };
+}
+
+/** The same products bought on Google Play (google_play.ts asks Google itself; the Android app sends the token). */
+function googlePlayRules(key: string): GooglePlayRules {
+  return {
+    packageName: Deno.env.get("ETFTOGO_AI_PACKAGE_NAME") ?? "com.sonia.etftogo",
+    productIds: AI_PRODUCTS,
+    allowTest: Deno.env.get("ETFTOGO_AI_SANDBOX") !== "off",
     now: Date.now(),
     subscriptionKey: key,
   };
@@ -301,6 +315,7 @@ Deno.serve(async (request) => {
   }
 
   const subscription = await verifyEntitlement(body.entitlement, entitlementRules(key)) ??
+    await verifyGooglePlay(body.googlePlay, googlePlayRules(key), serviceAccount(Deno.env.get("ETFTOGO_GOOGLE_PLAY_SERVICE_ACCOUNT"))) ??
     await developerSubscription(key, uid, () => isDeveloper(authorization));
   if (!subscription) return failure(kind, new Failure("member_required"));
 
