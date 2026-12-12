@@ -1,8 +1,5 @@
 package com.sonia.etftogo.ui.member
 
-import android.graphics.Bitmap
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +44,7 @@ import com.sonia.etftogo.core.models.MemberFeature
 import com.sonia.etftogo.core.support.money
 import com.sonia.etftogo.nav.AppRoute
 import com.sonia.etftogo.nav.LocalNavigator
+import com.sonia.etftogo.share.ShareFiles
 import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.SkinButton
 import com.sonia.etftogo.ui.design.SkinCard
@@ -92,9 +90,8 @@ object ReportRules {
 
 /**
  * 怪獸月報／年報 (iPhone `PocketReportView`, 怪獸會員): one card of what the person did and received in a period, never what
- * the holdings are worth, cost or gained. iPhone's 「分享」 hands the share sheet a picture of the card; Android saves
- * the picture (PNG, drawn on the phone) where the person picks, through the Storage Access Framework's CreateDocument
- * (https://developer.android.com/training/data-storage/shared/documents-files).
+ * the holdings are worth, cost or gained. 「分享」 hands the share sheet a picture of the card (PNG, drawn on the
+ * phone), as on iPhone (`share/ShareFiles.kt`).
  */
 @Composable
 fun ReportScreen() {
@@ -111,12 +108,7 @@ fun ReportScreen() {
     var month by remember { mutableStateOf(ReportRules.lastMonth(now)) }
     var year by remember { mutableIntStateOf(ReportRules.lastYear(now)) }
     var showDividends by remember { mutableStateOf(ReportRules.showDividends(data.settings.getString(ReportRules.showDividendsKey))) }
-    var picture by remember { mutableStateOf<Bitmap?>(null) }
     val layer = rememberGraphicsLayer()
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
-        val bitmap = picture ?: return@rememberLauncherForActivityResult
-        if (uri != null) runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-    }
 
     SkinPage(testTag = "report") {
         ToolPageHeader("REPORT", "怪獸月報／年報", "這段時間領了多少息、做到哪些習慣")
@@ -142,7 +134,7 @@ fun ReportScreen() {
                     }
                 }
             }
-            // The card, recorded into a layer as it is drawn, so 儲存圖片 saves exactly what is on screen.
+            // The card, recorded into a layer as it is drawn, so 分享 sends exactly what is on screen.
             Box(Modifier.fillMaxWidth().drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }
                 .background(p.page).testTag("report-card")) {
                 ReportCardView(card, tab.heading, tab == ReportTab.MONTH, showDividends)
@@ -156,10 +148,9 @@ fun ReportScreen() {
                     showDividends = it; data.settings.putString(ReportRules.showDividendsKey, if (it) "true" else "false")
                 }, tag = "report-show-dividends")
                 Text("關掉後，畫面上的卡片和分享的圖片都不會出現領息金額與筆數。", style = skinText(SkinFont.Body(11f), p.sub), modifier = Modifier.padding(top = 2.dp))
-                SkinButton("儲存圖片", onClick = {
+                SkinButton("分享", onClick = {
                     scope.launch {
-                        picture = layer.toImageBitmap().asAndroidBitmap()
-                        save.launch("存股獸${tab.heading}-${card.title.replace(" ", "")}.png")
+                        ShareFiles.sharePicture(context, ShareFiles.reportName(tab.heading, card.title), layer.toImageBitmap().asAndroidBitmap())
                     }
                 }, stretch = true, modifier = Modifier.padding(vertical = 12.dp).testTag("report-share"))
             }

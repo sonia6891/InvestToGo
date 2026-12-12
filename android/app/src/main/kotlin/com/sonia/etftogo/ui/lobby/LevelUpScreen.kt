@@ -59,6 +59,15 @@ import com.sonia.etftogo.ui.design.rememberClock
 import com.sonia.etftogo.ui.design.rememberReduceMotion
 import com.sonia.etftogo.ui.design.skinText
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import com.sonia.etftogo.share.ShareFiles
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -67,7 +76,8 @@ import kotlin.math.sin
 /**
  * LEVEL×UP (iPhone `LevelUpView`, spec 5.4): the level rolls up from [LevelUpMoment.from], then the rewards one by one.
  * 「收下」 records it ([onAccept]); 「去換上」 (a skin this level opened, not worn, not a member) goes to 外觀主題
- * ([onWear]). The iPhone's 「分享這一刻」 picture is not on Android yet (open question in PARITY).
+ * ([onWear]). 「分享這一刻」 hands the share sheet a picture of the header and the app's line on the skin's page colour
+ * (iPhone `render()`), drawn off screen by [LevelUpShareCard] and sent with `share/ShareFiles.kt`.
  */
 @Composable
 fun LevelUpScreen(moment: LevelUpMoment, wearsMemberSkins: Boolean, onAccept: () -> Unit, onWear: (String) -> Unit) {
@@ -106,7 +116,10 @@ fun LevelUpScreen(moment: LevelUpMoment, wearsMemberSkins: Boolean, onAccept: ()
     }
 
     val wear = moment.unlockedSkin?.takeIf { !wearsMemberSkins && it != skin.id }
+    val shareLayer = rememberGraphicsLayer()
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(p.page).safeDrawingPadding().testTag("levelup")) {
+        LevelUpShareCard(moment, shareLayer)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 36.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Box(contentAlignment = Alignment.TopCenter) {
@@ -139,8 +152,50 @@ fun LevelUpScreen(moment: LevelUpMoment, wearsMemberSkins: Boolean, onAccept: ()
             SkinButton("收下", onClick = onAccept, stretch = true, modifier = Modifier.testTag("levelup-accept"))
             if (wear != null) SkinButton("去換上", onClick = { confirm(AppSkins.named(wear)); onWear(wear) }, primary = false, stretch = true,
                 modifier = Modifier.testTag("levelup-wear").semantics { contentDescription = "去換上「${AppSkins.named(wear).name}」外觀主題" })
+            SkinButton(LevelUpShare.button, onClick = {
+                scope.launch { ShareFiles.sharePicture(context, ShareFiles.levelUpName(moment.level), shareLayer.toImageBitmap().asAndroidBitmap()) }
+            }, primary = false, stretch = true, modifier = Modifier.testTag("levelup-share"))
         }
     }
+}
+
+/**
+ * The picture 分享這一刻 shares (iPhone `LevelUpView.render()`): the header at its final level and 「存股獸 · 存 ETF，也存下好習慣。」
+ * on the skin's page colour, 390 dp wide. Measured at its own size, laid out at none, and drawn only into [layer], so
+ * it never shows on screen and TalkBack never reads it.
+ */
+@Composable
+private fun LevelUpShareCard(moment: LevelUpMoment, layer: GraphicsLayer) {
+    val p = LocalSkin.current.palette
+    Column(
+        Modifier
+            .layout { measurable, _ ->
+                val placeable = measurable.measure(Constraints(minWidth = 390.dp.roundToPx(), maxWidth = 390.dp.roundToPx()))
+                layout(0, 0) { placeable.place(0, 0) }
+            }
+            .clearAndSetSemantics { }
+            .drawWithContent { layer.record { this@drawWithContent.drawContent() } }
+            .background(p.page)
+            .padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.padding(bottom = 18.dp), contentAlignment = Alignment.Center) {
+                SkinDecor(DecorPage.SPLASH, Modifier.size(390.dp, 280.dp))
+                SkinStage(200.dp) { SkinImage(SkinArtName.DIVIDENDS, Modifier.padding(36.dp)) }
+            }
+            Text("LEVEL×UP", style = skinText(SkinFont.Mono(13f), p.sub))
+            Text("LV.${moment.level}", style = skinText(SkinFont.Big(72f), p.ink), maxLines = 1)
+            SkinTag(moment.reason)
+        }
+        Text(LevelUpShare.line, style = skinText(SkinFont.Body(13f), p.sub))
+    }
+}
+
+/** 分享這一刻's words (iPhone `LevelUpView`). */
+object LevelUpShare {
+    const val button = "分享這一刻"
+    const val line = "存股獸 · 存 ETF，也存下好習慣。"
 }
 
 /** Sixteen rays turning slowly behind the numeral (iPhone `LevelUpRays`), faded toward the edge. */

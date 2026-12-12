@@ -37,6 +37,7 @@ import com.sonia.etftogo.data.recoveryCopies
 import com.sonia.etftogo.data.restoreRecovery
 import com.sonia.etftogo.nav.AppRoute
 import com.sonia.etftogo.nav.LocalNavigator
+import com.sonia.etftogo.share.ShareFiles
 import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.SkinButton
 import com.sonia.etftogo.ui.design.SkinDivider
@@ -54,9 +55,8 @@ import com.sonia.etftogo.ui.shell.LocalAppStore
 /**
  * 備份與雲端 (iPhone `BackupView`, ToolsView.swift): where the records are kept, backup files out and in, and the 復原副本.
  *
- * iPhone writes the backup to a temporary file and offers the share sheet. Android saves it where the person picks with
- * the Storage Access Framework (`ActivityResultContracts.CreateDocument`, which opens the system picker, Google Drive
- * included) and reads one with `OpenDocument`
+ * As on iPhone, 「儲存或分享備份」 and a 復原副本's 「分享」 hand the file to the share sheet (`share/ShareFiles.kt`). A
+ * backup is read with the Storage Access Framework's `OpenDocument`
  * (https://developer.android.com/training/data-storage/shared/documents-files). No storage permission is needed.
  */
 @Composable
@@ -78,19 +78,10 @@ fun BackupScreen() {
     var copies by remember { mutableStateOf(emptyList<RecoveryCopy>()) }
     var restoring by remember { mutableStateOf<RecoveryCopy?>(null) }
     var restoreMessage by remember { mutableStateOf("") }
-    var saving by remember { mutableStateOf<ByteArray?>(null) }
 
     fun reload() { copies = data.recoveryCopies(RecoveryCopies.cap) }
     LaunchedEffect(Unit) { reload() }
 
-    // https://developer.android.com/reference/androidx/activity/result/contract/ActivityResultContracts.CreateDocument
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val bytes = saving ?: return@rememberLauncherForActivityResult
-        saving = null
-        if (uri == null) return@rememberLauncherForActivityResult
-        runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) } }
-            .onFailure { message = it.message ?: "無法儲存備份檔。" }
-    }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         pending = null; preview = null; message = ""
@@ -124,7 +115,7 @@ fun BackupScreen() {
                     }
                 }
                 exported?.let { bytes ->
-                    SkinButton("儲存或分享備份", onClick = { saving = bytes; save.launch(Backups.name(data.now())) },
+                    SkinButton("儲存或分享備份", onClick = { ShareFiles.shareBytes(context, Backups.name(data.now()), bytes)?.let { message = it } },
                         primary = false, stretch = true, modifier = Modifier.testTag("backup-save"))
                 }
                 preview?.let {
@@ -156,10 +147,11 @@ fun BackupScreen() {
                             Text(RecoveryCopies.summary(copy.counts), style = skinText(SkinFont.Body(13f), p.ink))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 SkinButton("合併還原", onClick = { restoring = copy }, primary = false, horizontal = 16.dp)
-                                // iPhone 「分享」 opens the share sheet; Android saves the copy where the person picks.
-                                SkinButton("儲存", onClick = {
-                                    saving = runCatching { copy.file.readBytes() }.getOrNull(); if (saving != null) save.launch(copy.file.name)
-                                }, primary = false, horizontal = 16.dp)
+                                SkinButton("分享", onClick = {
+                                    val failed = runCatching { copy.file.readBytes() }
+                                        .fold({ ShareFiles.shareBytes(context, copy.file.name, it) }, { it.message ?: "" })
+                                    if (failed != null) restoreMessage = failed
+                                }, primary = false, horizontal = 16.dp, modifier = Modifier.testTag("backup-recovery-share"))
                             }
                         }
                     }
