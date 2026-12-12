@@ -4,6 +4,9 @@ name: Android release bundle
 # closed track by hand in Play Console, after the owner says so.
 on:
   workflow_dispatch:
+  # workflow_dispatch only lists workflows that are on the default branch; a tag like android-v1.0 builds any branch.
+  push:
+    tags: ["android-v*"]
 permissions:
   contents: read
 jobs:
