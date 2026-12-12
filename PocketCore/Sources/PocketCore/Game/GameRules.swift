@@ -81,6 +81,14 @@ extension GameState {
         return [.monthlyDCA]
     }
 
+    /// 把一個漏掉的月份標記為回補（企劃 2，規則見 `DCAStreak`）：那個月必須已經完全過去、而且遊戲層
+    /// 沒有它自己的定投紀錄（有的話本來就算投入，不用補）。只記在 `dcaBackfills`，不給經驗；
+    /// 回傳有沒有真的新增，重複標記或不符合條件時為 false。
+    @discardableResult mutating func markBackfill(_ month: YearMonth, now: Date) -> Bool {
+        guard month < YearMonth(now), !dcaMonths.contains(month) else { return false }
+        return dcaBackfills.insert(month).inserted
+    }
+
     /// Adds a DCA month without any reward and keeps `longestStreak` up to date; false when it was already there.
     @discardableResult mutating func insertMonth(_ month: YearMonth) -> Bool {
         guard dcaMonths.insert(month).inserted else { return false }

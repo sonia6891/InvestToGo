@@ -30,6 +30,9 @@ struct GameState: Codable, Equatable {
     var coins = 0
     var dcaMonths: Set<YearMonth> = []
     var longestStreak = 0
+    /// 已標記回補的月份（企劃 2）：使用者自己說「那個月其實有投入、只是沒記到買入」的月份，見 `DCAStreak`。
+    /// 只影響連勝顯示（會標示含回補次數），不給經驗、不進 `dcaMonths`，所以補不出等級與獎勵。
+    var dcaBackfills: Set<YearMonth> = []
     /// Dex card id -> when it was collected.
     var collected: [String: Date] = [:]
     /// Achievement id -> when it was unlocked.
@@ -102,6 +105,7 @@ extension GameState {
         coins = try c.decodeIfPresent(Int.self, forKey: .coins) ?? 0
         dcaMonths = try c.decodeIfPresent(Set<YearMonth>.self, forKey: .dcaMonths) ?? []
         longestStreak = try c.decodeIfPresent(Int.self, forKey: .longestStreak) ?? 0
+        dcaBackfills = try c.decodeIfPresent(Set<YearMonth>.self, forKey: .dcaBackfills) ?? []
         collected = try c.decodeIfPresent([String: Date].self, forKey: .collected) ?? [:]
         unlocked = try c.decodeIfPresent([String: Date].self, forKey: .unlocked) ?? [:]
         questsDone = try c.decodeIfPresent([String: Set<String>].self, forKey: .questsDone) ?? [:]
