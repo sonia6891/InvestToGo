@@ -224,6 +224,9 @@ enum PlanPrice {
             switch try await product.purchase(options: UsageInstall.purchaseOptions()) {
             case .success(.verified(let transaction)):
                 await transaction.finish()
+                // The one Meta event: a purchase made here has succeeded (Subscribe, `MetaEvents`). Renewals,
+                // restores and entitlement syncs never pass through this case, so they never send it.
+                MetaEvents.subscribe(price: product.price, currency: product.priceFormatStyle.currencyCode)
                 await refreshMembership()
             case .success(.unverified):
                 message = "購買未能驗證，請稍後按「恢復購買」再試一次。"
