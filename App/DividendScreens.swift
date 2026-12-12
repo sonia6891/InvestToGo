@@ -156,8 +156,9 @@ struct DividendsView: View {
             } else {
                 received(year).enterStagger(2)
                 months(year, now: now).enterStagger(3)
-                upcoming.enterStagger(4)
-                logButton(primary: false).frame(maxWidth: .infinity).enterStagger(5)
+                HarvestSection().enterStagger(4)
+                upcoming.enterStagger(5)
+                logButton(primary: false).frame(maxWidth: .infinity).enterStagger(6)
                 more
             }
         }
