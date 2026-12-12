@@ -66,6 +66,10 @@ class SettingsPagesTest {
             assertFalse("皮膚" in w || "口袋會員" in w, w)
         }
         assertTrue("Android Keystore" in PrivacyPage.fugle)
+        // 語音記帳's paragraph (iPhone's third AI paragraph) says what ui/ai/VoiceRecognizer.kt does.
+        assertEquals(PrivacyPage.voice, PrivacyPage.ai.last())
+        listOf("手機上辨識", "Android 12 以上", "系統語音辨識服務", "不會錄下來存檔", "不會傳到我們的伺服器", "整理成一筆", "不會在背景聆聽")
+            .forEach { assertTrue(it in PrivacyPage.voice, it) }
         assertTrue("這支手機" in PrivacyPage.storage)
         assertFalse("當機回報" in PrivacyPage.storage, "Android sends no crash reports, so the page does not mention them")
         assertEquals("版本 1.0", AboutPage.version("1.0"))
