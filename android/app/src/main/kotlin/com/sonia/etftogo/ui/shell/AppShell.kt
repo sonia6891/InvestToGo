@@ -117,6 +117,13 @@ fun AppShell(store: AppStore) {
     // A tapped 年繳續訂提醒: 會員, where 管理訂閱 is.
     val openMember by store.openMember.collectAsStateWithLifecycle()
     LaunchedEffect(openMember) { if (openMember) { navigator.openStack(memberStack); store.memberOpened() } }
+    // A challenge link (iPhone `router.challengeCode`): the accept screen, from the lobby.
+    val challenge by com.sonia.etftogo.battle.BattleLinks.requested.collectAsStateWithLifecycle()
+    LaunchedEffect(challenge) {
+        val code = challenge ?: return@LaunchedEffect
+        com.sonia.etftogo.battle.BattleLinks.handled()
+        navigator.openFromLobby(AppRoute.Challenge(code))
+    }
     // A tapped reminder (iPhone `NotificationRouter`): 記一筆 over the lobby, 配息行事曆 under 配息, 到價提醒 under 工具.
     val tapped by com.sonia.etftogo.reminders.NotificationRoutes.requested.collectAsStateWithLifecycle()
     LaunchedEffect(tapped) {

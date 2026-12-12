@@ -119,8 +119,8 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 |---|---|---|---|
 | 規則核心：怪獸跟真實持股成長 | `Game/MonsterGrowth.swift` | Android 待跟上 | — |
 | 規則核心：圖鑑三階段、角色、角色故事與畫格 | `Game/Dex.swift`、`DexStage.swift`、`dex-character*.json` | 完成 | `game/DexTests`、`DexStageTests` |
-| 規則核心：卡牌對戰、招式、訓練、相剋輪、獎勵與每日上限 | `Game/Battle.swift`、`BattleMoves.swift`、`Training.swift` | Android 待跟上 | — |
-| 規則核心：面對面對戰（種子、對戰識別碼、蓋牌承諾、訊息分包） | `Game/FaceToFace*.swift`、`SharedFixtures/face-to-face` | Android 待跟上 | — |
+| 規則核心：卡牌對戰、招式、訓練、相剋輪、獎勵與每日上限 | `Game/Battle.swift`、`BattleMoves.swift`、`Training.swift` | 完成（core `game/Battle.kt`、`BattleMoves.kt`、`Training.kt`；畫面用的暱稱規則、回放腳本、牌組與挑戰碼、對戰伺服器回應的讀法也在 core：`NicknameRules.kt`、`BattleReplayScript.kt`、`BattleDeck.kt`、`BattleServer.kt`） | `game/BattleTests`、`BattleRewardTests`、`TrainingTests`、`BattleScreensTests` |
+| 規則核心：面對面對戰（種子、對戰識別碼、蓋牌承諾、訊息分包） | `Game/FaceToFace*.swift`、`SharedFixtures/face-to-face` | 完成（core `game/FaceToFace*.kt`，對過 `SharedFixtures/face-to-face/vectors.json`） | `game/FaceToFaceTests` |
 | 規則核心：每日一題、簽到 | `Game/DailyQuiz.swift`、`quiz-bank.json` | 完成（大廳每日卡與每日一題視窗；開 App 自動簽到） | `game/DailyQuizTests`、`game/TrainingTests`；`data/RecordFlowsTest`（開 App 簽到） |
 | 規則核心：金幣商店（外觀主題卡、裝扮） | `Game/Cosmetics.swift` | 完成（core `Cosmetics`；畫法 `ui/shop/CosmeticRendering.kt` 照 iPhone `CosmeticRendering.swift`） | `ui/shop/CoinShopTest` |
 | 規則核心：扣款日提醒排程、小工具資料 | `Game/DCAReminderPlan.swift`、`WidgetSnapshot.swift` | 扣款日提醒排程完成（core `DCAReminderPlan` 已移植，app `reminders/ReminderSync.kt` 依設定與紀錄重排，點通知開記一筆）；小工具資料待跟上 | `records/RecordsBatchOneTest` |
@@ -140,12 +140,12 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 大廳：每日卡、怪獸月報出爐卡 | `Battle/DailyCard.swift`、大廳卡片 | 完成（月報卡只給會員，用 `memberHas(REPORT)`；月報頁已移植） | `game/DailyQuizTests`；`ui/LobbyLogicTest` |
 | 等級說明、金幣說明 | `Lobby/LevelInfoSheet.swift`、`CoinInfoSheet.swift` | 完成 | `ui/LobbyLogicTest` |
 | 圖鑑收藏冊、圖鑑卡三階段、翻卡揭曉 | `dexBook`、`dexCard`、`Dex/*` | 完成 | `ui/dex/DexModelTest` |
-| 卡牌對戰首頁、暱稱 | `battleHome`、`NicknameSheet.swift` | Android 待跟上 | — |
-| 挑牌組、發出挑戰（6 位數挑戰碼）、輸入挑戰碼應戰 | `deckBuilder`、`challenge` | Android 待跟上 | — |
-| 對戰回放 | `battleReplay` | Android 待跟上 | — |
-| 卡牌訓練 | `cardTraining` | Android 待跟上 | — |
-| 挑戰連結 `etftogo://battle?code=…` | 深層連結 | Android 待跟上 | — |
-| 面對面藍牙對戰（開房間、加入、跟小存練習），iPhone 對 Android | `faceToFace`、`Battle/Nearby/*` | Android 待跟上 | `SharedFixtures/face-to-face` |
+| 卡牌對戰首頁、暱稱 | `battleHome`、`NicknameSheet.swift` | 完成（`ui/battle/BattleHomeScreen.kt`、`BattleSheets.kt`：怎麼玩第一次自動打開、相剋輪、取暱稱；伺服器 `etftogo-battle` 同一支；`--ui-testing` 用記憶體伺服器，挑戰碼 123456）。差異：Google 登入不留姓名，暱稱欄不預填 | `battle/BattleServiceTest`；core `game/BattleScreensTests` |
+| 挑牌組、發出挑戰（6 位數挑戰碼）、輸入挑戰碼應戰 | `deckBuilder`、`challenge` | 完成（`ui/battle/DeckBuilderScreen.kt`：出戰順序、我的卡、挑戰碼面板、應戰；上一副牌組存在手機 `battle.lastDeck`） | `battle/BattleServiceTest`；core `game/BattleScreensTests` |
+| 對戰回放 | `battleReplay` | 完成（`ui/battle/BattleReplayScreen.kt`：同一份回放腳本與時間；移除動畫時加文字紀錄；打開即清紅點） | core `game/BattleScreensTests`（回放字幕與畫格） |
+| 卡牌訓練 | `cardTraining` | 完成（`ui/battle/CardTrainingScreen.kt`：升級、素質、重新分配確認、Lv10 選擇、訓練點怎麼來） | core `game/TrainingTests` |
+| 挑戰連結 `etftogo://battle?code=…` | 深層連結 | 完成（`AndroidManifest.xml` intent-filter；`battle/BattleLinks.kt`，殼層從大廳打開應戰；只收 6 位半形數字） | `battle/BattleServiceTest`；core `game/BattleScreensTests`（`codeFromLink`） |
+| 面對面藍牙對戰（開房間、加入、跟小存練習），iPhone 對 Android | `faceToFace`、`Battle/Nearby/*` | 程式完成（`battle/nearby/*`、`ui/battle/FaceToFaceScreen.kt`；同一組 UUID、分包、流程；開房間時把手機藍牙名稱暫時改成房號、離開就改回）；還沒用兩支實機、也還沒和 iPhone 實際連過 | `battle/FaceToFaceSessionTest`；core `game/FaceToFaceTests`；`SharedFixtures/face-to-face` |
 | 金幣商店 | `coinShop`、`Shop/*` | 完成（卡框、卡背、大廳裝飾；點名字試穿、買前確認、買下馬上換上；大廳記得的金幣數跟著扣掉） | `ui/shop/CoinShopTest` |
 | 配息行事曆 | `dividendCalendar` | 完成（`ui/dividends/DividendCalendarScreen.kt`） | `ui/dividends/DividendLogicTest` |
 | 持有的配息紀錄 | `holdingDividends(UUID)` | 完成 | `ui/dividends/DividendLogicTest` |
