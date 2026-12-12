@@ -53,6 +53,9 @@ jobs:
     timeout-minutes: 40
     env:
       ETF_BUNDLE_ID: ${{ vars.ETF_BUNDLE_ID }}
+      # Meta App Events (project.yml): empty until the 存股獸 Meta app's id and client token are set; Meta stays off.
+      META_APP_ID: ${{ vars.META_APP_ID }}
+      META_CLIENT_TOKEN: ${{ secrets.META_CLIENT_TOKEN }}
       APPLE_ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
       APPLE_ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
       ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
@@ -117,6 +120,7 @@ jobs:
           xcodebuild archive -project ETFToGo.xcodeproj -scheme ETFToGo -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/ETFToGo.xcarchive \
             "${SIGN[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" ETF_APP_BUNDLE_ID="$ETF_BUNDLE_ID" \
+            META_APP_ID="$META_APP_ID" META_CLIENT_TOKEN="$META_CLIENT_TOKEN" \
             CURRENT_PROJECT_VERSION="3.$GITHUB_RUN_NUMBER" 2>&1 | tee build/archive.log
           APP_DIR=build/ETFToGo.xcarchive/Products/Applications/ETFToGo.app
           APPEX_DIR="$APP_DIR/PlugIns/ETFToGoWidget.appex"

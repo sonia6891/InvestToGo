@@ -28,7 +28,7 @@ final class MetaEventsTests: XCTestCase {
         let config = try XCTUnwrap(make("123456789012345"))
         XCTAssertEqual(config.appID, "123456789012345")
         XCTAssertEqual(config.clientToken, "client-token")
-        XCTAssertFalse(config.autoLogAppEventsEnabled, "the SDK's automatic events stay off: Subscribe is sent by hand, once")
+        XCTAssertTrue(config.autoLogAppEventsEnabled, "installs, launches and purchases go to Meta so the install ads can learn")
         XCTAssertFalse(config.advertiserIDCollectionEnabled, "no advertiser id is collected (no ATT prompt)")
     }
 

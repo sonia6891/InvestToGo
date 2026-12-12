@@ -69,14 +69,19 @@ targets:
         # Sentry's DSN; empty in Debug (and so in CI, which builds Debug), the project DSN in Release.
         SentryDSN: '$(SENTRY_DSN)'
         # Meta (Facebook) App Events (App/Telemetry/MetaEvents.swift): the app id and client token come from
-        # the build settings below, empty until the 存股獸 Meta app exists — Meta then stays off, exactly as
-        # Sentry does without a DSN. The display name is the name that app will be registered under.
+        # the build settings below, which the TestFlight workflow fills from the GitHub variable META_APP_ID and the
+        # secret META_CLIENT_TOKEN (never kept in the repository); empty, Meta stays off, as Sentry does without a DSN. The display name is the name that app will be registered under.
         FacebookAppID: '$(META_APP_ID)'
         FacebookClientToken: '$(META_CLIENT_TOKEN)'
         FacebookDisplayName: 存股獸
-        # The SDK's automatic events stay off (MetaEvents sets the same in code): the Subscribe sent by hand
-        # on a successful purchase is the only event this app ever sends.
-        FacebookAutoLogAppEventsEnabled: false
+        # App events are logged automatically, as in 喵的，又要上班了 (the owner, 2026-11-11: without installs and
+        # purchases Meta's install ads never leave 學習中): installs, launches and in-app purchases go to Meta for
+        # ad measurement, and MetaEvents adds Subscribe by hand. No tracking prompt, so no advertising identifier is
+        # collected; screen titles and app links (metadata) and the SDK's diagnostics stay off.
+        FacebookAutoLogAppEventsEnabled: true
+        FacebookAdvertiserIDCollectionEnabled: false
+        FBSDKAutoLogMetaDataEnabled: false
+        FBSDKAutoLogProductImprovementEnabled: false
         LSApplicationQueriesSchemes:
           - fbapi
           - fb-messenger-share-api
