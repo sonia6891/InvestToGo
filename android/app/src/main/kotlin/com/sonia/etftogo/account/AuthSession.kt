@@ -22,10 +22,11 @@ object CloudConfig {
      * The **Web** OAuth client the Google ID token is issued for (Credential Manager's `serverClientId`; the token's
      * `aud`). It must be a Web application client in the Google Cloud project `sonia-be15a` (the one whose consent screen
      * is 存股獸 and that holds the iPhone's client), and its id must be in Supabase's Google provider Client IDs, as the
-     * iPhone's iOS client id is. Not created yet (2026-12-12): empty, so the sign-in button says Google 登入 is not set up.
-     * The owner creates it (with the Android clients for `com.sonia.etftogo` and `.debug`) and its id goes here.
+     * iPhone's iOS client id is. Created 2026-12-12 with the Android clients for `com.sonia.etftogo.debug` (debug key)
+     * and `com.sonia.etftogo` (Play's app-signing keys; the upload key is not registered, so a side-loaded release build
+     * cannot sign in: install it from a Play testing track). A client id is public (it is in every ID token's `aud`).
      */
-    const val googleWebClientId = ""
+    const val googleWebClientId = "531486708440-r4nhfh8vi1jik2r23vruabqtrj7gaop2.apps.googleusercontent.com"
 }
 
 /** A signed-in account on this phone (iPhone `AuthSession`). Times are epoch milliseconds. */
