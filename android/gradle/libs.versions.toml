@@ -19,6 +19,9 @@ blockstore = "16.4.0"
 credentials = "1.6.0"
 googleid = "1.2.1"
 coroutinesTest = "1.11.0"
+# 看即時價 opens Yahoo 股市 in a Custom Tab (in-app browser, as iPhone's SFSafariViewController). Checked 2026-12-12:
+# 1.10.0 (2026-03-25) is the newest stable, developer.android.com/jetpack/androidx/releases/browser.
+browser = "1.10.0"
 
 [libraries]
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
@@ -40,6 +43,7 @@ junit4 = { module = "junit:junit", version.ref = "junit4" }
 credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
+browser = { module = "androidx.browser:browser", version.ref = "browser" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 
 [plugins]
