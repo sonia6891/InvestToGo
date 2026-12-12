@@ -161,6 +161,8 @@ class AppStore(app: Application) : AndroidViewModel(app) {
             (launch.testing && (launch.has("--skip-onboarding") || (launch.value("--open") != null && launch.value("--open") !in listOf("splash", "onboarding"))))
         // The game's one-time migrations and today's check-in (iPhone ETFToGoApp.init, RootView.checkIn).
         data.launch()
+        // 對戰's UI-test set-up (iPhone `DemoArguments`: --demo-cards, --demo-training, --demo-battle).
+        if (com.sonia.etftogo.battle.BattleDemo.wanted(launch)) data.updateGame { com.sonia.etftogo.battle.BattleDemo.seed(it, launch) }
         startMarket(app, settings, launch)
         startAccount(app, settings, launch)
         // The last membership Play confirmed counts while Play cannot be asked (never in UI tests).
