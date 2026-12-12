@@ -11,7 +11,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlin.math.pow
 
-// Port of PocketCore Design/Skins.swift: the four 外觀主題 read from the shared skins.json.
+// Port of PocketCore Design/Skins.swift: the five 外觀主題 read from the shared skins.json.
 
 /** A skins.json entry that does not read: the bundled file is broken, which iPhone treats as fatal. */
 class SkinFileError(message: String) : IllegalStateException(message)
@@ -83,7 +83,7 @@ data class SkinStyle(
     enum class CheckKind(val rawValue: String) { DISC("disc"), SQUARE("square"), STITCH_DISC("stitchDisc"), SKETCH_CIRCLE("sketchCircle") }
     enum class QuickKind(val rawValue: String) { GOLD_HEX("goldHex"), PINK_BLOCK("pinkBlock"), STITCH_DISC("stitchDisc"), SKETCH_DOT("sketchDot") }
     enum class ChartKind(val rawValue: String) { SMOOTH("smooth"), STEPPED("stepped"), PLAIN("plain"), PENCIL("pencil") }
-    enum class DecorKind(val rawValue: String) { RAYS("rays"), PIXEL_STARS("pixelStars"), SEAMS("seams"), DOODLES("doodles") }
+    enum class DecorKind(val rawValue: String) { RAYS("rays"), PIXEL_STARS("pixelStars"), SEAMS("seams"), DOODLES("doodles"), STALKS("stalks") }
 
     internal companion object {
         fun read(o: JsonObject) = SkinStyle(
@@ -105,6 +105,8 @@ data class SkinStyle(
 enum class SkinArtName(val rawValue: String) {
     HERO_DOLLAR("hero_dollar"), POCKET("pocket"), POCKET_ICON("pocket_icon"), FIND("find"), DIVIDENDS("dividends"), TOOLS("tools"),
     ACHIEVEMENTS("achievements"), CROWN("crown"), CALC("calc"), FEES("fees"), REMINDER("reminder"), GOAL("goal"), BADGE("badge"),
+    /** A table sheet with a down-arrow into a tray: importing a broker's holdings file (工具頁「券商持有資料」). */
+    IMPORT_DOC("import_doc"),
 }
 
 data class SkinArt(val kind: ArtKind, /** Asset folder, e.g. "Skins/stitch". */ val folder: String) {
@@ -133,12 +135,15 @@ sealed interface SkinUnlock {
     data object Free : SkinUnlock
     data class Level(val level: Int) : SkinUnlock
     data object Member : SkinUnlock
+    /** Opens for good once this achievement is unlocked (and for members), e.g. 收成 with 除息季. */
+    data class Achievement(val id: String) : SkinUnlock
 
     companion object {
         internal fun read(o: JsonObject): SkinUnlock = when (val kind = o.text("kind")) {
             "free" -> Free
             "member" -> Member
             "level" -> Level((o.need("level") as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: throw SkinFileError("level is not a whole number"))
+            "achievement" -> Achievement(o.text("id"))
             else -> throw SkinFileError("Unknown unlock $kind")
         }
     }
@@ -172,7 +177,7 @@ data class Skin(
     }
 }
 
-/** The four skins, loaded once from the shared skins.json. */
+/** The five skins, loaded once from the shared skins.json. */
 object Skins {
     val all: List<Skin> by lazy {
         val root = CoreJson.json.parseToJsonElement(CoreResources.read("skins.json").decodeToString()) as? JsonArray ?: throw SkinFileError("skins.json is not a list")
@@ -185,13 +190,17 @@ object Skins {
     /** Unknown or retired ids fall back to black-gold. */
     fun named(id: String): Skin = all.firstOrNull { it.id == id } ?: all.firstOrNull { it.id == "blackgold" } ?: all[0]
 
-    val carouselOrder: List<String> = listOf("voxel", "blackgold", "stitch", "sketch")
+    val carouselOrder: List<String> = listOf("voxel", "blackgold", "stitch", "sketch", "harvest")
 
-    /** Whether a skin can be worn: black-gold always, a level skin from its level on (G3, G6), and every skin for members. */
-    fun isUnlocked(skin: Skin, level: Int, member: Boolean): Boolean = when (val unlock = skin.unlock) {
+    /**
+     * Whether a skin can be worn: black-gold always, a level skin from its level on (G3, G6), and every skin for members.
+     * 收成 opens with its achievement (除息季) or for members.
+     */
+    fun isUnlocked(skin: Skin, level: Int, member: Boolean, achievements: Set<String>): Boolean = when (val unlock = skin.unlock) {
         SkinUnlock.Free -> true
         is SkinUnlock.Level -> member || level >= unlock.level
         SkinUnlock.Member -> member
+        is SkinUnlock.Achievement -> member || unlock.id in achievements
     }
 }
 

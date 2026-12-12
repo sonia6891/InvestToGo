@@ -30,6 +30,7 @@ private fun skinOutput(s: Skin): JsonElement {
         SkinUnlock.Free -> mapOf("kind" to JsonPrimitive("free"))
         SkinUnlock.Member -> mapOf("kind" to JsonPrimitive("member"))
         is SkinUnlock.Level -> mapOf("kind" to JsonPrimitive("level"), "level" to JsonPrimitive(u.level))
+        is SkinUnlock.Achievement -> mapOf("kind" to JsonPrimitive("achievement"), "id" to JsonPrimitive(u.id))
     }
     return JsonObject(mapOf(
         "id" to JsonPrimitive(s.id), "name" to JsonPrimitive(s.name), "code" to JsonPrimitive(s.code),
@@ -67,7 +68,9 @@ val designHandlers: Map<String, VectorHandler> = mapOf(
     "Skins.named" to { input -> JsonPrimitive(Skins.named(input.str("id")).id) },
     "Skins.isUnlocked" to { input ->
         val member = VectorIO.obj(input)["member"]?.jsonPrimitive?.booleanOrNull ?: false
-        JsonArray(Skins.all.filter { Skins.isUnlocked(it, input.int("level"), member) }.map { JsonPrimitive(it.id) })
+        // Unlocked achievements (收成 opens with exDividendSkin); none when the case does not say.
+        val achievements = (VectorIO.obj(input)["achievements"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
+        JsonArray(Skins.all.filter { Skins.isUnlocked(it, input.int("level"), member, achievements) }.map { JsonPrimitive(it.id) })
     },
     "contrastRatio" to { input ->
         JsonPrimitive(contrastRatio(VectorIO.obj(input).getValue("a").jsonPrimitive.long.toUInt(), VectorIO.obj(input).getValue("b").jsonPrimitive.long.toUInt()))

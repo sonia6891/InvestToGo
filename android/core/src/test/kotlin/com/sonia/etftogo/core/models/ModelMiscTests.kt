@@ -15,7 +15,7 @@ class ModelMiscTests {
             assertTrue(feature.pitch.isNotEmpty())
         }
         assertEquals(MemberFeature.entries.size, MemberFeature.entries.map { it.title }.toSet().size, "titles are unique")
-        assertEquals("口袋月報／年報", MemberFeature.REPORT.title)
+        assertEquals("怪獸月報／年報", MemberFeature.REPORT.title)
     }
 
     @Test fun scenariosPitchNamesEveryScenario() {

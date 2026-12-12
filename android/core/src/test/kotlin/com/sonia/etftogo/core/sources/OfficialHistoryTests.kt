@@ -2,6 +2,7 @@ package com.sonia.etftogo.core.sources
 
 import com.sonia.etftogo.core.Fixtures
 import com.sonia.etftogo.core.game.YearMonth
+import com.sonia.etftogo.core.models.PricePoint
 import com.sonia.etftogo.core.support.AppDataError
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,6 +86,40 @@ class OfficialHistoryTests {
             { OfficialHistory.splits(json("{\"stat\":\"OK\",\"fields\":[\"恢復買賣日期\",\"ETF代號\",\"停止買賣前收盤價格\",\"恢復買賣參考價\"],\"data\":[[\"bad\",\"0050\",\"x\",\"y\"]]}")) },
         )
         bodies.forEachIndexed { i, body -> assertFailsWith<AppDataError>("body $i") { body() } }
+    }
+
+    @Test fun adjustedClosesBackAdjustDividendsAndSplits() {
+        val bars = listOf(
+            DailyBar("2025-06-02", 100.0), DailyBar("2025-06-03", 100.0),
+            DailyBar("2025-06-04", 98.0), DailyBar("2025-06-05", 25.0),
+        )
+        val dividends = listOf(DividendEvent("0050", "2025-06-04", 2.0))
+        val splits = listOf(SplitEvent("0050", "2025-06-05", 4.0))
+        val points = OfficialHistory.adjustedCloses(bars, dividends, splits)
+        assertEquals(bars.map { it.date }, points.map { it.date })
+        assertEquals(25.0, points[3].close, 1e-9, "The newest close stays the real one")
+        assertEquals(98.0 / 4, points[2].close, 1e-9, "Before the split: in the new unit")
+        // Before the ex-date: scaled by (100 − 2) ÷ 100 and by the split.
+        assertEquals(100 * 0.98 / 4, points[1].close, 1e-9)
+        assertEquals(100 * 0.98 / 4, points[0].close, 1e-9)
+        // The 2-dollar drop on the ex-date is the dividend paid out, not a loss.
+        assertEquals(1.0, points[2].close / points[1].close, 1e-9)
+    }
+
+    @Test fun adjustedClosesIgnoreEventsOutsideTheBarsAndKeepOneBarPerDay() {
+        val bars = listOf(DailyBar("2025-06-03", 50.0), DailyBar("2025-06-02", 50.0), DailyBar("2025-06-03", 51.0), DailyBar("2025-06-04", 0.0))
+        val events = listOf(DividendEvent("0056", "2025-05-20", 1.0), DividendEvent("0056", "2025-07-01", 1.0))
+        val points = OfficialHistory.adjustedCloses(bars, events, emptyList())
+        assertEquals(listOf("2025-06-02", "2025-06-03"), points.map { it.date }, "One bar per day, none without a close")
+        assertEquals(PricePoint("2025-06-02", 50.0), points[0], "Events outside the bars change nothing")
+        // An ex-date with no bar counts from the next bar; a dividend at or above the close is left out.
+        val gap = OfficialHistory.adjustedCloses(listOf(DailyBar("2025-06-02", 10.0), DailyBar("2025-06-09", 9.0)),
+            listOf(DividendEvent("0056", "2025-06-06", 1.0)), emptyList())
+        assertEquals(9.0, gap[0].close, 1e-9)
+        val huge = OfficialHistory.adjustedCloses(listOf(DailyBar("2025-06-02", 1.0), DailyBar("2025-06-03", 1.0)),
+            listOf(DividendEvent("0056", "2025-06-03", 5.0)), emptyList())
+        assertEquals(1.0, huge[0].close, 1e-9)
+        assertEquals(emptyList(), OfficialHistory.adjustedCloses(emptyList(), events, emptyList()))
     }
 
     @Test fun genuineEmptyResponsesAreEmpty() {

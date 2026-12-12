@@ -1,6 +1,7 @@
 package com.sonia.etftogo.core.sources
 
 import com.sonia.etftogo.core.game.YearMonth
+import com.sonia.etftogo.core.models.PricePoint
 import java.util.Locale
 import com.sonia.etftogo.core.support.AppDataError
 import com.sonia.etftogo.core.support.TAIPEI
@@ -180,6 +181,53 @@ object OfficialHistory {
             if ((r > 2.5 || r < 0.4) && bars[i].date !in explained) out += bars[i].date
         }
         return out
+    }
+
+    // Adjusted closes
+
+    /**
+     * Total-return closes from the exchanges' plain closes, for 走勢 and 歷史績效 without a 富果 key. Walking back from
+     * the newest bar, every earlier close is scaled by (P − D) ÷ P for a cash dividend D (P the close before the
+     * ex-date) and by 1 ÷ ratio for a split: the usual back-adjustment, so the newest close stays the real one. An
+     * event on a day without a bar counts from the first bar after it; one before the first bar or after the last
+     * changes nothing, and a dividend not below the close before it is left out rather than making prices negative.
+     * Bars with the same date keep the last one; bars without a positive close are dropped.
+     */
+    fun adjustedCloses(bars: List<DailyBar>, dividends: List<DividendEvent>, splits: List<SplitEvent>): List<PricePoint> {
+        val days = mutableListOf<DailyBar>()
+        for (bar in bars.sortedBy { it.date }) {
+            if (!(bar.close > 0 && bar.close.isFinite())) continue
+            if (days.lastOrNull()?.date == bar.date) days[days.size - 1] = bar else days += bar
+        }
+        if (days.isEmpty()) return emptyList()
+        /** The first bar on or after [day]; null when it is after the last bar. */
+        fun index(onOrAfter: String): Int? = days.indexOfFirst { it.date >= onOrAfter }.takeIf { it >= 0 }
+        val cash = mutableMapOf<Int, Double>()
+        for (event in dividends) {
+            if (!(event.cash > 0 && event.cash.isFinite())) continue
+            val i = index(event.exDate) ?: continue
+            if (i <= 0) continue
+            cash[i] = (cash[i] ?: 0.0) + event.cash
+        }
+        val ratio = mutableMapOf<Int, Double>()
+        for (split in splits) {
+            if (!(split.ratio > 0 && split.ratio.isFinite())) continue
+            val i = index(split.resumeDate) ?: continue
+            if (i <= 0) continue
+            ratio[i] = (ratio[i] ?: 1.0) * split.ratio
+        }
+        var factor = 1.0
+        val out = ArrayList<PricePoint>(days.size)
+        for (i in days.indices.reversed()) {
+            out += PricePoint(days[i].date, days[i].close * factor)
+            // An event on bar i changes every close before it.
+            cash[i]?.let { d ->
+                val p = days[i - 1].close
+                if (d < p) factor *= (p - d) / p
+            }
+            ratio[i]?.let { r -> factor /= r }
+        }
+        return out.reversed()
     }
 
     // URLs: only the code and the dates go out.

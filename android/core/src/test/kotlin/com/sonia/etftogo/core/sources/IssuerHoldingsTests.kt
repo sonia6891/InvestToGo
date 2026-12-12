@@ -61,6 +61,18 @@ class IssuerHoldingsTests {
         assertNull(IssuerDirectory.issuer("統一主動元大"), "A company is not read out of the middle of a name")
     }
 
+    /** The company is named for the six the app reads and for the others it knows, so 主動式追蹤 can say which one is not supported yet. */
+    @Test fun companyNames() {
+        assertEquals("群益投信", IssuerDirectory.companyName("主動群益台灣強棒"))
+        assertEquals("統一投信", IssuerDirectory.companyName("主動統一台股增長"))
+        assertEquals("野村投信", IssuerDirectory.companyName("主動野村臺灣優選"))
+        assertEquals("第一金投信", IssuerDirectory.companyName("主動第一金優股息"))
+        assertEquals("貝萊德投信", IssuerDirectory.companyName("主動貝萊德優投等"))
+        assertEquals("兆豐投信", IssuerDirectory.companyName("主動兆豐台灣豐收"))
+        assertNull(IssuerDirectory.companyName("某某台灣"))
+        assertEquals("統一投信", IssuerDirectory.companyName("統一台灣高息動能"), "a passive ETF too")
+    }
+
     @Test fun bondFunds() {
         assertEquals("債券型 ETF 沒有股票成分可顯示", IssuerDirectory.bondFund)
         assertTrue(IssuerDirectory.isBondFund("00679B", "指數股票型"))

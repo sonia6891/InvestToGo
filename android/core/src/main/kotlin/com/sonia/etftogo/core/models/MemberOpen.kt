@@ -1,0 +1,349 @@
+package com.sonia.etftogo.core.models
+
+import com.sonia.etftogo.core.support.SwiftDate
+import kotlinx.serialization.Required
+import kotlinx.serialization.Serializable
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.ceil
+
+// Port of PocketCore Models/MemberOpen.swift. 前 3 天全開，到期鎖住 (docs/superpowers/specs/2026-12-08-three-days-then-
+// paywall-design.md): every feature, every 怪獸會員 tool and every 外觀主題 is open for 3 × 24 h from the first open of
+// the app on this phone; after them a non-member sees the plans and nothing else. The days are the app's own: no card,
+// no store offer, nothing renews and nothing counts down by the second. This file holds the days and the notes; the
+// app's membership store opens its one gate and locks the app with them, and the lobby shows them.
+
+/** Seconds from [from] to [to], as Swift's `to.timeIntervalSince(from)`. */
+private fun secondsBetween(from: Instant, to: Instant): Double =
+    (to.epochSecond - from.epochSecond).toDouble() + (to.nano - from.nano) / 1e9
+
+/** Swift's `addingTimeInterval`. */
+private fun Instant.adding(seconds: Double): Instant = plusNanos(Math.round(seconds * 1e9))
+
+/**
+ * What is kept about the 3 days, in one item on this device only (never restored to another device, never in an
+ * export): a reinstall reads the same start, so it never starts a new 3 days, and each note stays shown once. The
+ * optional fields came later: a record kept without them decodes as before. JSON keys and dates as iPhone's.
+ */
+@Serializable
+data class MemberOpenRecord(
+    /** The first open of the app on this phone: day 1. */
+    val start: SwiftDate,
+    /** When each note was shown, by [MemberOpenNote.rawValue]. */
+    @Required val seen: Map<String, SwiftDate> = emptyMap(),
+    /** The member tools opened during the 3 days, by [MemberFeature.rawValue] ([MemberOpenDays.noteUse]). */
+    @Required val used: Map<String, Int> = emptyMap(),
+    /**
+     * The latest moment the phone's clock has shown (written at most once an hour, and when the 3 days end): the days
+     * are judged at `max(now, latest)`, so a clock put back never opens them again.
+     */
+    val latest: SwiftDate? = null,
+    /** This person has been a member on this phone ([MemberOpenDays.quietForMember]). */
+    val wasMember: Boolean? = null,
+    /**
+     * When the 外觀主題 worn at the end went back to 黑金 ([MemberOpenDays.takeSkinBackAtEnd]): that take-off, and only
+     * that one, gets the 3 days' own notice.
+     */
+    val skinBack: SwiftDate? = null,
+)
+
+sealed interface MemberOpenRead {
+    data class Found(val record: MemberOpenRecord) : MemberOpenRead
+    data object Missing : MemberOpenRead
+    /** The store cannot be read yet (a launch in the background before the phone's first unlock). */
+    data object Unreadable : MemberOpenRead
+}
+
+/** Where the record is kept: the device's protected store in the app, memory in tests. */
+interface MemberOpenVault {
+    fun read(): MemberOpenRead
+    /** Throws when the record cannot be kept. */
+    fun save(record: MemberOpenRecord)
+}
+
+/** Tests: [record] survives as long as the object, which is how a test stands in for a reinstall. */
+class MemoryMemberOpenVault(var record: MemberOpenRecord? = null) : MemberOpenVault {
+    /** Reads as [MemberOpenRead.Unreadable] while true (a phone not yet unlocked since it started). */
+    var unreadable = false
+    override fun read(): MemberOpenRead {
+        if (unreadable) return MemberOpenRead.Unreadable
+        return record?.let { MemberOpenRead.Found(it) } ?: MemberOpenRead.Missing
+    }
+    override fun save(record: MemberOpenRecord) { this.record = record }
+}
+
+/** The two notes, each shown once. After the 3 days there is no note: the app is behind the paywall. */
+enum class MemberOpenNote(val rawValue: String) {
+    /**
+     * The 3 days have started: when they end, that no card is bound and nothing is charged, that a plan is needed
+     * afterwards, and that every record stays.
+     */
+    DAY1("day1"),
+    /**
+     * The last day ([MemberOpenInfo.days]): from its end on, a plan is needed to go on. Its raw value is the old day-5
+     * note's, so a phone that has already seen that note is not shown this one again.
+     */
+    LAST_DAY("day5");
+
+    val id: String get() = rawValue
+}
+
+/** Where the 3 days stand at a moment. */
+data class MemberOpenInfo(
+    val start: Instant?,
+    val active: Boolean,
+    val ended: Boolean,
+    /** Day 1 to [days] while active, else 0. */
+    val day: Int,
+    /** [days] on day 1 down to 1 on the last day (never 0 while active), else 0. */
+    val daysLeft: Int,
+    /**
+     * The phone's clock is more than a day behind the kept start: nothing is open and nothing is said until it is
+     * right again (the start itself is never moved).
+     */
+    val clockBehind: Boolean = false,
+) {
+    val end: Instant? get() = start?.adding(length)
+
+    companion object {
+        const val days = 3
+        const val dayLength = 86_400.0
+        const val length = days * dayLength
+        /** How far the phone's clock may be behind the kept start and still count as day 1. */
+        const val clockSlack = dayLength
+
+        val off = MemberOpenInfo(null, active = false, ended = false, day = 0, daysLeft = 0)
+
+        fun of(start: Instant?, now: Instant): MemberOpenInfo {
+            if (start == null) return off
+            var elapsed = secondsBetween(start, now)
+            if (elapsed < -clockSlack) return MemberOpenInfo(start, active = false, ended = false, day = 0, daysLeft = 0, clockBehind = true)
+            elapsed = maxOf(0.0, elapsed)
+            if (!(elapsed < length)) return MemberOpenInfo(start, active = false, ended = true, day = 0, daysLeft = 0)
+            return MemberOpenInfo(start, active = true, ended = false, day = (elapsed / dayLength).toInt() + 1,
+                daysLeft = maxOf(1, ceil((length - elapsed) / dayLength).toInt()))
+        }
+    }
+}
+
+/**
+ * The 3 days on this phone: read (or started) from the vault, by an injected clock.
+ *
+ * [starts]: a first read with nothing kept starts the 3 days (a real launch). False keeps them off: UI tests without
+ * `--member-open`, and unit tests.
+ * [catchUp]: a note missed on its own day still shows later (day 1's note until the day before the last). UI tests,
+ * which set the day themselves, see a note only on its own day.
+ */
+class MemberOpenDays(
+    private val vault: MemberOpenVault,
+    private val now: () -> Instant = Instant::now,
+    val starts: Boolean = true,
+    val catchUp: Boolean = true,
+) {
+    /** The record once read or started. */
+    private var memo: MemberOpenRecord? = null
+    /**
+     * The start could not be kept (the vault refused it): the 3 days are off for this launch, and the next launch,
+     * which cannot keep it either, does not start them again. Off is not the paywall: the member tools stay closed and
+     * the rest of the app works (the paywall needs a start).
+     */
+    private var closed = false
+
+    /**
+     * The kept record, started at the first read when none is kept. null while the vault cannot be read, and when
+     * nothing is kept and [starts] is false.
+     */
+    fun record(): MemberOpenRecord? {
+        memo?.let { return it }
+        if (closed) return null
+        return when (val read = vault.read()) {
+            is MemberOpenRead.Found -> { memo = read.record; read.record }
+            MemberOpenRead.Unreadable -> null
+            MemberOpenRead.Missing -> {
+                if (!starts) return null
+                val at = now()
+                val record = MemberOpenRecord(start = at, latest = at)
+                try {
+                    vault.save(record)
+                } catch (_: Exception) {
+                    // Not kept, it would start again at every cold launch: off instead.
+                    closed = true
+                    return null
+                }
+                memo = record
+                record
+            }
+        }
+    }
+
+    /** Where the 3 days stand, judged at [date]. Moves `latest` on as the clock does. */
+    fun info(): MemberOpenInfo {
+        val record = record() ?: return MemberOpenInfo.off
+        val at = judged(record)
+        advanceLatest(record, at)
+        return MemberOpenInfo.of(record.start, at)
+    }
+
+    /** The moment the 3 days are judged at: the clock, never earlier than the latest moment it has already shown. */
+    val date: Instant get() = judged(record())
+
+    /** This person has been a member on this phone. */
+    val wasMember: Boolean get() = record()?.wasMember == true
+
+    private fun judged(record: MemberOpenRecord?): Instant {
+        val clock = now()
+        val latest = record?.latest ?: return clock
+        return maxOf(clock, latest)
+    }
+
+    /** Keeps the latest moment seen: once the clock has moved on an hour, and the first time it is past the end. */
+    private fun advanceLatest(record: MemberOpenRecord, at: Instant) {
+        val kept = record.latest ?: record.start
+        val end = record.start.adding(MemberOpenInfo.length)
+        if (!(at > kept && (secondsBetween(kept, at) >= latestStep || (at >= end && kept < end)))) return
+        update { it.copy(latest = at) }
+    }
+
+    /**
+     * The note to show now, if any, only while the 3 days run. [member]: this account holds a plan (never a note for a
+     * member). The last day's note is due on the last day; day 1's before it (with [catchUp], a day 1's note missed on
+     * day 1 still shows on day 2, and never once the last day's has).
+     */
+    fun due(member: Boolean): MemberOpenNote? {
+        if (member) return null
+        val record = record() ?: return null
+        val info = MemberOpenInfo.of(record.start, judged(record))
+        if (!info.active) return null
+        fun seen(note: MemberOpenNote) = record.seen[note.rawValue] != null
+        val last = MemberOpenInfo.days
+        if (!seen(MemberOpenNote.LAST_DAY) && (if (catchUp) info.day >= last else info.day == last)) return MemberOpenNote.LAST_DAY
+        if (!seen(MemberOpenNote.DAY1) && !seen(MemberOpenNote.LAST_DAY) && (if (catchUp) info.day < last else info.day == 1)) return MemberOpenNote.DAY1
+        return null
+    }
+
+    /** The note is on screen: it is never shown again. */
+    fun markSeen(note: MemberOpenNote) {
+        val record = record() ?: return
+        if (record.seen[note.rawValue] != null) return
+        val at = judged(record)
+        update { it.copy(seen = it.seen + (note.rawValue to at)) }
+    }
+
+    /**
+     * A member (subscribed during the 3 days or before): kept, so a 外觀主題 taken off when a subscription lapses later
+     * gets the lapse's notice, not the 3 days' ([takeSkinBackAtEnd]).
+     */
+    fun quietForMember() {
+        val record = record() ?: return
+        if (record.wasMember == true) return
+        update { it.copy(wasMember = true) }
+    }
+
+    /**
+     * A member tool opened during the 3 days, kept on the device. Nothing outside them, and nothing written again once
+     * that tool is kept (only which were used is kept).
+     */
+    fun noteUse(feature: MemberFeature) {
+        if ((record()?.used?.get(feature.rawValue) ?: 0) != 0) return
+        if (!info().active) return
+        update { it.copy(used = it.used + (feature.rawValue to 1)) }
+    }
+
+    /** The member tools opened during the 3 days, in [MemberFeature] order. */
+    fun usedFeatures(): List<MemberFeature> {
+        val used = record()?.used ?: emptyMap()
+        return MemberFeature.entries.filter { (used[it.rawValue] ?: 0) > 0 }
+    }
+
+    private fun update(change: (MemberOpenRecord) -> MemberOpenRecord) {
+        val record = change(record() ?: return)
+        memo = record
+        try { vault.save(record) } catch (_: Exception) { }
+    }
+
+    /**
+     * The worn 外觀主題 is being taken off for want of a membership, after the 3 days ended, for someone who has never
+     * been a member: true the first time only, so this take-off, the one the end caused, gets the 3 days' own notice
+     * and any later one the usual wording.
+     */
+    fun takeSkinBackAtEnd(): Boolean {
+        val record = record() ?: return false
+        if (record.wasMember == true || record.skinBack != null || !info().ended) return false
+        val at = judged(record)
+        update { it.copy(skinBack = at) }
+        return true
+    }
+
+    companion object {
+        /** How far the clock moves on before `latest` is written again. */
+        const val latestStep = 3_600.0
+
+        /**
+         * `--ui-testing --member-open <day>` (1–10): which day of the 3 days a UI test or screenshot is on (4 and later:
+         * they have ended, so the paywall). Without it, UI tests have the 3 days off.
+         */
+        fun uiTestDay(arguments: List<String>): Int? {
+            if ("--ui-testing" !in arguments) return null
+            val i = arguments.indexOf("--member-open")
+            if (i < 0 || i + 1 >= arguments.size) return null
+            val day = arguments[i + 1].let { if (Regex("^[+-]?[0-9]+$").matches(it)) it.toIntOrNull() else null } ?: return null
+            return if (day in 1..10) day else null
+        }
+
+        /** The start that makes [now] an hour into [day]. */
+        fun uiTestStart(day: Int, now: Instant): Instant = now.adding(-(day - 1).toDouble() * MemberOpenInfo.dayLength - 3_600)
+    }
+}
+
+/** What the 3 days say, in Traditional Chinese (台灣用語). */
+object MemberOpenCopy {
+    private const val weekdays = "日一二三四五六"
+
+    /**
+     * When the 3 days end, with its time (they are 3 × 24 h: a date alone reads as the whole day): 「11/25（三）14:30」,
+     * a Gregorian date in ASCII digits and the weekday in Chinese.
+     */
+    fun endText(end: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
+        val c = end.atZone(zone)
+        val weekday = weekdays[c.dayOfWeek.value % 7]
+        return "${c.monthValue}/${c.dayOfMonth}（$weekday）" + "%02d:%02d".format(java.util.Locale.ROOT, c.hour, c.minute)
+    }
+
+    /** The lobby's line on every day of the 3: 「怪獸會員全開中・11/25（三）14:30 結束・還剩 2 天」. null outside them. */
+    fun banner(info: MemberOpenInfo, zone: ZoneId = ZoneId.systemDefault()): String? {
+        if (!info.active) return null
+        val end = info.end ?: return null
+        return "怪獸會員全開中・${endText(end, zone)} 結束・還剩 ${info.daysLeft} 天"
+    }
+
+    // Day 1's note.
+    val day1Title = "前 ${MemberOpenInfo.days} 天，全部功能都打開"
+    fun day1Ends(end: String): String = "到 $end 結束"
+    const val noPayment = "不用綁卡、不會自動扣款。"
+    val day1Lead = "這 ${MemberOpenInfo.days} 天，所有功能、怪獸會員工具和全部外觀主題都能用。"
+    val day1After = "${MemberOpenInfo.days} 天後要訂閱才能繼續使用；你記下的紀錄和做好的設定都會留著。"
+    // The last day's note.
+    const val lastDayTitle = "今天是全部功能打開的最後一天"
+    fun lastDayEnds(end: String): String = "$end 以後，要訂閱才能繼續使用存股獸。"
+    const val lastDayKept = "不用綁卡、不會自動扣款；你的紀錄和設定都會保留，訂閱後馬上回來。"
+    // The paywall's card.
+    val paywallTitle = "${MemberOpenInfo.days} 天全開結束了"
+    /** The title for someone who was a member on this phone and whose subscription lapsed ([MemberOpenDays.wasMember]). */
+    const val paywallLapsedTitle = "會員已到期"
+    /** 會員＋AI is named only while it is on the page. */
+    fun paywallLead(ai: Boolean): String = "訂閱${if (ai) "怪獸會員或會員＋AI" else "怪獸會員"}，就能繼續使用存股獸。你的紀錄和設定都保留著，訂閱後馬上回來。"
+    /** iPhone names the App Store here; the Android screens carry their own store wording. */
+    const val renews = "訂閱會自動續訂，可隨時在 App Store 的訂閱設定取消；價格以 App Store 顯示為準。"
+    const val look = "看看怪獸會員"
+    const val plans = "看看方案"
+    const val start = "開始用"
+    const val gotIt = "知道了"
+    const val close = "關閉"
+    /** The notice when a 外觀主題 worn during the 3 days goes back to 黑金 at their end. */
+    val skinNotice = "${MemberOpenInfo.days} 天全開結束，外觀主題已換回黑金"
+
+    val everything: List<String> get() = listOf(
+        day1Title, day1Ends("11/25（三）14:30"), noPayment, day1Lead, day1After, lastDayTitle, lastDayEnds("11/25（三）14:30"),
+        lastDayKept, paywallTitle, paywallLapsedTitle, paywallLead(true), paywallLead(false), renews, look, plans, start, gotIt, close, skinNotice,
+    )
+}

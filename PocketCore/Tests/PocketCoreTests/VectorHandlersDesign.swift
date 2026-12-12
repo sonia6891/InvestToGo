@@ -10,6 +10,7 @@ private func skinOutput(_ s: Skin) -> [String: Any] {
     case .free: unlock = ["kind": "free"]
     case .member: unlock = ["kind": "member"]
     case .level(let level): unlock = ["kind": "level", "level": level]
+    case .achievement(let id): unlock = ["kind": "achievement", "id": id]
     }
     return [
         "id": s.id, "name": s.name, "code": s.code,
@@ -40,7 +41,9 @@ let designHandlers: [String: VectorHandler] = [
     "Skins.isUnlocked": { input in
         let level = try int(input, "level")
         let member = (try VectorIO.object(input)["member"] as? Bool) ?? false
-        return Skins.all.filter { Skins.isUnlocked($0, level: level, member: member) }.map(\.id)
+        // Unlocked achievements (收成 opens with exDividendSkin); none when the case does not say.
+        let achievements = Set((try VectorIO.object(input)["achievements"] as? [String]) ?? [])
+        return Skins.all.filter { Skins.isUnlocked($0, level: level, member: member, achievements: achievements) }.map(\.id)
     },
     "contrastRatio": { input in contrastRatio(UInt32(try int(input, "a")), UInt32(try int(input, "b"))) },
     "BlockGlyphs.layout": { input in
