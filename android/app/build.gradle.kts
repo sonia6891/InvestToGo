@@ -381,6 +381,7 @@ dependencies {
     implementation(libs.mlkit.text.chinese)
     implementation(libs.pdfbox.android)
     implementation(libs.biometric)
+    implementation(libs.glance.appwidget)
 
     testImplementation(libs.junit4)
     testImplementation(kotlin("test-junit"))

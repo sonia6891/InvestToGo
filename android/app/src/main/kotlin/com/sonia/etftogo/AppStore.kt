@@ -137,6 +137,9 @@ class AppStore(app: Application) : AndroidViewModel(app) {
 
     private var started = false
 
+    /** Keeps the 連續定投 widget's file in step with the records ([startWidget]). */
+    private lateinit var widgetSync: com.sonia.etftogo.widget.WidgetSync
+
     fun start(launch: LaunchArgs) {
         if (started) return
         started = true
@@ -161,6 +164,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
             (launch.testing && (launch.has("--skip-onboarding") || (launch.value("--open") != null && launch.value("--open") !in listOf("splash", "onboarding"))))
         // The game's one-time migrations and today's check-in (iPhone ETFToGoApp.init, RootView.checkIn).
         data.launch()
+        startWidget(app)
         startMarket(app, settings, launch)
         startAccount(app, settings, launch)
         // The last membership Play confirmed counts while Play cannot be asked (never in UI tests).
@@ -175,6 +179,23 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         // 扣款日提醒, 配息入帳提醒, 除息提醒 and 到價提醒's checks (reminders/; nothing is scheduled in UI tests).
         com.sonia.etftogo.reminders.ReminderSync.start(app, data, market.official, viewModelScope, launch.testing)
         addCloseable(com.sonia.etftogo.reminders.PriceAlertWork.attach(app, data, market, membership, viewModelScope, launch.testing))
+    }
+
+    /**
+     * The 連續定投 widget's file (iPhone `WidgetSync`, written from `store.onCommit` and on every skin change): after
+     * every save and every 外觀主題 change, and first right now (the first write after an update). Nothing is written
+     * from records that failed to read, so the widget keeps its streak.
+     */
+    private fun startWidget(app: Application) {
+        widgetSync = com.sonia.etftogo.widget.WidgetSync(
+            com.sonia.etftogo.widget.StreakWidget.directory(app),
+            reload = { com.sonia.etftogo.widget.StreakWidget.reload(app) },
+            skinID = { data.skin.value.id },
+            locked = { data.readFailure },
+        )
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(data.portfolio, data.skin) { p, _ -> p }.collect { widgetSync.sync(it) }
+        }
     }
 
     /**
@@ -243,7 +264,8 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         val local = AppDataSyncLocal(data)
         cloudSync = CloudSync(backend, account, local, settings, viewModelScope, "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}".take(80))
         account.forgetSync = cloudSync::forget
-        account.clearPhone = local::clearPhone
+        // 「清除這支手機的資料」 also gives the 連續定投 widget a newcomer's card at once (iPhone `clearWidget`).
+        account.clearPhone = { local.clearPhone(); widgetSync.clear() }
         account.deleteCloud = cloudSync::deleteCloud
         developerAccess = DeveloperAccess(settings, SupabaseDeveloperApi(http), enabled = !launch.testing)
         developerAccess.load(account.session.value?.userID)
@@ -365,6 +387,8 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         membership.refreshOpen()
         // A new day while the app was away: its check-in (iPhone RootView's return to the front).
         data.checkIn()
+        // The widget's file, and the widget asked to draw again even when nothing changed (iPhone `WidgetSync.returned`).
+        widgetSync.returned(data.portfolio.value)
         viewModelScope.launch { billing.refresh() }
         memberOpenSync?.let { sync -> if (account.session.value != null) viewModelScope.launch { sync.sync({ account.accessToken() }) } }
         // Another phone's changes are fetched on the way back (at most every 30 seconds), and the developer list asked.

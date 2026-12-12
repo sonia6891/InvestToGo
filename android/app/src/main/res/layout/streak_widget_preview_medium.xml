@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget picker's preview of the 4×2 連續定投 widget (Android 12+), drawn in black-gold
+     with a sample run, as iPhone's gallery shows WidgetSnapshot.sample(streak: 12, done: 2). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_background">
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:background="#F2B632" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="12dp">
+        <LinearLayout
+            android:layout_width="116dp"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="連續定投" android:textColor="#A9A397" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:maxLines="1" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="12" android:textColor="#F4F1E8" android:textSize="52sp" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="個月" android:textColor="#A9A397" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="16dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="本月任務 2/3" android:textColor="#A9A397" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:maxLines="1" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/widget_quest_done" android:tint="#F4F1E8" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"
+                    android:text="本月定投一次" android:textColor="#F4F1E8" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:maxLines="1" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/widget_quest_done" android:tint="#F4F1E8" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"
+                    android:text="看一次配息" android:textColor="#F4F1E8" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:maxLines="1" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/widget_quest_open" android:tint="#A9A397" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"
+                    android:text="研究 1 檔新 ETF" android:textColor="#F4F1E8" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:maxLines="1" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
