@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSerializationApi::class)
+@file:OptIn(ExperimentalSerializationApi::class, InternalSerializationApi::class)
 
 package com.sonia.etftogo.core.game
 
@@ -6,6 +6,7 @@ import com.sonia.etftogo.core.support.CoreJson
 import com.sonia.etftogo.core.support.SwiftDate
 import com.sonia.etftogo.core.support.swiftInstant
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
@@ -13,6 +14,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.SerialKind
+import kotlinx.serialization.descriptors.buildSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
@@ -54,7 +57,8 @@ data class CosmeticPurchase(val price: Int, val at: SwiftDate)
  */
 object CosmeticPurchaseSerializer : KSerializer<CosmeticPurchase> {
     private val plain = CosmeticPurchase.generatedSerializer()
-    override val descriptor: SerialDescriptor = plain.descriptor
+    // Not a class descriptor: `StrictShape` would refuse `"at":"x"` before this decoder could read it as Swift's `try?` does.
+    override val descriptor: SerialDescriptor = buildSerialDescriptor("com.sonia.etftogo.core.game.CosmeticPurchase", SerialKind.CONTEXTUAL)
     override fun serialize(encoder: Encoder, value: CosmeticPurchase) = plain.serialize(encoder, value)
     override fun deserialize(decoder: Decoder): CosmeticPurchase {
         val obj = (decoder as JsonDecoder).decodeJsonElement() as? JsonObject ?: throw SerializationException("purchase is not an object")
