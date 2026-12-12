@@ -71,10 +71,13 @@ kotlin { jvmToolchain(17) }
 // here is committed a second time; change the iPhone file and both apps follow.
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** An Android resource name for an iPhone asset name: "Skins/stitch/find" -> "skins_stitch_find". */
-fun androidResourceName(name: String): String {
-    val base = name.lowercase().replace(Regex("[^a-z0-9_]"), "_")
-    return if (base.first().isLetter()) base else "r_$base"
+/** The tasks below share how an iPhone name becomes an Android resource name (a member, so the classes stay static). */
+abstract class SharedTask : DefaultTask() {
+    /** "Skins/stitch/find" -> "skins_stitch_find"; a name that would start with a digit gets "r_" in front. */
+    protected fun androidResourceName(name: String): String {
+        val base = name.lowercase().replace(Regex("[^a-z0-9_]"), "_")
+        return if (base.first().isLetter()) base else "r_$base"
+    }
 }
 
 /** The launcher icon is the iPhone's own AppIcon.png. */
@@ -94,7 +97,7 @@ abstract class SharedIcon : DefaultTask() {
  * SVG converted to a VectorDrawable, under the Android name of its iPhone name (folders that provide a namespace are
  * part of it, as in Xcode). Writes `SharedImages.kt`, the iPhone name -> R.drawable map the screens use.
  */
-abstract class SharedImages : DefaultTask() {
+abstract class SharedImages : SharedTask() {
     @get:InputDirectory abstract val catalog: DirectoryProperty
     @get:OutputDirectory abstract val resDir: DirectoryProperty
     @get:OutputDirectory abstract val kotlinDir: DirectoryProperty
@@ -159,7 +162,7 @@ abstract class SharedImages : DefaultTask() {
  * The skins' fonts from App/Resources/Fonts into res/font, and `SharedFonts.kt`: the PostScript name skins.json uses
  * ("NotoSansTC-Bold") -> R.font id, read from each file's own name table. The OFL licences go into assets/licenses.
  */
-abstract class SharedFonts : DefaultTask() {
+abstract class SharedFonts : SharedTask() {
     @get:InputDirectory abstract val fonts: DirectoryProperty
     @get:OutputDirectory abstract val resDir: DirectoryProperty
     @get:OutputDirectory abstract val assetsDir: DirectoryProperty
@@ -227,7 +230,7 @@ abstract class SharedFonts : DefaultTask() {
  * moved, unchanged, into a WAV box in res/raw (SoundPool plays WAV). No audio tool is needed; anything other than linear
  * PCM fails the build with what to do.
  */
-abstract class SharedSounds : DefaultTask() {
+abstract class SharedSounds : SharedTask() {
     @get:InputDirectory abstract val sounds: DirectoryProperty
     @get:OutputDirectory abstract val resDir: DirectoryProperty
 

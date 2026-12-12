@@ -7,6 +7,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 - **等 iPhone 合併**：iPhone 的功能還在分支上，合併到 main 之後才移植。
 - **完成**：Android 畫面與功能已做好、有測試，行為與 iPhone 相同。
 - iPhone 之後新增的功能，補一列，標「Android 待跟上」。
+- 2026-12-12：Android 地基（外觀主題設計系統、導覽殼、資料層、Google Play 帳單、網路白名單）見 `app/ARCHITECTURE.md`。每個 iPhone `AppRoute` 在 Android 都有同名 route；還沒移植的頁面顯示「Android 還在做」。
 - 2026-12-11：11/22 之後 iPhone 新增的功能補在第四節（依 `docs/2026-12-08-feature-guide.md` 與 `App/HomeScreens.swift` 的 `AppRoute`）。App 名稱改為「存股獸」，商品與價格以第四節為準（第二節 6.9 的「口袋會員」與舊價格已作廢）。
 
 ## 一、規則核心（A1）
@@ -32,7 +33,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.1 開場動畫 | 開場動畫（設計文件 7.10） | 待做 | — |
 | 6.1 新手引導 4 頁（習慣、每月金額與 ETF、提醒、開始） | 新手引導 | 待做 | — |
 | 6.1 大廳：連續定投月數、四角入口、等級列、本月任務卡與「記一筆」 | 大廳 | 待做 | — |
-| 6.1 六角快選、「‹ 大廳」、返回手勢、第一層下滑回大廳 | 導覽 | 待做 | — |
+| 6.1 六角快選、「‹ 大廳」、返回手勢、第一層下滑回大廳 | 導覽 | 待做（Android 殼已有：底部列 `bar-lobby`／`bar-back`／`bar-title`、快選 `quick-<功能>`、系統返回、第一層下拉回大廳；各功能畫面待移植） | `nav/RouteListTest` |
 | 6.1 大廳動態與獎勵重播、LEVEL×UP | `LobbyReplay` | 待做（規則已完成） | `vectors/game/lobbyreplay-*` |
 | 6.2 搜尋、分類籤、完整分類、分類依據、我的自選 | `feature(.find)`、`watchlist` | 待做 | — |
 | 6.2 ETF 詳情：價格、走勢、持股、配息、資訊、風險、費用、官方配息、加入口袋、用這檔試算 | `fundDetail` | 待做 | — |
@@ -125,8 +126,8 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 規則核心：前 3 天全開、到期鎖住、會員功能清單 | `Models/MemberOpen.swift`、`MemberFeature.swift` | Android 待跟上 | — |
 | 規則核心：雲端同步合併 | `Sync/SyncPayload.swift` | Android 待跟上 | — |
 | 規則核心：配息指標、價值指標、估值、產業分布 | `Analytics/DividendMetrics.swift`、`ValueMetrics.swift`、`IndustryExposure.swift`、`Sources/ValuationCore.swift` | Android 待跟上 | — |
-| 規則核心：收成主題（第 5 套外觀主題） | `Resources/skins.json` | Android 待跟上 | — |
-| App 名稱「存股獸」 | `strings.xml` `app_name` | Android 待跟上 | — |
+| 規則核心：收成主題（第 5 套外觀主題） | `Resources/skins.json` | Android 待跟上（app 端 `ui/design/AppSkins.kt` 已能讀 5 套與成就解鎖；core 的 `Skins.all` 還不行） | `design/AppSkinsTest` |
+| App 名稱「存股獸」 | `strings.xml` `app_name` | 完成 | — |
 | 開場動畫（存股獸動畫） | `ETFToGoApp.swift` 開場 | Android 待跟上 | — |
 | Google 登入（Android 只有 Google）、登入過期、帳號被刪 | `Account/ProviderSignIn.swift`、`AuthClient.swift`、`AccountGate.swift` | Android 待跟上 | — |
 | 第一次同步：合併、用雲端取代、用手機取代、復原副本 | `Account/CloudSync.swift` | Android 待跟上 | — |

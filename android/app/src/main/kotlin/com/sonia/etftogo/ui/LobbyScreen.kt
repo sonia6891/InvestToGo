@@ -20,6 +20,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.Role
+import com.sonia.etftogo.nav.AppRoute
+import com.sonia.etftogo.nav.Feature
+import com.sonia.etftogo.ui.design.SkinChip
+import com.sonia.etftogo.ui.design.SkinImage
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -33,7 +40,14 @@ import com.sonia.etftogo.core.support.money
 import java.time.Instant
 
 @Composable
-fun LobbyScreen(portfolio: Portfolio, readFailure: Boolean, onAddHolding: () -> Unit, now: Instant = Instant.now()) {
+fun LobbyScreen(
+    portfolio: Portfolio,
+    readFailure: Boolean,
+    onAddHolding: () -> Unit,
+    onOpen: (Feature) -> Unit = {},
+    onOpenFromLobby: (AppRoute) -> Unit = {},
+    now: Instant = Instant.now(),
+) {
     val game = portfolio.game ?: GameState()
     val hero = LobbyHero.of(game, now)
     val level = GameRules.level(game.xp)
@@ -51,6 +65,7 @@ fun LobbyScreen(portfolio: Portfolio, readFailure: Boolean, onAddHolding: () -> 
                 trackColor = Palette.card,
             )
             Text("金幣 ${game.coins}", color = Palette.text, fontSize = 15.sp)
+            SkinChip("設定", selected = false, onClick = { onOpenFromLobby(AppRoute.Settings) }, modifier = Modifier.testTag("lobby-settings"))
         }
 
         Spacer(Modifier.height(36.dp))
@@ -65,7 +80,20 @@ fun LobbyScreen(portfolio: Portfolio, readFailure: Boolean, onAddHolding: () -> 
         Text(hero.caption, color = Palette.text, fontSize = 18.sp)
         hero.record?.let { Text(it, color = Palette.muted, fontSize = 13.sp) }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(20.dp))
+        // The lobby's objects (iPhone LobbyStage: the four corners and 成就), until the lobby itself is ported.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Feature.entries.forEach { feature ->
+                Column(
+                    Modifier.weight(1f).clickable(role = Role.Button) { onOpen(feature) }.padding(vertical = 4.dp).testTag("lobby-${feature.rawValue}"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    SkinImage(feature.art, Modifier.size(44.dp))
+                    Text(feature.title, color = Palette.text, fontSize = 12.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         if (readFailure) {
             Text("存檔無法讀取，已保留原檔，這次不會覆蓋。", color = Palette.gold, fontSize = 13.sp)
             Spacer(Modifier.height(8.dp))
