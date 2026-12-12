@@ -472,11 +472,13 @@ private fun QuestCard(game: GameState, records: Portfolio, month: YearMonth, unt
                     quest.trigger == QuestTrigger.DCA_LOGGED -> if (locked) null else onDca
                     else -> QuestPlace.of(quest.trigger)?.let { place -> { onPlace(place) } }
                 }
-                val base = Modifier.defaultMinSize(minHeight = 44.dp).scale(if (popping == quest.id) 1.25f else 1f)
+                val base = Modifier.defaultMinSize(minHeight = 44.dp)
                 val mod = if (action != null) base.clickable(role = Role.Button, onClick = action) else base
-                QuestChipFace(QuestChip.title(quest), shown, mod.clearAndSetSemantics {
+                Box(mod.clearAndSetSemantics {
                     contentDescription = quest.title; stateDescription = if (isDone) "已完成" else "未完成"
-                }.testTag("lobby-quest-${quest.id}"))
+                }.testTag("lobby-quest-${quest.id}"), contentAlignment = Alignment.Center) {
+                    QuestChipFace(QuestChip.title(quest), shown, Modifier.scale(if (popping == quest.id) 1.25f else 1f))
+                }
             }
         }
     }

@@ -24,17 +24,17 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 回測、口袋月報／年報、賣出成本、持股變化 | `Analytics/*` | 完成（向量） | `vectors/analytics`；`analytics/*Tests` |
 | 券商 CSV 匯入、截圖匯入解析 | `Import/BrokerImportCore.swift`、`ScreenshotImport.swift` | 完成（向量） | `vectors/importing`；`importing/BrokerImportTests`、`ScreenshotImportTests` |
 | 外觀主題資料、方塊數字、口袋形狀 | `Design/*`、`Resources/skins.json` | 完成（向量） | `vectors/design`；`design/BlockGlyphsTests`、`PocketDesignTests` |
-| 記一筆（本月定投快速記錄） | `Game/QuickDCA.swift` | Android 待跟上 | — |
+| 記一筆（本月定投快速記錄） | `Game/QuickDCA.swift` | 完成 | `game/QuickDCATests`；`data/RecordFlowsTest`（估算股數、收盤價說明、找不到這檔 ETF、存檔） |
 
 ## 二、設計文件第 6 節的功能
 
 | iPhone 畫面或功能 | iPhone 識別碼或 route | Android 狀態 | 對應測試 |
 |---|---|---|---|
-| 6.1 開場動畫 | 開場動畫（設計文件 7.10） | 待做 | — |
-| 6.1 新手引導 4 頁（習慣、每月金額與 ETF、提醒、開始） | 新手引導 | 待做 | — |
-| 6.1 大廳：連續定投月數、四角入口、等級列、本月任務卡與「記一筆」 | 大廳 | 待做 | — |
+| 6.1 開場動畫 | 開場動畫（設計文件 7.10） | 完成（2026-12-12，見第四節「開場動畫」） | `ui/OpeningTest` |
+| 6.1 新手引導 4 頁（習慣、每月金額與 ETF、提醒、開始） | 新手引導 | 完成（文字照 iPhone；提醒只存設定與要通知權限，還不會真的排通知，見 ARCHITECTURE） | `ui/OpeningTest`（Onboarding） |
+| 6.1 大廳：連續定投月數、四角入口、等級列、本月任務卡與「記一筆」 | 大廳 | 完成（`ui/lobby/LobbyScreen.kt`） | `ui/LobbyLogicTest`、`ui/LobbyHeroTest` |
 | 6.1 六角快選、「‹ 大廳」、返回手勢、第一層下滑回大廳 | 導覽 | 待做（Android 殼已有：底部列 `bar-lobby`／`bar-back`／`bar-title`、快選 `quick-<功能>`、系統返回、第一層下拉回大廳；各功能畫面待移植） | `nav/RouteListTest` |
-| 6.1 大廳動態與獎勵重播、LEVEL×UP | `LobbyReplay` | 待做（規則已完成） | `vectors/game/lobbyreplay-*` |
+| 6.1 大廳動態與獎勵重播、LEVEL×UP | `LobbyReplay` | 完成（重播：任務打勾、金幣跳數、訓練點、經驗條與升級閃光；金幣飛行改成就地跳數。LEVEL×UP 的「分享這一刻」圖片還沒做） | `vectors/game/lobbyreplay-*`；`ui/LobbyLogicTest`（時間表、播放結果、LevelUp 文字） |
 | 6.2 搜尋、分類籤、完整分類、分類依據、我的自選 | `feature(.find)`、`watchlist` | 待做 | — |
 | 6.2 ETF 詳情：價格、走勢、持股、配息、資訊、風險、費用、官方配息、加入口袋、用這檔試算 | `fundDetail` | 待做 | — |
 | 6.2 圖鑑卡、第一次收進的翻卡 | `dexCard` | 待做 | — |
@@ -67,7 +67,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | iPhone 畫面或功能 | iPhone 識別碼或 route | Android 狀態 | 對應測試 |
 |---|---|---|---|
 | 物件入口畫面（找 ETF、配息、口袋、工具、成就） | `feature(Feature)` | 待做 | — |
-| 定投紀錄（全部月份） | `dcaHistory` | 待做 | — |
+| 定投紀錄（全部月份） | `dcaHistory` | 完成 | `game/DCAStreakTests`；`data/RecordFlowsTest`（回補）；`ui/LobbyLogicTest`（年份、記一筆、回補說明） |
 | 資產總覽 | `overview` | 待做 | — |
 | 本月股息 | `monthDividends(next:)` | 待做 | — |
 | 通知中心 | `notices` | 待做 | — |
@@ -120,24 +120,24 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 規則核心：圖鑑三階段、角色、角色故事與畫格 | `Game/Dex.swift`、`DexStage.swift`、`dex-character*.json` | Android 待跟上 | — |
 | 規則核心：卡牌對戰、招式、訓練、相剋輪、獎勵與每日上限 | `Game/Battle.swift`、`BattleMoves.swift`、`Training.swift` | Android 待跟上 | — |
 | 規則核心：面對面對戰（種子、對戰識別碼、蓋牌承諾、訊息分包） | `Game/FaceToFace*.swift`、`SharedFixtures/face-to-face` | Android 待跟上 | — |
-| 規則核心：每日一題、簽到 | `Game/DailyQuiz.swift`、`quiz-bank.json` | Android 待跟上 | — |
+| 規則核心：每日一題、簽到 | `Game/DailyQuiz.swift`、`quiz-bank.json` | 完成（大廳每日卡與每日一題視窗；開 App 自動簽到） | `game/DailyQuizTests`、`game/TrainingTests`；`data/RecordFlowsTest`（開 App 簽到） |
 | 規則核心：金幣商店（外觀主題卡、裝扮） | `Game/Cosmetics.swift` | Android 待跟上 | — |
 | 規則核心：扣款日提醒排程、小工具資料 | `Game/DCAReminderPlan.swift`、`WidgetSnapshot.swift` | Android 待跟上 | — |
 | 規則核心：前 3 天全開、到期鎖住、會員功能清單 | `Models/MemberOpen.swift`、`MemberFeature.swift` | 完成（core `models/MemberOpen.kt`、`MemberFeature.kt`） | core `models/MemberOpenTests` |
 | 規則核心：雲端同步合併 | `Sync/SyncPayload.swift` | Android 待跟上 | — |
 | 規則核心：配息指標、價值指標、估值、產業分布 | `Analytics/DividendMetrics.swift`、`ValueMetrics.swift`、`IndustryExposure.swift`、`Sources/ValuationCore.swift` | Android 待跟上 | — |
-| 規則核心：收成主題（第 5 套外觀主題） | `Resources/skins.json` | Android 待跟上（app 端 `ui/design/AppSkins.kt` 已能讀 5 套與成就解鎖；core 的 `Skins.all` 還不行） | `design/AppSkinsTest` |
+| 規則核心：收成主題（第 5 套外觀主題） | `Resources/skins.json` | 完成（`ui/design/AppSkins.kt` 改用 core 的 `Skins`；配息記在 7–9 月解鎖） | `design/AppSkinsTest`；`game/DividendSeasonTests`；`data/RecordFlowsTest` |
 | App 名稱「存股獸」 | `strings.xml` `app_name` | 完成 | — |
-| 開場動畫（存股獸動畫） | `ETFToGoApp.swift` 開場 | Android 待跟上 | — |
+| 開場動畫（存股獸動畫） | `ETFToGoApp.swift` 開場 | 完成（時間照 iPhone；略過鍵 `opening-skip`；第一次開停在「→ 輕點開始 ←」。從通知打開時略過開場還沒做） | `ui/OpeningTest` |
 | Google 登入（Android 只有 Google）、登入過期、帳號被刪 | `Account/ProviderSignIn.swift`、`AuthClient.swift`、`AccountGate.swift` | Android 待跟上 | — |
 | 第一次同步：合併、用雲端取代、用手機取代、復原副本 | `Account/CloudSync.swift` | Android 待跟上 | — |
 | 帳號與雲端備份頁、登出、刪除帳號與雲端資料 | `account`（`AccountView.swift`） | Android 待跟上 | — |
 | 開發者帳號（付費牆與 AI 工具開放測試） | `Account/DeveloperAccess.swift` | Android 待跟上 | — |
-| 大廳：頂端三塊牌子、怪獸會員全開橫幅、小獸 3D、四個圓形物件、底部列 | `Lobby/*`、`Mascot3D.swift` | Android 待跟上（其中「怪獸會員全開橫幅」`member-open-banner` 與第 1 天、最後一天說明視窗 `member-open-note` 已完成；大廳本身還是舊版） | `billing/MembershipStoreTest`（何時出現） |
-| 大廳：「＋ 記一筆本月定投」小卡 | `Lobby/QuickDCASheet.swift` | Android 待跟上 | — |
-| 大廳：打開我的券商 | `Lobby/BrokerLink.swift` | Android 待跟上 | — |
-| 大廳：每日卡、怪獸月報出爐卡 | `Battle/DailyCard.swift`、大廳卡片 | Android 待跟上 | — |
-| 等級說明、金幣說明 | `Lobby/LevelInfoSheet.swift`、`CoinInfoSheet.swift` | Android 待跟上 | — |
+| 大廳：頂端三塊牌子、怪獸會員全開橫幅、小獸 3D、四個圓形物件、底部列 | `Lobby/*`、`Mascot3D.swift` | 完成（小獸用 iPhone 同一批預先算好的 3D 影格 `Mascot3D/*.clip` 播放；圖鑑、通知、成就的紅點數字等那些頁面移植後再接，現在是 0；金幣商店的大廳裝飾未移植） | `billing/MembershipStoreTest`；`ui/OpeningTest`（影格檔）；`ui/LobbyLogicTest` |
+| 大廳：「＋ 記一筆本月定投」小卡 | `Lobby/QuickDCASheet.swift` | 完成（「用說的」語音記帳隨 AI 工具另做） | `data/RecordFlowsTest`；`ui/LobbyLogicTest` |
+| 大廳：打開我的券商 | `Lobby/BrokerLink.swift` | 完成（Android 開 Google Play 搜尋該 App 名稱；各券商 Play 套件名稱未查證，見 ARCHITECTURE） | `ui/LobbyLogicTest`（固定拼音順序、沒有「推薦」） |
+| 大廳：每日卡、怪獸月報出爐卡 | `Battle/DailyCard.swift`、大廳卡片 | 完成（月報卡只給會員，用 `memberHas(REPORT)`；月報頁本身還沒移植） | `game/DailyQuizTests`；`ui/LobbyLogicTest` |
+| 等級說明、金幣說明 | `Lobby/LevelInfoSheet.swift`、`CoinInfoSheet.swift` | 完成 | `ui/LobbyLogicTest` |
 | 圖鑑收藏冊、圖鑑卡三階段、翻卡揭曉 | `dexBook`、`dexCard`、`Dex/*` | Android 待跟上 | — |
 | 卡牌對戰首頁、暱稱 | `battleHome`、`NicknameSheet.swift` | Android 待跟上 | — |
 | 挑牌組、發出挑戰（6 位數挑戰碼）、輸入挑戰碼應戰 | `deckBuilder`、`challenge` | Android 待跟上 | — |
@@ -171,4 +171,4 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 規則核心：股息收成（iPhone 1.0.1，PR #20） | `Game/DividendHarvest.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |
 | 規則核心：定期定額連勝與回補（iPhone 1.0.1，PR #20） | `Game/DCAStreak.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |
 | 配息頁的股息收成區塊（iPhone 1.0.1） | `App/Harvest.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |
-| 定投紀錄：連勝以買入紀錄計算、回補月份標「補」、本月是否已投入（iPhone 1.0.1） | `dcaHistory`（`DCAHistoryView.swift`） | Android 待跟上 | — |
+| 定投紀錄：連勝以買入紀錄計算、回補月份標「補」、本月是否已投入（iPhone 1.0.1） | `dcaHistory`（`DCAHistoryView.swift`） | 完成 | `game/DCAStreakTests`；`data/RecordFlowsTest` |
