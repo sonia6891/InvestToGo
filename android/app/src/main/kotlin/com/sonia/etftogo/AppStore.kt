@@ -97,6 +97,19 @@ class AppStore(app: Application) : AndroidViewModel(app) {
     /** Sign in with Google through Credential Manager. */
     val google: GoogleIdTokens = CredentialManagerGoogle()
 
+    /** The ETF list, the exchanges' closes and official notices, quotes (找 ETF, ETF 詳情). */
+    lateinit var market: com.sonia.etftogo.data.market.MarketData
+        private set
+    /** The exchanges' month files for 走勢 and 歷史績效 (cached, paced). */
+    lateinit var history: com.sonia.etftogo.data.market.OfficialHistoryClient
+        private set
+    /** ETF holdings from the fund companies' pages (or 富果 with a key). */
+    lateinit var holdings: com.sonia.etftogo.data.market.HoldingsClient
+        private set
+    /** The exchanges' valuation tables (價值). */
+    lateinit var valuation: com.sonia.etftogo.data.market.ValuationClient
+        private set
+
     private var started = false
 
     fun start(launch: LaunchArgs) {
@@ -112,6 +125,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         launch.value("--skin")?.takeIf { launch.testing }?.let(data::selectSkin)
         _onboarded.value = settings.getBool(AppSettings.Keys.onboarded) || data.portfolio.value.holdings.isNotEmpty() ||
             (launch.testing && launch.value("--open") != null)
+        startMarket(app, settings, launch)
         startAccount(app, settings, launch)
         billing = BillingRepository(app, viewModelScope, demoMember = launch.demoMember)
         entitlement = billing.entitlement
@@ -190,6 +204,40 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 找 ETF's data (iPhone `PortfolioStore` catalogue/daily/official, `OfficialHistoryClient`, `HoldingsClient`,
+     * `ValuationClient`). The 富果 key is sealed in `noBackupFilesDir`; UI tests keep an empty one in memory and never
+     * download by themselves.
+     */
+    private fun startMarket(app: Application, settings: AppSettings, launch: LaunchArgs) {
+        val http = com.sonia.etftogo.data.market.PublicHttp(HttpClient())
+        val keys = if (launch.testing) com.sonia.etftogo.data.market.MemoryFugleKeyStore()
+            else com.sonia.etftogo.data.market.FileFugleKeyStore(File(app.noBackupFilesDir, "fugle/key.bin"), KeystoreCipher("etftogo.fugle.key"))
+        val snapshot = runCatching { app.assets.open("market-data.json").use { com.sonia.etftogo.data.market.MarketSnapshot(it.readBytes()) } }.getOrNull()
+        val root = if (launch.testing) File(app.filesDir, "ui-test") else app.filesDir
+        market = com.sonia.etftogo.data.market.MarketData(root, http, keys, data, testing = launch.testing,
+            forcedOffline = launch.testing && "--offline" in launch.list, bundled = snapshot)
+        val cache = File(root, "market-cache")
+        history = com.sonia.etftogo.data.market.OfficialHistoryClient(http, File(cache, "history"), fugleKeySaved = { keys.saved.value },
+            fugleBars = { symbol, years -> market.fugle.history(symbol, years).points.map { com.sonia.etftogo.core.sources.DailyBar(it.date, it.close) } })
+        holdings = com.sonia.etftogo.data.market.HoldingsClient(http, File(cache, "holdings"), settings, fugleKeySaved = { keys.saved.value },
+            fugle = { market.fugle.components(it) }, deviceOffline = { market.offline.value })
+        valuation = com.sonia.etftogo.data.market.ValuationClient(http, File(cache, "valuation"))
+        viewModelScope.launch {
+            market.ensureSideFiles()
+            market.refreshCatalog(automatic = true)
+            market.refreshDaily()
+        }
+        if (!launch.testing) runCatching {
+            val connectivity = app.getSystemService(ConnectivityManager::class.java)
+            market.setOffline(connectivity.activeNetwork == null)
+            connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) { market.setOffline(false) }
+                override fun onLost(network: Network) { market.setOffline(true) }
+            })
+        }
+    }
+
     /** Going to the background: a change still in its 2-second wait is sent now (iPhone `CloudSync.leaving`). */
     fun leftFront() {
         if (started) cloudSync.leaving()
@@ -208,6 +256,8 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { billing.refresh() }
         // Another phone's changes are fetched on the way back (at most every 30 seconds), and the developer list asked.
         cloudSync.returned()
+        // The latest closes on every return (iPhone `followMarket`).
+        viewModelScope.launch { market.refreshDaily() }
         viewModelScope.launch { developerAccess.refresh(account) }
     }
 }

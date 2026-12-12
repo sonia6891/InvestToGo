@@ -1,6 +1,14 @@
 package com.sonia.etftogo.data
 
+import com.sonia.etftogo.core.game.DexCardStage
+import com.sonia.etftogo.core.game.DexStage
+import com.sonia.etftogo.core.game.FundVisit
 import com.sonia.etftogo.core.game.GameState
+import com.sonia.etftogo.core.game.visitFund
+import com.sonia.etftogo.core.models.ComponentSnapshot
+import com.sonia.etftogo.core.models.FeeRecord
+import com.sonia.etftogo.core.models.PriceHistory
+import com.sonia.etftogo.core.models.Quote
 import com.sonia.etftogo.core.models.Dividend
 import com.sonia.etftogo.core.models.Fund
 import com.sonia.etftogo.core.models.Holding
@@ -108,6 +116,73 @@ class AppData(root: File, val settings: KeyValueStore, private val clock: () -> 
 
     fun clearPendingUnlocks() { _pendingUnlocks.value = emptyList() }
 
+    // MARK: 找 ETF, ETF 詳情 and the dex (iPhone App/Models.swift saveComponents/saveHistory/saveFee/keepFetched and
+    // App/Dex/DexStore.swift). Added for the 找 ETF port; each is one write through [update] / [updateGame].
+
+    /** An ETF's holdings as its current ones, filed in its history too (iPhone `saveComponents`). */
+    fun saveComponents(value: ComponentSnapshot): String? = try {
+        value.validate()
+        update { p -> p.copy(components = p.components.orEmpty() + (value.symbol to value)).remember(value) }
+    } catch (error: Exception) { error.message ?: "無法儲存，請再試一次。" }
+
+    /** A fund's price history (iPhone `saveHistory`). */
+    fun saveHistory(value: PriceHistory): String? = try {
+        value.validate()
+        update { p -> p.copy(histories = p.histories.orEmpty() + (value.symbol to value)) }
+    } catch (error: Exception) { error.message ?: "無法儲存，請再試一次。" }
+
+    /** A fund's fee record (iPhone `saveFee`). */
+    fun saveFee(value: FeeRecord): String? = try {
+        value.validate()
+        update { p -> p.copy(fees = p.fees.orEmpty() + (value.symbol to value)) }
+    } catch (error: Exception) { error.message ?: "無法儲存，請再試一次。" }
+
+    /**
+     * Refreshed quotes merged into the records as they are now (iPhone `keepFetched`): a saved quote fetched later stays,
+     * trial-match prices are never saved.
+     */
+    fun keepFetched(fetched: Map<String, Quote>): String? = update { p ->
+        val merged = p.quotes.toMutableMap()
+        fetched.filterValues { it.trial != true }.forEach { (symbol, quote) ->
+            val saved = merged[symbol]
+            if (saved == null || saved.fetchedAt <= quote.fetchedAt) merged[symbol] = quote
+        }
+        p.copy(quotes = merged)
+    }
+
+    /** The first visit to a fund's page collects its card (iPhone `collectDexCard`); a failed save collects nothing. */
+    fun collectDexCard(symbol: String, now: Instant = clock()): FundVisit {
+        var visit = FundVisit()
+        val failed = updateGame { game -> game.visitFund(symbol, now).also { visit = it.second }.first }
+        return if (failed == null) visit else FundVisit()
+    }
+
+    /** The card's stage for this player (iPhone `dexStage`): null while it is not in the book. */
+    fun dexStage(symbol: String, now: Instant = clock()): DexCardStage? =
+        DexStage.stage(symbol, (portfolio.value.game ?: GameState()).collected, portfolio.value, now)
+
+    /** How the card is drawn: its stage, or the stage it will have once collected (iPhone `dexLook`). */
+    fun dexLook(symbol: String, now: Instant = clock()): DexCardStage =
+        DexStage.stage(symbol, mapOf(symbol to now), portfolio.value, now) ?: DexCardStage.SHADOW
+
+    /** Records a reveal as shown (iPhone `markDexShown`). */
+    fun markDexShown(symbol: String, stage: DexCardStage): String? = updateGame { game ->
+        if ((game.dexShown[symbol] ?: 0) < stage.rawValue) game.copy(dexShown = game.dexShown + (symbol to stage.rawValue)) else game
+    }
+
+    /** The reveal to play on opening this fund's page or card, recorded as shown (iPhone `dexRevealOnOpen`). */
+    fun dexRevealOnOpen(symbol: String, now: Instant = clock()): DexRevealItem? {
+        val visit = collectDexCard(symbol, now)
+        if (visit.new) {
+            val stage = dexLook(symbol, now)
+            markDexShown(symbol, stage)
+            return DexRevealItem(symbol, visit, stage)
+        }
+        val grown = DexStage.pendingReveal(symbol, dexStage(symbol, now), (portfolio.value.game ?: GameState()).dexShown) ?: return null
+        markDexShown(symbol, grown)
+        return DexRevealItem(symbol, FundVisit(), grown, upgrade = true)
+    }
+
     // MARK: Cloud sync (iPhone CloudSync.write, saveRecoveryCopy, clearAll)
 
     /**
@@ -149,3 +224,6 @@ class AppData(root: File, val settings: KeyValueStore, private val clock: () -> 
         _skin.value = skin
     }
 }
+
+/** A reveal to play (iPhone `DexRevealItem`): a first collect with its experience, or a card grown to a new stage. */
+data class DexRevealItem(val symbol: String, val visit: FundVisit, val stage: DexCardStage, val upgrade: Boolean = false)
