@@ -1,5 +1,6 @@
 package com.sonia.etftogo.core.game
 
+import com.sonia.etftogo.core.models.Portfolio
 import kotlinx.serialization.Required
 import kotlinx.serialization.Serializable
 import java.time.Instant
@@ -12,13 +13,18 @@ data class LobbySnapshot(
     /** `YearMonth.key` of the month `quests` belong to. */
     @Required val month: String,
     @Required val quests: Set<String>,
+    /** `GameState.trainingEarned`. Null in snapshots saved before training existed: that visit replays no points. */
+    val training: Int? = null,
 ) {
     companion object {
-        /** The lobby's quests that are done this Taipei month, by the same list the quest card shows. */
-        fun of(game: GameState, now: Instant): LobbySnapshot {
+        /**
+         * The lobby's quests that are done this Taipei month, by the same list the quest card shows. A DCA whose buy was
+         * deleted does not count (`records`).
+         */
+        fun of(game: GameState, records: Portfolio, now: Instant): LobbySnapshot {
             val month = YearMonth.of(now)
-            val done = Quests.forMonth(month, game.habit ?: Habit.DCA, game.isNewbie).filter { game.isDone(it, month) }.map { it.id }
-            return LobbySnapshot(game.xp, game.coins, month.key, done.toSet())
+            val done = Quests.forMonth(month, game.habit ?: Habit.DCA, game.isNewbie).filter { game.isDone(it, month, records) }.map { it.id }
+            return LobbySnapshot(game.xp, game.coins, month.key, done.toSet(), game.trainingEarned)
         }
     }
 }
@@ -32,8 +38,12 @@ data class LobbyReplay(
     val xpTo: Int,
     val levelFrom: Int,
     val levelTo: Int,
+    /** Training points earned (`GameState.trainingEarned`) then and now; 0 and 0 when there is nothing to replay. */
+    val trainingFrom: Int = 0,
+    val trainingTo: Int = 0,
 ) {
     val crossesLevel: Boolean get() = levelTo > levelFrom
+    val trainingGained: Int get() = maxOf(0, trainingTo - trainingFrom)
 
     companion object {
         /**
@@ -42,13 +52,19 @@ data class LobbyReplay(
          */
         fun between(shown: LobbySnapshot?, now: LobbySnapshot, questOrder: List<String> = emptyList()): LobbyReplay? {
             if (shown == null || now.xp < shown.xp || now.coins < shown.coins) return null
+            // A snapshot from before training existed has no count: start from today's, so nothing is replayed.
+            val trainingFrom = shown.training ?: now.training ?: 0
+            val trainingTo = now.training ?: trainingFrom
+            // Fewer points than shown: an older backup was restored, like experience or coins going down.
+            if (trainingTo < trainingFrom) return null
             var fresh: List<String> = emptyList()
             if (shown.month == now.month) {
                 val added = now.quests - shown.quests
                 fresh = questOrder.filter { it in added } + (added - questOrder.toSet()).sorted()
             }
-            if (!(now.xp > shown.xp || now.coins > shown.coins || fresh.isNotEmpty())) return null
-            return LobbyReplay(fresh, shown.coins, now.coins, shown.xp, now.xp, GameRules.level(shown.xp), GameRules.level(now.xp))
+            if (!(now.xp > shown.xp || now.coins > shown.coins || fresh.isNotEmpty() || trainingTo > trainingFrom)) return null
+            return LobbyReplay(fresh, shown.coins, now.coins, shown.xp, now.xp, GameRules.level(shown.xp), GameRules.level(now.xp),
+                trainingFrom, trainingTo)
         }
 
         /**

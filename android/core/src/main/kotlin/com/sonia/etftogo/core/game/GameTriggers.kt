@@ -17,14 +17,27 @@ object GameMigration {
 /** What the first visit to a fund's page did. `cardXP`: experience the card itself earned (quests not included). */
 data class FundVisit(val new: Boolean = false, val cardXP: Int = 0)
 
-/** The reward key of a month's 對帳 is this and the month: 「reconciled|2026-11」. 口袋月報 counts them. */
+/** The reward key of a month's 對帳 is this and the month: 「reconciled|2026-11」. 怪獸月報 counts them. */
 const val reconciledKey = "reconciled|"
 
 /** Runs the migrations this progress has not had yet. Safe to call at every launch. */
 fun GameState.migrate(p: Portfolio, now: Instant = Instant.now()): GameState {
     var game = if (migration < 1) backfillDCA(p) else this
     if (game.migratedAt == null) game = game.copy(migratedAt = now)
-    return game.copy(migration = maxOf(game.migration, GameMigration.current))
+    return game.copy(migration = maxOf(game.migration, GameMigration.current)).recordDividendSeason(p, now).first
+}
+
+/**
+ * 除息季: a dividend whose payment date falls in July to September (Taipei time, any year, any status) counts once
+ * and unlocks 收成 for good. It is not experience: no xp, coins or monthly cap. True only on the call that unlocks.
+ */
+fun GameState.recordDividendSeason(p: Portfolio, now: Instant): Pair<GameState, Boolean> {
+    if (counter(CounterKey.EX_DIVIDEND_SEASON) != 0 || p.dividends.none { it.date.atZone(GameRules.taipei).monthValue in 7..9 }) {
+        return this to false
+    }
+    var game = count(CounterKey.EX_DIVIDEND_SEASON)
+    if (Achievements.exDividendSkinID !in game.unlocked) game = game.copy(unlocked = game.unlocked + (Achievements.exDividendSkinID to now))
+    return game to true
 }
 
 /**
@@ -49,7 +62,8 @@ fun GameState.backfillDCA(p: Portfolio): GameState {
 /**
  * A buy the user saved. This month's or last month's debit earns the monthly DCA experience once; an older month is
  * recorded for the streak with nothing paid. A buy dated this month also finishes 本月定投一次. A future date
- * counts for nothing yet.
+ * counts for nothing yet. A newbie's first buy dated this month also finishes 設定第一筆定投: checked before the DCA
+ * month is recorded, because that month ends the newbie state and the quest leaves the list.
  */
 fun GameState.logBuy(on: Instant, now: Instant): Pair<GameState, List<XPEvent>> {
     val month = YearMonth.of(on)
@@ -57,6 +71,10 @@ fun GameState.logBuy(on: Instant, now: Instant): Pair<GameState, List<XPEvent>> 
     if (month > current) return this to emptyList()
     val events = mutableListOf<XPEvent>()
     var game = this
+    if (game.isNewbie && month == current) {
+        val (next, earned) = game.complete(QuestTrigger.FIRST_PLAN_SET, now)
+        game = next; events += earned
+    }
     if (month == current || month == current.previous()) {
         val (next, earned) = game.recordDCA(on, now)
         game = next; events += earned
@@ -98,7 +116,9 @@ fun GameState.logDividend(symbol: String, paid: Instant, held: Boolean, now: Ins
     if (rewardKeys.count { it.startsWith(paidIn) } >= GameRules.dividendXPPerMonth) return this to emptyList()
     val (game, events) = awardOnce(XPEvent.DIVIDEND_LOGGED, "dividend|$symbol|${month.key}", now)
     if (events.isEmpty()) return game to events
-    return game.copy(rewardKeys = game.rewardKeys + (paidIn + "$symbol|${month.key}")) to events
+    // Training points once a month for keeping the record, whatever the amount (§A.11).
+    return game.copy(rewardKeys = game.rewardKeys + (paidIn + "$symbol|${month.key}"))
+        .earnTraining(Training.key(Training.Source.DIVIDEND, current.key), Training.Source.DIVIDEND.points).first to events
 }
 
 /**
@@ -106,7 +126,9 @@ fun GameState.logDividend(symbol: String, paid: Instant, held: Boolean, now: Ins
  * N2), and the 完成一次對帳 quest when it is this month's.
  */
 fun GameState.reconcile(now: Instant): Pair<GameState, List<XPEvent>> {
-    val (paid, first) = awardOnce(XPEvent.RECONCILED, reconciledKey + YearMonth.of(now).key, now)
+    var (paid, first) = awardOnce(XPEvent.RECONCILED, reconciledKey + YearMonth.of(now).key, now)
+    // The month's 對帳 training points come with its experience, once a month (§A.11).
+    if (first.isNotEmpty()) paid = paid.earnTraining(Training.key(Training.Source.RECONCILE, YearMonth.of(now).key), Training.Source.RECONCILE.points).first
     val (game, second) = paid.complete(QuestTrigger.RECONCILED, now)
     return game to first + second
 }

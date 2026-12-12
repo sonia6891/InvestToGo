@@ -59,7 +59,9 @@ fun GameState.complete(trigger: QuestTrigger, now: Instant): Pair<GameState, Lis
     if (quest.trigger in Quests.newbieOnly && questsDone.values.any { quest.id in it }) return this to emptyList()
     val month = questsDone[m.key] ?: emptySet()
     if (quest.id in month) return this to emptyList()
-    return copy(questsDone = questsDone + (m.key to month + quest.id)).award(XPEvent.QUEST_DONE, now) to listOf(XPEvent.QUEST_DONE)
+    // Each quest's training points, once a month (§A.11).
+    return copy(questsDone = questsDone + (m.key to month + quest.id)).award(XPEvent.QUEST_DONE, now)
+        .earnTraining(Training.key(Training.Source.QUEST, m.key, quest.id), Training.Source.QUEST.points).first to listOf(XPEvent.QUEST_DONE)
 }
 
 /**

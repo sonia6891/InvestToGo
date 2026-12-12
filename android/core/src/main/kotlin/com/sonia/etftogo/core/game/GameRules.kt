@@ -1,5 +1,6 @@
 package com.sonia.etftogo.core.game
 
+import com.sonia.etftogo.core.models.Portfolio
 import java.time.Instant
 
 /** `GameRules.progress`: experience into the current level, and the experience the level spans. */
@@ -9,15 +10,37 @@ typealias LevelProgress = GameRules.Progress
  * Consecutive recorded months ending this month, or last month when this month's debit hasn't happened yet
  * (a missing current month is not a break). Neither recorded -> 0.
  */
-fun GameState.streak(now: Instant): Int {
-    val thisMonth = YearMonth.of(now)
-    var m = if (thisMonth in dcaMonths) thisMonth else thisMonth.previous()
-    var n = 0
-    while (m in dcaMonths) {
-        n += 1
-        m = m.previous()
+fun GameState.streak(now: Instant): Int = GameStreak.streak(dcaMonths, now)
+
+/**
+ * `streak(now)` over the months as the records stand (`standingMonths`): what the lobby, 定投紀錄 and the widget show,
+ * so deleting this month's only buy takes the month off the streak as it takes the tick off the quest.
+ */
+fun GameState.streak(now: Instant, records: Portfolio): Int = GameStreak.streak(standingMonths(records, now), now)
+
+object GameStreak {
+    /** The run of `months` ending this month, or last month when this month is not in it yet. None -> 0. */
+    fun streak(months: Set<YearMonth>, now: Instant): Int {
+        val thisMonth = YearMonth.of(now)
+        var m = if (thisMonth in months) thisMonth else thisMonth.previous()
+        var n = 0
+        while (m in months) {
+            n += 1
+            m = m.previous()
+        }
+        return n
     }
-    return n
+}
+
+/**
+ * The DCA months that still stand (ruling §10.4): every recorded month, except the current Taipei month while no buy
+ * dated in it is left in the trade log (its only buy was deleted). Only what is shown changes: `dcaMonths`, the
+ * experience and `longestStreak` stay. Earlier months are history and stay as recorded.
+ */
+fun GameState.standingMonths(records: Portfolio, now: Instant): Set<YearMonth> {
+    val current = YearMonth.of(now)
+    if (current !in dcaMonths || records.hasBuy(current)) return dcaMonths
+    return dcaMonths - current
 }
 
 /**
@@ -27,7 +50,9 @@ fun GameState.streak(now: Instant): Int {
 fun GameState.recordDCA(on: Instant, now: Instant? = null): Pair<GameState, List<XPEvent>> {
     val (game, inserted) = insertMonth(YearMonth.of(on))
     if (!inserted) return game to emptyList()
-    return game.award(XPEvent.MONTHLY_DCA, now ?: on) to listOf(XPEvent.MONTHLY_DCA)
+    // The month's training points, for the debit's month and whatever its amount (§A.11).
+    val paid = game.award(XPEvent.MONTHLY_DCA, now ?: on).earnTraining(Training.key(Training.Source.DCA, YearMonth.of(on).key), Training.Source.DCA.points).first
+    return paid to listOf(XPEvent.MONTHLY_DCA)
 }
 
 /** Adds a DCA month without any reward and keeps `longestStreak` up to date; false when it was already there. */
@@ -66,8 +91,15 @@ val GameState.levelUpDue: Int? get() {
     return if (level > celebratedLevel) level else null
 }
 
-/** Coins earned since the last LEVEL×UP was accepted. */
-val GameState.coinsSinceCelebration: Int get() = maxOf(0, coins - celebratedCoins)
+/**
+ * Coins earned since the last LEVEL×UP was accepted. A damaged save whose numbers are too far apart to subtract reads
+ * as the most there can be (or none), rather than overflowing.
+ */
+val GameState.coinsSinceCelebration: Int get() {
+    val difference = coins.toLong() - celebratedCoins.toLong()
+    if (difference > Int.MAX_VALUE) return Int.MAX_VALUE
+    return maxOf(0L, difference).toInt()
+}
 
 /**
  * Records that LEVEL×UP for `level` was accepted (the level never goes back down), with the coins and
