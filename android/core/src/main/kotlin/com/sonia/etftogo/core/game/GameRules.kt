@@ -55,6 +55,15 @@ fun GameState.recordDCA(on: Instant, now: Instant? = null): Pair<GameState, List
     return paid to listOf(XPEvent.MONTHLY_DCA)
 }
 
+/**
+ * 把一個漏掉的月份標記為回補（企劃 2，規則見 `DCAStreak`）：那個月必須已經完全過去、而且遊戲層沒有它自己的定投紀錄。只記在
+ * `dcaBackfills`，不給經驗；回傳有沒有真的新增，重複標記或不符合條件時為 false。
+ */
+fun GameState.markBackfill(month: YearMonth, now: Instant): Pair<GameState, Boolean> {
+    if (month >= YearMonth.of(now) || month in dcaMonths || month in dcaBackfills) return this to false
+    return copy(dcaBackfills = dcaBackfills + month) to true
+}
+
 /** Adds a DCA month without any reward and keeps `longestStreak` up to date; false when it was already there. */
 fun GameState.insertMonth(month: YearMonth): Pair<GameState, Boolean> {
     if (month in dcaMonths) return this to false

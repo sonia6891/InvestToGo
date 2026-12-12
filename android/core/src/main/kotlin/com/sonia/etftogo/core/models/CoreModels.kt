@@ -3,6 +3,7 @@
 package com.sonia.etftogo.core.models
 
 import com.sonia.etftogo.core.game.GameState
+import com.sonia.etftogo.core.game.QuickDCAPreset
 import com.sonia.etftogo.core.importing.BackupImport
 import com.sonia.etftogo.core.importing.LegacyPlan
 import com.sonia.etftogo.core.importing.LegacyPrice
@@ -238,6 +239,8 @@ data class Portfolio(
     val combo: ComboSettings? = null,
     /** 到價提醒, at most `AlertEngine.limit`; absent in older files. */
     val alerts: List<PriceAlert>? = null,
+    /** 快速記一筆 remembers the last fund, amount and broker; absent in older files. */
+    val quickDCA: QuickDCAPreset? = null,
 ) {
     val cost: Double get() = holdings.sumOf { it.cost }
 
@@ -281,7 +284,8 @@ data class Portfolio(
          */
         fun decodeBackup(data: ByteArray, limit: Int = 5_000_000): Portfolio {
             if (data.size > limit) throw StoreError.UnsupportedBackup
-            val value = CoreJson.decode(serializer(), data)
+            var value = CoreJson.decode(serializer(), data)
+            if (value.quickDCA?.isValid == false) value = value.copy(quickDCA = null)
             if (!(value.schema == 1 && value.holdings.size <= 10000 && value.dividends.size <= 50000 && value.favorites.size <= 2000)) throw StoreError.UnsupportedBackup
             for (holding in value.holdings) holding.validate()
             val trades = value.trades ?: emptyList()

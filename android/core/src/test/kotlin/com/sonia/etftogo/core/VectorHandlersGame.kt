@@ -64,6 +64,8 @@ fun normalizedGameJson(element: JsonElement): JsonElement {
 private fun normalizedGame(value: GameState): JsonElement = normalizedGameJson(encoded(GameState.serializer(), value))
 private fun JsonElement.game(key: String = "state"): GameState = decode(key, GameState.serializer())
 private fun JsonElement.portfolio(key: String = "portfolio"): Portfolio = decode(key, Portfolio.serializer())
+/** Records for the steps that read them since 2026-12 (`LobbySnapshot.of`); none in vectors recorded before. */
+private fun JsonElement.records(): Portfolio = if (VectorIO.obj(this)["records"] != null) portfolio("records") else Portfolio()
 private fun JsonElement.flag(key: String): Boolean = VectorIO.obj(this)[key]?.jsonPrimitive?.booleanOrNull ?: false
 private fun events(list: List<XPEvent>): JsonElement = JsonArray(list.map { encoded(XPEvent.serializer(), it) })
 private fun strings(list: List<String>): JsonElement = JsonArray(list.map(::JsonPrimitive))
@@ -122,7 +124,7 @@ private fun runStep(step: JsonElement, game: GameState): Pair<GameState, JsonEle
         "levelUpDue" -> same(game.levelUpDue?.let(::JsonPrimitive) ?: JsonNull)
         "coinsSinceCelebration" -> same(JsonPrimitive(game.coinsSinceCelebration))
         "achievementsSinceCelebration" -> same(strings(game.achievementsSinceCelebration))
-        "lobby" -> same(lobbyOutput(LobbySnapshot.of(game, step.at("now"))))
+        "lobby" -> same(lobbyOutput(LobbySnapshot.of(game, step.records(), step.at("now"))))
         else -> throw AppDataError("unknown step $action")
     }
 }
@@ -172,7 +174,7 @@ val gameHandlers: Map<String, VectorHandler> = mapOf(
         val due = VectorIO.obj(input)["levelUpDue"]?.jsonPrimitive?.intOrNull
         replayOutput(LobbyReplay.arrival(input.snapshot("shown"), now, input.decode("questOrder", ListSerializer(String.serializer())), due, input.int("celebratedLevel")))
     },
-    "LobbySnapshot.of" to { input -> lobbyOutput(LobbySnapshot.of(input.game(), input.at("now"))) },
+    "LobbySnapshot.of" to { input -> lobbyOutput(LobbySnapshot.of(input.game(), input.records(), input.at("now"))) },
     "GameState.script" to { input ->
         var game = input.game()
         val steps = VectorIO.obj(input)["steps"] as? JsonArray ?: throw AppDataError("no steps")

@@ -63,7 +63,7 @@ class LobbyReplayTests {
         val quests = Quests.forMonth(month, Habit.DCA, isNewbie = false)
         val done = quests.take(2).map { it.id }.toSet()
         val game = GameState(habit = Habit.DCA, dcaMonths = setOf(month.previous()), questsDone = mapOf(month.key to done), xp = 340, coins = 330)
-        val s = LobbySnapshot.of(game, now)
+        val s = LobbySnapshot.of(game, com.sonia.etftogo.core.models.Portfolio(), now)
         assertEquals(done, s.quests)
         assertEquals(340, s.xp); assertEquals(330, s.coins)
         assertEquals("2026-11", s.month)

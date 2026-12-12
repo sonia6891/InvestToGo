@@ -32,6 +32,11 @@ data class GameState(
     val coins: Int = 0,
     val dcaMonths: Set<YearMonth> = emptySet(),
     val longestStreak: Int = 0,
+    /**
+     * 已標記回補的月份（企劃 2）：使用者自己說「那個月其實有投入、只是沒記到買入」的月份，見 `DCAStreak`。只影響連勝顯示，
+     * 不給經驗、不進 `dcaMonths`，所以補不出等級與獎勵。
+     */
+    val dcaBackfills: Set<YearMonth> = emptySet(),
     /** Dex card id -> when it was collected. */
     val collected: Map<String, SwiftDate> = emptyMap(),
     /** Achievement id -> when it was unlocked. */
@@ -154,6 +159,7 @@ object GameStateSerializer : KSerializer<GameState> {
             coins = coins,
             dcaMonths = field("dcaMonths", SetSerializer(YearMonth.serializer())) ?: emptySet(),
             longestStreak = field("longestStreak", Int.serializer()) ?: 0,
+            dcaBackfills = field("dcaBackfills", SetSerializer(YearMonth.serializer())) ?: emptySet(),
             collected = field("collected", dates)?.mapValues { swiftInstant(it.value) } ?: emptyMap(),
             unlocked = unlocked,
             questsDone = field("questsDone", MapSerializer(String.serializer(), strings)) ?: emptyMap(),
