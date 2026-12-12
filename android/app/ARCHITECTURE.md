@@ -1,0 +1,150 @@
+# 存股獸 Android app: how it is built
+
+The iPhone app (`App/`, rules in `PocketCore/`) is the reference. Android must end up doing the same things with the same
+words. Rules live in `android/core` (pure Kotlin, checked against `SharedFixtures/vectors`); this module is the app:
+screens, storage, network, billing. Traditional Chinese only. User-visible text says 「外觀主題」, never 「皮膚」; the paid
+plan is 「怪獸會員」.
+
+## Packages (`src/main/kotlin/com/sonia/etftogo/`)
+
+| Package | What lives there | iPhone counterpart |
+|---|---|---|
+| (root) `MainActivity`, `AppStore`, `LaunchArgs` | the one activity; the app's ViewModel; launch arguments | `ETFToGoApp`, `AppStore`, `ProcessInfo.arguments` |
+| `data/` | `PortfolioStore` (files), `AppData` (records + settings as StateFlows), `AppSettings` (SharedPreferences) | `Models.swift` (`PortfolioStore`, `AppStore`), `@AppStorage` |
+| `nav/` | `AppRoute` (one route per iPhone case), `Feature`, `AppNavigator`, `AppRoutes.kt` (NavHost registrations) | `HomeScreens.swift` `AppRoute`, `LobbyNavigation` |
+| `ui/design/` | 外觀主題 (`AppSkins`, `LocalSkin`, `SkinTheme`), colours/fonts/spacing, shapes, components, feedback sounds | `App/Design/*` |
+| `ui/shell/` | `LaunchGate` (opening → onboarding → paywall → app), `AppShell` (NavHost + game bar + sheets), `GameBottomBar`, `RouteScreen`, placeholders, `SkinKitPreview` | `LaunchGate`, `RootView`, `GameBottomBar`, `RouteView` |
+| `ui/` | screens already ported (lobby, 新增持有) | `Lobby/*`, `HoldingForm` |
+| `billing/` | `Membership` (product ids, `Entitlement`), `BillingRepository` (Play Billing 9.2.1) | `Membership/MembershipStore.swift` |
+| `net/` | `NetworkPolicy` (allowed hosts), `HttpClient` | spec 7.5, `Sources/*` |
+| `generated/` (build output, not in git) | `SharedImages`, `SharedFonts` name maps | asset catalogue names |
+
+## Shared assets (copied at build time, never committed twice)
+
+Tasks in `app/build.gradle.kts`, wired into every variant:
+
+- `copySharedImages`: `App/Assets.xcassets` → `res/drawable-nodpi` (largest PNG/JPG of each imageset) and `res/drawable`
+  (SVGs converted to vector drawables). Names are lower-cased, `/` → `_`. `SharedImages.byName["Skins/stitch/find"]`
+  gives the `R.drawable` id for an iPhone asset name; `SkinImage(SkinArtName.FIND)` resolves the worn 外觀主題's art.
+- `copySharedFonts`: `App/Resources/Fonts` → `res/font`, licences → `assets/licenses`. `SharedFonts.byPostScriptName`
+  maps the PostScript names `skins.json` uses.
+- `convertSharedSounds`: the iPhone `.caf` files (16-bit PCM) are re-boxed as `.wav` in `res/raw` (no external tool;
+  a non-PCM `.caf` fails the build with the `afconvert` line to fix it). Played by `SkinFeedbackPlayer` (SoundPool).
+- `copySharedAssets`: `market-data.json`, `nickname-blocklist.json` → `assets/`.
+- `copySharedResources`: launcher icon from `AppIcon`.
+
+Size note: the 359 character pictures are about 27 MB of JPEG and dominate the APK.
+
+## Read the 外觀主題
+
+```kotlin
+val skin = LocalSkin.current          // AppSkin: id, name, colors, fonts, style, art, feedback, unlock
+val p = skin.palette                  // page, ink, sub, dim, card, line, accent, up, down, extra(i)
+Text("NT$1,234", style = skinText(SkinFont.Mono(13f), p.up))
+SkinCard { SkinSectionHeading("配息") ; SkinLinkRow("配息月曆", "本月 3 筆", onClick = {}) }
+SkinButton("儲存", onClick = save, stretch = true)
+```
+
+Never hard-code a colour or font in a screen: use `LocalSkin`, `skinText`, `Spacing`, and the `Skin*` components
+(each draws per the skin's `style`: hexagon black-gold, pixel blocks, stitched paper, hand-drawn sketch, harvest).
+`SkinPage(testTag)` is the scrolling page frame and keeps the game bar's space clear. `AppSkins` reads `skins.json`
+itself (core `Skins.all` cannot read the 5th skin yet, see "core APIs" below). Debug builds: `--open skinKit` shows
+every component; its chips switch the theme.
+
+## Read and change data
+
+```kotlin
+val store = LocalAppStore.current                        // AppStore (ViewModel)
+val portfolio by store.data.portfolio.collectAsStateWithLifecycle()
+store.data.saveHolding(holding, logBuy = true)          // null = saved, else the text to show
+store.data.toggleFavorite("0056"); store.data.addToComparison("00878")
+store.data.recordDividend(record); store.data.saveAlerts(alerts)
+store.data.updateGame { it.copy(coins = it.coins + 5) }
+store.data.selectSkin("stitch")
+val member by store.entitlement.collectAsStateWithLifecycle()   // isMember, isAIMember, hasMemberFeatures
+```
+
+`AppData` is one plain class (unit-tested on a temp folder); every write goes through `PortfolioStore.commit`
+(achievements refreshed, size limit, atomic write, a file that cannot be read is kept and never overwritten). The
+file layout is the iPhone's (spec 7.3): `files/ETFToGo/portfolio.json` plus `.histories`, `.holdings`, `.alerts`.
+Settings use the iPhone's `@AppStorage` key names (`AppSettings.Keys`). Flows the iPhone has that are not here yet are
+listed in the TODO at the top of `AppData.kt`; port them with the screen that needs them.
+
+## Navigate
+
+Every iPhone `AppRoute` case is a `@Serializable` case of `nav.AppRoute` with the same name (`AppRoute.FundDetail("0050")`,
+`AppRoute.Feature(Feature.TOOLS)`). Screens move with `LocalNavigator.current`:
+
+- `push(route)`: on top of the current screen.
+- `open(feature)`: a feature's first screen, from anywhere (lobby objects, quick pick).
+- `openIn(feature, route)`: a screen with its feature underneath (notifications, deep links).
+- `openFromLobby(route)`: a screen standing on the lobby (its bar title says so).
+- `toLobby()`, `back()`, `showSheet(AppSheet.QUICK_DCA)`.
+
+The shell draws the game bar under feature screens (`bar-lobby`, `bar-back`, `bar-title`, quick pick `quick-<feature>`),
+hides it over forms (`AppRoute.hidesGameBar`), and names the stack by its first screen (`AppRoute.barTitle`). System
+back pops one screen. A screen right above the lobby goes back to the lobby when pulled down past 120 dp.
+
+### Add (port) a screen
+
+1. Write the screen in `ui/<area>/`, reading `LocalSkin`, `LocalAppStore`, `LocalNavigator`. Give it the iPhone's
+   accessibility identifiers as `Modifier.testTag(...)`, and its root `SkinPage(testTag = "<iPhone id>")`.
+2. In `ui/shell/RouteScreen.kt`, move its route out of the placeholder list into its own branch.
+3. If the iPhone added a new `AppRoute` case: add it to `nav/AppRoute.kt` (case, `allRouteSamples`, `title`, and
+   `barTitle`/`hidesGameBar` if they differ) and a `screen<AppRoute.X>(registry, shell)` line in `nav/AppRoutes.kt`.
+   `RouteListTest` reads `App/HomeScreens.swift` and fails until both exist.
+4. Update `android/PARITY.md`.
+
+Unported routes show `Placeholder`: the Chinese title, the iPhone case name and 「Android 還在做」, testTag
+`placeholder-<case>`. Sheets likewise (`placeholder-sheet-<name>`).
+
+## Launch flow and arguments
+
+`LaunchGate`: opening (first launch, then once a Taipei day; `splash`, `opening-skip`) → onboarding until `onboarded`
+(`onboarding-start`) → paywall when `AppStore.paywalled` (`member-paywall`) → `AppShell`. Opening, onboarding and
+paywall are placeholders; App lock and the account gate are TODO.
+
+The iPhone's launch arguments come in the Intent extra `args`:
+
+```
+adb shell am start -n com.sonia.etftogo.debug/com.sonia.etftogo.MainActivity --esa args --ui-testing,--reset,--open,member
+```
+
+`--ui-testing` uses `files/ui-test/` (never the real records), skips the opening, and with `--reset` starts empty.
+`--demo-member`, `--skin <id>`, `--open <page>` (same page names as the iPhone's `launchStack`), `--symbol <code>`,
+`--opening` work as on iPhone.
+
+## Billing
+
+Four auto-renewing subscriptions with the iPhone's product ids (`MembershipProducts`): 怪獸會員 monthly/yearly and
+會員＋AI monthly/yearly, each with one base plan in Play Console. `BillingRepository` connects with automatic
+reconnection, reads purchases at launch and each return to the front, acknowledges any unacknowledged purchase at once,
+and publishes `Entitlement`. Prices come from Play (`loadProducts`), never from the app. The 3-day open period
+(`MemberOpen`) is not in core yet, so `AppStore.paywalled` is always false for now.
+
+## Network
+
+Only `HttpClient` talks to the network, and only to `NetworkPolicy.allowedHosts` over HTTPS without redirects; the
+manifest's `network_security_config` forbids cleartext for the whole app. A new host needs a row in that table (who,
+why) and in `NetworkPolicyTest`.
+
+## Tests and build
+
+```
+cd android
+GRADLE_OPTS="-Djava.io.tmpdir=D:/dev/tmp" ./gradlew :app:assembleDebug :app:testDebugUnitTest --console=plain
+./gradlew :core:test        # rules against SharedFixtures/vectors
+```
+
+Unit tests (`src/test`): `PortfolioStoreTest`, `AppDataTest`, `HoldingFormTest`, `LobbyHeroTest`, `AppSkinsTest`,
+`RouteListTest` (routes vs `App/HomeScreens.swift`), `EntitlementTest` (ids vs the iPhone, entitlement rules),
+`NetworkPolicyTest`.
+
+## Core APIs the app adapts around (to move into `android/core`)
+
+- `Skins.all` cannot read `skins.json`'s 收成 theme (unlock kind `achievement`, decor `stalks`): `ui/design/AppSkins.kt`
+  reads it instead. Core needs `SkinUnlock.Achievement(id)`, `DecorKind.STALKS` and an unlock check that takes
+  achievements; then `AppSkins` can become a thin wrapper.
+- `MemberOpen` (3 days open, then locked) for `AppStore.paywalled`.
+- Trade, dividend-reward and 除息季 flows (`applyTrade`, `markPaid`, `withDividendSeason`), import/export/recovery,
+  catalogue refresh: see the TODO in `data/AppData.kt`.

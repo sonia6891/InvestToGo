@@ -1,0 +1,44 @@
+package com.sonia.etftogo.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.sonia.etftogo.core.support.KeyValueStore
+
+/**
+ * The small settings iPhone keeps in UserDefaults / @AppStorage, under the same key names, in one SharedPreferences
+ * file. Core rules that take a [KeyValueStore] get this object. The keys screens share are named in [Keys]; a screen
+ * with a setting of its own adds its key there (the iPhone key, so backups and docs line up).
+ *
+ * Not for secrets: 富果金鑰 and the lock's hash go to the Android Keystore (spec 7.3), never here.
+ */
+class AppSettings(private val prefs: SharedPreferences) : KeyValueStore {
+    constructor(context: Context) : this(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+
+    override fun getString(key: String): String? = prefs.all[key]?.toString()
+    override fun putString(key: String, value: String) = prefs.edit().putString(key, value).apply()
+    override fun remove(key: String) = prefs.edit().remove(key).apply()
+
+    /** iPhone UserDefaults key names. */
+    object Keys {
+        /** `Onboarding.doneKey`: the first-launch flow is finished. */
+        const val onboarded = "onboarded"
+        /** `Onboarding.startedDayKey`: "2026-12-06", the day onboarding finished. */
+        const val startedDay = "onboarding.startedDay"
+        const val monthly = "onboarding.monthly"
+        const val symbol = "onboarding.symbol"
+        const val remind = "onboarding.remind"
+        const val debitDay = "onboarding.debitDay"
+        const val remindMinutes = "onboarding.remindMinutes"
+        const val remindEve = "onboarding.remindEve"
+        /** `SkinStore.skinKey`: the worn 外觀主題's id. */
+        const val skin = "pocket.skin"
+        /** `SkinStore.soundKey`: feedback sounds on. */
+        const val sound = "pocket.sound"
+        /** `Opening.lastDayKey`: the opening plays once a day. */
+        const val openingLastDay = "opening.lastDay"
+        const val hideAmounts = "hideAmounts"
+        const val readNotices = "readNotices"
+        const val appLockOn = "appLock.on"
+        const val usageStatsOn = "usageStats.on"
+    }
+}

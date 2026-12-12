@@ -1,31 +1,18 @@
 package com.sonia.etftogo.ui
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import com.sonia.etftogo.ui.design.LocalSkin
+import com.sonia.etftogo.ui.design.palette
 
-/** 黑金, the default 外觀主題, until A2b brings the full theme system. Background is the iPhone LaunchBackground. */
+/**
+ * The first screens' colour names (A2), now read from the worn 外觀主題. New screens use `LocalSkin.current.palette`
+ * and the components in ui/design directly; this stays so the lobby and 新增持有 keep compiling until they are ported.
+ */
 object Palette {
-    val background = Color(0xFF1A1A1D)
-    val card = Color(0xFF26262B)
-    val gold = Color(0xFFD9B45A)
-    val text = Color(0xFFF2EFE6)
-    val muted = Color(0xFFA8A49A)
-}
-
-@Composable
-fun EtfTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Palette.gold,
-            onPrimary = Palette.background,
-            background = Palette.background,
-            onBackground = Palette.text,
-            surface = Palette.card,
-            onSurface = Palette.text,
-            onSurfaceVariant = Palette.muted,
-        ),
-        content = content,
-    )
+    val background: Color @Composable get() = LocalSkin.current.palette.page
+    val card: Color @Composable get() = LocalSkin.current.palette.card
+    val gold: Color @Composable get() = LocalSkin.current.palette.accent
+    val text: Color @Composable get() = LocalSkin.current.palette.ink
+    val muted: Color @Composable get() = LocalSkin.current.palette.sub
 }

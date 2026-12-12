@@ -1,0 +1,91 @@
+package com.sonia.etftogo.ui.shell
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.sonia.etftogo.nav.AppRoute
+import com.sonia.etftogo.nav.AppSheet
+import com.sonia.etftogo.nav.LocalNavigator
+import com.sonia.etftogo.nav.iosName
+import com.sonia.etftogo.nav.title
+import com.sonia.etftogo.ui.AddHoldingScreen
+import com.sonia.etftogo.ui.design.LocalSkin
+import com.sonia.etftogo.ui.design.SkinCard
+import com.sonia.etftogo.ui.design.SkinFont
+import com.sonia.etftogo.ui.design.SkinPage
+import com.sonia.etftogo.ui.design.SkinPageTitle
+import com.sonia.etftogo.ui.design.SkinTag
+import com.sonia.etftogo.ui.design.palette
+import com.sonia.etftogo.ui.design.skinText
+
+/**
+ * What each route shows (iPhone `RouteView`). Porting a screen = replace its `Placeholder(route)` branch with the
+ * screen. The `when` is exhaustive, so a new [AppRoute] case does not compile until it is handled here.
+ */
+@Composable
+fun RouteScreen(route: AppRoute) {
+    when (route) {
+        is AppRoute.HoldingForm -> if (route.id == null) NewHolding() else Placeholder(route)
+        is AppRoute.Feature, AppRoute.DcaHistory, AppRoute.Overview, is AppRoute.MonthDividends, AppRoute.Notices, AppRoute.Settings,
+        AppRoute.Sources, AppRoute.Privacy, AppRoute.About, AppRoute.Account, AppRoute.RecentDividends, AppRoute.YearDividends,
+        is AppRoute.DividendDetail, is AppRoute.DividendForm, is AppRoute.DividendDone, is AppRoute.HoldingDetail, AppRoute.TradeForm,
+        AppRoute.Watchlist, is AppRoute.Basis, is AppRoute.DexCard, AppRoute.DexBook, is AppRoute.FundDetail, AppRoute.Plan, AppRoute.Goal,
+        AppRoute.Calculator, AppRoute.Comparison, AppRoute.Exposure, AppRoute.Backup, AppRoute.Broker, AppRoute.Connection,
+        AppRoute.Reminders, AppRoute.Member, AppRoute.Skins, AppRoute.GoalPlanner, AppRoute.Backtest, AppRoute.ActiveTracking,
+        AppRoute.Report, AppRoute.PriceAlerts, is AppRoute.PriceAlert, AppRoute.BattleHome, is AppRoute.DeckBuilder,
+        is AppRoute.BattleReplay, is AppRoute.CardTraining, is AppRoute.Challenge, AppRoute.FaceToFace, AppRoute.DividendCalendar,
+        is AppRoute.HoldingDividends, is AppRoute.TradesMonth, AppRoute.Combo, is AppRoute.ComboAdding, AppRoute.ComboSettings,
+        AppRoute.ComboResult, AppRoute.Trades, AppRoute.Allocation, AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
+        is AppRoute.PocketNarrative, AppRoute.MemberAI, AppRoute.Prospectus, AppRoute.HoldingsPDF, AppRoute.VoiceEntry,
+        AppRoute.CoinShop, AppRoute.StockLookup, AppRoute.Industry, AppRoute.ValueAnalysis, is AppRoute.FundValue,
+        AppRoute.WidgetPreview -> Placeholder(route)
+        AppRoute.SkinKitPreview -> if (com.sonia.etftogo.BuildConfig.DEBUG) SkinKitPreview() else Placeholder(route)
+    }
+}
+
+/** 新增持有 (A2's screen, inside the shell). */
+@Composable
+private fun NewHolding() {
+    val store = LocalAppStore.current
+    val nav = LocalNavigator.current
+    AddHoldingScreen(
+        funds = store.data.funds,
+        onSave = { holding -> store.data.saveHolding(holding, logBuy = true).also { if (it == null) nav.back() } },
+        onCancel = { nav.back() },
+    )
+}
+
+/**
+ * A screen not yet on Android: its iPhone name and title and 「Android 還在做」, so it is visibly unfinished.
+ * testTag `placeholder-<iPhone case>`.
+ */
+@Composable
+fun Placeholder(route: AppRoute) {
+    val p = LocalSkin.current.palette
+    SkinPage(testTag = "placeholder-${route.iosName}") {
+        SkinPageTitle(route.title)
+        SkinCard {
+            SkinTag("Android 還在做")
+            Text("這一頁還沒移植到 Android。", style = skinText(SkinFont.Body(15f), p.ink), modifier = Modifier.padding(top = 10.dp))
+            Text("iPhone：AppRoute.${route.iosName}", style = skinText(SkinFont.Mono(12f), p.sub), modifier = Modifier.padding(top = 4.dp))
+            Text(route.toString(), style = skinText(SkinFont.Mono(11f), p.dim), modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+/** A sheet not yet on Android (記一筆, 等級說明, 金幣說明). */
+@Composable
+fun SheetPlaceholder(sheet: AppSheet) {
+    val p = LocalSkin.current.palette
+    Column(Modifier.fillMaxWidth().padding(24.dp).testTag("placeholder-sheet-${sheet.name.lowercase()}")) {
+        Text(sheet.title, style = skinText(SkinFont.Title(18f), p.ink))
+        SkinTag("Android 還在做", modifier = Modifier.padding(top = 10.dp))
+        Text("iPhone：${sheet.iosName}", style = skinText(SkinFont.Mono(12f), p.sub), modifier = Modifier.padding(top = 8.dp))
+    }
+}
+

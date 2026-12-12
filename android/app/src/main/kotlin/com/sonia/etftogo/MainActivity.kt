@@ -2,39 +2,24 @@ package com.sonia.etftogo
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.sonia.etftogo.ui.AddHoldingScreen
-import com.sonia.etftogo.ui.EtfTheme
-import com.sonia.etftogo.ui.LobbyScreen
+import androidx.activity.viewModels
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import com.sonia.etftogo.ui.shell.LaunchGate
 
+/** One activity; everything is Compose. The launch arguments come in the Intent's "args" extra ([LaunchArgs]). */
 class MainActivity : ComponentActivity() {
+    private val store: AppStore by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            EtfTheme {
-                val model: AppModel = viewModel()
-                val portfolio by model.portfolio.collectAsStateWithLifecycle()
-                var adding by rememberSaveable { mutableStateOf(false) }
-                if (adding) {
-                    BackHandler { adding = false }
-                    AddHoldingScreen(
-                        funds = model.funds,
-                        onSave = { holding -> model.addHolding(holding).also { if (it == null) adding = false } },
-                        onCancel = { adding = false },
-                    )
-                } else {
-                    LobbyScreen(portfolio = portfolio, readFailure = model.readFailure, onAddHolding = { adding = true })
-                }
-            }
-        }
+        store.start(LaunchArgs.from(intent))
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = store.returnedToFront()
+        })
+        setContent { LaunchGate(store) }
     }
 }
