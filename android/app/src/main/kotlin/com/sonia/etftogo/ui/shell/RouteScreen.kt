@@ -102,8 +102,9 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.Connection -> com.sonia.etftogo.ui.sources.ConnectionScreen()
         AppRoute.Account -> com.sonia.etftogo.ui.account.AccountScreen()
         AppRoute.SkinKitPreview -> if (com.sonia.etftogo.BuildConfig.DEBUG) SkinKitPreview() else Placeholder(route)
-        // DEBUG only, as on iPhone; a release build has no way here (LaunchArgs opens it only in debug builds).
-        AppRoute.WidgetPreview -> if (com.sonia.etftogo.BuildConfig.DEBUG) WidgetPreview() else Placeholder(route)
+        // No way here in a release build, as on iPhone (LaunchArgs opens it only in debug builds); should one ever arrive,
+        // it is the widget's real tiles, never a placeholder.
+        AppRoute.WidgetPreview -> WidgetPreview()
     }
 }
 

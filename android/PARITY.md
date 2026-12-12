@@ -61,7 +61,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.8 到價提醒 | `priceAlerts`、`priceAlert` | 頁面與「打開 App 時檢查」完成（`ui/member/PriceAlertsScreen.kt`、`reminders/PriceAlertMonitor.kt`，五分鐘內不重查、先存再通知、點通知開到價提醒）；背景約每小時檢查完成（`reminders/PriceAlertWork.kt`，WorkManager 2.12.0，需要網路，會員且有開著的提醒才排程） | `vectors/models/alertengine-*`；`records/PriceAlertsTest`、`reminders/PriceAlertWorkTest` |
 | 6.9 會員頁與 Google Play 付款、恢復購買 | `member` | 完成（`ui/member/MemberScreen.kt`；價格讀 Google Play，讀取中以 NT$ 定價當標籤；實機購買要等 Play Console 建好商品才能測） | `member/MemberPageTest`、`billing/PlanChangeTest`、`billing/MembershipStoreTest` |
 | 6.10 設定、隱私（含 App 上鎖）、關於、通知中心、資料來源、離線細條、讀取失敗與重試 | `settings`、`privacy`、`about`、`notices`、`sources` | 設定、隱私（含 App 上鎖）、關於、資料來源、讀取失敗與重試、通知中心完成；離線細條只在找 ETF 頁（iPhone 在每頁最上方） | `data/market/MarketDataTest`；`ui/settings/SettingsPagesTest`；`lock/AppLockTest` |
-| 6.11 主畫面小工具（小、中） | 小工具 | 待做（Glance 小工具還沒做；除錯版的「小工具預覽」已照 iPhone 畫出小、中兩種尺寸） | `game/WidgetSnapshotTests` |
+| 6.11 主畫面小工具（小、中） | 小工具 | 完成（`widget/StreakWidget.kt`，Jetpack Glance 1.2.0：小工具挑選器裡兩個「連續定投」，2×2 對 iPhone 小、4×2 對 iPhone 中，說明「連續定投的月數與本月任務」，都可拉大縮小、夠寬就顯示本月任務；外觀主題的底色與上緣色條、連續月數、斷掉後的最長紀錄、本月任務；點一下回大廳；讀 App 寫的 `widget.json`（`WidgetSync`：每次存檔、換外觀主題、回到前景、登出清除時寫，只在內容不同時寫並請小工具重畫），台北月初自己換月（不精確鬧鐘），讀不到檔案時畫灰條、15 分鐘後再試；挑選器預覽 Android 12 以上用版面、9–11 用圖。跟 iPhone 不同：Android 沒有圓體數字字型，用系統粗體；Android 沒有當機回報，寫檔失敗不回報） | `game/WidgetSnapshotTests`；`widget/StreakWidgetTest` |
 
 ## 三、iPhone `AppRoute` 逐項核對（`App/HomeScreens.swift`，45 個）
 
@@ -74,7 +74,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 通知中心 | `notices` | 完成（`ui/records/NoticesScreen.kt`；大廳「通知」物件的紅點已接 `AppNotice.unreadCount`） | `records/RecordsBatchOneTest`、`ui/lobby/LobbyBadgeTest` |
 | 設定 | `settings` | 完成（外觀主題、隱藏金額、音效、市值扣除預估賣出費用與各券商折扣、我的券商 App、帳號同步狀態、各設定頁入口；列前的 SF Symbols 圖示 Android 不畫） | `ui/settings/SettingsPagesTest` |
 | 資料來源 | `sources` | 完成 | `data/market/MarketDataTest` |
-| 隱私與 App 上鎖 | `privacy` | 完成（App 上鎖：6 位數密碼的加鹽雜湊用 Android Keystore 封存在 noBackupFilesDir；指紋／臉部用 AndroidX BiometricPrompt；忘記密碼用手機的螢幕鎖定或生物辨識確認；進背景先遮住畫面，Android 13 以上最近使用的畫面也不顯示內容。當機回報、匿名使用統計兩張卡 Android 沒有這些功能所以不放；AI 卡少了 iPhone 語音記帳那段） | `lock/AppLockTest`；`ui/settings/SettingsPagesTest` |
+| 隱私與 App 上鎖 | `privacy` | 完成（App 上鎖：6 位數密碼的加鹽雜湊用 Android Keystore 封存在 noBackupFilesDir；指紋／臉部用 AndroidX BiometricPrompt；忘記密碼用手機的螢幕鎖定或生物辨識確認；進背景先遮住畫面，Android 13 以上最近使用的畫面也不顯示內容。當機回報、匿名使用統計兩張卡 Android 沒有這些功能所以不放；AI 卡含語音記帳那段，換成安卓的說法：能在手機上辨識就在手機上辨識，否則交給手機的系統語音辨識服務） | `lock/AppLockTest`；`ui/settings/SettingsPagesTest` |
 | 關於 | `about` | 完成 | `ui/settings/SettingsPagesTest` |
 | 近期配息 | `recentDividends` | 完成 | `ui/dividends/DividendLogicTest` |
 | 年度配息統計 | `yearDividends` | 完成 | `ui/dividends/DividendLogicTest` |
@@ -123,7 +123,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 規則核心：面對面對戰（種子、對戰識別碼、蓋牌承諾、訊息分包） | `Game/FaceToFace*.swift`、`SharedFixtures/face-to-face` | Android 待跟上 | — |
 | 規則核心：每日一題、簽到 | `Game/DailyQuiz.swift`、`quiz-bank.json` | 完成（大廳每日卡與每日一題視窗；開 App 自動簽到） | `game/DailyQuizTests`、`game/TrainingTests`；`data/RecordFlowsTest`（開 App 簽到） |
 | 規則核心：金幣商店（外觀主題卡、裝扮） | `Game/Cosmetics.swift` | 完成（core `Cosmetics`；畫法 `ui/shop/CosmeticRendering.kt` 照 iPhone `CosmeticRendering.swift`） | `ui/shop/CoinShopTest` |
-| 規則核心：扣款日提醒排程、小工具資料 | `Game/DCAReminderPlan.swift`、`WidgetSnapshot.swift` | 扣款日提醒排程完成（core `DCAReminderPlan` 已移植，app `reminders/ReminderSync.kt` 依設定與紀錄重排，點通知開記一筆）；小工具資料待跟上 | `records/RecordsBatchOneTest` |
+| 規則核心：扣款日提醒排程、小工具資料 | `Game/DCAReminderPlan.swift`、`WidgetSnapshot.swift` | 扣款日提醒排程完成（core `DCAReminderPlan` 已移植，app `reminders/ReminderSync.kt` 依設定與紀錄重排，點通知開記一筆）；小工具資料完成（app `widget/WidgetSync.kt` 照 iPhone `WidgetSync` 寫 `widget.json`） | `records/RecordsBatchOneTest`；`widget/StreakWidgetTest` |
 | 規則核心：前 3 天全開、到期鎖住、會員功能清單 | `Models/MemberOpen.swift`、`MemberFeature.swift` | 完成（core `models/MemberOpen.kt`、`MemberFeature.kt`） | core `models/MemberOpenTests` |
 | 規則核心：雲端同步合併 | `Sync/SyncPayload.swift` | 已在 core（`core/sync/SyncPayload.kt`），app 端已接上 | `sync/SyncPayloadTests` |
 | 規則核心：配息指標、價值指標、估值、產業分布 | `Analytics/DividendMetrics.swift`、`ValueMetrics.swift`、`IndustryExposure.swift`、`Sources/ValuationCore.swift` | 完成 | `analytics/DividendMetricsTests`、`ValueMetricsTests`、`IndustryExposureTests`；app `ValuationClientTest` |
@@ -135,7 +135,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 帳號與雲端備份頁、登出、刪除帳號與雲端資料 | `account`（`AccountView.swift`） | 程式完成，還沒在手機上看過畫面（2026-12-12 模擬器不在）；「會員訂閱・管理訂閱」留給會員移植 | `account/AccountStoreTest`、`CloudSyncTest` |
 | 開發者帳號（付費牆與 AI 工具開放測試） | `Account/DeveloperAccess.swift` | 完成（`AppStore.developer`，經 `MembershipStore` 接到付費牆與會員功能） | `account/DeveloperAccessTest` |
 | 大廳：頂端三塊牌子、怪獸會員全開橫幅、小獸 3D、四個圓形物件、底部列 | `Lobby/*`、`Mascot3D.swift` | 完成（小獸用 iPhone 同一批預先算好的 3D 影格 `Mascot3D/*.clip` 播放；通知的紅點已接未讀數；圖鑑、成就的紅點數字等那些頁面移植後再接；金幣商店的大廳裝飾照 iPhone 畫在台子後面） | `billing/MembershipStoreTest`；`ui/OpeningTest`（影格檔）；`ui/LobbyLogicTest` |
-| 大廳：「＋ 記一筆本月定投」小卡 | `Lobby/QuickDCASheet.swift` | 完成（「用說的」語音記帳隨 AI 工具另做） | `data/RecordFlowsTest`；`ui/LobbyLogicTest` |
+| 大廳：「＋ 記一筆本月定投」小卡 | `Lobby/QuickDCASheet.swift` | 完成（含「用說的」：會員＋AI 有賣或已開時出現，在同一個記一筆底部面板裡換成「用說的記一筆」，「關閉」回表單，記好了一起關；iPhone 是疊第二層面板，Android 底部面板只疊一層，所以換內容；從裡面開別的頁時先關面板再開） | `data/RecordFlowsTest`；`ui/LobbyLogicTest` |
 | 大廳：打開我的券商 | `Lobby/BrokerLink.swift` | 完成（Android 開 Google Play 搜尋該 App 名稱；各券商 Play 套件名稱未查證，見 ARCHITECTURE） | `ui/LobbyLogicTest`（固定拼音順序、沒有「推薦」） |
 | 大廳：每日卡、怪獸月報出爐卡 | `Battle/DailyCard.swift`、大廳卡片 | 完成（月報卡只給會員，用 `memberHas(REPORT)`；月報頁已移植） | `game/DailyQuizTests`；`ui/LobbyLogicTest` |
 | 等級說明、金幣說明 | `Lobby/LevelInfoSheet.swift`、`CoinInfoSheet.swift` | 完成 | `ui/LobbyLogicTest` |
@@ -158,18 +158,18 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 配息白話解讀【會員＋AI】 | `dividendExplain(String)` | 完成（`ui/ai/DividendExplainScreen.kt`；只送官方公告最新 8 筆） | `ai/AIContractsTest` |
 | 怪獸戰報【會員＋AI】 | `pocketNarrative(YearMonth)` | 完成（`ui/ai/PocketNarrativeScreen.kt`；月份切換、包含領息金額開關照怪獸月報的設定開始；費用比較不送） | `ai/AIContractsTest` |
 | 說明書重點【會員＋AI】 | `prospectus` | 完成（`ui/ai/ProspectusScreen.kt`；系統檔案挑選器選 PDF，PdfBox-Android 在手機上讀成文字，最多 24,000 字、整頁為單位；固定五個標題） | `ai/AIContractsTest` |
-| 語音記帳【會員＋AI】 | `voiceEntry` | 完成（`ui/ai/VoiceEntryScreen.kt`、`VoiceRecognizer.kt`：Android 12 以上手機有中文模型時用 `createOnDeviceSpeechRecognizer` 在手機上辨識，否則用手機的系統語音辨識服務；不存錄音；說完了／離開畫面／30 秒停止；按開始才要麥克風權限。iPhone 記一筆小卡的「用說的」還沒接） | `ai/VoiceDraftTest`、`data/VoiceSaveTest`、`ai/AIContractsTest` |
+| 語音記帳【會員＋AI】 | `voiceEntry` | 完成（`ui/ai/VoiceEntryScreen.kt`、`VoiceRecognizer.kt`：Android 12 以上手機有中文模型時用 `createOnDeviceSpeechRecognizer` 在手機上辨識，否則用手機的系統語音辨識服務；不存錄音；說完了／離開畫面／30 秒停止；按開始才要麥克風權限。大廳記一筆小卡的「用說的」已接上） | `ai/VoiceDraftTest`、`data/VoiceSaveTest`、`ai/AIContractsTest` |
 | 集保 PDF 匯入 | `holdingsPDF` | 完成（`ui/backup/HoldingsPdfScreen.kt`；PDF 文字用 PdfBox-Android 在手機上讀（內建 `getTextContents` 要 API 35）；規則在 core `importing/PDFHoldings.kt`；讀不到時會員＋AI 走 `ai/AIClient` 的 `etftogo-ai` `pdf_holdings`，送 Google Play 購買憑證） | `importing/PDFHoldingsParseTests`；`ai/AIClientTest` |
 | 會員方案頁：怪獸會員 NT$150／月、NT$1,290／年；會員＋AI NT$390／月、NT$2,990／年 | `member`、`memberAI`、`Membership/*` | 完成（`member`、`memberAI` 同一頁，`memberAI` 預選會員＋AI；月繳／年繳、省 X%、約每月、比一比表、工具清單、「在 iPhone 訂閱的只在 iPhone 有效」） | `member/MemberPageTest` |
 | Google Play 帳款服務（程式庫 9.2.1）、恢復購買、管理訂閱 | `Membership/MemberView.swift`（StoreKit 的對應） | 完成（`BillingGateway` 介面；改方案用 `SubscriptionProductReplacementParams`：升級到會員＋AI 馬上生效，其他下一期生效；管理訂閱開 Google Play 訂閱頁；暫停中的訂閱不算會員） | `billing/PlanChangeTest`、`billing/EntitlementTest`、`member/MemberPageTest` |
-| 前 3 天全開（不綁卡）、全開橫幅、第 4 天起只剩方案頁 | `Membership/MemberLock.swift`、`MemberOpenViews.swift`、`PaywallView.swift` | 完成（開始時間存在 `noBackupFilesDir`，另存一份到 Google Block Store 讓同一支手機重裝不重來，見 `billing/MemberOpenStorage.kt`；`MemberLock`／`AILock` 可給各畫面套用；方案頁的「帳號」「匯出備份」目前開的是還沒移植的頁面） | `billing/MemberAccessTest`、`billing/MemberOpenStorageTest`、`billing/MembershipStoreTest`、`billing/MemberServerTest` |
+| 前 3 天全開（不綁卡）、全開橫幅、第 4 天起只剩方案頁 | `Membership/MemberLock.swift`、`MemberOpenViews.swift`、`PaywallView.swift` | 完成（開始時間存在 `noBackupFilesDir`，另存一份到 Google Block Store 讓同一支手機重裝不重來，見 `billing/MemberOpenStorage.kt`；`MemberLock`／`AILock` 可給各畫面套用；方案頁照 iPhone 有自己的一疊頁面，「帳號」「備份」開的是真正的帳號頁與備份頁，系統返回或「‹ 方案」回方案） | `billing/MemberAccessTest`、`billing/MemberOpenStorageTest`、`billing/MembershipStoreTest`、`billing/MemberServerTest` |
 | 刪掉重裝不能重新拿到 3 天（Google 備份關著也一樣）；沒有 Google Play 服務的手機 3 天後也鎖；記住上次確認的付費 | iPhone 1.0.1 另接（`etftogo-member` open） | 完成（擁有者 2026-12-12）：起算日另記在伺服器（帳號＋雜湊後的裝置識別碼，取最早的；以伺服器時間判斷），`billing/MemberServer.kt`；Play 10 秒沒回應或沒有 Play 服務時，以上次確認的付費狀態為準（35 天內，或伺服器說的付費到期日），沒有確認過付費就照常鎖，`billing/EntitlementCache.kt`。要部署後端才會生效 | `billing/MemberServerTest` |
 | 挽回（到期後回來的方案頁） | `Membership/*` | 完成（曾是會員、到期或退款後：方案頁卡片寫「會員已到期」） | `billing/MembershipStoreTest` |
 | 年繳續訂前 7 天提醒 | `Membership/YearlyRenewalReminder.swift` | 完成（擁有者 2026-12-12 要做）：續訂日由伺服器 `etftogo-member` 的 renewal 向 Google Play Developer API 查；續訂前 7 天 09:00 一則通知，文案同 iPhone；不主動要通知權限；重開機會重設；`billing/YearlyRenewalReminder.kt`。要部署後端與設服務帳戶 secret 才會生效 | `billing/MemberServerTest` |
 | 後端：AI 驗證 Google Play 購買 | `Backend/supabase/functions/etftogo-ai/entitlement.ts` | Android 待跟上 | — |
 | 評分邀請 | `Review/ReviewPrompt.swift` | Android 待跟上 | — |
 | 當機回報、匿名使用統計（可關） | `Telemetry/*` | Android 待跟上 | — |
-| 小工具預覽（除錯用） | `widgetPreview` | 完成（只在除錯版；真正的主畫面小工具還沒做） | `game/WidgetSnapshotTests` |
+| 小工具預覽（除錯用） | `widgetPreview` | 完成（入口只在除錯版，跟 iPhone 一樣正式版沒有入口；萬一被開到，正式版也畫真的小工具樣子，不是「還在做」；真正的主畫面小工具見 6.11） | `game/WidgetSnapshotTests` |
 | 規則核心：股息收成（iPhone 1.0.1，PR #20） | `Game/DividendHarvest.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |
 | 規則核心：定期定額連勝與回補（iPhone 1.0.1，PR #20） | `Game/DCAStreak.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |
 | 配息頁的股息收成區塊（iPhone 1.0.1） | `App/Harvest.swift`（`claude/release-1.0.1`） | 完成（`ui/dividends/DividendViews.kt` `HarvestSection`，用 core `DividendHarvest`） | `game/DividendHarvestTests` |

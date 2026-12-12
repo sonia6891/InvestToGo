@@ -38,8 +38,8 @@ import com.sonia.etftogo.ui.design.skinText
 import java.time.Instant
 
 // DEBUG only (iPhone App/Design/SkinKitPreview.swift `WidgetPreview`, WidgetShared/StreakWidgetViews.swift): the
-// 「連續定投」 widget's small and medium tiles in the worn 外觀主題, at the home screen's sizes, for three states. Android has
-// no home-screen widget yet (Glance is not built); this shows what it is to look like. `--open widgetPreview`.
+// 「連續定投」 widget's small and medium tiles in the worn 外觀主題, at the home screen's sizes, for three states, to set beside
+// the real home-screen widget (widget/StreakWidget.kt) in screenshots. `--open widgetPreview`.
 
 @Composable
 fun WidgetPreview() {
