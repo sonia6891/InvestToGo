@@ -21,6 +21,7 @@ plan is 「怪獸會員」.
 | `billing/` | `Membership` (product ids, `Entitlement`), `BillingRepository` (Play Billing 9.2.1), `MembershipStore`, `MemberAccess`, `PlanChange`, 3 days' storage | `Membership/MembershipStore.swift` |
 | `ui/member/` | 會員 page, paywall, `MemberLock`/`AILock`, 全開 banner and notes | `Membership/*` |
 | `net/` | `NetworkPolicy` (allowed hosts), `HttpClient` | spec 7.5, `Sources/*` |
+| `ai/` | `AIClient` (Edge Function `etftogo-ai`; proof of 會員＋AI = the Play purchase token, or the developer list), `AIError` | `App/AI/AIClient.swift` |
 | `account/` | `AccountStore` (gate phase, tokens, 登出, 刪除帳號), `SupabaseAuthApi`, `CredentialManagerGoogle`, `FileSessionVault` + `KeystoreCipher`, `CloudSync` (+ `SupabaseSyncBackend`, `AppDataSyncLocal`), `DeveloperAccess` | `App/Account/*` |
 | `ui/account/` | `AccountGate` (登入, 第一次同步), `AccountScreen` (`account` route) | `AccountGate.swift`, `AccountView.swift` |
 | `generated/` (build output, not in git) | `SharedImages`, `SharedFonts` name maps | asset catalogue names |
