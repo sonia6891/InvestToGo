@@ -41,6 +41,7 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.Notices -> com.sonia.etftogo.ui.records.NoticesScreen()
         AppRoute.Backup -> com.sonia.etftogo.ui.backup.BackupScreen()
         AppRoute.Broker -> com.sonia.etftogo.ui.backup.BrokerScreen()
+        AppRoute.HoldingsPDF -> com.sonia.etftogo.ui.backup.HoldingsPdfScreen()
         AppRoute.PriceAlerts -> com.sonia.etftogo.ui.member.PriceAlertsScreen()
         is AppRoute.PriceAlert -> com.sonia.etftogo.ui.member.PriceAlertsScreen(route.symbol)
         AppRoute.ActiveTracking -> com.sonia.etftogo.ui.member.ActiveTrackingScreen()
@@ -51,7 +52,7 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.Skins, AppRoute.BattleHome, is AppRoute.DeckBuilder,
         is AppRoute.BattleReplay, is AppRoute.CardTraining, is AppRoute.Challenge, AppRoute.FaceToFace, AppRoute.DividendCalendar,
         is AppRoute.HoldingDividends, AppRoute.Allocation, AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
-        is AppRoute.PocketNarrative, AppRoute.Prospectus, AppRoute.HoldingsPDF, AppRoute.VoiceEntry,
+        is AppRoute.PocketNarrative, AppRoute.Prospectus, AppRoute.VoiceEntry,
         AppRoute.CoinShop, 
         AppRoute.WidgetPreview -> Placeholder(route)
         is AppRoute.Feature -> when (route.value) {

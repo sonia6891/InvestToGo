@@ -82,6 +82,10 @@ android {
     }
 
     testOptions { unitTests.isReturnDefaultValues = true }
+
+    // PdfBox-Android (集保 PDF 匯入) brings BouncyCastle for encrypted PDFs; its post-quantum tables (about 8 MB of
+    // .properties, 4 MB in the APK) are never used by PdfBox, so they stay out.
+    packaging { resources { excludes += "org/bouncycastle/pqc/**" } }
 }
 
 kotlin { jvmToolchain(17) }
@@ -374,6 +378,8 @@ dependencies {
     implementation(libs.browser)
     implementation(libs.okhttp)
     implementation(libs.work.runtime.ktx)
+    implementation(libs.mlkit.text.chinese)
+    implementation(libs.pdfbox.android)
 
     testImplementation(libs.junit4)
     testImplementation(kotlin("test-junit"))

@@ -45,7 +45,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.4 配息首頁：今年已領、12 個月打勾圈、月曆、即將除息、近期配息 | `feature(.dividends)`、`recentDividends` | 待做 | — |
 | 6.4 配息明細、新增編輯、確認入帳、年度統計與 CSV、本月股息 | `dividendDetail`、`dividendForm`、`dividendDone`、`yearDividends`、`monthDividends` | 待做 | — |
 | 6.5 定期定額、股息複利、領息目標、三檔比較、費用比較、組合試算 | `plan`、`calculator`、`goal`、`comparison`、`combo` | 完成（畫面；未在模擬器逐頁截圖比對） | `ui/tools/ToolCalculatorsTest` |
-| 6.5 券商匯入（CSV）與截圖匯入 | `broker` | CSV 匯入完成（`ui/backup/BrokerScreen.kt`，系統檔案挑選器）；截圖匯入待做：iPhone 用手機內建 Vision 文字辨識，Android 沒有內建的，要加手機上的文字辨識套件（待老闆決定） | `vectors/importing`；`records/BackupBatchTest` |
+| 6.5 券商匯入（CSV）與截圖匯入 | `broker` | 完成（`ui/backup/BrokerScreen.kt`：CSV 用系統檔案挑選器；截圖用相片挑選器、Google ML Kit 中文文字辨識（Play 服務下載模型，在手機上辨識，免費；模擬器的 Play 服務下載不到模型，待實機驗證），解析用 core `ScreenshotImport`；ML Kit 沒有「語言校正」開關，iPhone 的兩次辨識在 Android 是一次） | `vectors/importing`；`records/BackupBatchTest`；`ai/AIClientTest`（文案） |
 | 6.5 備份匯出與匯入 | `backup` | 完成（`ui/backup/BackupScreen.kt`、`data/BackupFlows.kt`；「儲存或分享備份」與復原副本的「分享」照 iPhone 開系統分享選單：`share/ShareFiles.kt`，FileProvider 只開放快取的 `shared/`） | `vectors/models/backup*`；`records/BackupBatchTest` |
 | 6.5 提醒中心 | `reminders` | 完成（`ui/records/RemindersScreen.kt`；除息、配息入帳、扣款日提醒真的排程：`reminders/`，存計畫、一個不精確鬧鐘 `setAndAllowWhileIdle`，重開機重設；只在打開提醒時要通知權限） | `records/RecordsBatchOneTest` |
 | 6.5 資料來源狀態、立即更新、富果金鑰 | `sources`、`connection` | 完成（富果盤中即時 `data/market/LiveFeed.kt` 照 iPhone `LiveFeed.swift`：WebSocket aggregates 頻道，金鑰只在 auth 訊息；免費方案 1 連線 5 檔訂閱、其餘 REST 輪詢，付費方案全市場快照；只在 App 在前景且台股盤中時跑，進背景就停並存下最後成交價；市場報價列顯示盤中即時／連線中／收盤後／連線提醒） | `data/market/MarketDataTest`、`LiveFeedTest`、`FugleKeyStore` 測試 |
@@ -67,7 +67,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 
 | iPhone 畫面或功能 | iPhone 識別碼或 route | Android 狀態 | 對應測試 |
 |---|---|---|---|
-| 物件入口畫面（找 ETF、配息、口袋、工具、成就） | `feature(Feature)` | 找 ETF、成就、工具箱完成（工具箱照 iPhone `ToolsView`：7 張卡片、試算／研究比較／紀錄與通知／會員工具／AI 助手／資料與備份六組，怪獸會員項目戴皇冠；各工具頁已移植，集保 PDF 匯入待做）；配息、口袋待做 | `ui/find/FindLogicTest`、`ui/game/AchievementsModelTest`、`ui/tools/ToolsModelTest` |
+| 物件入口畫面（找 ETF、配息、口袋、工具、成就） | `feature(Feature)` | 找 ETF、成就、工具箱完成（工具箱照 iPhone `ToolsView`：7 張卡片、試算／研究比較／紀錄與通知／會員工具／AI 助手／資料與備份六組，怪獸會員項目戴皇冠；各工具頁已移植，集保 PDF 匯入已完成）；配息、口袋待做 | `ui/find/FindLogicTest`、`ui/game/AchievementsModelTest`、`ui/tools/ToolsModelTest` |
 | 定投紀錄（全部月份） | `dcaHistory` | 完成 | `game/DCAStreakTests`；`data/RecordFlowsTest`（回補）；`ui/LobbyLogicTest`（年份、記一筆、回補說明） |
 | 資產總覽 | `overview` | 待做 | — |
 | 本月股息 | `monthDividends(next:)` | 待做 | — |
@@ -94,7 +94,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 三檔比較 | `comparison` | 完成（成分股頁照 iPhone 推新的一頁：`AppRoute.Components`，iPhone 以 `NavigationLink` 推 `ComponentsView`） | `ui/tools/ToolCalculatorsTest`、`nav/RouteListTest` |
 | 持股透視 | `exposure` | 完成 | `ui/tools/MemberToolsTest` |
 | 備份 | `backup` | 完成（見 6.5） | `records/BackupBatchTest` |
-| 券商匯入 | `broker` | CSV 完成；截圖匯入待做（見 6.5） | `records/BackupBatchTest` |
+| 券商匯入 | `broker` | 完成（CSV 與截圖，見 6.5） | `records/BackupBatchTest` |
 | 富果金鑰（進階連線） | `connection` | 完成（金鑰以 Android Keystore 加密存在 noBackupFilesDir） | `data/market/FugleClientTest` 等 |
 | 提醒中心 | `reminders` | 完成（見 6.5） | `records/RecordsBatchOneTest` |
 | 怪獸會員（原列名「口袋會員」已作廢） | `member` | 完成（同第四節「會員方案頁」） | `member/MemberPageTest` |
@@ -159,7 +159,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 怪獸戰報【會員＋AI】 | `pocketNarrative(YearMonth)` | Android 待跟上 | — |
 | 說明書重點【會員＋AI】 | `prospectus` | Android 待跟上 | — |
 | 語音記帳【會員＋AI】 | `voiceEntry` | Android 待跟上 | — |
-| 集保 PDF 匯入 | `holdingsPDF` | Android 待跟上 | — |
+| 集保 PDF 匯入 | `holdingsPDF` | 完成（`ui/backup/HoldingsPdfScreen.kt`；PDF 文字用 PdfBox-Android 在手機上讀（內建 `getTextContents` 要 API 35）；規則在 core `importing/PDFHoldings.kt`；讀不到時會員＋AI 走 `ai/AIClient` 的 `etftogo-ai` `pdf_holdings`，送 Google Play 購買憑證） | `importing/PDFHoldingsParseTests`；`ai/AIClientTest` |
 | 會員方案頁：怪獸會員 NT$150／月、NT$1,290／年；會員＋AI NT$390／月、NT$2,990／年 | `member`、`memberAI`、`Membership/*` | 完成（`member`、`memberAI` 同一頁，`memberAI` 預選會員＋AI；月繳／年繳、省 X%、約每月、比一比表、工具清單、「在 iPhone 訂閱的只在 iPhone 有效」） | `member/MemberPageTest` |
 | Google Play 帳款服務（程式庫 9.2.1）、恢復購買、管理訂閱 | `Membership/MemberView.swift`（StoreKit 的對應） | 完成（`BillingGateway` 介面；改方案用 `SubscriptionProductReplacementParams`：升級到會員＋AI 馬上生效，其他下一期生效；管理訂閱開 Google Play 訂閱頁；暫停中的訂閱不算會員） | `billing/PlanChangeTest`、`billing/EntitlementTest`、`member/MemberPageTest` |
 | 前 3 天全開（不綁卡）、全開橫幅、第 4 天起只剩方案頁 | `Membership/MemberLock.swift`、`MemberOpenViews.swift`、`PaywallView.swift` | 完成（開始時間存在 `noBackupFilesDir`，另存一份到 Google Block Store 讓同一支手機重裝不重來，見 `billing/MemberOpenStorage.kt`；`MemberLock`／`AILock` 可給各畫面套用；方案頁的「帳號」「匯出備份」目前開的是還沒移植的頁面） | `billing/MemberAccessTest`、`billing/MemberOpenStorageTest`、`billing/MembershipStoreTest`、`billing/MemberServerTest` |
