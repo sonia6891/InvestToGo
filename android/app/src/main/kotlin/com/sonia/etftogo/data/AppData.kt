@@ -24,14 +24,22 @@ import java.time.Instant
  * Plain Kotlin so it is unit-tested on the computer; [com.sonia.etftogo.AppStore] is the ViewModel that owns it.
  *
  * Update functions return null on success or the text to show (iPhone `store.message`), so a screen can show the
- * error where it happened. Ported so far: holdings, watchlist (`favorites`), comparison, plain dividend records, alerts,
- * game state, settings and skin.
- * TODO(screen porters): iPhone's reward-carrying flows live in App/Models.swift and come with their screens:
- * `applyTrade`/`removeTrade`/`replaceTrade` (記一筆交易), `markPaid`/`saveDividend(rewardNew:)` with 除息季
- * (`withDividendSeason`), backup `importBackup`/`export`/recovery copies, `refreshCatalog`/`refreshOfficial`. Add each
- * here as a function in the same shape (build `next`, [commit], publish) and test it like AppDataTest.
+ * error where it happened. Ported here: holdings, watchlist (`favorites`), comparison, alerts, game state, settings and
+ * skin. The reward-carrying flows (trades, dividends with 除息季, 記一筆, 回補, LEVEL×UP, check-in) are in
+ * `RecordFlows.kt`, written on [update] and [updateGame].
+ * TODO(screen porters): backup `importBackup`/`export`/recovery copies, `refreshCatalog`/`refreshOfficial`. Add each
+ * as a function in the same shape (build `next`, [commit], publish) and test it like AppDataTest.
  */
-class AppData(root: File, val settings: KeyValueStore, private val clock: () -> Instant = Instant::now) {
+class AppData(
+    root: File,
+    val settings: KeyValueStore,
+    /** The bundled last closes (`assets/market-data.json`); null in tests that do not need prices. */
+    closesLoader: () -> MarketCloses? = { null },
+    private val clock: () -> Instant = Instant::now,
+) {
+    /** The exchanges' last closes bundled with the app (iPhone `MarketSnapshot.bundled`). */
+    val closes: MarketCloses? by lazy(closesLoader)
+
     private val store = PortfolioStore(root)
 
     private val _portfolio = MutableStateFlow(store.data)
@@ -48,6 +56,18 @@ class AppData(root: File, val settings: KeyValueStore, private val clock: () -> 
     private val _skin = MutableStateFlow(AppSkins.named(settings.getString(AppSettings.Keys.skin)))
     /** The worn 外觀主題 (iPhone `SkinStore.skin`); the shell provides it as `LocalSkin`. */
     val skin: StateFlow<AppSkin> = _skin.asStateFlow()
+
+    private val _pendingReward = MutableStateFlow(0)
+    /**
+     * 記一筆配息 experience earned but not shown yet (iPhone `pendingReward`): the root toast shows it, then calls
+     * [clearPendingReward]. In memory only.
+     */
+    val pendingReward: StateFlow<Int> = _pendingReward.asStateFlow()
+    internal fun addPendingReward(points: Int) { if (points > 0) _pendingReward.value += points }
+    fun clearPendingReward() { _pendingReward.value = 0 }
+
+    /** The moment the flows count as now (the clock tests set). */
+    fun now(): Instant = clock()
 
     /** A records file exists but could not be read: kept, never saved over (iPhone `readFailed`). */
     val readFailure: Boolean get() = store.readFailure
@@ -89,8 +109,8 @@ class AppData(root: File, val settings: KeyValueStore, private val clock: () -> 
         if (symbol in list) p else p.copy(comparison = (list + symbol).takeLast(3))
     }
 
-    /** A dividend record added as it is, no reward (iPhone `record(_:)` without 除息季; see TODO above). */
-    fun recordDividend(dividend: Dividend): String? = update { it.copy(dividends = it.dividends + dividend) }
+    /** A dividend record added as it is, no experience; a July–September one unlocks 收成 (iPhone `record(_:)`, 除息季). */
+    fun recordDividend(dividend: Dividend): String? = update { withDividendSeason(it.copy(dividends = it.dividends + dividend), clock()) }
 
     fun removeDividend(dividend: Dividend): String? = update { p -> p.copy(dividends = p.dividends.filter { it.id != dividend.id }) }
 
@@ -104,7 +124,17 @@ class AppData(root: File, val settings: KeyValueStore, private val clock: () -> 
     }
 
     /** Game progress (`Portfolio.game`), saved with the records; achievements it unlocks go to [pendingUnlocks]. */
-    fun updateGame(change: (GameState) -> GameState): String? = write { store.updateGame(clock(), change) }
+    fun updateGame(change: (GameState) -> GameState): String? {
+        val before = portfolio.value.game ?: GameState()
+        val result = write { store.updateGame(clock(), change) }
+        // A change that unlocks achievements itself (成就's own check) is announced like those the save finds.
+        if (result == null) {
+            val after = portfolio.value.game ?: GameState()
+            val direct = after.unlocked.keys.filter { it !in before.unlocked }.filter { it !in _pendingUnlocks.value }
+            if (direct.isNotEmpty()) _pendingUnlocks.value = _pendingUnlocks.value + direct
+        }
+        return result
+    }
 
     fun clearPendingUnlocks() { _pendingUnlocks.value = emptyList() }
 

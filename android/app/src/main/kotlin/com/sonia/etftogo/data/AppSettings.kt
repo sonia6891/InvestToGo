@@ -40,5 +40,15 @@ class AppSettings(private val prefs: SharedPreferences) : KeyValueStore {
         const val readNotices = "readNotices"
         const val appLockOn = "appLock.on"
         const val usageStatsOn = "usageStats.on"
+        /** `DCAReminders.showAmountKey`: the debit-day reminder names the amount. */
+        const val remindShowAmount = "dcaReminder.showAmount"
+        /** `LobbyShownStore.key`: what the lobby last showed (JSON `LobbySnapshot`), for its replay. Never backed up. */
+        const val lobbyShown = "lobby.shownSnapshot"
+        /** `BrokerApps.chosenKey`: the broker 「打開我的券商」 opens. */
+        const val brokerApp = "brokerApp.chosen"
+        /** `ReportSettings.seenMonthKey`: the month whose 怪獸月報 the lobby last announced. */
+        const val reportSeenMonth = "reportSeenMonth"
+        /** `Onboarding.keys`: what `--ui-testing --reset` forgets. */
+        val onboardingKeys = listOf(onboarded, monthly, symbol, debitDay, remind, remindMinutes, remindEve, remindShowAmount, startedDay)
     }
 }

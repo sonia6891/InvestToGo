@@ -3,6 +3,8 @@
 
     <!-- Spec 7.5: the hosts in NetworkPolicy, HTTPS only (network_security_config). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 扣款日提醒 (onboarding page 3, 工具 › 提醒): asked when the reminder is turned on (Android 13+). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Spec 7.3: no Google cloud backup of the records; a phone-to-phone transfer still carries them. -->
     <application
