@@ -131,6 +131,10 @@ class AppStore(app: Application) : AndroidViewModel(app) {
     lateinit var valuation: com.sonia.etftogo.data.market.ValuationClient
         private set
 
+    /** App 上鎖 (iPhone `AppLock.shared`): its state, the passcode's vault and BiometricPrompt. */
+    lateinit var lock: com.sonia.etftogo.lock.AppLock
+        private set
+
     private var started = false
 
     fun start(launch: LaunchArgs) {
@@ -147,6 +151,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
             AppSettings.Keys.onboardingKeys.forEach(settings::remove)
             settings.remove(AppSettings.Keys.lobbyShown); settings.remove(AppSettings.Keys.brokerApp)
         }
+        lock = makeLock(app, settings, launch)
         data = AppData(root, settings, closesLoader = { runCatching { MarketCloses(app.assets.open("market-data.json").use { it.readBytes() }) }.getOrNull() })
         launch.value("--skin")?.takeIf { launch.testing }?.let(data::selectSkin)
         // Records already on the phone mean the person has started (iPhone `Onboarding.adoptExisting`).
@@ -320,6 +325,25 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             data.portfolio.map { p -> p.holdings.map { it.symbol }.toSet() to p.favorites }.distinctUntilChanged().drop(1).collect { live.syncSoon() }
         }
+    }
+
+    /**
+     * UI tests: in memory, starting fresh every launch; on with 123456 only under `--lock` (iPhone `AppLock.init`).
+     * Otherwise the flag in the settings, the hash sealed by the Keystore in `noBackupFilesDir`.
+     */
+    private fun makeLock(app: Application, settings: AppSettings, launch: LaunchArgs): com.sonia.etftogo.lock.AppLock {
+        if (launch.testing) {
+            val memory = com.sonia.etftogo.core.support.MemoryKeyValueStore()
+            val vault = com.sonia.etftogo.lock.MemoryPasscodeVault()
+            com.sonia.etftogo.lock.AppLockRules.uiTestPasscode(launch.list)?.let {
+                vault.save(com.sonia.etftogo.lock.PasscodeHash.make(it))
+                memory.putBool(com.sonia.etftogo.lock.AppLock.onKey, true)
+            }
+            return com.sonia.etftogo.lock.AppLock(vault, com.sonia.etftogo.lock.UITestAuthenticator, memory)
+        }
+        val vault = com.sonia.etftogo.lock.FilePasscodeVault(File(app.noBackupFilesDir, "app-lock.bin"),
+            com.sonia.etftogo.account.KeystoreCipher("etftogo.app-lock"))
+        return com.sonia.etftogo.lock.AppLock(vault, com.sonia.etftogo.lock.BiometricAuthenticator(app), settings)
     }
 
     /** Going to the background: a change still in its 2-second wait is sent now (iPhone `CloudSync.leaving`). */
