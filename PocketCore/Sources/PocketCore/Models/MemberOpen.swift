@@ -217,6 +217,22 @@ final class MemberOpenDays {
         update { $0.used[feature.rawValue] = 1 }
     }
 
+    /// The server's word on this account's 3 days (etftogo-member "open", `MemberOpenServer`): an earlier start moves
+    /// the kept start back, never forward, and the server's clock moves `latest` on, never back. So a new or erased
+    /// phone, or a clock put back, never gives new days to an account that has had them. True when the record changed.
+    @discardableResult
+    func adopt(serverStart: Date, serverNow: Date) -> Bool {
+        guard let record = record() else { return false }
+        let start = min(record.start, serverStart)
+        let latest = max(record.latest ?? record.start, serverNow)
+        guard start != record.start || latest != record.latest else { return false }
+        update {
+            $0.start = start
+            $0.latest = latest
+        }
+        return true
+    }
+
     /// The member tools opened during the 3 days, in `MemberFeature` order.
     func usedFeatures() -> [MemberFeature] {
         let used = record()?.used ?? [:]
