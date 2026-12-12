@@ -33,11 +33,38 @@ object IssuerDirectory {
         "復華" to Issuer.FHTRUST, "中信" to Issuer.CTBC, "中國信託" to Issuer.CTBC,
     )
 
+    /**
+     * Fund companies with ETFs on the list whose own holdings pages the app cannot read yet (their pages are drawn by
+     * script, with no address the app could read and check). They are named on 主動式追蹤's cards, so the viewer knows
+     * which company it is and that a 富果 key fills the gap. Longer names first, so 「第一金」 is not read as a shorter one.
+     */
+    private val unreadable = listOf(
+        "富蘭克林華美" to "富蘭克林華美投信", "第一金" to "第一金投信", "貝萊德" to "貝萊德投信", "大華銀" to "大華銀投信",
+        "統一" to "統一投信", "野村" to "野村投信", "安聯" to "安聯投信", "台新" to "台新投信", "摩根" to "摩根投信",
+        "聯博" to "聯博投信", "凱基" to "凱基投信", "永豐" to "永豐投信", "兆豐" to "兆豐投信", "新光" to "新光投信",
+        "國票" to "國票投信", "街口" to "街口投信", "中租" to "中租投信",
+    )
+
     /** Active ETFs are listed as 「主動群益台灣強棒」: the 主動 in front is not part of the company's name. */
-    fun issuer(fundName: String): Issuer? {
-        var trimmed = fundName.swiftTrimAll()
+    private fun companyPart(name: String): String {
+        var trimmed = name.swiftTrimAll()
         if (trimmed.startsWith("主動")) trimmed = trimmed.drop(2).swiftTrimAll()
+        return trimmed
+    }
+
+    fun issuer(fundName: String): Issuer? {
+        val trimmed = companyPart(fundName)
         return prefixes.firstOrNull { trimmed.startsWith(it.first) }?.second
+    }
+
+    /**
+     * The fund company's name as people say it (「統一投信」), for the six the app reads and for the others it knows
+     * of; null when the name does not start with a company the app knows.
+     */
+    fun companyName(fundName: String): String? {
+        issuer(fundName)?.let { return it.displayName }
+        val trimmed = companyPart(fundName)
+        return unreadable.firstOrNull { trimmed.startsWith(it.first) }?.second
     }
 
     /** Said instead of holdings for a bond ETF. */

@@ -12,7 +12,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * 到價提醒 (口袋會員): one price to watch for one code. It fires once, is then switched off with the time it fired, and can
+ * 到價提醒 (怪獸會員): one price to watch for one code. It fires once, is then switched off with the time it fired, and can
  * be switched on again by hand.
  */
 @Serializable

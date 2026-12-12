@@ -32,11 +32,11 @@ class PocketShapeTests {
 }
 
 class SkinsTests {
-    @Test fun fourSkinsInOrder() {
-        assertEquals(listOf("blackgold", "voxel", "stitch", "sketch"), Skins.all.map { it.id })
-        assertEquals(listOf("黑金", "像素", "縫線", "手繪"), Skins.all.map { it.name })
+    @Test fun fiveSkinsInOrder() {
+        assertEquals(listOf("blackgold", "voxel", "stitch", "sketch", "harvest"), Skins.all.map { it.id })
+        assertEquals(listOf("黑金", "像素", "縫線", "手繪", "收成"), Skins.all.map { it.name })
         assertEquals("blackgold", Skins.default.id)
-        assertEquals(listOf("voxel", "blackgold", "stitch", "sketch"), Skins.carouselOrder)
+        assertEquals(listOf("voxel", "blackgold", "stitch", "sketch", "harvest"), Skins.carouselOrder)
     }
 
     @Test fun colorsMatchSpec() {
@@ -49,6 +49,9 @@ class SkinsTests {
         assertEquals(listOf(0x2F4A6Du, 0xE3A82Bu, 0xF7F0E1u), stitch.extra)
         val sketch = Skins.named("sketch").colors
         assertEquals(0xFAF8F3u, sketch.page); assertEquals(0x1F1F1Fu, sketch.ink); assertEquals(0xF2D16Bu, sketch.accent)
+        val harvest = Skins.named("harvest").colors
+        assertEquals(0xF5EEDCu, harvest.page); assertEquals(0x3A2614u, harvest.ink); assertEquals(0xB7791Fu, harvest.accent)
+        assertEquals(listOf(0x5E7D32u, 0xE9C46Au, 0xFFFAECu), harvest.extra)
     }
 
     @Test fun skinTextContrast() {
@@ -71,22 +74,24 @@ class SkinsTests {
         assertEquals(SkinUnlock.Level(5), Skins.named("sketch").unlock)
         assertEquals(SkinUnlock.Level(10), Skins.named("voxel").unlock)
         assertEquals(SkinUnlock.Member, Skins.named("stitch").unlock)
+        assertEquals(SkinUnlock.Achievement("exDividendSkin"), Skins.named("harvest").unlock)
     }
 
     /** Black-gold is free, sketch opens at LV.5, pixel at LV.10, stitch only for members; members get all four. */
     @Test fun isUnlocked() {
-        fun open(level: Int, member: Boolean) = Skins.all.filter { Skins.isUnlocked(it, level, member) }.map { it.id }
+        fun open(level: Int, member: Boolean, a: Set<String> = emptySet()) = Skins.all.filter { Skins.isUnlocked(it, level, member, a) }.map { it.id }
         assertEquals(listOf("blackgold"), open(1, false))
         assertEquals(listOf("blackgold"), open(4, false))
         assertEquals(listOf("blackgold", "sketch"), open(5, false))
         assertEquals(listOf("blackgold", "sketch"), open(9, false))
         assertEquals(listOf("blackgold", "voxel", "sketch"), open(10, false))
         assertEquals(listOf("blackgold", "voxel", "sketch"), open(40, false), "Stitch never opens by level")
-        assertEquals(listOf("blackgold", "voxel", "stitch", "sketch"), open(1, true))
+        assertEquals(listOf("blackgold", "harvest"), open(1, false, setOf("exDividendSkin")))
+        assertEquals(listOf("blackgold", "voxel", "stitch", "sketch", "harvest"), open(1, true))
     }
 
     @Test fun onlyVectorSkinsHaveNoMetal() {
-        for (id in listOf("stitch", "sketch")) {
+        for (id in listOf("stitch", "sketch", "harvest")) {
             assertEquals(SkinArt.ArtKind.VECTOR, Skins.named(id).art.kind, id)
             assertNull(Skins.named(id).metal, id)
         }
@@ -100,20 +105,22 @@ class SkinsTests {
         assertEquals(SkinFonts("PressStart2P-Regular", "DotGothic16-Regular", "DotGothic16-Regular", "PressStart2P-Regular"), Skins.named("voxel").fonts)
         assertEquals(SkinFonts("BreeSerif-Regular", "NotoSerifTC-Bold", "NotoSerifTC-Medium", "BreeSerif-Regular"), Skins.named("stitch").fonts)
         assertEquals(SkinFonts("Caveat-Regular", "LXGWWenKaiTC-Medium", "LXGWWenKaiTC-Medium", "LXGWWenKaiTC-Medium", bigBold = true, bigOverhang = 0.12), Skins.named("sketch").fonts)
+        assertEquals(SkinFonts("BreeSerif-Regular", "NotoSerifTC-Bold", "NotoSerifTC-Medium", "BreeSerif-Regular"), Skins.named("harvest").fonts)
         // Only the sketch skin's big face is drawn bold and needs room for its overhang; the others keep the defaults.
-        for (id in listOf("blackgold", "voxel", "stitch")) {
+        for (id in listOf("blackgold", "voxel", "stitch", "harvest")) {
             assertFalse(Skins.named(id).fonts.bigBold, id)
             assertEquals(0.0, Skins.named(id).fonts.bigOverhang, id)
         }
-        assertEquals(listOf("thud", "chip", "snip", "scribble"), Skins.all.map { it.feedback.sound })
+        assertEquals(listOf("thud", "chip", "snip", "scribble", "scribble"), Skins.all.map { it.feedback.sound })
         assertEquals(SkinFeedback.HapticKind.FAINT, Skins.named("sketch").feedback.haptic)
+        assertEquals(SkinFeedback.HapticKind.FAINT, Skins.named("harvest").feedback.haptic)
         assertEquals("Skins/stitch", Skins.named("stitch").art.folder)
     }
 
     @Test fun artNamesAndFolders() {
-        assertEquals(listOf("hero_dollar", "pocket", "pocket_icon", "find", "dividends", "tools", "achievements", "crown", "calc", "fees", "reminder", "goal", "badge"),
+        assertEquals(listOf("hero_dollar", "pocket", "pocket_icon", "find", "dividends", "tools", "achievements", "crown", "calc", "fees", "reminder", "goal", "badge", "import_doc"),
             SkinArtName.entries.map { it.rawValue })
-        assertEquals(listOf("Skins/blackgold", "Skins/voxel", "Skins/stitch", "Skins/sketch"), Skins.all.map { it.art.folder })
+        assertEquals(listOf("Skins/blackgold", "Skins/voxel", "Skins/stitch", "Skins/sketch", "Skins/harvest"), Skins.all.map { it.art.folder })
         assertEquals("Skins/stitch/find", Skins.named("stitch").art.image(SkinArtName.FIND))
         assertEquals("Skins/sketch/tally_5", Skins.named("sketch").art.image(named = "tally_5"))
     }

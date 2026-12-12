@@ -20,6 +20,15 @@ func snapshotInput(_ input: Any, _ key: String) throws -> LobbySnapshot? {
     try VectorIO.object(input)[key].map { try VectorIO.decode(LobbySnapshot.self, $0) }
 }
 
+/// The records `LobbySnapshot.of` checks a ticked 本月定投一次 against: the case's `records` when it gives them, else
+/// a log holding one buy in `now`'s month, so a tick in `questsDone` stands as it did before the records were read.
+func lobbyRecords(_ input: Any, now: Date) throws -> Portfolio {
+    if let given = try VectorIO.object(input)["records"] { return try VectorIO.decode(Portfolio.self, given) }
+    var records = Portfolio()
+    records.trades = [Trade(date: now, action: .buy, symbol: "0050", name: "測試", shares: 1, amount: 1, broker: "")]
+    return records
+}
+
 func lobbyOutput(_ s: LobbySnapshot) -> [String: Any] { ["xp": s.xp, "coins": s.coins, "month": s.month, "quests": s.quests.sorted()] }
 
 func replayOutput(_ r: LobbyReplay?) -> Any {
@@ -67,7 +76,9 @@ func runStep(_ step: Any, _ game: inout GameState) throws -> Any {
     case "levelUpDue": return orNull(game.levelUpDue)
     case "coinsSinceCelebration": return game.coinsSinceCelebration
     case "achievementsSinceCelebration": return game.achievementsSinceCelebration
-    case "lobby": return lobbyOutput(LobbySnapshot.of(game, now: try at(step, "now")))
+    case "lobby":
+        let now = try at(step, "now")
+        return lobbyOutput(LobbySnapshot.of(game, records: try lobbyRecords(step, now: now), now: now))
     default: throw AppDataError("unknown step \(action)")
     }
 }
@@ -94,7 +105,7 @@ let gameHandlers: [String: VectorHandler] = [
     },
     "Achievements.shown": { input in
         Achievements.shown(upcoming: (try VectorIO.object(input)["upcoming"] as? Bool) ?? false)
-            .map { ["id": $0.id, "title": $0.title, "goal": $0.goal, "comingSoon": $0.comingSoon] as [String: Any] }
+            .map { ["id": $0.id, "title": $0.title, "goal": $0.goal as Int, "comingSoon": $0.comingSoon] as [String: Any] }
     },
     "DexSeries.of": { input in DexSeries.of(try VectorIO.decode(Fund.self, try value(input, "fund"))).rawValue },
     "Dex.stats": { input in
@@ -114,7 +125,10 @@ let gameHandlers: [String: VectorHandler] = [
         return replayOutput(LobbyReplay.arrival(shown: try snapshotInput(input, "shown"), now: now, questOrder: order, levelUpDue: due,
                                                 celebratedLevel: try int(input, "celebratedLevel")))
     },
-    "LobbySnapshot.of": { input in lobbyOutput(LobbySnapshot.of(try gameInput(input), now: try at(input, "now"))) },
+    "LobbySnapshot.of": { input in
+        let now = try at(input, "now")
+        return lobbyOutput(LobbySnapshot.of(try gameInput(input), records: try lobbyRecords(input, now: now), now: now))
+    },
     "GameState.script": { input in
         var game = try gameInput(input)
         guard let steps = try VectorIO.object(input)["steps"] as? [Any] else { throw AppDataError("no steps") }
