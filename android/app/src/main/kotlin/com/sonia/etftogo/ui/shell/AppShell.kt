@@ -67,7 +67,7 @@ fun AppShell(store: AppStore) {
     val nav = rememberNavController()
     val registry = remember { RouteRegistry() }
     var sheet by rememberSaveable { mutableStateOf<AppSheet?>(null) }
-    val navigator = remember(nav) { AppNavigator(nav) { sheet = it } }
+    val navigator = remember(nav) { AppNavigator(nav, sheets = { sheet = it }) }
     val backStack by nav.currentBackStack.collectAsStateWithLifecycle()
     // The screens above the lobby, bottom first (the graph's own entry and the lobby left out).
     val stack = backStack.mapNotNull(registry::decode)
@@ -122,6 +122,8 @@ fun AppShell(store: AppStore) {
     LaunchedEffect(tapped) {
         when (tapped) {
             "quickDCA" -> { navigator.toLobby(); navigator.showSheet(AppSheet.QUICK_DCA) }
+            // A tap on the 連續定投 widget: back to the lobby (iPhone `onOpenURL` with `etftogo://lobby`).
+            com.sonia.etftogo.widget.StreakWidgetRoute.lobby -> navigator.toLobby()
             "dividendCalendar" -> navigator.openIn(com.sonia.etftogo.nav.Feature.DIVIDENDS, AppRoute.DividendCalendar)
             "priceAlerts" -> navigator.openIn(com.sonia.etftogo.nav.Feature.TOOLS, AppRoute.PriceAlerts)
         }

@@ -35,17 +35,29 @@ class RouteRegistry {
  * - [toLobby]: back to the lobby from any depth. [back]: one screen back (the system back does the same).
  * - [showSheet]: one of the shell's sheets.
  */
-class AppNavigator(private val nav: NavHostController, private val sheets: (AppSheet?) -> Unit) {
-    fun push(route: AppRoute) = nav.navigate(route)
+class AppNavigator(
+    private val nav: NavHostController,
+    private val sheets: (AppSheet?) -> Unit,
+    /** Runs before every move to a screen: [closingSheet] closes the sheet the move starts from. */
+    private val beforeMove: () -> Unit = {},
+) {
+    fun push(route: AppRoute) { beforeMove(); nav.navigate(route) }
 
-    fun open(feature: Feature) = nav.navigate(AppRoute.Feature(feature)) { popUpTo<Lobby> { inclusive = false } }
+    fun open(feature: Feature) { beforeMove(); nav.navigate(AppRoute.Feature(feature)) { popUpTo<Lobby> { inclusive = false } } }
 
     fun openIn(feature: Feature, route: AppRoute) {
         open(feature)
         nav.navigate(route)
     }
 
-    fun openFromLobby(route: AppRoute) = nav.navigate(route) { popUpTo<Lobby> { inclusive = false } }
+    fun openFromLobby(route: AppRoute) { beforeMove(); nav.navigate(route) { popUpTo<Lobby> { inclusive = false } } }
+
+    /**
+     * The navigator for a screen shown inside one of the shell's sheets: a move to another screen closes the sheet
+     * first ([close]), so the screen opens on top instead of under the sheet. iPhone pushes such screens inside the
+     * sheet's own stack (`VoiceEntrySheet`'s `sheetNavigation`); the shell's sheets here have no stack of their own.
+     */
+    fun closingSheet(close: () -> Unit) = AppNavigator(nav, sheets) { beforeMove(); close() }
 
     /** Several screens at once above the lobby, bottom first (`--open` stacks). */
     fun openStack(stack: List<AppRoute>) {
