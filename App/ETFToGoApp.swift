@@ -8,6 +8,9 @@ import UserNotifications
     init() {
         // Sentry (Task 14): off without a DSN (Debug, CI), with --ui-testing and under XCTest.
         CrashReporting.start()
+        // Meta App Events: off until the 存股獸 Meta app exists (both build settings empty), with
+        // --ui-testing and under XCTest, exactly as Sentry above.
+        MetaEvents.start()
         // App Store 評分視窗: made at launch, so it follows the keyboard from the start (it never asks over one).
         _ = ReviewPrompt.shared
         let args = ProcessInfo.processInfo.arguments
