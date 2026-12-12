@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,11 +30,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.sonia.etftogo.ai.AIClient
 import com.sonia.etftogo.ai.AIError
 import com.sonia.etftogo.ai.AIHoldingsSource
 import com.sonia.etftogo.ai.AIKind
-import com.sonia.etftogo.ai.AIProof
 import com.sonia.etftogo.ai.AIUsageCount
 import com.sonia.etftogo.core.design.SkinArtName
 import com.sonia.etftogo.core.importing.BrokerPreview
@@ -49,7 +45,6 @@ import com.sonia.etftogo.core.support.priceText
 import com.sonia.etftogo.data.importBroker
 import com.sonia.etftogo.nav.AppRoute
 import com.sonia.etftogo.nav.LocalNavigator
-import com.sonia.etftogo.net.HttpClient
 import com.sonia.etftogo.ui.design.FixedColors
 import com.sonia.etftogo.ui.design.LoadingFloat
 import com.sonia.etftogo.ui.design.LocalSkin
@@ -67,16 +62,16 @@ import com.sonia.etftogo.ui.design.skinText
 import com.sonia.etftogo.ui.records.RecordField
 import com.sonia.etftogo.ui.records.RecordToggleRow
 import com.sonia.etftogo.ui.records.ValueLine
+import com.sonia.etftogo.ui.ai.AICopy
+import com.sonia.etftogo.ui.ai.AIErrorCard
+import com.sonia.etftogo.ui.ai.AISendPreview
+import com.sonia.etftogo.ui.ai.AIUsageLine
+import com.sonia.etftogo.ui.ai.AIWorking
+import com.sonia.etftogo.ui.ai.rememberAIClient
 import com.sonia.etftogo.ui.shell.LocalAppStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** iPhone `AICopy`: written by the app, never by the model. */
-object AICopy {
-    const val disclaimer = "內容僅供參考，不構成投資建議"
-    const val privacy = "按下送出後，上面列出的資料會經由我們的伺服器交給 AI 服務產生回覆；回覆不會被保存，也不會拿去訓練模型。"
-}
 
 /** 集保 PDF 匯入's words that depend on what was read (iPhone `HoldingsPDFImportView`), kept apart for the tests. */
 object HoldingsPdfText {
@@ -134,10 +129,7 @@ fun HoldingsPdfScreen() {
     var usage by remember { mutableStateOf<AIUsageCount?>(null) }
     var unread by remember { mutableStateOf(false) }
 
-    val client = remember {
-        AIClient({ store.account.accessToken() }, { AIProof.of(store.entitlement.value, store.developer.value) },
-            HttpClient(readTimeoutMs = 90_000))
-    }
+    val client = rememberAIClient()
     fun price(symbol: String): Double? = symbol.trim().uppercase().takeIf { it.isNotEmpty() }?.let { store.market.quote(it)?.price }
     fun setDrafts(next: List<ScreenshotImport.Draft>) { drafts = next; preview = null }
 
@@ -237,7 +229,7 @@ fun HoldingsPdfScreen() {
         if (unread && drafts.isEmpty()) {
             if (access.hasAI) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (working) AIWorkingRow()
+                    if (working) AIWorking()
                     failure?.let { AIErrorCard(it, retry = ::askAI) }
                     SkinButton("請 AI 幫忙讀", onClick = ::askAI, stretch = true, enabled = !working, modifier = Modifier.testTag("pdf-import-ai"))
                     AISendPreview(PDFHoldings.lines(fileName, PDFHoldings.characters(text), PDFHoldings.characters(PDFHoldings.aiText(text).text)))
@@ -339,7 +331,7 @@ fun HoldingsPdfScreen() {
  * this phone and is never kept or sent.
  */
 @Composable
-private fun PdfPasswordCard(password: String, onPassword: (String) -> Unit, failed: Boolean, unlock: () -> Unit, cancel: () -> Unit) {
+internal fun PdfPasswordCard(password: String, onPassword: (String) -> Unit, failed: Boolean, unlock: () -> Unit, cancel: () -> Unit) {
     val p = LocalSkin.current.palette
     SkinSection("這份 PDF 有密碼", footer = "密碼只用來在這支手機上打開檔案，不會存下，也不會送出。") {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -355,60 +347,5 @@ private fun PdfPasswordCard(password: String, onPassword: (String) -> Unit, fail
                 SkinButton("打開", onClick = unlock, stretch = true, enabled = password.isNotEmpty(), modifier = Modifier.weight(1f).testTag("pdf-unlock"))
             }
         }
-    }
-}
-
-/** While the model writes (iPhone `AIWorking`). */
-@Composable
-private fun AIWorkingRow() {
-    val p = LocalSkin.current.palette
-    Row(Modifier.fillMaxWidth().testTag("ai-working"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        CircularProgressIndicator(Modifier.size(18.dp), color = p.accent, strokeWidth = 2.dp)
-        Text("存股獸想一想…", style = skinText(SkinFont.Body(13f), p.sub))
-    }
-}
-
-/** What went wrong, and the one thing to do about it: the plan, the account, or 「再試一次」 (iPhone `AIErrorCard`). */
-@Composable
-private fun AIErrorCard(error: AIError, retry: () -> Unit) {
-    val p = LocalSkin.current.palette
-    val nav = LocalNavigator.current
-    val access by LocalAppStore.current.membership.access.collectAsStateWithLifecycle()
-    SkinCard(Modifier.testTag("ai-error")) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(error.message ?: "", style = skinText(SkinFont.Body(13f), p.ink))
-            when {
-                error == AIError.NotMember -> if (access.aiOnSale) SkinButton("看看會員＋AI", onClick = { nav.push(AppRoute.MemberAI) })
-                error == AIError.NotSignedIn -> SkinButton("前往帳號", onClick = { nav.push(AppRoute.Account) })
-                error.retries -> SkinButton("再試一次", onClick = retry, primary = false)
-            }
-        }
-    }
-}
-
-/** 「會送出的資料」: every line the request will carry, shown before the person sends it (iPhone `AISendPreview`). */
-@Composable
-private fun AISendPreview(lines: List<String>) {
-    val p = LocalSkin.current.palette
-    SkinSection("會送出的資料", subtitle = "只有這些，按送出才會傳", footer = AICopy.privacy, modifier = Modifier.testTag("ai-send-preview")) {
-        Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            lines.forEach { Text("・$it", style = skinText(SkinFont.Body(12f), p.ink)) }
-        }
-    }
-}
-
-/**
- * 「本月已用 3／20 次」: the count an answer came back with, or, before any answer, this month's count asked for once when
- * the screen shows it (nothing when signed out or the service can not be reached). iPhone `AIUsageLine`.
- */
-@Composable
-private fun AIUsageLine(usage: AIUsageCount?, kind: AIKind, client: AIClient) {
-    val p = LocalSkin.current.palette
-    var opened by remember { mutableStateOf<AIUsageCount?>(null) }
-    LaunchedEffect(kind) {
-        if (usage == null && opened == null) opened = runCatching { client.usage(kind) }.getOrNull()
-    }
-    (usage ?: opened)?.let { shown ->
-        Text("本月已用 ${shown.used}／${shown.cap} 次", style = skinText(SkinFont.Mono(11f), p.sub), modifier = Modifier.testTag("ai-usage"))
     }
 }

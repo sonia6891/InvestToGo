@@ -75,16 +75,36 @@ fun ColumnScope.MemberLock(
 }
 
 /**
- * The gate of every 【會員＋AI】 screen (iPhone `AIGate`): a 會員＋AI subscriber sees [content]; anyone else (the 3 days
- * included: they never open the AI tools) sees 「會員＋AI 專屬」 and 「看看會員＋AI」 (to `memberAI`), with no sample.
+ * The gate of every 【會員＋AI】 screen (iPhone `AIGate` and `AIDocGate`): a 會員＋AI subscriber (or `--demo-ai`) sees
+ * [content]; anyone else (the 3 days included: they never open the AI tools) sees 「會員＋AI 專屬」, what the tool does,
+ * 「看看會員＋AI」 (to `memberAI`) when Play sells the plan here, and [note]. No sample beneath: an AI answer is never faked.
  */
 @Composable
-fun ColumnScope.AILock(title: String, pitch: String, tag: String, content: @Composable ColumnScope.() -> Unit) {
+fun ColumnScope.AILock(title: String, pitch: String, tag: String, note: String = AILockCopy.explains, content: @Composable ColumnScope.() -> Unit) {
     val access by LocalAppStore.current.membership.access.collectAsStateWithLifecycle()
     if (access.hasAI) content()
-    else Column(Modifier.fillMaxWidth().testTag("ai-lock-$tag")) {
-        LockCard(MemberLockCopy.aiOnly, title, pitch, MemberLockCopy.lookAI, AppRoute.MemberAI, sample = false)
+    else {
+        val p = LocalSkin.current.palette
+        val nav = LocalNavigator.current
+        SkinCard(Modifier.testTag("ai-lock-$tag")) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SkinImage(SkinArtName.CROWN, Modifier.size(36.dp))
+                Text(MemberLockCopy.aiOnly, style = skinText(SkinFont.Mono(12f), p.sub))
+                Text(title, style = skinText(SkinFont.Title(20f), p.ink), textAlign = TextAlign.Center)
+                Text(pitch, style = skinText(SkinFont.Body(13f), p.sub), textAlign = TextAlign.Center)
+                if (access.aiOnSale) SkinButton(MemberLockCopy.lookAI, onClick = { nav.push(AppRoute.MemberAI) }, modifier = Modifier.testTag("ai-lock-open"))
+                Text(note, style = skinText(SkinFont.Body(11f), p.sub), textAlign = TextAlign.Center)
+            }
+        }
     }
+}
+
+/** The line under the AI lock card (iPhone `AIGate` and `AIDocGate`). */
+object AILockCopy {
+    /** 問怪獸, 組合體檢, 白話解讀, 怪獸戰報. */
+    const val explains = "AI 的回答只解釋觀念與你自己的紀錄，不推薦買賣。"
+    /** 說明書重點, 語音記帳. */
+    const val documents = "AI 的回答只整理你給的內容，不推薦買賣。"
 }
 
 /** Whether this person may use [feature] now (for an entry that only needs to know, e.g. a crown on a tile). */
