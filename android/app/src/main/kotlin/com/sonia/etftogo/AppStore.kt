@@ -44,6 +44,9 @@ import com.sonia.etftogo.core.models.MemberOpenRecord
 import com.sonia.etftogo.core.models.MemoryMemberOpenVault
 import com.sonia.etftogo.data.AppData
 import com.sonia.etftogo.data.AppSettings
+import com.sonia.etftogo.data.MarketCloses
+import com.sonia.etftogo.data.checkIn
+import com.sonia.etftogo.data.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -135,11 +138,21 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         val settings = AppSettings(app)
         // UI tests: their own records file and a fresh start with --reset (never the real records).
         val root = if (launch.testing) File(app.filesDir, "ui-test").also { if (launch.has("--reset")) it.deleteRecursively() } else app.filesDir
-        if (launch.has("--reset")) { settings.remove(AppSettings.Keys.skin); settings.remove(AppSettings.Keys.onboarded) }
-        data = AppData(root, settings)
+        if (launch.has("--reset")) {
+            settings.remove(AppSettings.Keys.skin)
+            // A fresh install: onboarding shows again and remembers nothing; the lobby replays nothing; no broker.
+            AppSettings.Keys.onboardingKeys.forEach(settings::remove)
+            settings.remove(AppSettings.Keys.lobbyShown); settings.remove(AppSettings.Keys.brokerApp)
+        }
+        data = AppData(root, settings, closesLoader = { runCatching { MarketCloses(app.assets.open("market-data.json").use { it.readBytes() }) }.getOrNull() })
         launch.value("--skin")?.takeIf { launch.testing }?.let(data::selectSkin)
-        _onboarded.value = settings.getBool(AppSettings.Keys.onboarded) || data.portfolio.value.holdings.isNotEmpty() ||
-            (launch.testing && launch.value("--open") != null)
+        // Records already on the phone mean the person has started (iPhone `Onboarding.adoptExisting`).
+        val p = data.portfolio.value
+        if (p.holdings.isNotEmpty() || p.dividends.isNotEmpty() || !p.trades.isNullOrEmpty()) settings.putBool(AppSettings.Keys.onboarded, true)
+        _onboarded.value = settings.getBool(AppSettings.Keys.onboarded) ||
+            (launch.testing && (launch.has("--skip-onboarding") || (launch.value("--open") != null && launch.value("--open") !in listOf("splash", "onboarding"))))
+        // The game's one-time migrations and today's check-in (iPhone ETFToGoApp.init, RootView.checkIn).
+        data.launch()
         startMarket(app, settings, launch)
         startAccount(app, settings, launch)
         // The last membership Play confirmed counts while Play cannot be asked (never in UI tests).
@@ -295,6 +308,8 @@ class AppStore(app: Application) : AndroidViewModel(app) {
     fun returnedToFront() {
         if (!started) return
         membership.refreshOpen()
+        // A new day while the app was away: its check-in (iPhone RootView's return to the front).
+        data.checkIn()
         viewModelScope.launch { billing.refresh() }
         memberOpenSync?.let { sync -> if (account.session.value != null) viewModelScope.launch { sync.sync({ account.accessToken() }) } }
         // Another phone's changes are fetched on the way back (at most every 30 seconds), and the developer list asked.

@@ -14,7 +14,10 @@ plan is 「怪獸會員」.
 | `nav/` | `AppRoute` (one route per iPhone case), `Feature`, `AppNavigator`, `AppRoutes.kt` (NavHost registrations) | `HomeScreens.swift` `AppRoute`, `LobbyNavigation` |
 | `ui/design/` | 外觀主題 (`AppSkins`, `LocalSkin`, `SkinTheme`), colours/fonts/spacing, shapes, components, feedback sounds | `App/Design/*` |
 | `ui/shell/` | `LaunchGate` (opening → onboarding → paywall → app), `AppShell` (NavHost + game bar + sheets), `GameBottomBar`, `RouteScreen`, placeholders, `SkinKitPreview` | `LaunchGate`, `RootView`, `GameBottomBar`, `RouteView` |
-| `ui/` | screens already ported (lobby, 新增持有) | `Lobby/*`, `HoldingForm` |
+| `ui/lobby/` | the lobby (`LobbyScreen`, stage, plates, 每日卡), its sheets (記一筆, 等級, 金幣, 券商, 每日一題), LEVEL×UP, 定投紀錄; pure rules in `LobbyLogic.kt` | `Lobby/*`, `Game/LevelUpView.swift`, `Battle/DailyCard.swift`, `DCAHistoryView.swift` |
+| `ui/opening/` | opening (`SplashScreen`, `Opening` timeline) and the 4-page onboarding | `Opening*.swift`, `Onboarding*.swift` |
+| `ui/mascot/` | 存股獸: plays the iPhone's pre-rendered 3D frames (`Mascot3D`), 2D stand-in `MascotMotion` | `Mascot3D.swift` |
+| `ui/` | other screens already ported (新增持有) | `HoldingForm` |
 | `billing/` | `Membership` (product ids, `Entitlement`), `BillingRepository` (Play Billing 9.2.1), `MembershipStore`, `MemberAccess`, `PlanChange`, 3 days' storage | `Membership/MembershipStore.swift` |
 | `ui/member/` | 會員 page, paywall, `MemberLock`/`AILock`, 全開 banner and notes | `Membership/*` |
 | `net/` | `NetworkPolicy` (allowed hosts), `HttpClient` | spec 7.5, `Sources/*` |
@@ -33,7 +36,10 @@ Tasks in `app/build.gradle.kts`, wired into every variant:
   maps the PostScript names `skins.json` uses.
 - `convertSharedSounds`: the iPhone `.caf` files (16-bit PCM) are re-boxed as `.wav` in `res/raw` (no external tool;
   a non-PCM `.caf` fails the build with the `afconvert` line to fix it). Played by `SkinFeedbackPlayer` (SoundPool).
-- `copySharedAssets`: `market-data.json`, `nickname-blocklist.json` → `assets/`.
+- `copySharedAssets`: `market-data.json`, `nickname-blocklist.json`, and `App/Resources/Mascot3D/*.clip` → `assets/`
+  (`.clip` stored uncompressed). A clip is the iPhone's own 3D render of 存股獸 as WebP frames ("MCL1", fps, count,
+  lengths, frames: idle 60, wave 84, hop 40, turn 110 at 30 fps); `ui/mascot/Mascot.kt` decodes them off the main
+  thread and plays the iPhone's reel. No .glb is in the repo, so there is no Filament/SceneView; the look is identical.
 - `copySharedResources`: launcher icon from `AppIcon`.
 
 Size note: the 359 character pictures are about 27 MB of JPEG and dominate the APK.
@@ -50,8 +56,11 @@ SkinButton("儲存", onClick = save, stretch = true)
 
 Never hard-code a colour or font in a screen: use `LocalSkin`, `skinText`, `Spacing`, and the `Skin*` components
 (each draws per the skin's `style`: hexagon black-gold, pixel blocks, stitched paper, hand-drawn sketch, harvest).
-`SkinPage(testTag)` is the scrolling page frame and keeps the game bar's space clear. `AppSkins` reads `skins.json`
-itself (core `Skins.all` cannot read the 5th skin yet, see "core APIs" below). Debug builds: `--open skinKit` shows
+`SkinPage(testTag)` is the scrolling page frame and keeps the game bar's space clear. `AppSkins` is a thin wrapper over
+core `Skins` (all five themes, `SkinUnlock.Achievement` for 收成). Motion per skin: `SkinMotion.of(skin)` (stepped,
+bounce, bob, particles); `ambientAllowed()` is false under reduced motion (animator scale 0), power saving, UI tests
+(`LocalUiTesting`) or off screen; `rememberClock(running)` drives ambient drawing. `SkinStage`, `SkinDecor(page)`,
+`SkinCheck`, `SkinBar` are the stage, background decor, check and bar. Debug builds: `--open skinKit` shows
 every component; its chips switch the theme.
 
 ## Read and change data
@@ -70,8 +79,12 @@ val member by store.entitlement.collectAsStateWithLifecycle()   // isMember, isA
 `AppData` is one plain class (unit-tested on a temp folder); every write goes through `PortfolioStore.commit`
 (achievements refreshed, size limit, atomic write, a file that cannot be read is kept and never overwritten). The
 file layout is the iPhone's (spec 7.3): `files/ETFToGo/portfolio.json` plus `.histories`, `.holdings`, `.alerts`.
-Settings use the iPhone's `@AppStorage` key names (`AppSettings.Keys`). Flows the iPhone has that are not here yet are
-listed in the TODO at the top of `AppData.kt`; port them with the screen that needs them.
+Settings use the iPhone's `@AppStorage` key names (`AppSettings.Keys`). The reward flows are extension functions in
+`data/RecordFlows.kt` (same names and error texts as iPhone `PortfolioStore`): `launch()`/`checkIn()`, `acceptLevelUp`,
+`applyTrade`/`replaceTrade`/`removeTrade`, `saveDividend`/`confirmPaid` (除息季 included), `quickDCADraft`/`logQuickDCA`,
+`dcaStreak`/`markDCABackfill`. `pendingReward` holds a reward toast's coins (LEVEL×UP waits for it). Closes for 記一筆's
+estimate come from the bundled `market-data.json` (`MarketCloses`). Flows still missing are listed in the TODO at the
+top of `AppData.kt`.
 
 ## Navigate
 
@@ -103,11 +116,15 @@ Unported routes show `Placeholder`: the Chinese title, the iPhone case name and 
 
 ## Launch flow and arguments
 
-`LaunchGate`: opening (first launch, then once a Taipei day; `splash`, `opening-skip`) → onboarding until `onboarded`
+`LaunchGate`: opening (first launch, then once a day; `splash`, `opening-skip`) → onboarding until `onboarded`
 (`onboarding-start`) → paywall when `AppStore.paywalled` (`member-paywall`, `ui/member/PaywallScreen`) → `AppShell`.
-The account gate (`AccountGate`: `login`, `login-google`, `first-sync`, `first-sync-merge`…) stands after the opening
-until `store.account.phase` is READY: on the first launch before onboarding, later in place of the lobby. Opening and
-onboarding are placeholders; App lock is TODO.
+The first launch stops at 「→ 輕點開始 ←」 (`splash`), then the account gate (`AccountGate`: `login`, `login-google`,
+`first-sync`, `first-sync-merge`…) until `store.account.phase` is READY, then the 4 onboarding pages (`onboarding`,
+`habit-*`, `amount-*`, `etf-*`, `day-*`, `remind-*`, `onboarding-next`, `onboarding-start`); a later launch shows the
+gate after the opening in place of the lobby. `--open splash|onboarding` and `--page <n>` force the first-launch pages in
+UI tests, `--skip-onboarding` skips them. App lock is TODO.
+Not yet on Android: scheduling the 定投 reminder notification (onboarding saves the setting and asks for the
+permission only), and skipping the opening when opened from a notification.
 
 The iPhone's launch arguments come in the Intent extra `args`:
 
@@ -185,8 +202,7 @@ Unit tests (`src/test`): `PortfolioStoreTest`, `AppDataTest`, `HoldingFormTest`,
 
 ## Core APIs the app adapts around (to move into `android/core`)
 
-- `Skins.all` cannot read `skins.json`'s 收成 theme (unlock kind `achievement`, decor `stalks`): `ui/design/AppSkins.kt`
-  reads it instead. Core needs `SkinUnlock.Achievement(id)`, `DecorKind.STALKS` and an unlock check that takes
-  achievements; then `AppSkins` can become a thin wrapper.
-- Trade, dividend-reward and 除息季 flows (`applyTrade`, `markPaid`, `withDividendSeason`), import/export/recovery,
-  catalogue refresh: see the TODO in `data/AppData.kt`.
+- Import/export/recovery and catalogue refresh: see the TODO in `data/AppData.kt`.
+- 打開我的券商: the iPhone opens App Store ids; Android opens a Google Play search for the app's name, because the
+  brokers' Play package names have not been verified. Replace `BrokerApp.url` with `market://details?id=<package>`
+  once each package is checked on its Play page (THE RULE in `LobbyLogic.kt` still applies).

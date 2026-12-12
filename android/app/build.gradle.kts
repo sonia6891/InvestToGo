@@ -46,6 +46,9 @@ android {
         buildConfigField("String", "PRIVACY_URL", "\"$privacyURL\"")
     }
 
+    // The mascot's clips are WebP frames already: stored as they are, so they open as one mapped file.
+    androidResources { noCompress += "clip" }
+
     signingConfigs {
         if (uploadKeystore != null) {
             create("upload") {
@@ -326,7 +329,9 @@ val sharedSounds = tasks.register<SharedSounds>("convertSharedSounds") {
     resDir.set(layout.buildDirectory.dir("generated/shared-sounds/res"))
 }
 val sharedAssets = tasks.register<SharedAssets>("copySharedAssets") {
-    files.from(iphone.file("Resources/market-data.json"), iphone.file("Battle/nickname-blocklist.json"))
+    files.from(iphone.file("Resources/market-data.json"), iphone.file("Battle/nickname-blocklist.json"),
+        // The lobby's 3D mascot: the iPhone's pre-rendered clips (WebP frames, `Mascot3D.swift`), played as they are.
+        iphone.dir("Resources/Mascot3D").asFileTree.matching { include("*.clip") })
     assetsDir.set(layout.buildDirectory.dir("generated/shared-assets"))
 }
 

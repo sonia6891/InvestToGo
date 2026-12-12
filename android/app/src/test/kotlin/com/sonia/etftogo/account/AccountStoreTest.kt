@@ -4,6 +4,7 @@ import com.sonia.etftogo.account.AccountStore.Phase
 import com.sonia.etftogo.core.support.MemoryKeyValueStore
 import com.sonia.etftogo.ui.shell.LaunchFlow
 import com.sonia.etftogo.ui.shell.LaunchStage
+import com.sonia.etftogo.ui.shell.FirstLaunchPage
 import com.sonia.etftogo.ui.account.retriesSignIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -157,12 +158,16 @@ class AccountStoreTest {
 
     @Test
     fun theGateStandsAfterTheOpeningAndBeforeOnboarding() {
-        assertEquals(LaunchStage.OPENING, LaunchFlow.stage(openingDone = false, onboarded = false, paywalled = false, accountReady = false))
-        assertEquals(LaunchStage.ACCOUNT, LaunchFlow.stage(openingDone = true, onboarded = false, paywalled = false, accountReady = false))
-        assertEquals(LaunchStage.ACCOUNT, LaunchFlow.stage(openingDone = true, onboarded = true, paywalled = true, accountReady = false))
-        assertEquals(LaunchStage.ONBOARDING, LaunchFlow.stage(openingDone = true, onboarded = false, paywalled = false, accountReady = true))
-        assertEquals(LaunchStage.PAYWALL, LaunchFlow.stage(openingDone = true, onboarded = true, paywalled = true, accountReady = true))
-        assertEquals(LaunchStage.APP, LaunchFlow.stage(openingDone = true, onboarded = true, paywalled = false, accountReady = true))
+        // First launch: the opening, then the sign-in gate, then the onboarding pages.
+        assertEquals(LaunchStage.FIRST_LAUNCH, LaunchFlow.stage(firstLaunch = true, openingDone = false, paywalled = false, accountReady = false))
+        assertEquals(FirstLaunchPage.SPLASH, LaunchFlow.firstLaunchPage(pastSplash = false, accountReady = false))
+        assertEquals(FirstLaunchPage.ACCOUNT, LaunchFlow.firstLaunchPage(pastSplash = true, accountReady = false))
+        assertEquals(FirstLaunchPage.ONBOARDING, LaunchFlow.firstLaunchPage(pastSplash = true, accountReady = true))
+        // Later launches: the opening, then the gate in place of the lobby (and of the paywall).
+        assertEquals(LaunchStage.OPENING, LaunchFlow.stage(firstLaunch = false, openingDone = false, paywalled = false, accountReady = false))
+        assertEquals(LaunchStage.ACCOUNT, LaunchFlow.stage(firstLaunch = false, openingDone = true, paywalled = true, accountReady = false))
+        assertEquals(LaunchStage.PAYWALL, LaunchFlow.stage(firstLaunch = false, openingDone = true, paywalled = true, accountReady = true))
+        assertEquals(LaunchStage.APP, LaunchFlow.stage(firstLaunch = false, openingDone = true, paywalled = false, accountReady = true))
     }
 
     @Test

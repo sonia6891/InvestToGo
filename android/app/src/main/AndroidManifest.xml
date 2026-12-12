@@ -5,7 +5,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 雲端同步: changes that waited offline are sent the moment the network is back (iPhone SYNC-ONLINE-RETRY). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- 年繳續訂提醒 (billing/YearlyRenewalReminder.kt): the app never asks for it itself, as on the iPhone. -->
+    <!-- 扣款日提醒 (onboarding page 3, 工具 › 提醒): asked when the reminder is turned on (Android 13+). The 年繳續訂提醒
+         (billing/YearlyRenewalReminder.kt) uses it too but never asks for it itself, as on the iPhone. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The reminder's alarm is set again after the phone restarts (the phone forgets alarms). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

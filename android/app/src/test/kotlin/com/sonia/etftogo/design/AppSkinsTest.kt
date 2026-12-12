@@ -12,7 +12,7 @@ class AppSkinsTest {
     fun allFiveSkinsReadFromTheSharedFile() {
         assertEquals(listOf("blackgold", "voxel", "stitch", "sketch", "harvest"), AppSkins.all.map { it.id })
         assertEquals(AppSkins.all.map { it.id }.toSet(), AppSkins.carouselOrder.toSet())
-        assertEquals(ThemeUnlock.Achievement("exDividendSkin"), AppSkins.named("harvest").unlock)
+        assertEquals(com.sonia.etftogo.core.design.SkinUnlock.Achievement("exDividendSkin"), AppSkins.named("harvest").unlock)
         assertEquals("stalks", AppSkins.named("harvest").decor)
     }
 
