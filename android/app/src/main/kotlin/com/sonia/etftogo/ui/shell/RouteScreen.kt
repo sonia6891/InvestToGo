@@ -33,7 +33,8 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.Member -> com.sonia.etftogo.ui.member.MemberRoute(ai = false)
         AppRoute.MemberAI -> com.sonia.etftogo.ui.member.MemberRoute(ai = true)
         is AppRoute.HoldingForm -> if (route.id == null) NewHolding() else Placeholder(route)
-        is AppRoute.Feature, AppRoute.DcaHistory, AppRoute.Overview, is AppRoute.MonthDividends, AppRoute.Notices, AppRoute.Settings,
+        AppRoute.DcaHistory -> com.sonia.etftogo.ui.lobby.DcaHistoryScreen()
+        is AppRoute.Feature, AppRoute.Overview, is AppRoute.MonthDividends, AppRoute.Notices, AppRoute.Settings,
         AppRoute.Sources, AppRoute.Privacy, AppRoute.About, AppRoute.Account, AppRoute.RecentDividends, AppRoute.YearDividends,
         is AppRoute.DividendDetail, is AppRoute.DividendForm, is AppRoute.DividendDone, is AppRoute.HoldingDetail, AppRoute.TradeForm,
         AppRoute.Watchlist, is AppRoute.Basis, is AppRoute.DexCard, AppRoute.DexBook, is AppRoute.FundDetail, AppRoute.Plan, AppRoute.Goal,
@@ -80,7 +81,7 @@ fun Placeholder(route: AppRoute) {
     }
 }
 
-/** A sheet not yet on Android (記一筆, 等級說明, 金幣說明). */
+/** A sheet not yet on Android (none now: 記一筆, 等級說明, 金幣說明 are in ui/lobby/LobbySheets.kt). */
 @Composable
 fun SheetPlaceholder(sheet: AppSheet) {
     val p = LocalSkin.current.palette

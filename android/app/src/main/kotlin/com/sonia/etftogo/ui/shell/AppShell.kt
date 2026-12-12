@@ -43,7 +43,6 @@ import com.sonia.etftogo.nav.ShellHooks
 import com.sonia.etftogo.nav.appRoutes
 import com.sonia.etftogo.nav.barTitle
 import com.sonia.etftogo.nav.hidesGameBar
-import com.sonia.etftogo.ui.LobbyScreen
 import com.sonia.etftogo.ui.design.LocalGameBarSpace
 import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.Spacing
@@ -90,12 +89,8 @@ fun AppShell(store: AppStore) {
             CompositionLocalProvider(LocalGameBarSpace provides if (barShown) Spacing.gameBar + Spacing.gameBarFade else 0.dp) {
                 NavHost(nav, startDestination = Lobby, modifier = Modifier.fillMaxSize()) {
                     composable<Lobby> {
-                        LobbyScreen(
-                            portfolio = portfolio,
-                            readFailure = store.data.readFailure,
-                            onAddHolding = { navigator.openIn(com.sonia.etftogo.nav.Feature.POCKET, AppRoute.HoldingForm()) },
-                            onOpen = navigator::open,
-                            onOpenFromLobby = navigator::openFromLobby,
+                        com.sonia.etftogo.ui.lobby.LobbyScreen(
+                            sheetUp = sheet != null,
                             banner = { com.sonia.etftogo.ui.member.MemberOpenBanner(onOpen = { navigator.openStack(memberStack) }) },
                         )
                         com.sonia.etftogo.ui.member.MemberOpenNotes(ready = sheet == null) { navigator.openStack(memberStack) }
@@ -109,7 +104,10 @@ fun AppShell(store: AppStore) {
             }
         }
         sheet?.let { shown ->
-            ModalBottomSheet(onDismissRequest = { sheet = null }) { SheetPlaceholder(shown) }
+            ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = LocalSkin.current.palette.page,
+                sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = shown != AppSheet.LEVEL_INFO)) {
+                com.sonia.etftogo.ui.lobby.AppSheetContent(shown) { sheet = null }
+            }
         }
     }
     // `--open <page>`: the stack the iPhone's launchStack would build, once.
