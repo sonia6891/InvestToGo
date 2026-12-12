@@ -61,8 +61,12 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.About -> com.sonia.etftogo.ui.settings.AboutScreen()
         AppRoute.Skins -> com.sonia.etftogo.ui.skins.SkinsScreen()
         AppRoute.CoinShop -> com.sonia.etftogo.ui.shop.CoinShopScreen()
-        AppRoute.BattleHome, is AppRoute.DeckBuilder,
-        is AppRoute.BattleReplay, is AppRoute.CardTraining, is AppRoute.Challenge, AppRoute.FaceToFace,
+        AppRoute.BattleHome -> com.sonia.etftogo.ui.battle.BattleHomeScreen()
+        is AppRoute.DeckBuilder -> com.sonia.etftogo.ui.battle.DeckBuilderScreen(route)
+        is AppRoute.BattleReplay -> com.sonia.etftogo.ui.battle.BattleReplayScreen(route.id)
+        is AppRoute.CardTraining -> com.sonia.etftogo.ui.battle.CardTrainingScreen(route.code)
+        is AppRoute.Challenge -> com.sonia.etftogo.ui.battle.ChallengeScreen(route.code)
+        AppRoute.FaceToFace -> com.sonia.etftogo.ui.battle.FaceToFaceScreen()
         AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
         is AppRoute.PocketNarrative, AppRoute.Prospectus, AppRoute.VoiceEntry -> Placeholder(route)
         is AppRoute.Feature -> when (route.value) {

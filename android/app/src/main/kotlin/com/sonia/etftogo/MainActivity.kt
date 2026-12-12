@@ -53,6 +53,8 @@ class MainActivity : FragmentActivity() {
                 intent.hasExtra(com.sonia.etftogo.ui.opening.OpeningLaunch.extra), intent.flags)) {
             com.sonia.etftogo.ui.opening.OpeningLaunch.notificationOpened()
         }
+        // A challenge link (etftogo://battle?code=…): 應戰, from the lobby (iPhone `onOpenURL` → `challengeCode`).
+        if (com.sonia.etftogo.battle.BattleLinks.request(intent?.dataString)) return
         if (intent?.getStringExtra(YearlyRenewalReminder.routeExtra) == YearlyRenewalReminder.routeMember) store.requestMember()
         // 扣款日提醒 (記一筆), 除息提醒 (配息行事曆), 到價提醒 (its list): the shell opens it (reminders/LocalReminders.kt).
         else com.sonia.etftogo.reminders.NotificationRoutes.request(intent?.getStringExtra(com.sonia.etftogo.reminders.NotificationRoutes.extra))

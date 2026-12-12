@@ -11,6 +11,22 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The reminder's alarm is set again after the phone restarts (the phone forgets alarms). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 面對面對戰 (design 2026-12-08 §6; developer.android.com/develop/connectivity/bluetooth/bt-permissions): Android
+         12+ asks for 附近的裝置 when 開房間 or 加入 is tapped. Scanning is never used for location, so SCAN says so;
+         CONNECT also lets the host show its room number as the phone's Bluetooth name while the room waits. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Android 9–11: the old Bluetooth permissions (granted at install), and location, which scanning needs there
+         (asked when 加入 is tapped). -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <!-- Not every phone has Bluetooth LE: the app installs anyway, and 面對面對戰 says the phone can not play. -->
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <!-- Spec 7.3: no Google cloud backup of the records; a phone-to-phone transfer still carries them. -->
     <application
@@ -29,6 +45,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- A challenge a friend sent (「傳給朋友」): etftogo://battle?code=123456 opens 應戰. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="etftogo" android:host="battle" />
             </intent-filter>
         </activity>
         <receiver
