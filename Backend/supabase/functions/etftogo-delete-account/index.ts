@@ -6,6 +6,8 @@
 //   2. `etftogo_delete_account()` deletes everything this app keeps for the account (the cloud copy, its battles, its
 //      battle nickname, its failed-code count and its 會員＋AI monthly counts), called as the account itself (RLS-safe:
 //      it answers for auth.uid()).
+//   3. `etftogo_member_open_forget()` deletes the account's 前 3 天 start date (20261212_etftogo_member_open.sql). The
+//      device's hashed row is kept on purpose (owner 2026-12-12), so deleting the account does not give 3 new days.
 // What stays: the shared login record (auth.users: the account id, email, and the name and picture Google sends;
 // Apple sends neither to it). This project's accounts are shared with other apps, so this app never deletes the login
 // itself (user decision 2026-12-04, kept 2026-12-06). The privacy policy says so in plain words.
@@ -110,5 +112,14 @@ Deno.serve(async (request) => {
     body: "{}",
   });
   if (!deleted.ok) return json(502, { error: `雲端資料刪除失敗（${deleted.status}）` });
+
+  // 前 3 天起算日 (20261212_etftogo_member_open.sql): the account's row goes; the hashed device row stays on purpose.
+  // 404 = that migration is not applied yet, so there is nothing to delete.
+  const forgot = await fetch(`${url}/rest/v1/rpc/etftogo_member_open_forget`, {
+    method: "POST",
+    headers: { apikey: anon, Authorization: authorization, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!forgot.ok && forgot.status !== 404) return json(502, { error: `雲端資料刪除失敗（${forgot.status}）` });
   return json(200, { ok: true });
 });

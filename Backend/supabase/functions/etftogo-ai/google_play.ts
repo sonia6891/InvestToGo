@@ -128,6 +128,71 @@ export function forgetAccessToken() {
 /** Google's states come as SUBSCRIPTION_STATE_ACTIVE; the short form is accepted too. */
 const state = (value: unknown) => (typeof value === "string" ? value.replace(/^SUBSCRIPTION_STATE_/, "") : "");
 
+/** What etftogo-member's renewal answer needs from Google: the line item of one of the app's products. */
+export interface SubscriptionStatus {
+  productId: string;
+  /** ACTIVE, IN_GRACE_PERIOD, CANCELED, ON_HOLD, PAUSED, EXPIRED, PENDING… (without the SUBSCRIPTION_STATE_ prefix). */
+  state: string;
+  /** ISO 8601; for an auto-renewing plan this is when it renews (Google has no separate "next renewal" field). */
+  expiryTime: string;
+  /** autoRenewingPlan.autoRenewEnabled; false once the person cancels, and for a prepaid plan. */
+  autoRenewEnabled: boolean;
+  test: boolean;
+}
+
+/** Why `subscriptionStatus` has no answer: not set up, Google does not know the token, or Google could not be asked. */
+export type StatusFailure = "not_configured" | "bad_request" | "not_found" | "upstream";
+
+/**
+ * Google's own word on a purchase token (subscriptionsv2.get): the line item whose productId is one of
+ * `productIds`. Unlike verifyGooglePlay it answers for any state, so the app can tell a renewing yearly plan from a
+ * canceled one. Never throws; never logs or keeps the token.
+ */
+export async function subscriptionStatus(
+  purchaseToken: unknown,
+  packageName: string,
+  productIds: readonly string[],
+  account: ServiceAccount | null,
+  now: number,
+  fetchFn: Fetch = fetch,
+): Promise<SubscriptionStatus | StatusFailure> {
+  if (!account) return "not_configured";
+  const token = purchaseToken;
+  if (typeof token !== "string" || token.length < 10 || token.length > 4000 || !/^[A-Za-z0-9._\-]+$/.test(token)) {
+    return "bad_request";
+  }
+  try {
+    const bearer = await accessToken(account, now, fetchFn);
+    if (!bearer) return "upstream";
+    const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/` +
+      `${encodeURIComponent(packageName)}/purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}`;
+    const response = await fetchFn(url, { headers: { Authorization: `Bearer ${bearer}` } });
+    if (response.status === 404 || response.status === 410 || response.status === 400) return "not_found";
+    if (!response.ok) return "upstream";
+    const body = (await response.json()) as Record<string, unknown>;
+    const items = Array.isArray(body.lineItems) ? body.lineItems : [];
+    for (const item of items) {
+      if (typeof item !== "object" || item === null) continue;
+      const { productId, expiryTime, autoRenewingPlan } = item as Record<string, unknown>;
+      if (typeof productId !== "string" || !productIds.includes(productId)) continue;
+      if (typeof expiryTime !== "string" || !Number.isFinite(Date.parse(expiryTime))) continue;
+      const plan = typeof autoRenewingPlan === "object" && autoRenewingPlan !== null
+        ? autoRenewingPlan as Record<string, unknown>
+        : null;
+      return {
+        productId,
+        state: state(body.subscriptionState),
+        expiryTime: new Date(Date.parse(expiryTime)).toISOString(),
+        autoRenewEnabled: plan?.autoRenewEnabled === true,
+        test: body.testPurchase !== undefined && body.testPurchase !== null,
+      };
+    }
+    return "not_found";
+  } catch {
+    return "upstream";
+  }
+}
+
 /**
  * The HMAC-SHA256 under `rules.subscriptionKey` of "google-<environment>:<purchaseToken>" when `purchase` is a live
  * Google Play subscription to one of `rules.productIds`, otherwise null. Never throws.
