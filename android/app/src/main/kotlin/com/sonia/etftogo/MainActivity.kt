@@ -1,6 +1,8 @@
 package com.sonia.etftogo
 
+import android.content.Intent
 import android.os.Bundle
+import com.sonia.etftogo.billing.YearlyRenewalReminder
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,10 +19,21 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         store.start(LaunchArgs.from(intent))
+        routeFrom(intent)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) = store.returnedToFront()
             override fun onStop(owner: LifecycleOwner) = store.leftFront()
         })
         setContent { LaunchGate(store) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        routeFrom(intent)
+    }
+
+    /** A tapped 年繳續訂提醒 opens 會員 (iPhone `NotificationRouter.route`). */
+    private fun routeFrom(intent: Intent?) {
+        if (intent?.getStringExtra(YearlyRenewalReminder.routeExtra) == YearlyRenewalReminder.routeMember) store.requestMember()
     }
 }

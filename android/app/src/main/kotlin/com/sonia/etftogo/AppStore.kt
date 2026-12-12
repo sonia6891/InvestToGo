@@ -33,6 +33,12 @@ import com.sonia.etftogo.billing.FileMemberOpenVault
 import com.sonia.etftogo.billing.MemberOpenDeviceCopy
 import com.sonia.etftogo.billing.MemberOpenRecovery
 import com.sonia.etftogo.billing.MembershipStore
+import com.sonia.etftogo.billing.EntitlementCache
+import com.sonia.etftogo.billing.MemberOpenServer
+import com.sonia.etftogo.billing.MemberOpenServerSync
+import com.sonia.etftogo.billing.RenewalSync
+import com.sonia.etftogo.billing.SupabaseMemberServer
+import com.sonia.etftogo.billing.YearlyRenewalReminder
 import com.sonia.etftogo.core.models.MemberOpenDays
 import com.sonia.etftogo.core.models.MemberOpenRecord
 import com.sonia.etftogo.core.models.MemoryMemberOpenVault
@@ -97,6 +103,15 @@ class AppStore(app: Application) : AndroidViewModel(app) {
     /** Sign in with Google through Credential Manager. */
     val google: GoogleIdTokens = CredentialManagerGoogle()
 
+    private val _openMember = MutableStateFlow(false)
+    /** A tapped 年繳續訂提醒 asks for 會員 (the shell opens it once and clears this). */
+    val openMember: StateFlow<Boolean> = _openMember.asStateFlow()
+    fun requestMember() { _openMember.value = true }
+    fun memberOpened() { _openMember.value = false }
+
+    /** The server's 3 days' start (etftogo-member "open"); null in UI tests and until the record is read. */
+    private var memberOpenSync: MemberOpenServerSync? = null
+
     private var started = false
 
     fun start(launch: LaunchArgs) {
@@ -113,12 +128,26 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         _onboarded.value = settings.getBool(AppSettings.Keys.onboarded) || data.portfolio.value.holdings.isNotEmpty() ||
             (launch.testing && launch.value("--open") != null)
         startAccount(app, settings, launch)
-        billing = BillingRepository(app, viewModelScope, demoMember = launch.demoMember)
+        // The last membership Play confirmed counts while Play cannot be asked (never in UI tests).
+        val cache = if (launch.testing) null else EntitlementCache(settings)
+        billing = BillingRepository(app, viewModelScope, demoMember = launch.demoMember, cache = cache)
         entitlement = billing.entitlement
         membership = MembershipStore(billing, viewModelScope, skipsAnswer = launch.testing, developer = developer)
         paywalled = membership.paywalled
         billing.start()
         startMemberOpen(app, launch)
+        if (!launch.testing) startRenewalReminder(app, settings, cache)
+    }
+
+    /**
+     * 年繳續訂提醒: each answer from Play with a yearly plan asks the server for its renewal date (etftogo-member
+     * "renewal") and sets or takes out the 09:00 note 7 days before (billing/YearlyRenewalReminder.kt).
+     */
+    private fun startRenewalReminder(app: Application, settings: AppSettings, cache: EntitlementCache?) {
+        val renewals = RenewalSync(SupabaseMemberServer(HttpClient()), cache, { YearlyRenewalReminder.sync(app, settings, it) })
+        viewModelScope.launch {
+            billing.entitlement.collect { e -> if (account.session.value != null) renewals.sync(e) { account.accessToken() } }
+        }
     }
 
     /**
@@ -142,6 +171,19 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             MemberOpenRecovery.prepare(file, copy, device)
             membership.attach(MemberOpenDays(file))
+            // Then the server's start for this account and this phone (the earlier one counts), once signed in.
+            val sync = MemberOpenServerSync(
+                SupabaseMemberServer(HttpClient()), file,
+                MemberOpenServer.deviceKey(BlockStoreDeviceCopy.androidId(app), app.packageName),
+                reattach = membership::attach, days = { MemberOpenDays(file) },
+            )
+            memberOpenSync = sync
+            var user: String? = null
+            account.session.collect { session ->
+                val now = session?.userID ?: return@collect
+                sync.sync({ account.accessToken() }, force = now != user)
+                user = now
+            }
         }
     }
 
@@ -206,6 +248,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         if (!started) return
         membership.refreshOpen()
         viewModelScope.launch { billing.refresh() }
+        memberOpenSync?.let { sync -> if (account.session.value != null) viewModelScope.launch { sync.sync({ account.accessToken() }) } }
         // Another phone's changes are fetched on the way back (at most every 30 seconds), and the developer list asked.
         cloudSync.returned()
         viewModelScope.launch { developerAccess.refresh(account) }

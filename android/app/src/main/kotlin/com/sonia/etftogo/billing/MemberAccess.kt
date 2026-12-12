@@ -19,7 +19,12 @@ data class MemberAccess(
     val skipsAnswer: Boolean = false,
     /** Play sells 會員＋AI here (a product came back for it). */
     val aiOnSale: Boolean = false,
+    /** Play cannot be asked ([BillingGateway.gaveUp]): the kept answer in [entitlement] is final for now. */
+    val playGaveUp: Boolean = false,
 ) {
+    /** Play's answer, or the kept one when Play cannot be asked: the paywall and the notes may be decided. */
+    private val settled: Boolean get() = entitlement.answered || skipsAnswer || playGaveUp
+
     val isMember: Boolean get() = entitlement.isMember
     val demoMember: Boolean get() = entitlement.demo
 
@@ -48,12 +53,12 @@ data class MemberAccess(
      */
     val paywalled: Boolean get() {
         if (isMember || demoMember || developer) return false
-        if (!(entitlement.answered || skipsAnswer)) return false
+        if (!settled) return false
         val end = open.end ?: return false
         if (open.clockBehind) return false
         return open.ended || judgedAt >= end
     }
 
     /** The lobby's banner and the notes may show (iPhone: not before Play has answered, so a member never sees them flash). */
-    val opensBanner: Boolean get() = openNow && !seesAsMember && (entitlement.answered || skipsAnswer)
+    val opensBanner: Boolean get() = openNow && !seesAsMember && settled
 }

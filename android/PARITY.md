@@ -161,9 +161,10 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 集保 PDF 匯入 | `holdingsPDF` | Android 待跟上 | — |
 | 會員方案頁：怪獸會員 NT$150／月、NT$1,290／年；會員＋AI NT$390／月、NT$2,990／年 | `member`、`memberAI`、`Membership/*` | 完成（`member`、`memberAI` 同一頁，`memberAI` 預選會員＋AI；月繳／年繳、省 X%、約每月、比一比表、工具清單、「在 iPhone 訂閱的只在 iPhone 有效」） | `member/MemberPageTest` |
 | Google Play 帳款服務（程式庫 9.2.1）、恢復購買、管理訂閱 | `Membership/MemberView.swift`（StoreKit 的對應） | 完成（`BillingGateway` 介面；改方案用 `SubscriptionProductReplacementParams`：升級到會員＋AI 馬上生效，其他下一期生效；管理訂閱開 Google Play 訂閱頁；暫停中的訂閱不算會員） | `billing/PlanChangeTest`、`billing/EntitlementTest`、`member/MemberPageTest` |
-| 前 3 天全開（不綁卡）、全開橫幅、第 4 天起只剩方案頁 | `Membership/MemberLock.swift`、`MemberOpenViews.swift`、`PaywallView.swift` | 完成（開始時間存在 `noBackupFilesDir`，另存一份到 Google Block Store 讓同一支手機重裝不重來，見 `billing/MemberOpenStorage.kt`；`MemberLock`／`AILock` 可給各畫面套用；方案頁的「帳號」「匯出備份」目前開的是還沒移植的頁面） | `billing/MemberAccessTest`、`billing/MemberOpenStorageTest`、`billing/MembershipStoreTest` |
+| 前 3 天全開（不綁卡）、全開橫幅、第 4 天起只剩方案頁 | `Membership/MemberLock.swift`、`MemberOpenViews.swift`、`PaywallView.swift` | 完成（開始時間存在 `noBackupFilesDir`，另存一份到 Google Block Store 讓同一支手機重裝不重來，見 `billing/MemberOpenStorage.kt`；`MemberLock`／`AILock` 可給各畫面套用；方案頁的「帳號」「匯出備份」目前開的是還沒移植的頁面） | `billing/MemberAccessTest`、`billing/MemberOpenStorageTest`、`billing/MembershipStoreTest`、`billing/MemberServerTest` |
+| 刪掉重裝不能重新拿到 3 天（Google 備份關著也一樣）；沒有 Google Play 服務的手機 3 天後也鎖；記住上次確認的付費 | iPhone 1.0.1 另接（`etftogo-member` open） | 完成（擁有者 2026-12-12）：起算日另記在伺服器（帳號＋雜湊後的裝置識別碼，取最早的；以伺服器時間判斷），`billing/MemberServer.kt`；Play 10 秒沒回應或沒有 Play 服務時，以上次確認的付費狀態為準（35 天內，或伺服器說的付費到期日），沒有確認過付費就照常鎖，`billing/EntitlementCache.kt`。要部署後端才會生效 | `billing/MemberServerTest` |
 | 挽回（到期後回來的方案頁） | `Membership/*` | 完成（曾是會員、到期或退款後：方案頁卡片寫「會員已到期」） | `billing/MembershipStoreTest` |
-| 年繳續訂前 7 天提醒 | `Membership/YearlyRenewalReminder.swift` | 不做（待確認）：Play 帳款程式庫的 `Purchase` 沒有下次扣款日，App 自己算不出續訂日；要做得靠伺服器向 Google Play Developer API 查 | — |
+| 年繳續訂前 7 天提醒 | `Membership/YearlyRenewalReminder.swift` | 完成（擁有者 2026-12-12 要做）：續訂日由伺服器 `etftogo-member` 的 renewal 向 Google Play Developer API 查；續訂前 7 天 09:00 一則通知，文案同 iPhone；不主動要通知權限；重開機會重設；`billing/YearlyRenewalReminder.kt`。要部署後端與設服務帳戶 secret 才會生效 | `billing/MemberServerTest` |
 | 後端：AI 驗證 Google Play 購買 | `Backend/supabase/functions/etftogo-ai/entitlement.ts` | Android 待跟上 | — |
 | 評分邀請 | `Review/ReviewPrompt.swift` | Android 待跟上 | — |
 | 當機回報、匿名使用統計（可關） | `Telemetry/*` | Android 待跟上 | — |

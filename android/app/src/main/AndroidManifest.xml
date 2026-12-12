@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 雲端同步: changes that waited offline are sent the moment the network is back (iPhone SYNC-ONLINE-RETRY). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 年繳續訂提醒 (billing/YearlyRenewalReminder.kt): the app never asks for it itself, as on the iPhone. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The reminder's alarm is set again after the phone restarts (the phone forgets alarms). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Spec 7.3: no Google cloud backup of the records; a phone-to-phone transfer still carries them. -->
     <application
@@ -25,5 +29,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver
+            android:name=".billing.RenewalReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

@@ -114,6 +114,9 @@ fun AppShell(store: AppStore) {
     }
     // `--open <page>`: the stack the iPhone's launchStack would build, once.
     LaunchedEffect(Unit) { navigator.openStack(store.args.openStack()) }
+    // A tapped 年繳續訂提醒: 會員, where 管理訂閱 is.
+    val openMember by store.openMember.collectAsStateWithLifecycle()
+    LaunchedEffect(openMember) { if (openMember) { navigator.openStack(memberStack); store.memberOpened() } }
 }
 
 /**

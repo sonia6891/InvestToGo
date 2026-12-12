@@ -18,6 +18,11 @@ interface BillingGateway {
     val failed: StateFlow<Boolean>
     /** The last thing to tell the person (iPhone `MembershipStore.message`). */
     val message: StateFlow<String?>
+    /**
+     * Play cannot be asked here (no Google Play services, no connection, or no answer in time): the kept answer
+     * ([EntitlementCache]) decides, and without a kept plan the 3 days' end locks the app as usual.
+     */
+    val gaveUp: StateFlow<Boolean> get() = neverGivesUp
 
     fun start()
     /** Reads the purchases again; false when Play could not be asked. */
@@ -28,6 +33,10 @@ interface BillingGateway {
     /** Play's purchase sheet for [productId], replacing the plan held when there is one ([PlanChange]). */
     fun purchase(activity: Activity, productId: String): Boolean
     fun clearMessage()
+
+    companion object {
+        private val neverGivesUp: StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)
+    }
 }
 
 /** A plan's price as Play states it (iPhone `MemberPage.Quote`). */

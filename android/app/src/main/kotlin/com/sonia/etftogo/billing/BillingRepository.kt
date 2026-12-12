@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.sonia.etftogo.ui.member.MemberPage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -35,9 +36,17 @@ import kotlin.coroutines.resume
  * - [quotes] holds Play's price per plan once asked; nothing is priced in the app.
  * - A purchase while a plan is held replaces it ([PlanChange] picks the replacement mode).
  */
-class BillingRepository(context: Context, private val scope: CoroutineScope, private val demoMember: Boolean = false) : BillingGateway {
-    private val _entitlement = MutableStateFlow(Entitlement(demo = demoMember))
+class BillingRepository(
+    context: Context,
+    private val scope: CoroutineScope,
+    private val demoMember: Boolean = false,
+    /** The last answer Play confirmed (null in UI tests): counts from launch until Play answers again. */
+    private val cache: EntitlementCache? = null,
+) : BillingGateway {
+    private val _entitlement = MutableStateFlow(cache?.restore(demoMember) ?: Entitlement(demo = demoMember))
     override val entitlement: StateFlow<Entitlement> = _entitlement.asStateFlow()
+    private val _gaveUp = MutableStateFlow(false)
+    override val gaveUp: StateFlow<Boolean> = _gaveUp.asStateFlow()
 
     private val _products = MutableStateFlow<Map<String, ProductDetails>>(emptyMap())
     private val _quotes = MutableStateFlow<Map<String, PlanQuote>>(emptyMap())
@@ -82,21 +91,34 @@ class BillingRepository(context: Context, private val scope: CoroutineScope, pri
 
     /** Connects, reads the purchases and the prices; call once at launch. */
     override fun start() {
-        client.startConnection(object : BillingClientStateListener {
-            override fun onBillingSetupFinished(result: BillingResult) {
-                if (result.responseCode == BillingClient.BillingResponseCode.OK) scope.launch { refresh(); loadProducts() }
-            }
-            override fun onBillingServiceDisconnected() = Unit // enableAutoServiceReconnection reconnects on the next call.
-        })
+        // No Google Play services (or Play never answers): after [answerWait] the kept answer decides.
+        scope.launch { delay(answerWait); if (!_entitlement.value.answered) _gaveUp.value = true }
+        val connecting = runCatching {
+            client.startConnection(object : BillingClientStateListener {
+                override fun onBillingSetupFinished(result: BillingResult) {
+                    if (result.responseCode == BillingClient.BillingResponseCode.OK) scope.launch { refresh(); loadProducts() }
+                    else if (!_entitlement.value.answered) _gaveUp.value = true
+                }
+                override fun onBillingServiceDisconnected() = Unit // enableAutoServiceReconnection reconnects on the next call.
+            })
+        }
+        if (connecting.isFailure) _gaveUp.value = true
     }
 
     /** Reads the current subscriptions, acknowledges what is not yet acknowledged, and publishes the entitlement. */
     override suspend fun refresh(): Boolean {
-        val (result, purchases) = querySubscriptions()
-        if (result.responseCode != BillingClient.BillingResponseCode.OK) return false
+        val (result, purchases) = try { querySubscriptions() } catch (_: Exception) { BillingResult.newBuilder().setResponseCode(BillingClient.BillingResponseCode.ERROR).build() to emptyList() }
+        if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+            // The kept answer stays (never a paying member locked out because Play is offline).
+            if (!_entitlement.value.answered) _gaveUp.value = true
+            return false
+        }
         val owned = purchases.map(::owned)
         Entitlement.toAcknowledge(owned).forEach { acknowledge(it.token) }
-        _entitlement.value = Entitlement.from(owned, demo = demoMember)
+        val next = Entitlement.from(owned, demo = demoMember)
+        cache?.remember(next)
+        _entitlement.value = next
+        _gaveUp.value = false
         return true
     }
 
@@ -155,6 +177,11 @@ class BillingRepository(context: Context, private val scope: CoroutineScope, pri
     }
 
     override fun clearMessage() { _message.value = null }
+
+    companion object {
+        /** How long Play may take to answer at launch before the kept answer decides. */
+        const val answerWait = 10_000L
+    }
 
     private suspend fun querySubscriptions(): Pair<BillingResult, List<Purchase>> = suspendCancellableCoroutine { cont ->
         client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { result, list ->

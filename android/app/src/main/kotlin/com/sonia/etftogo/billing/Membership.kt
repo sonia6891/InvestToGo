@@ -54,6 +54,8 @@ data class Entitlement(
     val demo: Boolean = false,
     /** The purchase token of each plan held (the old purchase a plan change replaces, [PlanChange]). */
     val tokens: Map<String, String> = emptyMap(),
+    /** The plans are the last ones Play confirmed on this phone ([EntitlementCache]), not a fresh answer. */
+    val cached: Boolean = false,
 ) {
     val isMember: Boolean get() = owned.isNotEmpty()
     val isAIMember: Boolean get() = owned.any { it in MembershipProducts.ai }

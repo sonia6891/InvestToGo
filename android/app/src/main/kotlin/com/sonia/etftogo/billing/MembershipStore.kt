@@ -42,8 +42,10 @@ class MembershipStore(
     /** A note (day 1, last day) has been shown or closed: read again. */
     private val _notesTick = MutableStateFlow(0)
 
-    val access: StateFlow<MemberAccess> = combine(billing.entitlement, _open, _judged, billing.quotes, developer) { e, open, at, quotes, dev ->
-        MemberAccess(e, open, at, developer = dev, skipsAnswer = skipsAnswer, aiOnSale = MembershipProducts.ai.any { it in quotes })
+    val access: StateFlow<MemberAccess> = combine(
+        combine(billing.entitlement, billing.gaveUp) { e, g -> e to g }, _open, _judged, billing.quotes, developer,
+    ) { (e, gaveUp), open, at, quotes, dev ->
+        MemberAccess(e, open, at, developer = dev, skipsAnswer = skipsAnswer, aiOnSale = MembershipProducts.ai.any { it in quotes }, playGaveUp = gaveUp)
     }.stateIn(
         scope, SharingStarted.Eagerly,
         MemberAccess(billing.entitlement.value, MemberOpenInfo.off, Instant.EPOCH, developer = developer.value, skipsAnswer = skipsAnswer),
