@@ -56,7 +56,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.sonia.etftogo.ui.records.AppNotice
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.sonia.etftogo.core.design.SkinArtName
@@ -151,6 +153,15 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
     var reportNotice by remember { mutableStateOf(false) }
     val reportMember = memberHas(MemberFeature.REPORT)
     val access by store.membership.access.collectAsStateWithLifecycle()
+    // Notices not opened yet, as 通知中心 counts them (iPhone LobbyView `unreadNotices`); the read list is read again
+    // each time the lobby is back in front (from 通知中心 itself, for one).
+    val alerts by data.alerts.collectAsStateWithLifecycle()
+    val official by store.market.official.collectAsStateWithLifecycle()
+    var readNotices by remember { mutableStateOf(data.settings.getString(AppSettings.Keys.readNotices)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { readNotices = data.settings.getString(AppSettings.Keys.readNotices) }
+    val unreadNotices = remember(portfolio, alerts, official, readNotices) {
+        AppNotice.unreadCount(AppNotice.all(portfolio, alerts, official, data.now()), readNotices, data.settings.getString(AppSettings.Keys.startedDay))
+    }
     val free = !sheetUp && modal == null && levelUp == null && !notesUp
 
     fun celebrateIfDue() {
@@ -213,7 +224,7 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
                     onCoins = { navigator.showSheet(AppSheet.COIN_INFO) }, onStreak = { navigator.openFromLobby(AppRoute.DcaHistory) },
                     float = float)
                 banner()
-                StageWithObjects(ambient, call.bubble(locked)) { route, feature ->
+                StageWithObjects(ambient, call.bubble(locked), unreadNotices) { route, feature ->
                     cancelReplay(); confirm(null)
                     if (feature != null) navigator.open(feature) else if (route != null) navigator.openFromLobby(route)
                 }
@@ -365,18 +376,22 @@ private fun TopBar(game: GameState, hero: LobbyHero, display: LobbyDisplay?, fla
 
 /** 存股獸's stage, with 圖鑑 and 成就 on the left and 通知, 會員 on the right (iPhone LobbyView's overlay). */
 @Composable
-private fun StageWithObjects(ambient: Boolean, line: String?, open: (AppRoute?, Feature?) -> Unit) {
+private fun StageWithObjects(ambient: Boolean, line: String?, unreadNotices: Int, open: (AppRoute?, Feature?) -> Unit) {
+    @Composable fun shortcut(item: LobbyShortcut) {
+        val count = LobbyShortcut.badge(item, unreadNotices)
+        RoundObject(item.title, item.art, LobbyShortcut.spoken(item, count), "lobby-side-${item.raw}", LobbyShortcut.badgeText(count)) { open(item.route, null) }
+    }
     Box(Modifier.fillMaxWidth()) {
         SkinDecor(DecorPage.LOBBY, Modifier.fillMaxWidth().height(LobbyStageGeometry.height.dp), soft = true)
         LobbyStage(ambient, line, Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth().padding(top = LobbyShortcut.top.dp), verticalAlignment = Alignment.Top) {
             Column(verticalArrangement = Arrangement.spacedBy(LobbyShortcut.spacing.dp)) {
-                LobbyShortcut.left.forEach { RoundObject(it.title, it.art, LobbyShortcut.spoken(it, 0), "lobby-side-${it.raw}") { open(it.route, null) } }
+                LobbyShortcut.left.forEach { shortcut(it) }
                 RoundObject(Feature.ACHIEVEMENTS.title, SkinArtName.ACHIEVEMENTS, "成就", "lobby-achievements") { open(null, Feature.ACHIEVEMENTS) }
             }
             Spacer(Modifier.weight(1f))
             Column(verticalArrangement = Arrangement.spacedBy(LobbyShortcut.spacing.dp)) {
-                LobbyShortcut.right.forEach { RoundObject(it.title, it.art, LobbyShortcut.spoken(it, 0), "lobby-side-${it.raw}") { open(it.route, null) } }
+                LobbyShortcut.right.forEach { shortcut(it) }
             }
         }
     }

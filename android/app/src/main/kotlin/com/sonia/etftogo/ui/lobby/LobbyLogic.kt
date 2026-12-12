@@ -85,6 +85,12 @@ enum class LobbyShortcut(val raw: String, val title: String, val label: String) 
             else -> "${item.label}，$count 個新項目"
         }
 
+        /**
+         * What the red dot on a side object counts (iPhone LobbyView `badge(_:unreadNotices:)`): unread notices on 通知.
+         * 對戰's is on the 每日 card; 圖鑑 and 會員 have none.
+         */
+        fun badge(item: LobbyShortcut, unreadNotices: Int): Int = if (item == NOTICES) unreadNotices else 0
+
         /** The red dot's number: none at 0, 「9+」 above 9. */
         fun badgeText(count: Int): String? = if (count <= 0) null else if (count > 9) "9+" else "$count"
     }
