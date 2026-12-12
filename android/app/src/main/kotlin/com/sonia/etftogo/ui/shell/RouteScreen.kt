@@ -13,7 +13,6 @@ import com.sonia.etftogo.nav.AppSheet
 import com.sonia.etftogo.nav.LocalNavigator
 import com.sonia.etftogo.nav.iosName
 import com.sonia.etftogo.nav.title
-import com.sonia.etftogo.ui.AddHoldingScreen
 import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.SkinCard
 import com.sonia.etftogo.ui.design.SkinFont
@@ -32,7 +31,18 @@ fun RouteScreen(route: AppRoute) {
     when (route) {
         AppRoute.Member -> com.sonia.etftogo.ui.member.MemberRoute(ai = false)
         AppRoute.MemberAI -> com.sonia.etftogo.ui.member.MemberRoute(ai = true)
-        is AppRoute.HoldingForm -> if (route.id == null) NewHolding() else Placeholder(route)
+        is AppRoute.HoldingForm -> com.sonia.etftogo.ui.pocket.HoldingFormScreen(route)
+        AppRoute.Overview -> com.sonia.etftogo.ui.pocket.OverviewScreen()
+        is AppRoute.MonthDividends -> com.sonia.etftogo.ui.pocket.MonthDividendsScreen(route.next)
+        AppRoute.RecentDividends -> com.sonia.etftogo.ui.dividends.RecentDividendsScreen()
+        AppRoute.YearDividends -> com.sonia.etftogo.ui.dividends.YearDividendsScreen()
+        is AppRoute.DividendDetail -> com.sonia.etftogo.ui.dividends.DividendDetailScreen(route.id)
+        is AppRoute.DividendForm -> com.sonia.etftogo.ui.dividends.DividendFormScreen(route)
+        is AppRoute.DividendDone -> com.sonia.etftogo.ui.dividends.DividendDoneScreen(route.id)
+        is AppRoute.HoldingDetail -> com.sonia.etftogo.ui.pocket.HoldingDetailScreen(route.id)
+        AppRoute.DividendCalendar -> com.sonia.etftogo.ui.dividends.DividendCalendarScreen()
+        is AppRoute.HoldingDividends -> com.sonia.etftogo.ui.dividends.HoldingDividendsScreen(route.id)
+        AppRoute.Allocation -> com.sonia.etftogo.ui.pocket.AllocationScreen()
         AppRoute.DcaHistory -> com.sonia.etftogo.ui.lobby.DcaHistoryScreen()
         AppRoute.Trades -> com.sonia.etftogo.ui.records.TradesScreen()
         is AppRoute.TradesMonth -> com.sonia.etftogo.ui.records.TradesScreen(com.sonia.etftogo.nav.yearMonthOf(route.month))
@@ -46,12 +56,11 @@ fun RouteScreen(route: AppRoute) {
         is AppRoute.PriceAlert -> com.sonia.etftogo.ui.member.PriceAlertsScreen(route.symbol)
         AppRoute.ActiveTracking -> com.sonia.etftogo.ui.member.ActiveTrackingScreen()
         AppRoute.Report -> com.sonia.etftogo.ui.member.ReportScreen()
-        AppRoute.Overview, is AppRoute.MonthDividends, AppRoute.Settings,
-        AppRoute.Privacy, AppRoute.About, AppRoute.RecentDividends, AppRoute.YearDividends,
-        is AppRoute.DividendDetail, is AppRoute.DividendForm, is AppRoute.DividendDone, is AppRoute.HoldingDetail,
+        AppRoute.Settings,
+        AppRoute.Privacy, AppRoute.About,
         AppRoute.Skins, AppRoute.BattleHome, is AppRoute.DeckBuilder,
-        is AppRoute.BattleReplay, is AppRoute.CardTraining, is AppRoute.Challenge, AppRoute.FaceToFace, AppRoute.DividendCalendar,
-        is AppRoute.HoldingDividends, AppRoute.Allocation, AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
+        is AppRoute.BattleReplay, is AppRoute.CardTraining, is AppRoute.Challenge, AppRoute.FaceToFace,
+        AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
         is AppRoute.PocketNarrative, AppRoute.Prospectus, AppRoute.VoiceEntry,
         AppRoute.CoinShop, 
         AppRoute.WidgetPreview -> Placeholder(route)
@@ -59,7 +68,8 @@ fun RouteScreen(route: AppRoute) {
             com.sonia.etftogo.nav.Feature.FIND -> com.sonia.etftogo.ui.find.DiscoverScreen()
             com.sonia.etftogo.nav.Feature.ACHIEVEMENTS -> com.sonia.etftogo.ui.game.AchievementsScreen()
             com.sonia.etftogo.nav.Feature.TOOLS -> com.sonia.etftogo.ui.tools.ToolsScreen()
-            else -> Placeholder(route)
+            com.sonia.etftogo.nav.Feature.DIVIDENDS -> com.sonia.etftogo.ui.dividends.DividendsScreen()
+            com.sonia.etftogo.nav.Feature.POCKET -> com.sonia.etftogo.ui.pocket.PocketScreen()
         }
         AppRoute.Plan -> com.sonia.etftogo.ui.tools.PlanScreen()
         AppRoute.GoalPlanner -> com.sonia.etftogo.ui.tools.GoalPlannerScreen()
@@ -87,18 +97,6 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.Account -> com.sonia.etftogo.ui.account.AccountScreen()
         AppRoute.SkinKitPreview -> if (com.sonia.etftogo.BuildConfig.DEBUG) SkinKitPreview() else Placeholder(route)
     }
-}
-
-/** 新增持有 (A2's screen, inside the shell). */
-@Composable
-private fun NewHolding() {
-    val store = LocalAppStore.current
-    val nav = LocalNavigator.current
-    AddHoldingScreen(
-        funds = store.data.funds,
-        onSave = { holding -> store.data.saveHolding(holding, logBuy = true).also { if (it == null) nav.back() } },
-        onCancel = { nav.back() },
-    )
 }
 
 /**

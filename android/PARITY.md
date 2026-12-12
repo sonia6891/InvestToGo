@@ -39,11 +39,11 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.2 搜尋、分類籤、完整分類、分類依據、我的自選 | `feature(.find)`、`watchlist` | 完成（首頁帶入搜尋 `discoverRequest` 未做） | `ui/find/FindLogicTest` |
 | 6.2 ETF 詳情：價格、走勢、持股、配息、資訊、風險、費用、官方配息、加入口袋、用這檔試算 | `fundDetail` | 完成（主動式 ETF 持股異動區塊未做。報價照 iPhone：沒金鑰用證交所／櫃買每日收盤價並顯示「看即時價」開 Yahoo 股市；有金鑰時盤中由富果串流，這頁優先訂閱） | `ui/detail/DetailTextTest`；`data/market/*Test`、`LiveFeedTest` |
 | 6.2 圖鑑卡、第一次收進的翻卡 | `dexCard` | 完成（金幣商店卡框／卡背、落卡音效未畫） | `ui/dex/DexModelTest` |
-| 6.3 口袋：總市值、配置條、持有列、三個分頁 | `feature(.pocket)` | 待做 | — |
-| 6.3 新增與編輯持有、交易紀錄、資產配置、持股透視 | `holdingForm`、`tradeForm`、`trades`、`allocation`、`exposure` | 交易紀錄、記一筆交易完成（`ui/records/TradesScreen.kt`）；持股透視完成（`ui/research/ExposureScreen.kt`）；其餘待做 | `records/RecordsBatchOneTest` |
-| 6.3 資產總覽 | `overview` | 待做 | — |
-| 6.4 配息首頁：今年已領、12 個月打勾圈、月曆、即將除息、近期配息 | `feature(.dividends)`、`recentDividends` | 待做 | — |
-| 6.4 配息明細、新增編輯、確認入帳、年度統計與 CSV、本月股息 | `dividendDetail`、`dividendForm`、`dividendDone`、`yearDividends`、`monthDividends` | 待做 | — |
+| 6.3 口袋：總市值、配置條、持有列、三個分頁 | `feature(.pocket)` | 完成（`ui/pocket/PocketScreen.kt`；下拉更新用 material3 `PullToRefreshBox`；放大鏡直接開找 ETF，不像 iPhone 會把游標放進搜尋框） | `ui/pocket/PocketLogicTest` |
+| 6.3 新增與編輯持有、交易紀錄、資產配置、持股透視 | `holdingForm`、`tradeForm`、`trades`、`allocation`、`exposure` | 交易紀錄、記一筆交易完成（`ui/records/TradesScreen.kt`）；持股透視完成（`ui/research/ExposureScreen.kt`）；新增與編輯持有共用同一張表、資產配置完成（`ui/pocket/HoldingScreens.kt`） | `records/RecordsBatchOneTest`、`ui/pocket/PocketLogicTest`、`ui/HoldingFormTest` |
+| 6.3 資產總覽 | `overview` | 完成（`ui/pocket/OverviewScreens.kt`；走勢圖只標最高、最低與首尾日期） | `ui/pocket/PocketLogicTest` |
+| 6.4 配息首頁：今年已領、12 個月打勾圈、月曆、即將除息、近期配息 | `feature(.dividends)`、`recentDividends` | 完成（`ui/dividends/DividendsScreen.kt`、`DividendRecordScreens.kt`） | `ui/dividends/DividendLogicTest` |
+| 6.4 配息明細、新增編輯、確認入帳、年度統計與 CSV、本月股息 | `dividendDetail`、`dividendForm`、`dividendDone`、`yearDividends`、`monthDividends` | 完成（CSV 同 iPhone 兩步：匯出 CSV → 分享） | `ui/dividends/DividendLogicTest` |
 | 6.5 定期定額、股息複利、領息目標、三檔比較、費用比較、組合試算 | `plan`、`calculator`、`goal`、`comparison`、`combo` | 完成（畫面；未在模擬器逐頁截圖比對） | `ui/tools/ToolCalculatorsTest` |
 | 6.5 券商匯入（CSV）與截圖匯入 | `broker` | 完成（`ui/backup/BrokerScreen.kt`：CSV 用系統檔案挑選器；截圖用相片挑選器、Google ML Kit 中文文字辨識（Play 服務下載模型，在手機上辨識，免費；模擬器的 Play 服務下載不到模型，待實機驗證），解析用 core `ScreenshotImport`；ML Kit 沒有「語言校正」開關，iPhone 的兩次辨識在 Android 是一次） | `vectors/importing`；`records/BackupBatchTest`；`ai/AIClientTest`（文案） |
 | 6.5 備份匯出與匯入 | `backup` | 完成（`ui/backup/BackupScreen.kt`、`data/BackupFlows.kt`；「儲存或分享備份」與復原副本的「分享」照 iPhone 開系統分享選單：`share/ShareFiles.kt`，FileProvider 只開放快取的 `shared/`） | `vectors/models/backup*`；`records/BackupBatchTest` |
@@ -67,22 +67,22 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 
 | iPhone 畫面或功能 | iPhone 識別碼或 route | Android 狀態 | 對應測試 |
 |---|---|---|---|
-| 物件入口畫面（找 ETF、配息、口袋、工具、成就） | `feature(Feature)` | 找 ETF、成就、工具箱完成（工具箱照 iPhone `ToolsView`：7 張卡片、試算／研究比較／紀錄與通知／會員工具／AI 助手／資料與備份六組，怪獸會員項目戴皇冠；各工具頁已移植，集保 PDF 匯入已完成）；配息、口袋待做 | `ui/find/FindLogicTest`、`ui/game/AchievementsModelTest`、`ui/tools/ToolsModelTest` |
+| 物件入口畫面（找 ETF、配息、口袋、工具、成就） | `feature(Feature)` | 找 ETF、成就、工具箱、配息、口袋完成（工具箱照 iPhone `ToolsView`：7 張卡片、試算／研究比較／紀錄與通知／會員工具／AI 助手／資料與備份六組，怪獸會員項目戴皇冠；各工具頁已移植，集保 PDF 匯入已完成） | `ui/find/FindLogicTest`、`ui/game/AchievementsModelTest`、`ui/tools/ToolsModelTest`、`ui/dividends/DividendLogicTest`、`ui/pocket/PocketLogicTest` |
 | 定投紀錄（全部月份） | `dcaHistory` | 完成 | `game/DCAStreakTests`；`data/RecordFlowsTest`（回補）；`ui/LobbyLogicTest`（年份、記一筆、回補說明） |
-| 資產總覽 | `overview` | 待做 | — |
-| 本月股息 | `monthDividends(next:)` | 待做 | — |
+| 資產總覽 | `overview` | 完成 | `ui/pocket/PocketLogicTest` |
+| 本月股息 | `monthDividends(next:)` | 完成 | `ui/dividends/DividendLogicTest` |
 | 通知中心 | `notices` | 完成（`ui/records/NoticesScreen.kt`；大廳「通知」物件的紅點已接 `AppNotice.unreadCount`） | `records/RecordsBatchOneTest`、`ui/lobby/LobbyBadgeTest` |
 | 設定 | `settings` | 待做 | — |
 | 資料來源 | `sources` | 完成 | `data/market/MarketDataTest` |
 | 隱私與 App 上鎖 | `privacy` | 待做 | — |
 | 關於 | `about` | 待做 | — |
-| 近期配息 | `recentDividends` | 待做 | — |
-| 年度配息統計 | `yearDividends` | 待做 | — |
-| 配息明細 | `dividendDetail(UUID)` | 待做 | — |
-| 新增與編輯配息 | `dividendForm(id:symbol:officialEx:holding:)` | 待做 | — |
-| 確認入帳 | `dividendDone(UUID)` | 待做 | — |
-| 持有明細 | `holdingDetail(UUID)` | 待做 | — |
-| 新增與編輯持有 | `holdingForm(id:symbol:)` | 待做 | — |
+| 近期配息 | `recentDividends` | 完成 | `ui/dividends/DividendLogicTest` |
+| 年度配息統計 | `yearDividends` | 完成 | `ui/dividends/DividendLogicTest` |
+| 配息明細 | `dividendDetail(UUID)` | 完成 | `ui/dividends/DividendLogicTest` |
+| 新增與編輯配息 | `dividendForm(id:symbol:officialEx:holding:)` | 完成 | `ui/dividends/DividendLogicTest` |
+| 確認入帳 | `dividendDone(UUID)` | 完成 | — |
+| 持有明細 | `holdingDetail(UUID)` | 完成 | `ui/dividends/DividendLogicTest` |
+| 新增與編輯持有 | `holdingForm(id:symbol:)` | 完成（新增與編輯同一張外觀主題表單，舊的 A2 新增畫面移除） | `ui/HoldingFormTest`、`ui/pocket/PocketLogicTest` |
 | 記一筆交易 | `tradeForm` | 完成（含券商手續費列、交易明細的編輯與刪除／同時還原持有） | `records/RecordsBatchOneTest` |
 | 我的自選 | `watchlist` | 完成 | `ui/find/FindLogicTest` |
 | 分類依據 | `basis(String)` | 完成 | `ui/find/FindLogicTest` |
@@ -111,7 +111,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 組合試算：設定 | `comboSettings` | 完成 | `ui/tools/ToolCalculatorsTest` |
 | 組合試算：結果 | `comboResult` | 完成 | `ui/tools/ToolCalculatorsTest` |
 | 交易紀錄 | `trades`、`tradesMonth` | 完成（三個篩選、交易明細；定投紀錄的月份會開該月） | `records/RecordsBatchOneTest` |
-| 資產配置 | `allocation` | 待做 | — |
+| 資產配置 | `allocation` | 完成 | `ui/pocket/PocketLogicTest` |
 
 ## 四、11/22 之後 iPhone 新增的功能（2026-12-11 補列）
 
@@ -147,8 +147,8 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 挑戰連結 `etftogo://battle?code=…` | 深層連結 | Android 待跟上 | — |
 | 面對面藍牙對戰（開房間、加入、跟小存練習），iPhone 對 Android | `faceToFace`、`Battle/Nearby/*` | Android 待跟上 | `SharedFixtures/face-to-face` |
 | 金幣商店 | `coinShop`、`Shop/*` | Android 待跟上 | — |
-| 配息行事曆 | `dividendCalendar` | Android 待跟上 | — |
-| 持有的配息紀錄 | `holdingDividends(UUID)` | Android 待跟上 | — |
+| 配息行事曆 | `dividendCalendar` | 完成（`ui/dividends/DividendCalendarScreen.kt`） | `ui/dividends/DividendLogicTest` |
+| 持有的配息紀錄 | `holdingDividends(UUID)` | 完成 | `ui/dividends/DividendLogicTest` |
 | 某月交易紀錄 | `tradesMonth(YearMonth)` | Android 待跟上 | — |
 | 成分股反查【怪獸會員】 | `stockLookup` | 完成 | `ui/find/FindLogicTest`、`data/market/HoldingsClientTest` |
 | 產業分布【怪獸會員】 | `industry` | 完成（同 iPhone：打開持股透視的產業分布分頁） | `ui/detail/DetailTextTest`；`ui/tools/MemberToolsTest` |
@@ -172,5 +172,5 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 小工具預覽（除錯用） | `widgetPreview` | Android 待跟上（除錯用） | — |
 | 規則核心：股息收成（iPhone 1.0.1，PR #20） | `Game/DividendHarvest.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |
 | 規則核心：定期定額連勝與回補（iPhone 1.0.1，PR #20） | `Game/DCAStreak.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |
-| 配息頁的股息收成區塊（iPhone 1.0.1） | `App/Harvest.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |
+| 配息頁的股息收成區塊（iPhone 1.0.1） | `App/Harvest.swift`（`claude/release-1.0.1`） | 完成（`ui/dividends/DividendViews.kt` `HarvestSection`，用 core `DividendHarvest`） | `game/DividendHarvestTests` |
 | 定投紀錄：連勝以買入紀錄計算、回補月份標「補」、本月是否已投入（iPhone 1.0.1） | `dcaHistory`（`DCAHistoryView.swift`） | 完成 | `game/DCAStreakTests`；`data/RecordFlowsTest` |
