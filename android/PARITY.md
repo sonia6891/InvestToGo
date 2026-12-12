@@ -167,7 +167,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 評分邀請 | `Review/ReviewPrompt.swift` | Android 待跟上 | — |
 | 當機回報、匿名使用統計（可關） | `Telemetry/*` | Android 待跟上 | — |
 | 小工具預覽（除錯用） | `widgetPreview` | Android 待跟上（除錯用） | — |
-| 規則核心：股息收成（iPhone 1.0.1，main PR #20） | `Game/DividendHarvest.swift`（在 `main`，還沒進 release 線） | Android 待跟上 | — |
-| 規則核心：定期定額連勝與回補（iPhone 1.0.1，main PR #20） | `Game/DCAStreak.swift`（在 `main`） | Android 待跟上 | — |
-| 配息頁的股息收成區塊（iPhone 1.0.1） | `App/Harvest.swift`（在 `main`） | Android 待跟上 | — |
-| 定投紀錄：連勝以買入紀錄計算、回補月份標「補」、本月是否已投入（iPhone 1.0.1） | `dcaHistory`（`main` 的 `DCAHistoryView.swift`） | Android 待跟上 | — |
+| 規則核心：股息收成（iPhone 1.0.1，PR #20） | `Game/DividendHarvest.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |
+| 規則核心：定期定額連勝與回補（iPhone 1.0.1，PR #20） | `Game/DCAStreak.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |
+| 配息頁的股息收成區塊（iPhone 1.0.1） | `App/Harvest.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |
+| 定投紀錄：連勝以買入紀錄計算、回補月份標「補」、本月是否已投入（iPhone 1.0.1） | `dcaHistory`（`DCAHistoryView.swift`） | Android 待跟上 | — |
