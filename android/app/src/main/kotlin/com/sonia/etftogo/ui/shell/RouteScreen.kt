@@ -33,10 +33,10 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.Member -> com.sonia.etftogo.ui.member.MemberRoute(ai = false)
         AppRoute.MemberAI -> com.sonia.etftogo.ui.member.MemberRoute(ai = true)
         is AppRoute.HoldingForm -> if (route.id == null) NewHolding() else Placeholder(route)
-        is AppRoute.Feature, AppRoute.DcaHistory, AppRoute.Overview, is AppRoute.MonthDividends, AppRoute.Notices, AppRoute.Settings,
+        AppRoute.DcaHistory, AppRoute.Overview, is AppRoute.MonthDividends, AppRoute.Notices, AppRoute.Settings,
         AppRoute.Privacy, AppRoute.About, AppRoute.RecentDividends, AppRoute.YearDividends,
         is AppRoute.DividendDetail, is AppRoute.DividendForm, is AppRoute.DividendDone, is AppRoute.HoldingDetail, AppRoute.TradeForm,
-        AppRoute.Watchlist, is AppRoute.Basis, is AppRoute.DexCard, AppRoute.DexBook, is AppRoute.FundDetail, AppRoute.Plan, AppRoute.Goal,
+        AppRoute.Plan, AppRoute.Goal,
         AppRoute.Calculator, AppRoute.Comparison, AppRoute.Exposure, AppRoute.Backup, AppRoute.Broker,
         AppRoute.Reminders, AppRoute.Skins, AppRoute.GoalPlanner, AppRoute.Backtest, AppRoute.ActiveTracking,
         AppRoute.Report, AppRoute.PriceAlerts, is AppRoute.PriceAlert, AppRoute.BattleHome, is AppRoute.DeckBuilder,
@@ -44,8 +44,22 @@ fun RouteScreen(route: AppRoute) {
         is AppRoute.HoldingDividends, is AppRoute.TradesMonth, AppRoute.Combo, is AppRoute.ComboAdding, AppRoute.ComboSettings,
         AppRoute.ComboResult, AppRoute.Trades, AppRoute.Allocation, AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
         is AppRoute.PocketNarrative, AppRoute.Prospectus, AppRoute.HoldingsPDF, AppRoute.VoiceEntry,
-        AppRoute.CoinShop, AppRoute.StockLookup, AppRoute.Industry, AppRoute.ValueAnalysis, is AppRoute.FundValue,
+        AppRoute.CoinShop, 
         AppRoute.WidgetPreview -> Placeholder(route)
+        is AppRoute.Feature -> when (route.value) {
+            com.sonia.etftogo.nav.Feature.FIND -> com.sonia.etftogo.ui.find.DiscoverScreen()
+            com.sonia.etftogo.nav.Feature.ACHIEVEMENTS -> com.sonia.etftogo.ui.game.AchievementsScreen()
+            else -> Placeholder(route)
+        }
+        AppRoute.Watchlist -> com.sonia.etftogo.ui.find.WatchlistScreen()
+        is AppRoute.Basis -> com.sonia.etftogo.ui.find.BasisScreen(route.symbol)
+        AppRoute.StockLookup -> com.sonia.etftogo.ui.find.StockLookupScreen()
+        is AppRoute.FundDetail -> com.sonia.etftogo.ui.detail.FundDetailScreen(route.symbol)
+        is AppRoute.FundValue -> com.sonia.etftogo.ui.detail.FundValueScreen(route.symbol)
+        AppRoute.ValueAnalysis -> com.sonia.etftogo.ui.detail.ValueAnalysisScreen()
+        AppRoute.Industry -> com.sonia.etftogo.ui.detail.IndustryScreen()
+        AppRoute.DexBook -> com.sonia.etftogo.ui.dex.DexBookScreen()
+        is AppRoute.DexCard -> com.sonia.etftogo.ui.dex.DexCardScreen(route.symbol)
         AppRoute.Sources -> com.sonia.etftogo.ui.sources.SourcesScreen()
         AppRoute.Connection -> com.sonia.etftogo.ui.sources.ConnectionScreen()
         AppRoute.Account -> com.sonia.etftogo.ui.account.AccountScreen()

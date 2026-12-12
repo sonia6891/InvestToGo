@@ -111,7 +111,7 @@ private fun FundDetailPage(symbol: String, initialTab: Int) {
     val quote = portfolio.let { store.market.quote(symbol) }
     val barSpace = LocalGameBarSpace.current
 
-    LaunchedEffect(symbol) { store.market.refreshDaily() }
+    LaunchedEffect(symbol) { store.market.clearQuoteFailure(); store.market.refreshDaily() }
     LaunchedEffect(symbol) {
         // A later visit finds the card already collected: no second reveal, unless the card has since been lit or turned
         // foil (`dexRevealOnOpen`). The demo screenshots (--quiet-toasts) collect the card but skip the reveal.

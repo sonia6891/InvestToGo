@@ -347,6 +347,9 @@ class MarketData(
     }
 
     fun clearMessage() { _message.value = null }
+
+    /** A page appearing starts without another page's quote failure (iPhone clears `quoteFailure` on appear). */
+    fun clearQuoteFailure() { _quoteFailure.value = null }
 }
 
 /** What a failed request says to the person. */
