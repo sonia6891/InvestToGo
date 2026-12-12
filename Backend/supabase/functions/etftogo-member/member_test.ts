@@ -192,3 +192,57 @@ Deno.test("renewal: other app's product, bad token, no secret, Google failures",
     "token is for another of our products",
   );
 });
+
+// --- open: since (20261212b) -------------------------------------------------------------------------------------------
+
+Deno.test("open: a valid since is passed on as p_since", async () => {
+  const fake = supabase((body) => {
+    assertEquals(body, { p_platform: "ios", p_device: null, p_since: "2026-11-22T06:30:00.000Z" }, "rpc body");
+    return new Response(JSON.stringify({ started_at: "2026-11-22T06:30:00Z", server_now: "2026-12-12T00:00:00Z" }));
+  });
+  const got = await answer(await handle(post({ kind: "open", platform: "ios", since: "2026-11-22T14:30:00.000+08:00" }), env(), fake));
+  assertEquals([got.status, got.body.startedAt], [200, "2026-11-22T06:30:00.000Z"], "answer");
+});
+
+Deno.test("open: a since that is not an ISO 8601 date-time with a zone is ignored, never an error", async () => {
+  for (const since of ["2026-11-22", "yesterday", 12345, "2026-11-22T06:30:00", "2026-13-45T99:00:00Z", "x".repeat(50)]) {
+    const fake = supabase((body) => {
+      assertEquals(body, { p_platform: "ios", p_device: null }, `no p_since for ${since}`);
+      return new Response(JSON.stringify({ started_at: "2026-12-12T00:00:00Z", server_now: "2026-12-12T00:00:00Z" }));
+    });
+    assertEquals((await handle(post({ kind: "open", platform: "ios", since }), env(), fake)).status, 200, String(since));
+  }
+});
+
+Deno.test("open: a database without p_since yet answers as before (the call is made again without it)", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const fake = supabase((body) => {
+    bodies.push(body);
+    if ("p_since" in body) return new Response(JSON.stringify({ code: "PGRST202" }), { status: 404 });
+    return new Response(JSON.stringify({ started_at: "2026-12-12T00:00:00Z", server_now: "2026-12-12T00:00:00Z" }));
+  });
+  const got = await handle(post({ kind: "open", platform: "ios", since: "2026-11-22T06:30:00.000Z" }), env(), fake);
+  assertEquals(got.status, 200, "status");
+  assertEquals(bodies.map((b) => "p_since" in b), [true, false], "with, then without");
+});
+
+Deno.test("open: the function already deployed (v1, 5706a8b) ignores since without an error", async () => {
+  // v1 builds the database call from platform and device only, so an iPhone sending since before this version is
+  // deployed gets the same answer as without it.
+  const git = new Deno.Command("git", { args: ["show", "5706a8b:Backend/supabase/functions/etftogo-member/member.ts"], stdout: "piped" });
+  const out = await git.output();
+  if (!out.success) throw new Error("git show failed");
+  const file = new URL("./.member_v1_test_copy.ts", import.meta.url);
+  await Deno.writeTextFile(file, new TextDecoder().decode(out.stdout));
+  try {
+    const v1 = await import(file.href);
+    const fake = supabase((body) => {
+      assertEquals(body, { p_platform: "ios", p_device: null }, "v1 never sends since");
+      return new Response(JSON.stringify({ started_at: "2026-12-12T00:00:00Z", server_now: "2026-12-12T00:00:00Z" }));
+    });
+    const got = await v1.handle(post({ kind: "open", platform: "ios", since: "2026-11-22T06:30:00.000Z" }), env(), fake);
+    assertEquals(got.status, 200, "v1 status");
+  } finally {
+    await Deno.remove(file);
+  }
+});

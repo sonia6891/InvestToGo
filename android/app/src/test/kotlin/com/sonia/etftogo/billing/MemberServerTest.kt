@@ -23,7 +23,11 @@ class MemberServerTest {
 
     private class FakeServer(var open: OpenAnswer? = null, val renewals: Map<String, RenewalAnswer?> = emptyMap()) : MemberServerApi {
         val opened = mutableListOf<String?>()
-        override suspend fun open(token: String, device: String?): OpenAnswer { opened += device; return open ?: throw IOException("offline") }
+        val since = mutableListOf<Instant?>()
+        override suspend fun open(token: String, device: String?, since: Instant?): OpenAnswer {
+            opened += device; this.since += since
+            return open ?: throw IOException("offline")
+        }
         override suspend fun renewal(token: String, productId: String, purchaseToken: String): RenewalAnswer? =
             if (productId in renewals) renewals[productId] else throw IOException("offline")
     }
@@ -61,6 +65,7 @@ class MemberServerTest {
         val sync = MemberOpenServerSync(server, vault, "d".repeat(64), reattach = { days = it }, days = { MemberOpenDays(vault, now = { now }) })
         assertTrue(sync.sync({ "token" }))
         assertEquals(listOf<String?>("d".repeat(64)), server.opened)
+        assertEquals(listOf<Instant?>(t0.plusSeconds(5 * day)), server.since, "the phone's own start goes with it")
         assertEquals(t0, vault.record!!.start)
         val info = days.info()
         assertTrue(info.ended, "the 3 days ended 2 days ago")

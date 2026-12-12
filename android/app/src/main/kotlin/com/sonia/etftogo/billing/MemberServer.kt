@@ -39,8 +39,11 @@ data class RenewalAnswer(
 }
 
 interface MemberServerApi {
-    /** Throws when there is no answer (offline, server error, not set up). */
-    suspend fun open(token: String, device: String?): OpenAnswer
+    /**
+     * Throws when there is no answer (offline, server error, not set up). [since]: this phone's own kept start, which
+     * can only move the server's dates earlier (20261212b_etftogo_member_open_earliest.sql).
+     */
+    suspend fun open(token: String, device: String?, since: Instant? = null): OpenAnswer
     /** Null when Google does not know the purchase; throws when there is no answer. */
     suspend fun renewal(token: String, productId: String, purchaseToken: String): RenewalAnswer?
 }
@@ -49,7 +52,7 @@ class SupabaseMemberServer(private val http: HttpTransport) : MemberServerApi {
     private val url = "${CloudConfig.base}/functions/v1/etftogo-member"
     private val json = Json { ignoreUnknownKeys = true }
 
-    @Serializable private data class OpenBody(val kind: String, val platform: String, val device: String? = null)
+    @Serializable private data class OpenBody(val kind: String, val platform: String, val device: String? = null, val since: String? = null)
     @Serializable private data class OpenReply(val startedAt: String, val serverNow: String)
     @Serializable private data class RenewalBody(val kind: String, val productId: String, val purchaseToken: String)
     @Serializable private data class RenewalReply(val productId: String, val state: String, val expiryTime: String, val autoRenewEnabled: Boolean)
@@ -60,8 +63,8 @@ class SupabaseMemberServer(private val http: HttpTransport) : MemberServerApi {
         "Authorization" to "Bearer $token",
     )
 
-    override suspend fun open(token: String, device: String?): OpenAnswer {
-        val body = json.encodeToString(OpenBody.serializer(), OpenBody("open", "android", device)).toByteArray()
+    override suspend fun open(token: String, device: String?, since: Instant?): OpenAnswer {
+        val body = json.encodeToString(OpenBody.serializer(), OpenBody("open", "android", device, since?.toString())).toByteArray()
         val answer = http.send("POST", url, headers(token), body)
         if (!answer.ok) throw IOException("HTTP ${answer.status}")
         val reply = json.decodeFromString(OpenReply.serializer(), answer.body.decodeToString())
@@ -121,7 +124,8 @@ class MemberOpenServerSync(
         val now = nowMs()
         val last = lastAsked
         if (!force && last != null && now - last < every) return false
-        val answer = try { api.open(token(), device) } catch (_: Exception) { return false }
+        val kept = (vault.read() as? MemberOpenRead.Found)?.record
+        val answer = try { api.open(token(), device, kept?.start) } catch (_: Exception) { return false }
         lastAsked = now
         val record = (vault.read() as? MemberOpenRead.Found)?.record ?: return true
         val next = MemberOpenServer.merged(record, answer) ?: return true

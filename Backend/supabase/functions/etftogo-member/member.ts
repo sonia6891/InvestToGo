@@ -6,9 +6,14 @@
 //   body.
 //
 // kind "open": when the first 3 days started (前 3 天全開, then only the plan page).
-//   Request  {"kind":"open","platform":"android"|"ios","device":"<64 lowercase hex>"?}
+//   Request  {"kind":"open","platform":"android"|"ios","device":"<64 lowercase hex>"?,"since":"<ISO 8601>"?}
 //            device is optional. Android sends SHA-256(ANDROID_ID + ":" + packageName) in hex; iPhone 1.0.1 leaves it
 //            out (the account key alone).
+//            since is optional: the start the phone itself has kept (iPhone: its Keychain date; Android: its record),
+//            e.g. "2026-11-22T06:30:00.000Z". It can only move the server's dates earlier; the database ignores one
+//            before 2026-11-01 (Taipei) or in the future. One that is not an ISO 8601 date-time with a zone is ignored
+//            here (never an error). Until the database has 20261212b_etftogo_member_open_earliest.sql it is ignored
+//            too: the call is made again without it.
 //   Response 200 {"kind":"open","startedAt":"<ISO 8601>","serverNow":"<ISO 8601>"}
 //            startedAt is the earliest date the server has for this account or this device (today if neither had
 //            one). The app keeps the earlier of this and its own record, and judges "3 days over?" against
@@ -82,6 +87,14 @@ function failure(kind: string, token: keyof typeof ERRORS | string): Response {
   return respond(status, { error: token in ERRORS ? token : "upstream", message });
 }
 
+/** The phone's own start: an ISO 8601 date-time with a zone (Z or ±hh:mm), else null (ignored, never an error). */
+export function sinceOf(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 40) return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? new Date(at).toISOString() : null;
+}
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -109,13 +122,18 @@ export async function handle(request: Request, env: Env, fetchFn: Fetch = fetch,
     const device = body.device ?? null;
     if (platform !== "android" && platform !== "ios") return failure(kind, "bad_request");
     if (device !== null && (typeof device !== "string" || !/^[0-9a-f]{64}$/.test(device))) return failure(kind, "bad_request");
-    let response: Response;
-    try {
-      response = await fetchFn(`${env.supabaseUrl}/rest/v1/rpc/etftogo_member_open`, {
+    const since = sinceOf(body.since);
+    const call = (withSince: boolean) =>
+      fetchFn(`${env.supabaseUrl}/rest/v1/rpc/etftogo_member_open`, {
         method: "POST",
         headers: { apikey: env.publicKey, Authorization: authorization, "Content-Type": "application/json" },
-        body: JSON.stringify({ p_platform: platform, p_device: device }),
+        body: JSON.stringify(withSince ? { p_platform: platform, p_device: device, p_since: since } : { p_platform: platform, p_device: device }),
       });
+    let response: Response;
+    try {
+      response = await call(since !== null);
+      // A database without p_since yet (20261212b not applied): the same call without it.
+      if (response.status === 404 && since !== null) response = await call(false);
     } catch {
       return failure(kind, "upstream");
     }

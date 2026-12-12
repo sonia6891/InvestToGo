@@ -37,11 +37,14 @@ async function database(upTo = files.length) {
     await db.exec(sql); // safe to run again
   }
   const as = (uid: string | null) => db.exec(uid ? `update auth.cur set uid = '${uid}'` : "update auth.cur set uid = null");
-  const open = async (platform: string, device: string | null) => {
-    const rows = await db.query<{ r: { started_at: string } }>(
-      "select public.etftogo_member_open($1, $2) r",
-      [platform, device],
-    );
+  // Named arguments, as PostgREST calls it: v1 of etftogo-member sends p_platform and p_device only.
+  const open = async (platform: string, device: string | null, since?: string) => {
+    const rows = since === undefined
+      ? await db.query<{ r: { started_at: string } }>(
+        "select public.etftogo_member_open(p_platform => $1, p_device => $2) r", [platform, device])
+      : await db.query<{ r: { started_at: string } }>(
+        "select public.etftogo_member_open(p_platform => $1, p_device => $2, p_since => $3::timestamptz) r",
+        [platform, device, since]);
     return Date.parse(rows.rows[0].r.started_at);
   };
   const ago = (days: number, kind: string) =>
@@ -124,4 +127,51 @@ Deno.test("deleting the account removes only that account's row", async () => {
   await db.exec("select public.etftogo_member_open_forget()");
   const rows = await db.query<{ kind: string }>("select kind from etftogo.member_open_starts order by kind");
   assertEquals(rows.rows.map((r) => r.kind), ["account", "device"], "A's account row and D's device row stay");
+});
+
+// --- p_since (20261212b) --------------------------------------------------------------------------------------------
+
+const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
+
+Deno.test("since moves both rows earlier the first time the server sees them", async () => {
+  const { db, as, open } = await database();
+  await as(A);
+  const since = iso(5 * DAY);
+  assertEquals(await open("android", D, since), Date.parse(since), "answer");
+  const days = await db.query<{ days: number }>("select round(extract(epoch from now() - started_at) / 86400)::int days from etftogo.member_open_starts order by kind");
+  assertEquals(days.rows.map((r) => r.days), [5, 5], "account and device rows");
+  // The same account on an iPhone, no device: still 5 days ago.
+  assertEquals(await open("ios", null), Date.parse(since), "iPhone");
+});
+
+Deno.test("since only ever moves dates earlier", async () => {
+  const { as, open } = await database();
+  await as(A);
+  const first = await open("ios", null, iso(5 * DAY));
+  assertEquals(await open("ios", null, iso(1 * DAY)), first, "a later since changes nothing");
+});
+
+Deno.test("since in the future or before 2026-11-01 (Taipei) is ignored, never an error", async () => {
+  const { as, open } = await database();
+  await as(A);
+  assertEquals(close(await open("ios", null, iso(-3 * DAY)), Date.now()), true, "future");
+  assertEquals(close(await open("ios", null, "2026-10-31T15:59:59Z"), Date.now()), true, "before 2026-11-01 00:00 +08");
+  await as(B);
+  assertEquals(await open("ios", null, "2026-10-31T16:00:00Z"), Date.parse("2026-10-31T16:00:00Z"), "2026-11-01 00:00 +08 itself counts");
+});
+
+Deno.test("the old two-argument call (etftogo-member v1) still works after 20261212b", async () => {
+  const { db, as, open } = await database();
+  await as(A);
+  assertEquals(close(await open("android", D), Date.now()), true, "named p_platform, p_device");
+  const fns = await db.query<{ n: number }>("select count(*)::int n from pg_proc where proname = 'etftogo_member_open'");
+  assertEquals(fns.rows[0].n, 1, "one function, so PostgREST never has two to choose from");
+});
+
+Deno.test("before 20261212b a call with p_since fails (etftogo-member then calls again without it)", async () => {
+  const { as, open } = await database(1);
+  await as(A);
+  let failed = false;
+  try { await open("ios", null, iso(5 * DAY)); } catch { failed = true; }
+  assertEquals(failed, true, "no such argument");
 });
