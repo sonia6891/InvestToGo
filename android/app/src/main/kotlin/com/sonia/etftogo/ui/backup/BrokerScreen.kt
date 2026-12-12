@@ -1,6 +1,7 @@
 package com.sonia.etftogo.ui.backup
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +33,8 @@ import com.sonia.etftogo.core.analytics.SellCosts
 import com.sonia.etftogo.core.importing.BrokerMapping
 import com.sonia.etftogo.core.importing.BrokerPreview
 import com.sonia.etftogo.core.importing.CSVTable
+import com.sonia.etftogo.core.importing.ScreenshotImport
+import com.sonia.etftogo.core.design.SkinArtName
 import com.sonia.etftogo.core.support.decimal
 import com.sonia.etftogo.core.support.money
 import com.sonia.etftogo.core.support.priceText
@@ -39,6 +43,7 @@ import com.sonia.etftogo.nav.AppRoute
 import com.sonia.etftogo.nav.LocalNavigator
 import com.sonia.etftogo.ui.design.FixedColors
 import com.sonia.etftogo.ui.design.LocalSkin
+import com.sonia.etftogo.ui.design.LoadingFloat
 import com.sonia.etftogo.ui.design.SkinButton
 import com.sonia.etftogo.ui.design.SkinCard
 import com.sonia.etftogo.ui.design.SkinDivider
@@ -54,6 +59,7 @@ import com.sonia.etftogo.ui.records.RecordField
 import com.sonia.etftogo.ui.records.RecordToggleRow
 import com.sonia.etftogo.ui.records.ValueLine
 import com.sonia.etftogo.ui.shell.LocalAppStore
+import kotlinx.coroutines.launch
 
 /** 券商持有資料's words that depend on choices (iPhone BrokerView), kept apart for the tests. */
 object BrokerText {
@@ -67,13 +73,12 @@ object BrokerText {
 }
 
 /**
- * 券商持有資料 (iPhone `BrokerView`): a broker's inventory from its CSV, columns matched by hand, previewed and imported.
- * The file comes in through the Storage Access Framework's `OpenDocument`
- * (https://developer.android.com/training/data-storage/shared/documents-files).
- *
- * Not on Android yet: 從截圖匯入. iPhone reads screenshots on the phone with Apple's Vision text recognition; Android has
- * no built-in equivalent, and an on-device reader (such as ML Kit's Chinese text recognition) is a new dependency the
- * owner has not approved, so the button is left out rather than shown doing nothing.
+ * 券商持有資料 (iPhone `BrokerView`): a broker's inventory from its CSV (columns matched by hand) or from screenshots read
+ * on the phone, checked row by row, previewed and then imported. The CSV comes in through the Storage Access
+ * Framework's `OpenDocument` (https://developer.android.com/training/data-storage/shared/documents-files); screenshots
+ * through the photo picker (`PickMultipleVisualMedia`, no storage permission;
+ * https://developer.android.com/training/data-storage/shared/photo-picker), read by [ScreenshotReader] (ML Kit, on the
+ * phone) and parsed by core [ScreenshotImport] as on iPhone.
  */
 @Composable
 fun BrokerScreen() {
@@ -94,13 +99,40 @@ fun BrokerScreen() {
     var replace by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var drafts by remember { mutableStateOf<List<ScreenshotImport.Draft>>(emptyList()) }
+    var skipped by remember { mutableStateOf<List<ScreenshotImport.Row>>(emptyList()) }
+    var reading by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
 
     fun price(symbol: String): Double? = symbol.trim().uppercase().takeIf { it.isNotEmpty() }?.let { store.market.quote(it)?.price }
     fun setMapping(next: BrokerMapping) { mapping = next; preview = null }
+    fun setDrafts(next: List<ScreenshotImport.Draft>) { drafts = next; preview = null }
+
+    // Reads the chosen screenshots one by one, then lists what was found for the user to check (iPhone `read(_:)`).
+    val shots = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        reading = true; preview = null; table = null; drafts = emptyList(); skipped = emptyList(); message = null
+        scope.launch {
+            val listing = ScreenshotImport.Listing(store.market.funds.map { it.id to it.name })
+            val pages = mutableListOf<List<ScreenshotImport.Row>>()
+            var failed = 0
+            for ((index, uri) in uris.withIndex()) {
+                progress = "正在辨識第 ${index + 1}／${uris.size} 張截圖…"
+                try { pages.add(ScreenshotImport.parse(ScreenshotReader.lines(context, uri), listing)) } catch (_: Exception) { failed += 1 }
+            }
+            val review = ScreenshotImport.review(pages)
+            drafts = review.rows.map { ScreenshotImport.Draft.of(it, price(it.symbol)) }; skipped = review.short
+            // Screenshots show the whole inventory, so importing them again replaces what this account imported before.
+            replace = true
+            message = ImportDraftText.readNotes(pages.size, drafts, skipped.size, failed)
+            reading = false; progress = ""
+        }
+    }
 
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        preview = null; table = null; message = null; replace = false
+        preview = null; table = null; drafts = emptyList(); skipped = emptyList(); message = null; replace = false
         try {
             val value = CSVTable.parse(context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
             table = value; mapping = BrokerMapping.guessing(value)
@@ -120,8 +152,14 @@ fun BrokerScreen() {
         }
         SkinButton("選擇庫存 CSV", onClick = { open.launch(arrayOf("text/comma-separated-values", "text/csv", "text/plain", "application/octet-stream")) },
             stretch = true, modifier = Modifier.testTag("broker-import-csv"))
+        SkinButton("從截圖匯入", onClick = { shots.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            primary = false, stretch = true, enabled = !reading, modifier = Modifier.testTag("broker-import-screenshots"))
+        Text("庫存很長時可捲動分段截圖，一次選多張（最多 20 張）；截圖重疊處完全相同的列只算一次，同一檔分批買進的會分列顯示。只有名稱沒有代號也可以。文字只在這支手機上辨識，不會上傳。",
+            style = skinText(SkinFont.Body(11f), p.sub))
+        // The third way in: a 集保 e-statement PDF, read on the phone.
         SkinButton("從集保 PDF 匯入", onClick = { nav.push(AppRoute.HoldingsPDF) }, primary = false, stretch = true,
             modifier = Modifier.testTag("broker-import-pdf"))
+        if (reading) LoadingFloat(Modifier.fillMaxWidth(), text = if (progress.isEmpty()) "讀取中・正在辨識截圖文字" else "讀取中・$progress", art = SkinArtName.TOOLS)
 
         table?.let { t ->
             SkinSection("對應欄位 · ${t.rows.size} 筆", footer = BrokerText.columnsFooter(mapping.totalCost)) {
@@ -148,6 +186,39 @@ fun BrokerScreen() {
                     }.getOrNull()?.takeIf { it.warnings(::price).size < now }?.let { BrokerText.otherCost(mapping.totalCost) }
                 } catch (e: Exception) { preview = null; message = e.message }
             }, stretch = true, modifier = Modifier.testTag("broker-preview"))
+        }
+
+        if (drafts.isNotEmpty()) {
+            SkinSection("截圖辨識結果 · ${drafts.size} 批",
+                footer = "匯入時，同一檔同類別的多批合併成一筆：總成本是每一批的總成本（或每股成本 × 股數）相加，平均成本＝總成本÷總股數。融資另存一筆，券商名稱標「（融資）」。") {
+                Text("每一列是截圖上的一批。請逐筆對照截圖確認或修改；沒辨識到的欄位會留空，請自行填入。股數以股為單位（1 張 = 1,000 股），總成本填含手續費的台幣金額。",
+                    style = skinText(SkinFont.Body(12f), p.ink), modifier = Modifier.padding(vertical = 8.dp))
+                SkinDivider(seed = 21u)
+                CostBasisButtons(drafts, ::setDrafts)
+            }
+            drafts.forEachIndexed { i, draft ->
+                ScreenshotDraftSection(i + 1, draft, store.market.funds, ::price,
+                    onChange = { next -> setDrafts(drafts.map { if (it.id == draft.id) next else it }) },
+                    onRemove = { setDrafts(drafts.filter { it.id != draft.id }) })
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SkinButton("新增一筆", onClick = { setDrafts(drafts + ScreenshotImport.Draft()) }, primary = false, stretch = true,
+                    modifier = Modifier.weight(1f).testTag("broker-draft-add"))
+                SkinButton("驗證並預覽", onClick = {
+                    try {
+                        preview = BrokerPreview.make(drafts, broker, account, store.market.funds); costHint = null; message = null
+                    } catch (e: Exception) { preview = null; message = e.message }
+                }, stretch = true, modifier = Modifier.weight(1f).testTag("broker-draft-preview"))
+            }
+        }
+        if (skipped.isNotEmpty()) {
+            SkinSection("不匯入：融券 ${skipped.size} 筆", footer = "融券是借券賣出的放空部位，不是持有的股票，所以不會匯入。") {
+                skipped.forEachIndexed { i, row ->
+                    if (i > 0) SkinDivider(seed = (40 + i).toULong())
+                    Text(ImportDraftText.describe(row, store.market.funds), style = skinText(SkinFont.Body(12f), p.ink),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 36.dp).padding(vertical = 8.dp))
+                }
+            }
         }
 
         preview?.let { made ->
@@ -200,7 +271,7 @@ fun BrokerScreen() {
                         SellCosts.remember(feeRate, broker, data.settings)
                         data.importBroker(made, replace)
                         message = "已匯入 ${made.holdings.size} 筆。"
-                        preview = null; table = null
+                        preview = null; table = null; drafts = emptyList(); skipped = emptyList()
                     } catch (e: Exception) { message = e.message }
                 }, modifier = Modifier.testTag("broker-import-now")) { Text("匯入") }
             },

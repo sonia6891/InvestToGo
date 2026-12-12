@@ -25,9 +25,21 @@ browser = "1.10.0"
 # 富果 盤中即時串流 (data/market/LiveFeed.kt) needs a WebSocket client; Android has none built in. Checked 2026-12-12 on
 # Maven Central (repo1.maven.org/maven2/com/squareup/okhttp3/okhttp/maven-metadata.xml): 5.5.1 is the latest release.
 okhttp = "5.5.1"
+# 從截圖匯入 (ui/backup/DocumentReaders.kt): ML Kit's Chinese text recognition, the unbundled model kept by Google Play
+# services (about 260 KB in the app, against about 4 MB per architecture for the bundled one), free and on the phone.
+# Checked 2026-12-12: developers.google.com/ml-kit/vision/text-recognition/v2/android and Google Maven
+# (dl.google.com/android/maven2/com/google/android/gms/play-services-mlkit-text-recognition-chinese/maven-metadata.xml,
+# release 16.0.2).
+mlkitTextChinese = "16.0.2"
+# 集保 PDF 匯入 reads a PDF's text. PdfRenderer.Page.getTextContents() needs API 35 (PdfRendererPreV: S Extensions 13,
+# Android 11-14); minSdk is 28, so PdfBox-Android (Apache 2.0). Checked 2026-12-12 on Maven Central
+# (repo1.maven.org/maven2/com/tom-roush/pdfbox-android/maven-metadata.xml): 2.0.27.0 is the latest release.
+pdfbox = "2.0.27.0"
 
 [libraries]
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+mlkit-text-chinese = { module = "com.google.android.gms:play-services-mlkit-text-recognition-chinese", version.ref = "mlkitTextChinese" }
+pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
