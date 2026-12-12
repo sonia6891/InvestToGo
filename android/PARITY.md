@@ -7,6 +7,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 - **等 iPhone 合併**：iPhone 的功能還在分支上，合併到 main 之後才移植。
 - **完成**：Android 畫面與功能已做好、有測試，行為與 iPhone 相同。
 - iPhone 之後新增的功能，補一列，標「Android 待跟上」。
+- 2026-12-12：找 ETF、ETF 詳情、圖鑑、成就牆、資料來源與行情連線移植完成；`core/models/FundFacets.kt`（iPhone `Theme.swift` 的 Fund 擴充）新增為核心規則。
 - 2026-12-12：Android 地基（外觀主題設計系統、導覽殼、資料層、Google Play 帳單、網路白名單）見 `app/ARCHITECTURE.md`。每個 iPhone `AppRoute` 在 Android 都有同名 route；還沒移植的頁面顯示「Android 還在做」。
 - 2026-12-11：11/22 之後 iPhone 新增的功能補在第四節（依 `docs/2026-12-08-feature-guide.md` 與 `App/HomeScreens.swift` 的 `AppRoute`）。App 名稱改為「存股獸」，商品與價格以第四節為準（第二節 6.9 的「口袋會員」與舊價格已作廢）。
 
@@ -35,9 +36,9 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.1 大廳：連續定投月數、四角入口、等級列、本月任務卡與「記一筆」 | 大廳 | 待做 | — |
 | 6.1 六角快選、「‹ 大廳」、返回手勢、第一層下滑回大廳 | 導覽 | 待做（Android 殼已有：底部列 `bar-lobby`／`bar-back`／`bar-title`、快選 `quick-<功能>`、系統返回、第一層下拉回大廳；各功能畫面待移植） | `nav/RouteListTest` |
 | 6.1 大廳動態與獎勵重播、LEVEL×UP | `LobbyReplay` | 待做（規則已完成） | `vectors/game/lobbyreplay-*` |
-| 6.2 搜尋、分類籤、完整分類、分類依據、我的自選 | `feature(.find)`、`watchlist` | 待做 | — |
-| 6.2 ETF 詳情：價格、走勢、持股、配息、資訊、風險、費用、官方配息、加入口袋、用這檔試算 | `fundDetail` | 待做 | — |
-| 6.2 圖鑑卡、第一次收進的翻卡 | `dexCard` | 待做 | — |
+| 6.2 搜尋、分類籤、完整分類、分類依據、我的自選 | `feature(.find)`、`watchlist` | 完成（首頁帶入搜尋 `discoverRequest` 未做） | `ui/find/FindLogicTest` |
+| 6.2 ETF 詳情：價格、走勢、持股、配息、資訊、風險、費用、官方配息、加入口袋、用這檔試算 | `fundDetail` | 完成（主動式 ETF 持股異動區塊、富果盤中串流未做） | `ui/detail/DetailTextTest`；`data/market/*Test` |
+| 6.2 圖鑑卡、第一次收進的翻卡 | `dexCard` | 完成（金幣商店卡框／卡背、落卡音效未畫） | `ui/dex/DexModelTest` |
 | 6.3 口袋：總市值、配置條、持有列、三個分頁 | `feature(.pocket)` | 待做 | — |
 | 6.3 新增與編輯持有、交易紀錄、資產配置、持股透視 | `holdingForm`、`tradeForm`、`trades`、`allocation`、`exposure` | 待做 | — |
 | 6.3 資產總覽 | `overview` | 待做 | — |
@@ -47,8 +48,8 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.5 券商匯入（CSV）與截圖匯入 | `broker` | 待做（規則已完成） | `vectors/importing` |
 | 6.5 備份匯出與匯入 | `backup` | 待做（規則已完成） | `vectors/models/backup*` |
 | 6.5 提醒中心 | `reminders` | 待做 | — |
-| 6.5 資料來源狀態、立即更新、富果金鑰 | `sources`、`connection` | 待做 | — |
-| 6.6 成就牆、圖鑑系列、定投紀錄 | `feature(.achievements)`、`dcaHistory` | 待做（規則已完成） | `vectors/game` |
+| 6.5 資料來源狀態、立即更新、富果金鑰 | `sources`、`connection` | 完成（有金鑰時沒有盤中串流，市場報價列在盤中顯示「未連線」） | `data/market/MarketDataTest`、`FugleKeyStore` 測試 |
+| 6.6 成就牆、圖鑑系列、定投紀錄 | `feature(.achievements)`、`dcaHistory` | 成就牆、圖鑑系列完成；定投紀錄待做 | `vectors/game`；`ui/game/AchievementsModelTest` |
 | 6.7 外觀主題 5 套與主題選單（輪播、長按試穿、解鎖） | `skins` | 待做（資料已完成） | `vectors/design/skins-*` |
 | 6.7 收成主題（除息季限定） | `skins.json` 第 5 套 | 等 iPhone 合併 | — |
 | 6.8 重疊成分 | `exposure`（會員部分） | 待做 | — |
@@ -59,20 +60,20 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.8 回測 | `backtest` | 待做（規則已完成） | `vectors/analytics/backtest-*` |
 | 6.8 到價提醒 | `priceAlerts`、`priceAlert` | 待做（規則已完成） | `vectors/models/alertengine-*` |
 | 6.9 會員頁與 Google Play 付款、恢復購買 | `member` | 完成（`ui/member/MemberScreen.kt`；價格讀 Google Play，讀取中以 NT$ 定價當標籤；實機購買要等 Play Console 建好商品才能測） | `member/MemberPageTest`、`billing/PlanChangeTest`、`billing/MembershipStoreTest` |
-| 6.10 設定、隱私（含 App 上鎖）、關於、通知中心、資料來源、離線細條、讀取失敗與重試 | `settings`、`privacy`、`about`、`notices`、`sources` | 待做 | — |
+| 6.10 設定、隱私（含 App 上鎖）、關於、通知中心、資料來源、離線細條、讀取失敗與重試 | `settings`、`privacy`、`about`、`notices`、`sources` | 資料來源、讀取失敗與重試完成；離線細條只在找 ETF 頁（iPhone 在每頁最上方）；其他待做 | `data/market/MarketDataTest` |
 | 6.11 主畫面小工具（小、中） | 小工具 | 待做 | — |
 
 ## 三、iPhone `AppRoute` 逐項核對（`App/HomeScreens.swift`，45 個）
 
 | iPhone 畫面或功能 | iPhone 識別碼或 route | Android 狀態 | 對應測試 |
 |---|---|---|---|
-| 物件入口畫面（找 ETF、配息、口袋、工具、成就） | `feature(Feature)` | 待做 | — |
+| 物件入口畫面（找 ETF、配息、口袋、工具、成就） | `feature(Feature)` | 找 ETF、成就完成；配息、口袋、工具待做 | `ui/find/FindLogicTest`、`ui/game/AchievementsModelTest` |
 | 定投紀錄（全部月份） | `dcaHistory` | 待做 | — |
 | 資產總覽 | `overview` | 待做 | — |
 | 本月股息 | `monthDividends(next:)` | 待做 | — |
 | 通知中心 | `notices` | 待做 | — |
 | 設定 | `settings` | 待做 | — |
-| 資料來源 | `sources` | 待做 | — |
+| 資料來源 | `sources` | 完成 | `data/market/MarketDataTest` |
 | 隱私與 App 上鎖 | `privacy` | 待做 | — |
 | 關於 | `about` | 待做 | — |
 | 近期配息 | `recentDividends` | 待做 | — |
@@ -83,10 +84,10 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 持有明細 | `holdingDetail(UUID)` | 待做 | — |
 | 新增與編輯持有 | `holdingForm(id:symbol:)` | 待做 | — |
 | 記一筆交易 | `tradeForm` | 待做 | — |
-| 我的自選 | `watchlist` | 待做 | — |
-| 分類依據 | `basis(String)` | 待做 | — |
-| 圖鑑卡 | `dexCard(String)` | 待做 | — |
-| ETF 詳情 | `fundDetail(String)` | 待做 | — |
+| 我的自選 | `watchlist` | 完成 | `ui/find/FindLogicTest` |
+| 分類依據 | `basis(String)` | 完成 | `ui/find/FindLogicTest` |
+| 圖鑑卡 | `dexCard(String)` | 完成 | `ui/dex/DexModelTest` |
+| ETF 詳情 | `fundDetail(String)` | 完成 | `ui/detail/DetailTextTest` |
 | 定期定額試算 | `plan` | 待做 | — |
 | 領息目標 | `goal` | 待做 | — |
 | 股息複利 | `calculator` | 待做 | — |
@@ -94,7 +95,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 持股透視 | `exposure` | 待做 | — |
 | 備份 | `backup` | 待做 | — |
 | 券商匯入 | `broker` | 待做 | — |
-| 富果金鑰（進階連線） | `connection` | 待做 | — |
+| 富果金鑰（進階連線） | `connection` | 完成（金鑰以 Android Keystore 加密存在 noBackupFilesDir） | `data/market/FugleClientTest` 等 |
 | 提醒中心 | `reminders` | 待做 | — |
 | 怪獸會員（原列名「口袋會員」已作廢） | `member` | 完成（同第四節「會員方案頁」） | `member/MemberPageTest` |
 | 外觀主題 | `skins` | 待做 | — |
@@ -117,7 +118,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | iPhone 畫面或功能 | iPhone 識別碼或 route | Android 狀態 | 對應測試 |
 |---|---|---|---|
 | 規則核心：怪獸跟真實持股成長 | `Game/MonsterGrowth.swift` | Android 待跟上 | — |
-| 規則核心：圖鑑三階段、角色、角色故事與畫格 | `Game/Dex.swift`、`DexStage.swift`、`dex-character*.json` | Android 待跟上 | — |
+| 規則核心：圖鑑三階段、角色、角色故事與畫格 | `Game/Dex.swift`、`DexStage.swift`、`dex-character*.json` | 完成 | `game/DexTests`、`DexStageTests` |
 | 規則核心：卡牌對戰、招式、訓練、相剋輪、獎勵與每日上限 | `Game/Battle.swift`、`BattleMoves.swift`、`Training.swift` | Android 待跟上 | — |
 | 規則核心：面對面對戰（種子、對戰識別碼、蓋牌承諾、訊息分包） | `Game/FaceToFace*.swift`、`SharedFixtures/face-to-face` | Android 待跟上 | — |
 | 規則核心：每日一題、簽到 | `Game/DailyQuiz.swift`、`quiz-bank.json` | Android 待跟上 | — |
@@ -125,7 +126,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 規則核心：扣款日提醒排程、小工具資料 | `Game/DCAReminderPlan.swift`、`WidgetSnapshot.swift` | Android 待跟上 | — |
 | 規則核心：前 3 天全開、到期鎖住、會員功能清單 | `Models/MemberOpen.swift`、`MemberFeature.swift` | 完成（core `models/MemberOpen.kt`、`MemberFeature.kt`） | core `models/MemberOpenTests` |
 | 規則核心：雲端同步合併 | `Sync/SyncPayload.swift` | 已在 core（`core/sync/SyncPayload.kt`），app 端已接上 | `sync/SyncPayloadTests` |
-| 規則核心：配息指標、價值指標、估值、產業分布 | `Analytics/DividendMetrics.swift`、`ValueMetrics.swift`、`IndustryExposure.swift`、`Sources/ValuationCore.swift` | Android 待跟上 | — |
+| 規則核心：配息指標、價值指標、估值、產業分布 | `Analytics/DividendMetrics.swift`、`ValueMetrics.swift`、`IndustryExposure.swift`、`Sources/ValuationCore.swift` | 完成 | `analytics/DividendMetricsTests`、`ValueMetricsTests`、`IndustryExposureTests`；app `ValuationClientTest` |
 | 規則核心：收成主題（第 5 套外觀主題） | `Resources/skins.json` | Android 待跟上（app 端 `ui/design/AppSkins.kt` 已能讀 5 套與成就解鎖；core 的 `Skins.all` 還不行） | `design/AppSkinsTest` |
 | App 名稱「存股獸」 | `strings.xml` `app_name` | 完成 | — |
 | 開場動畫（存股獸動畫） | `ETFToGoApp.swift` 開場 | Android 待跟上 | — |
@@ -138,7 +139,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 大廳：打開我的券商 | `Lobby/BrokerLink.swift` | Android 待跟上 | — |
 | 大廳：每日卡、怪獸月報出爐卡 | `Battle/DailyCard.swift`、大廳卡片 | Android 待跟上 | — |
 | 等級說明、金幣說明 | `Lobby/LevelInfoSheet.swift`、`CoinInfoSheet.swift` | Android 待跟上 | — |
-| 圖鑑收藏冊、圖鑑卡三階段、翻卡揭曉 | `dexBook`、`dexCard`、`Dex/*` | Android 待跟上 | — |
+| 圖鑑收藏冊、圖鑑卡三階段、翻卡揭曉 | `dexBook`、`dexCard`、`Dex/*` | 完成 | `ui/dex/DexModelTest` |
 | 卡牌對戰首頁、暱稱 | `battleHome`、`NicknameSheet.swift` | Android 待跟上 | — |
 | 挑牌組、發出挑戰（6 位數挑戰碼）、輸入挑戰碼應戰 | `deckBuilder`、`challenge` | Android 待跟上 | — |
 | 對戰回放 | `battleReplay` | Android 待跟上 | — |
@@ -149,9 +150,9 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 配息行事曆 | `dividendCalendar` | Android 待跟上 | — |
 | 持有的配息紀錄 | `holdingDividends(UUID)` | Android 待跟上 | — |
 | 某月交易紀錄 | `tradesMonth(YearMonth)` | Android 待跟上 | — |
-| 成分股反查【怪獸會員】 | `stockLookup` | Android 待跟上 | — |
-| 產業分布【怪獸會員】 | `industry` | Android 待跟上 | — |
-| ETF 價值分析、詳情 › 價值【怪獸會員】 | `valueAnalysis`、`fundValue(String)` | Android 待跟上 | — |
+| 成分股反查【怪獸會員】 | `stockLookup` | 完成 | `ui/find/FindLogicTest`、`data/market/HoldingsClientTest` |
+| 產業分布【怪獸會員】 | `industry` | 部分（只有產業分布內容；iPhone 是打開持股透視的產業分頁，持股透視未移植） | `ui/detail/DetailTextTest` |
+| ETF 價值分析、詳情 › 價值【怪獸會員】 | `valueAnalysis`、`fundValue(String)` | 完成 | `ui/detail/DetailTextTest`、`data/market/ValuationClientTest` |
 | 問怪獸【會員＋AI】 | `askPocket` | Android 待跟上 | — |
 | 組合體檢【會員＋AI】 | `checkup` | Android 待跟上 | — |
 | 配息白話解讀【會員＋AI】 | `dividendExplain(String)` | Android 待跟上 | — |
