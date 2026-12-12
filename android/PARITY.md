@@ -37,7 +37,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.1 六角快選、「‹ 大廳」、返回手勢、第一層下滑回大廳 | 導覽 | 待做（Android 殼已有：底部列 `bar-lobby`／`bar-back`／`bar-title`、快選 `quick-<功能>`、系統返回、第一層下拉回大廳；各功能畫面待移植） | `nav/RouteListTest` |
 | 6.1 大廳動態與獎勵重播、LEVEL×UP | `LobbyReplay` | 完成（重播：任務打勾、金幣跳數、訓練點、經驗條與升級閃光；金幣飛行改成就地跳數。LEVEL×UP 的「分享這一刻」圖片還沒做） | `vectors/game/lobbyreplay-*`；`ui/LobbyLogicTest`（時間表、播放結果、LevelUp 文字） |
 | 6.2 搜尋、分類籤、完整分類、分類依據、我的自選 | `feature(.find)`、`watchlist` | 完成（首頁帶入搜尋 `discoverRequest` 未做） | `ui/find/FindLogicTest` |
-| 6.2 ETF 詳情：價格、走勢、持股、配息、資訊、風險、費用、官方配息、加入口袋、用這檔試算 | `fundDetail` | 完成（主動式 ETF 持股異動區塊、富果盤中串流未做） | `ui/detail/DetailTextTest`；`data/market/*Test` |
+| 6.2 ETF 詳情：價格、走勢、持股、配息、資訊、風險、費用、官方配息、加入口袋、用這檔試算 | `fundDetail` | 完成（主動式 ETF 持股異動區塊未做。報價照 iPhone：沒金鑰用證交所／櫃買每日收盤價並顯示「看即時價」開 Yahoo 股市；有金鑰時盤中由富果串流，這頁優先訂閱） | `ui/detail/DetailTextTest`；`data/market/*Test`、`LiveFeedTest` |
 | 6.2 圖鑑卡、第一次收進的翻卡 | `dexCard` | 完成（金幣商店卡框／卡背、落卡音效未畫） | `ui/dex/DexModelTest` |
 | 6.3 口袋：總市值、配置條、持有列、三個分頁 | `feature(.pocket)` | 待做 | — |
 | 6.3 新增與編輯持有、交易紀錄、資產配置、持股透視 | `holdingForm`、`tradeForm`、`trades`、`allocation`、`exposure` | 待做 | — |
@@ -48,7 +48,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.5 券商匯入（CSV）與截圖匯入 | `broker` | 待做（規則已完成） | `vectors/importing` |
 | 6.5 備份匯出與匯入 | `backup` | 待做（規則已完成） | `vectors/models/backup*` |
 | 6.5 提醒中心 | `reminders` | 待做 | — |
-| 6.5 資料來源狀態、立即更新、富果金鑰 | `sources`、`connection` | 完成（有金鑰時沒有盤中串流，市場報價列在盤中顯示「未連線」） | `data/market/MarketDataTest`、`FugleKeyStore` 測試 |
+| 6.5 資料來源狀態、立即更新、富果金鑰 | `sources`、`connection` | 完成（富果盤中即時 `data/market/LiveFeed.kt` 照 iPhone `LiveFeed.swift`：WebSocket aggregates 頻道，金鑰只在 auth 訊息；免費方案 1 連線 5 檔訂閱、其餘 REST 輪詢，付費方案全市場快照；只在 App 在前景且台股盤中時跑，進背景就停並存下最後成交價；市場報價列顯示盤中即時／連線中／收盤後／連線提醒） | `data/market/MarketDataTest`、`LiveFeedTest`、`FugleKeyStore` 測試 |
 | 6.6 成就牆、圖鑑系列、定投紀錄 | `feature(.achievements)`、`dcaHistory` | 完成 | `vectors/game`；`ui/game/AchievementsModelTest` |
 | 6.7 外觀主題 5 套與主題選單（輪播、長按試穿、解鎖） | `skins` | 待做（資料已完成） | `vectors/design/skins-*` |
 | 6.7 收成主題（除息季限定） | `skins.json` 第 5 套 | 等 iPhone 合併 | — |

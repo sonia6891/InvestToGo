@@ -1,5 +1,6 @@
 package com.sonia.etftogo
 
+import com.sonia.etftogo.core.models.Quote
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
@@ -24,6 +25,8 @@ import com.sonia.etftogo.core.sync.SyncPayload
 import com.sonia.etftogo.core.sync.SyncSettings
 import com.sonia.etftogo.net.HttpClient
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sonia.etftogo.billing.BillingRepository
@@ -272,6 +275,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         val root = if (launch.testing) File(app.filesDir, "ui-test") else app.filesDir
         market = com.sonia.etftogo.data.market.MarketData(root, http, keys, data, testing = launch.testing,
             forcedOffline = launch.testing && "--offline" in launch.list, bundled = snapshot)
+        startLive(http, keys, launch)
         val cache = File(root, "market-cache")
         history = com.sonia.etftogo.data.market.OfficialHistoryClient(http, File(cache, "history"), fugleKeySaved = { keys.saved.value },
             fugleBars = { symbol, years -> market.fugle.history(symbol, years).points.map { com.sonia.etftogo.core.sources.DailyBar(it.date, it.close) } })
@@ -293,8 +297,31 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 盤中即時 (iPhone `store.live`): with the viewer's 富果 key, streamed prices while the app is in front during the
+     * session. Holdings and watchlist edits change what is subscribed; a saved or removed key starts over.
+     */
+    private fun startLive(http: com.sonia.etftogo.data.market.MarketHttp, keys: com.sonia.etftogo.data.market.FugleKeyStore, launch: LaunchArgs) {
+        val live = com.sonia.etftogo.data.market.LiveFeed(viewModelScope, object : com.sonia.etftogo.data.market.LiveFeedHost {
+            override fun targets(): List<String> {
+                val p = data.portfolio.value
+                val held = p.holdings.sortedByDescending { h -> market.quote(h.symbol)?.let { it.price * h.shares } ?: 0.0 }.map { it.symbol }
+                return held + p.favorites.sorted()
+            }
+            override fun kept(): Set<String> = data.portfolio.value.let { p -> p.holdings.map { it.symbol }.toSet() + p.favorites }
+            override fun saved(symbol: String): Quote? = data.portfolio.value.quotes[symbol]
+            override fun save(quotes: Map<String, Quote>) { data.keepFetched(quotes) }
+            override fun refreshing(): Boolean = market.refreshing.value
+        }, readKey = { keys.read() }, sockets = com.sonia.etftogo.data.market.OkHttpLiveSockets(), http = http, testing = launch.testing)
+        market.live = live
+        viewModelScope.launch {
+            data.portfolio.map { p -> p.holdings.map { it.symbol }.toSet() to p.favorites }.distinctUntilChanged().drop(1).collect { live.syncSoon() }
+        }
+    }
+
     /** Going to the background: a change still in its 2-second wait is sent now (iPhone `CloudSync.leaving`). */
     fun leftFront() {
+        if (::market.isInitialized) market.live?.stop()
         if (started) cloudSync.leaving()
     }
 
@@ -306,6 +333,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
 
     /** Back in front: Play is asked again (a subscription that simply ran out sends no update). */
     fun returnedToFront() {
+        if (::market.isInitialized) market.live?.start()
         if (!started) return
         membership.refreshOpen()
         // A new day while the app was away: its check-in (iPhone RootView's return to the front).

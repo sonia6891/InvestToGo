@@ -58,17 +58,24 @@ import com.sonia.etftogo.ui.shell.LocalAppStore
 import kotlinx.coroutines.launch
 import java.time.Instant
 
-/** 資料更新's 市場報價 status (iPhone `QuoteFeedRow.of`). Android has no live stream yet: a saved key reads 未連線 in session. */
-object QuoteFeedStatus {
-    fun of(hasKey: Boolean, marketOpen: Boolean): String = when {
-        !hasKey -> "每日收盤"
-        !marketOpen -> "收盤後"
-        else -> "未連線"
-    }
+/** 資料更新's 市場報價 status (iPhone `QuoteFeedRow`): the feed's own state with a key (盤中即時 only while it runs), else each day's close. */
+data class QuoteFeedStatus(val status: String, val tone: Tone, /** The feed's own words (key rejected, rate limit, key in use elsewhere). */ val note: String?) {
+    enum class Tone { OK, INFO, WAITING, ALERT }
+
+    companion object {
+        fun of(hasKey: Boolean, status: com.sonia.etftogo.data.market.LiveStatus): QuoteFeedStatus = when {
+            !hasKey -> QuoteFeedStatus("每日收盤", Tone.INFO, null)
+            status.note.isNotEmpty() -> QuoteFeedStatus("連線提醒", Tone.ALERT, status.note)
+            status.running -> QuoteFeedStatus("盤中即時", Tone.OK, null)
+            !status.marketOpen -> QuoteFeedStatus("收盤後", Tone.INFO, null)
+            status.connecting || status.reconnecting -> QuoteFeedStatus("連線中", Tone.WAITING, null)
+            else -> QuoteFeedStatus("未連線", Tone.WAITING, null)
+        }
 
     /** ETF 名單's lines. */
-    fun catalogLines(catalog: CatalogSnapshot?): List<String> =
-        listOf("上市資料日 ${catalog?.listedDate ?: "—"}・上櫃取得日 ${catalog?.fetchedDay ?: "—"}", "共 ${catalog?.funds?.size ?: 0} 個代碼")
+        fun catalogLines(catalog: CatalogSnapshot?): List<String> =
+            listOf("上市資料日 ${catalog?.listedDate ?: "—"}・上櫃取得日 ${catalog?.fetchedDay ?: "—"}", "共 ${catalog?.funds?.size ?: 0} 個代碼")
+    }
 }
 
 /** 資料更新 (iPhone `SourcesView`): where each kind of data comes from, how fresh it is, and 立即更新. */
@@ -90,6 +97,8 @@ fun SourcesScreen() {
     val catalogMessage by market.catalogMessage.collectAsStateWithLifecycle()
     val message by market.message.collectAsStateWithLifecycle()
     val hasKey by market.keys.saved.collectAsStateWithLifecycle()
+    val noLive = remember { kotlinx.coroutines.flow.MutableStateFlow(com.sonia.etftogo.data.market.LiveStatus()) }
+    val liveStatus by (market.live?.status ?: noLive).collectAsStateWithLifecycle()
     val lastTrade = portfolio.trades.orEmpty().maxByOrNull { it.date }
     SkinPage(testTag = "sources") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -99,12 +108,18 @@ fun SourcesScreen() {
             })
         }
         SkinCard {
-            val latest = portfolio.quotes.values.maxOfOrNull { it.fetchedAt }
-            val lines = if (hasKey) listOf("最後更新：${latest?.let { taipeiFormat("yyyy/MM/dd HH:mm").format(it) } ?: "—"}")
-                else listOf("收盤資料日：${daily?.day?.let(::slashDay) ?: "—"}", "看盤中即時價：在「行情連線」貼上自己的金鑰")
-            val status = QuoteFeedStatus.of(hasKey, TaiwanMarket.isOpen(Instant.now()))
-            SourceRow("市場報價（台股）", status, if (status == "每日收盤" || status == "收盤後") p.accent else FixedColors.orange, lines,
-                Modifier.testTag("sources-quotes"), if (refreshing) "更新中…" else "立即更新", !refreshing) { scope.launch { market.refresh() } }
+            val feed = QuoteFeedStatus.of(hasKey, liveStatus)
+            val latest = liveStatus.lastUpdate ?: portfolio.quotes.values.maxOfOrNull { it.fetchedAt }
+            val lines = (if (hasKey) listOf("最後更新：${latest?.let { taipeiFormat("yyyy/MM/dd HH:mm").format(it) } ?: "—"}")
+                else listOf("收盤資料日：${daily?.day?.let(::slashDay) ?: "—"}", "看盤中即時價：在「行情連線」貼上自己的金鑰")) + listOfNotNull(feed.note)
+            val tint = when (feed.tone) {
+                QuoteFeedStatus.Tone.OK -> FixedColors.green
+                QuoteFeedStatus.Tone.INFO -> p.accent
+                QuoteFeedStatus.Tone.WAITING -> FixedColors.orange
+                QuoteFeedStatus.Tone.ALERT -> FixedColors.red
+            }
+            SourceRow("市場報價（台股）", feed.status, tint, lines,
+                Modifier.testTag("sources-quotes"), if (refreshing) "更新中…" else "立即更新", !refreshing, alertLine = feed.note) { scope.launch { market.refresh() } }
             SkinDivider(seed = 32uL)
             SourceRow("我的持有", "已儲存", FixedColors.green, listOf("最後異動：${lastTrade?.let { ymdText(it.date) } ?: "—"}"),
                 action = "匯入／更新") { nav.push(AppRoute.Broker) }
@@ -132,7 +147,7 @@ fun SourcesScreen() {
 @Composable
 private fun SourceRow(
     title: String, status: String, tint: androidx.compose.ui.graphics.Color, lines: List<String>, modifier: Modifier = Modifier,
-    action: String? = null, enabled: Boolean = true, tag: String? = null, onAction: () -> Unit = {},
+    action: String? = null, enabled: Boolean = true, tag: String? = null, alertLine: String? = null, onAction: () -> Unit = {},
 ) {
     val p = LocalSkin.current.palette
     Row(modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
@@ -141,7 +156,7 @@ private fun SourceRow(
                 Text(title, style = skinText(SkinFont.Title(14f), p.ink))
                 SkinTag("● $status", tint = tint)
             }
-            lines.forEach { Text(it, style = skinText(SkinFont.Body(11f), p.sub)) }
+            lines.forEach { Text(it, style = skinText(SkinFont.Body(11f), if (it == alertLine) FixedColors.red else p.sub)) }
         }
         if (action != null) SkinButton(action, primary = false, enabled = enabled, onClick = onAction,
             modifier = if (tag != null) Modifier.testTag(tag) else Modifier)
@@ -181,7 +196,7 @@ fun ConnectionScreen() {
             )
             SkinButton("安全儲存金鑰", stretch = true, modifier = Modifier.padding(bottom = 10.dp).testTag("connection-save"), onClick = {
                 message = try {
-                    if (key.isBlank()) "請先輸入金鑰。" else { market.keys.save(key); key = ""; "已存入這支手機，以 Android Keystore 加密保存；尚未驗證行情權限。" }
+                    if (key.isBlank()) "請先輸入金鑰。" else { market.keys.save(key); key = ""; market.live?.restart(); "已存入這支手機，以 Android Keystore 加密保存；尚未驗證行情權限。" }
                 } catch (error: Exception) { failureText(error) }
             })
         }
@@ -196,7 +211,7 @@ fun ConnectionScreen() {
                         }
                     })
                 if (hasKey) SkinButton("移除金鑰", primary = false, stretch = true, modifier = Modifier.testTag("connection-remove"),
-                    onClick = { market.keys.remove(); message = "已移除金鑰。" })
+                    onClick = { market.keys.remove(); market.live?.restart(); message = "已移除金鑰。" })
             }
         }
         if (message.isNotEmpty()) SkinCard { Text(message, style = skinText(SkinFont.Body(14f), p.ink), modifier = Modifier.testTag("connection-message")) }

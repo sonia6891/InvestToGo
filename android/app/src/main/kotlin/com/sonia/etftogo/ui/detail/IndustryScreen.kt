@@ -71,6 +71,7 @@ private fun IndustryBreakdownContent() {
     val p = LocalSkin.current.palette
     val portfolio by store.data.portfolio.collectAsStateWithLifecycle()
     store.market.daily.collectAsStateWithLifecycle().value
+    store.market.liveQuotes.collectAsStateWithLifecycle().value // 盤中即時 prices redraw it
     var industries by remember { mutableStateOf<Map<String, String>?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }

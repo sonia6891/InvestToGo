@@ -126,6 +126,7 @@ private fun Finder(state: FinderState) {
     val offline by market.offline.collectAsStateWithLifecycle()
     val portfolio by store.data.portfolio.collectAsStateWithLifecycle()
     val daily by market.daily.collectAsStateWithLifecycle()
+    market.liveQuotes.collectAsStateWithLifecycle().value // 盤中即時 prices redraw it
     val query = state.query
     val series = state.series
     val filter = state.filter

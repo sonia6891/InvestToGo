@@ -372,6 +372,7 @@ dependencies {
     implementation(libs.credentials.play.services.auth)
     implementation(libs.googleid)
     implementation(libs.browser)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit4)
     testImplementation(kotlin("test-junit"))

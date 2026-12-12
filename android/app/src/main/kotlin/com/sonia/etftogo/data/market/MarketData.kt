@@ -62,6 +62,12 @@ class MarketData(
 
     val fugle = FugleClient(http, keys)
 
+    /** 盤中即時 with the viewer's 富果 key (iPhone `store.live`); null until AppStore sets it up. */
+    var live: LiveFeed? = null
+    private val noLive = MutableStateFlow<Map<String, Quote>>(emptyMap())
+    /** This session's streamed and polled prices; screens collect it so a new price redraws them. */
+    val liveQuotes: StateFlow<Map<String, Quote>> get() = live?.quotes ?: noLive
+
     private val _catalog = MutableStateFlow(CatalogSnapshot.bundled())
     /** The ETF list (bundled until a refresh or the cached copy is read). */
     val catalog: StateFlow<CatalogSnapshot?> = _catalog.asStateFlow()
@@ -132,7 +138,11 @@ class MarketData(
      * else bundled); a close wins when the saved quote is more than an hour older than it.
      */
     fun quote(symbol: String): Quote? {
-        val own = data.portfolio.value.quotes[symbol]
+        var own = data.portfolio.value.quotes[symbol]
+        // A trial-match price only while its auction can still be running (each lasts at most half an hour).
+        liveQuotes.value[symbol]?.let { live ->
+            if ((live.trial != true || live.fetchedAt.plusSeconds(1800) > clock()) && live.fetchedAt > (own?.fetchedAt ?: Instant.MIN)) own = live
+        }
         val market = fund(symbol)?.market
         val close = listOfNotNull(_daily.value?.quotes?.get(symbol), bundled?.close(symbol, market)).maxByOrNull { it.fetchedAt }
             ?: return own
@@ -316,6 +326,7 @@ class MarketData(
         ensureSideFiles()
         if (_refreshing.value) return
         _refreshing.value = true
+        val started = clock()
         _message.value = null
         if (inline) _quoteFailure.value = null
         val fetched = mutableMapOf<String, Quote>()
@@ -332,13 +343,17 @@ class MarketData(
                 closes.filter { it.key in targets && it.value.fetchedAt > (saved[it.key]?.fetchedAt ?: Instant.MIN) }.forEach { fetched[it.key] = it.value }
                 if (fetched.isEmpty()) { _message.value = "收盤資料已是最新（${slashDay(_daily.value?.day ?: "")}）。"; return }
             } else {
-                for (symbol in targets) fetched[symbol] = fugle.quote(symbol, data.portfolio.value.quotes[symbol]?.currency)
+                // In a list, prices streamed in the last minute are already current.
+                val stale = if (targets.size == 1) targets else targets.filter { live?.fresh(it) != true }
+                for (symbol in stale) fetched[symbol] = fugle.quote(symbol, data.portfolio.value.quotes[symbol]?.currency)
             }
+            // Trial-match prices only show (through the live feed) and are never saved as the day's price.
+            live?.showTrial(fetched, started)
             data.keepFetched(fetched)?.let { throw AppDataError(it) }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            if (fetched.isNotEmpty()) data.keepFetched(fetched)
+            if (fetched.isNotEmpty()) { live?.showTrial(fetched, started); data.keepFetched(fetched) }
             val text = failureText(error)
             if (inline) _quoteFailure.value = text else _message.value = text
         } finally {

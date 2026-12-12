@@ -108,7 +108,13 @@ private fun FundDetailPage(symbol: String, initialTab: Int) {
     val offline by store.market.offline.collectAsStateWithLifecycle()
     val portfolio by store.data.portfolio.collectAsStateWithLifecycle()
     store.market.daily.collectAsStateWithLifecycle().value // a new day's closes redraw the price
+    store.market.liveQuotes.collectAsStateWithLifecycle().value // 盤中即時 prices redraw it
     val quote = portfolio.let { store.market.quote(symbol) }
+    // The page on screen is streamed first (iPhone `store.liveFocus`).
+    DisposableEffect(symbol) {
+        store.market.live?.focus(symbol)
+        onDispose { if (store.market.live?.focus?.value == symbol) store.market.live?.focus(null) }
+    }
     val barSpace = LocalGameBarSpace.current
 
     LaunchedEffect(symbol) { store.market.clearQuoteFailure(); store.market.refreshDaily() }
@@ -190,6 +196,7 @@ private fun Header(fund: Fund) {
     val scope = rememberCoroutineScope()
     val refreshing by store.market.refreshing.collectAsStateWithLifecycle()
     store.data.portfolio.collectAsStateWithLifecycle().value
+    store.market.liveQuotes.collectAsStateWithLifecycle().value // 盤中即時 prices redraw it
     val quote = store.market.quote(fund.id)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -363,6 +370,7 @@ private fun FundDividends(fund: Fund) {
 
     // Cash per unit by ex-date: the notices with an amount, then the results (which win on the same day).
     val events = official.list(fund.id).mapNotNull { n -> n.amount?.let { DividendEvent(fund.id, n.ex, it) } } + (history?.dividends ?: emptyList())
+    store.market.liveQuotes.collectAsStateWithLifecycle().value // 盤中即時 prices redraw it
     val quote = store.market.quote(fund.id)
     val price: Pair<Double, String>? = if (quote != null && quote.isTWD && quote.price > 0) quote.price to quote.date
         else history?.bars?.maxByOrNull { it.date }?.takeIf { it.close > 0 }?.let { it.close to it.date }

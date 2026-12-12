@@ -56,6 +56,7 @@ fun WatchlistScreen() {
     val portfolio by store.data.portfolio.collectAsStateWithLifecycle()
     val catalog by market.catalog.collectAsStateWithLifecycle()
     val daily by market.daily.collectAsStateWithLifecycle()
+    market.liveQuotes.collectAsStateWithLifecycle().value // 盤中即時 prices redraw it
     var tab by rememberSaveable { mutableStateOf(0) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var selection by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -124,6 +125,7 @@ private fun WatchRow(fund: Fund, editing: Boolean, picked: Boolean, onPick: () -
     val store = LocalAppStore.current
     val nav = LocalNavigator.current
     val p = LocalSkin.current.palette
+    store.market.liveQuotes.collectAsStateWithLifecycle().value // 盤中即時 prices redraw it
     val quote = store.market.quote(fund.id)
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (editing) {

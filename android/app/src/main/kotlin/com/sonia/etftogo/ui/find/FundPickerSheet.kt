@@ -46,6 +46,7 @@ fun FundPickerSheet(title: String, onDismiss: () -> Unit, onPick: (String) -> Un
     val catalog by store.market.catalog.collectAsStateWithLifecycle()
     val portfolio by store.data.portfolio.collectAsStateWithLifecycle()
     val daily by store.market.daily.collectAsStateWithLifecycle()
+    store.market.liveQuotes.collectAsStateWithLifecycle().value // 盤中即時 prices redraw it
     var query by rememberSaveable { mutableStateOf("") }
     val found = FundPicker.matches(query, catalog?.funds ?: emptyList(), excluded)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.page) {

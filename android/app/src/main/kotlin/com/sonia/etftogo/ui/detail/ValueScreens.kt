@@ -251,6 +251,7 @@ private fun FundRow(fund: Fund, modifier: Modifier = Modifier, onClick: () -> Un
     val store = LocalAppStore.current
     val p = LocalSkin.current.palette
     store.data.portfolio.collectAsStateWithLifecycle().value
+    store.market.liveQuotes.collectAsStateWithLifecycle().value // 盤中即時 prices redraw it
     val quote = store.market.quote(fund.id)
     Row(modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
