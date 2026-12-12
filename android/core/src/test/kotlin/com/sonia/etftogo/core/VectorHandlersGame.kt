@@ -66,6 +66,12 @@ private fun JsonElement.game(key: String = "state"): GameState = decode(key, Gam
 private fun JsonElement.portfolio(key: String = "portfolio"): Portfolio = decode(key, Portfolio.serializer())
 /** Records for the steps that read them since 2026-12 (`LobbySnapshot.of`); none in vectors recorded before. */
 private fun JsonElement.records(): Portfolio = if (VectorIO.obj(this)["records"] != null) portfolio("records") else Portfolio()
+/** iPhone `lobbyRecords`: the given records, else one buy on `now` (so this month's DCA counts as logged). */
+private fun JsonElement.lobbyRecords(now: java.time.Instant): Portfolio =
+    if (VectorIO.obj(this)["records"] != null) portfolio("records")
+    else Portfolio(trades = listOf(com.sonia.etftogo.core.models.Trade(
+        date = now, action = com.sonia.etftogo.core.models.TradeAction.BUY, symbol = "0050", name = "測試",
+        shares = 1.0, unitCost = 1.0, broker = "", amount = 1.0)))
 private fun JsonElement.flag(key: String): Boolean = VectorIO.obj(this)[key]?.jsonPrimitive?.booleanOrNull ?: false
 private fun events(list: List<XPEvent>): JsonElement = JsonArray(list.map { encoded(XPEvent.serializer(), it) })
 private fun strings(list: List<String>): JsonElement = JsonArray(list.map(::JsonPrimitive))
@@ -124,7 +130,7 @@ private fun runStep(step: JsonElement, game: GameState): Pair<GameState, JsonEle
         "levelUpDue" -> same(game.levelUpDue?.let(::JsonPrimitive) ?: JsonNull)
         "coinsSinceCelebration" -> same(JsonPrimitive(game.coinsSinceCelebration))
         "achievementsSinceCelebration" -> same(strings(game.achievementsSinceCelebration))
-        "lobby" -> same(lobbyOutput(LobbySnapshot.of(game, step.records(), step.at("now"))))
+        "lobby" -> step.at("now").let { now -> same(lobbyOutput(LobbySnapshot.of(game, step.lobbyRecords(now), now))) }
         else -> throw AppDataError("unknown step $action")
     }
 }

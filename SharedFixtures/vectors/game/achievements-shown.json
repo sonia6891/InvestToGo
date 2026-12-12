@@ -40,15 +40,81 @@
         },
         {
           "comingSoon" : false,
+          "goal" : 1,
+          "id" : "checkupDone",
+          "title" : "體檢完成"
+        },
+        {
+          "comingSoon" : false,
           "goal" : 10,
           "id" : "dexCollector",
           "title" : "ETF 圖鑑"
         },
         {
           "comingSoon" : false,
+          "goal" : 1,
+          "id" : "exDividendSkin",
+          "title" : "除息季限定外觀主題"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 1,
+          "id" : "yearReport",
+          "title" : "怪獸年報"
+        },
+        {
+          "comingSoon" : false,
           "goal" : 12,
           "id" : "dividendMilestone",
           "title" : "累計領息里程碑"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 43,
+          "id" : "dexSeriesMarketCap",
+          "title" : "市值型系列收齊"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 31,
+          "id" : "dexSeriesHighDividend",
+          "title" : "高股息系列收齊"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 115,
+          "id" : "dexSeriesBond",
+          "title" : "債券系列收齊"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 170,
+          "id" : "dexSeriesTheme",
+          "title" : "主題系列收齊"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 1,
+          "id" : "battleFirst",
+          "title" : "第一場對戰"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 1,
+          "id" : "battleFirstWin",
+          "title" : "第一次獲勝"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 4,
+          "id" : "battleAllSeries",
+          "title" : "四個系列都贏過"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 10,
+          "id" : "battleWins10",
+          "title" : "贏 10 場"
         }
       ],
       "input" : {
@@ -95,7 +161,7 @@
           "title" : "省費達人"
         },
         {
-          "comingSoon" : true,
+          "comingSoon" : false,
           "goal" : 1,
           "id" : "checkupDone",
           "title" : "體檢完成"
@@ -107,22 +173,70 @@
           "title" : "ETF 圖鑑"
         },
         {
-          "comingSoon" : true,
+          "comingSoon" : false,
           "goal" : 1,
           "id" : "exDividendSkin",
           "title" : "除息季限定外觀主題"
         },
         {
-          "comingSoon" : true,
+          "comingSoon" : false,
           "goal" : 1,
           "id" : "yearReport",
-          "title" : "口袋年報"
+          "title" : "怪獸年報"
         },
         {
           "comingSoon" : false,
           "goal" : 12,
           "id" : "dividendMilestone",
           "title" : "累計領息里程碑"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 43,
+          "id" : "dexSeriesMarketCap",
+          "title" : "市值型系列收齊"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 31,
+          "id" : "dexSeriesHighDividend",
+          "title" : "高股息系列收齊"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 115,
+          "id" : "dexSeriesBond",
+          "title" : "債券系列收齊"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 170,
+          "id" : "dexSeriesTheme",
+          "title" : "主題系列收齊"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 1,
+          "id" : "battleFirst",
+          "title" : "第一場對戰"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 1,
+          "id" : "battleFirstWin",
+          "title" : "第一次獲勝"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 4,
+          "id" : "battleAllSeries",
+          "title" : "四個系列都贏過"
+        },
+        {
+          "comingSoon" : false,
+          "goal" : 10,
+          "id" : "battleWins10",
+          "title" : "贏 10 場"
         }
       ],
       "input" : {

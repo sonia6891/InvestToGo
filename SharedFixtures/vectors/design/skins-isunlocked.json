@@ -71,7 +71,8 @@
         "blackgold",
         "voxel",
         "stitch",
-        "sketch"
+        "sketch",
+        "harvest"
       ],
       "input" : {
         "level" : 1,

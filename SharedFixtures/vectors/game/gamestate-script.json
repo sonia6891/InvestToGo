@@ -3,19 +3,34 @@
     {
       "expected" : {
         "state" : {
+          "battleHistory" : [
+
+          ],
+          "battleWonSeries" : [
+
+          ],
+          "cardTraining" : {
+
+          },
           "celebratedAchievements" : [
 
           ],
           "celebratedCoins" : 0,
           "celebratedLevel" : 1,
-          "coins" : 240,
+          "coins" : 280,
           "collected" : {
+
+          },
+          "cosmetics" : {
 
           },
           "counts" : {
             "monthlyDCA" : 2,
-            "questDone" : 1
+            "questDone" : 2
           },
+          "dcaBackfills" : [
+
+          ],
           "dcaMonths" : [
             {
               "month" : 8,
@@ -30,27 +45,41 @@
               "year" : 2026
             }
           ],
+          "dexShown" : {
+
+          },
+          "equippedCosmetics" : {
+
+          },
           "lastAward" : "monthlyDCA",
           "longestStreak" : 2,
           "migration" : 0,
           "questsDone" : {
             "2026-11" : [
-              "dcaLogged"
+              "dcaLogged",
+              "firstPlanSet"
             ]
           },
           "rewardKeys" : [
 
           ],
+          "trainingLedger" : {
+            "train|dca|2026-10" : 10,
+            "train|dca|2026-11" : 10,
+            "train|quest|2026-11|dcaLogged" : 3,
+            "train|quest|2026-11|firstPlanSet" : 3
+          },
           "unlocked" : {
 
           },
-          "xp" : 240,
+          "xp" : 280,
           "xpByMonth" : {
-            "2026-11" : 240
+            "2026-11" : 280
           }
         },
         "steps" : [
           [
+            "questDone",
             "monthlyDCA",
             "questDone"
           ],
@@ -117,6 +146,15 @@
     {
       "expected" : {
         "state" : {
+          "battleHistory" : [
+
+          ],
+          "battleWonSeries" : [
+
+          ],
+          "cardTraining" : {
+
+          },
           "celebratedAchievements" : [
 
           ],
@@ -132,16 +170,28 @@
             "00919" : 817790400,
             "00929" : 815544000
           },
+          "cosmetics" : {
+
+          },
           "counts" : {
             "firstDexCard" : 5,
             "questDone" : 1
           },
+          "dcaBackfills" : [
+
+          ],
           "dcaMonths" : [
             {
               "month" : 10,
               "year" : 2026
             }
           ],
+          "dexShown" : {
+
+          },
+          "equippedCosmetics" : {
+
+          },
           "lastAward" : "firstDexCard",
           "longestStreak" : 0,
           "migration" : 0,
@@ -153,6 +203,12 @@
           "rewardKeys" : [
 
           ],
+          "trainingLedger" : {
+            "train|newcard|2026-W44" : 2,
+            "train|newcard|2026-W45" : 2,
+            "train|newcard|2026-W49" : 2,
+            "train|quest|2026-12|newETFResearched" : 3
+          },
           "unlocked" : {
 
           },
@@ -253,6 +309,15 @@
     {
       "expected" : {
         "state" : {
+          "battleHistory" : [
+
+          ],
+          "battleWonSeries" : [
+
+          ],
+          "cardTraining" : {
+
+          },
           "celebratedAchievements" : [
 
           ],
@@ -262,15 +327,27 @@
           "collected" : {
 
           },
+          "cosmetics" : {
+
+          },
           "counts" : {
             "dividendLogged" : 4
           },
+          "dcaBackfills" : [
+
+          ],
           "dcaMonths" : [
             {
               "month" : 9,
               "year" : 2026
             }
           ],
+          "dexShown" : {
+
+          },
+          "equippedCosmetics" : {
+
+          },
           "lastAward" : "dividendLogged",
           "longestStreak" : 0,
           "migratedAt" : 813308400,
@@ -288,6 +365,10 @@
             "dividend|00878|2026-10",
             "dividend|00919|2026-10"
           ],
+          "trainingLedger" : {
+            "train|dividend|2026-11" : 3,
+            "train|dividend|2026-12" : 3
+          },
           "unlocked" : {
 
           },
@@ -419,19 +500,34 @@
     {
       "expected" : {
         "state" : {
+          "battleHistory" : [
+
+          ],
+          "battleWonSeries" : [
+
+          ],
+          "cardTraining" : {
+
+          },
           "celebratedAchievements" : [
 
           ],
           "celebratedCoins" : 0,
           "celebratedLevel" : 1,
-          "coins" : 660,
+          "coins" : 700,
           "collected" : {
+
+          },
+          "cosmetics" : {
 
           },
           "counts" : {
             "monthlyDCA" : 5,
-            "questDone" : 4
+            "questDone" : 5
           },
+          "dcaBackfills" : [
+
+          ],
           "dcaMonths" : [
             {
               "month" : 1,
@@ -454,12 +550,19 @@
               "year" : 2026
             }
           ],
+          "dexShown" : {
+
+          },
+          "equippedCosmetics" : {
+
+          },
           "lastAward" : "monthlyDCA",
           "longestStreak" : 3,
           "migration" : 0,
           "questsDone" : {
             "2026-01" : [
-              "dcaLogged"
+              "dcaLogged",
+              "firstPlanSet"
             ],
             "2026-02" : [
               "dcaLogged"
@@ -474,12 +577,24 @@
           "rewardKeys" : [
 
           ],
+          "trainingLedger" : {
+            "train|dca|2026-01" : 10,
+            "train|dca|2026-02" : 10,
+            "train|dca|2026-03" : 10,
+            "train|dca|2026-05" : 10,
+            "train|dca|2026-06" : 10,
+            "train|quest|2026-01|dcaLogged" : 3,
+            "train|quest|2026-01|firstPlanSet" : 3,
+            "train|quest|2026-02|dcaLogged" : 3,
+            "train|quest|2026-03|dcaLogged" : 3,
+            "train|quest|2026-06|dcaLogged" : 3
+          },
           "unlocked" : {
 
           },
-          "xp" : 660,
+          "xp" : 700,
           "xpByMonth" : {
-            "2026-01" : 140,
+            "2026-01" : 180,
             "2026-02" : 140,
             "2026-03" : 140,
             "2026-06" : 240
@@ -487,6 +602,7 @@
         },
         "steps" : [
           [
+            "questDone",
             "monthlyDCA",
             "questDone"
           ],
@@ -569,6 +685,15 @@
     {
       "expected" : {
         "state" : {
+          "battleHistory" : [
+
+          ],
+          "battleWonSeries" : [
+
+          ],
+          "cardTraining" : {
+
+          },
           "celebratedAchievements" : [
 
           ],
@@ -578,17 +703,29 @@
           "collected" : {
             "0050" : 815457600
           },
+          "cosmetics" : {
+
+          },
           "counts" : {
             "firstDexCard" : 1,
             "monthlyDCA" : 1,
             "questDone" : 4
           },
+          "dcaBackfills" : [
+
+          ],
           "dcaMonths" : [
             {
               "month" : 11,
               "year" : 2026
             }
           ],
+          "dexShown" : {
+
+          },
+          "equippedCosmetics" : {
+
+          },
           "habit" : "dca",
           "lastAward" : "questDone",
           "longestStreak" : 1,
@@ -606,6 +743,14 @@
           "rewardKeys" : [
 
           ],
+          "trainingLedger" : {
+            "train|dca|2026-11" : 10,
+            "train|newcard|2026-W45" : 2,
+            "train|quest|2026-11|dcaLogged" : 3,
+            "train|quest|2026-11|firstDexCard" : 3,
+            "train|quest|2026-11|firstPlanSet" : 3,
+            "train|quest|2026-12|dcaLogged" : 3
+          },
           "unlocked" : {
 
           },
@@ -708,19 +853,34 @@
     {
       "expected" : {
         "state" : {
+          "battleHistory" : [
+
+          ],
+          "battleWonSeries" : [
+
+          ],
+          "cardTraining" : {
+
+          },
           "celebratedAchievements" : [
 
           ],
           "celebratedCoins" : 0,
           "celebratedLevel" : 1,
-          "coins" : 420,
+          "coins" : 460,
           "collected" : {
+
+          },
+          "cosmetics" : {
 
           },
           "counts" : {
             "monthlyDCA" : 3,
-            "questDone" : 3
+            "questDone" : 4
           },
+          "dcaBackfills" : [
+
+          ],
           "dcaMonths" : [
             {
               "month" : 12,
@@ -735,12 +895,19 @@
               "year" : 2027
             }
           ],
+          "dexShown" : {
+
+          },
+          "equippedCosmetics" : {
+
+          },
           "lastAward" : "questDone",
           "longestStreak" : 3,
           "migration" : 0,
           "questsDone" : {
             "2026-12" : [
-              "dcaLogged"
+              "dcaLogged",
+              "firstPlanSet"
             ],
             "2027-01" : [
               "dcaLogged"
@@ -752,18 +919,28 @@
           "rewardKeys" : [
 
           ],
+          "trainingLedger" : {
+            "train|dca|2026-12" : 10,
+            "train|dca|2027-01" : 10,
+            "train|dca|2027-02" : 10,
+            "train|quest|2026-12|dcaLogged" : 3,
+            "train|quest|2026-12|firstPlanSet" : 3,
+            "train|quest|2027-01|dcaLogged" : 3,
+            "train|quest|2027-02|dcaLogged" : 3
+          },
           "unlocked" : {
 
           },
-          "xp" : 420,
+          "xp" : 460,
           "xpByMonth" : {
-            "2026-12" : 140,
+            "2026-12" : 180,
             "2027-01" : 140,
             "2027-02" : 140
           }
         },
         "steps" : [
           [
+            "questDone",
             "monthlyDCA",
             "questDone"
           ],
@@ -814,6 +991,15 @@
     {
       "expected" : {
         "state" : {
+          "battleHistory" : [
+
+          ],
+          "battleWonSeries" : [
+
+          ],
+          "cardTraining" : {
+
+          },
           "celebratedAchievements" : [
             "holdingAnniversary",
             "steadyYear"
@@ -824,12 +1010,24 @@
           "collected" : {
 
           },
+          "cosmetics" : {
+
+          },
           "counts" : {
 
           },
+          "dcaBackfills" : [
+
+          ],
           "dcaMonths" : [
 
           ],
+          "dexShown" : {
+
+          },
+          "equippedCosmetics" : {
+
+          },
           "longestStreak" : 0,
           "migration" : 0,
           "questsDone" : {
@@ -838,6 +1036,9 @@
           "rewardKeys" : [
 
           ],
+          "trainingLedger" : {
+
+          },
           "unlocked" : {
             "holdingAnniversary" : 888631200,
             "steadyYear" : 888631200
@@ -1005,6 +1206,15 @@
     {
       "expected" : {
         "state" : {
+          "battleHistory" : [
+
+          ],
+          "battleWonSeries" : [
+
+          ],
+          "cardTraining" : {
+
+          },
           "celebratedAchievements" : [
             "dcaPunchCard"
           ],
@@ -1014,9 +1224,15 @@
           "collected" : {
 
           },
+          "cosmetics" : {
+
+          },
           "counts" : {
 
           },
+          "dcaBackfills" : [
+
+          ],
           "dcaMonths" : [
             {
               "month" : 3,
@@ -1035,6 +1251,12 @@
               "year" : 2025
             }
           ],
+          "dexShown" : {
+
+          },
+          "equippedCosmetics" : {
+
+          },
           "longestStreak" : 2,
           "migratedAt" : 817012800,
           "migration" : 1,
@@ -1044,6 +1266,9 @@
           "rewardKeys" : [
 
           ],
+          "trainingLedger" : {
+
+          },
           "unlocked" : {
             "dcaPunchCard" : 788932800
           },
@@ -1202,6 +1427,15 @@
     {
       "expected" : {
         "state" : {
+          "battleHistory" : [
+
+          ],
+          "battleWonSeries" : [
+
+          ],
+          "cardTraining" : {
+
+          },
           "celebratedAchievements" : [
 
           ],
@@ -1211,17 +1445,29 @@
           "collected" : {
 
           },
+          "cosmetics" : {
+
+          },
           "counts" : {
             "feeCompared" : 2,
             "questDone" : 2,
             "reconciled" : 2
           },
+          "dcaBackfills" : [
+
+          ],
           "dcaMonths" : [
             {
               "month" : 10,
               "year" : 2026
             }
           ],
+          "dexShown" : {
+
+          },
+          "equippedCosmetics" : {
+
+          },
           "habit" : "savingGoal",
           "lastAward" : "questDone",
           "longestStreak" : 0,
@@ -1240,6 +1486,12 @@
             "reconciled|2026-11",
             "reconciled|2026-12"
           ],
+          "trainingLedger" : {
+            "train|quest|2026-11|reconciled" : 3,
+            "train|quest|2026-12|newETFResearched" : 3,
+            "train|reconcile|2026-11" : 3,
+            "train|reconcile|2026-12" : 3
+          },
           "unlocked" : {
 
           },
@@ -1315,6 +1567,15 @@
     {
       "expected" : {
         "state" : {
+          "battleHistory" : [
+
+          ],
+          "battleWonSeries" : [
+
+          ],
+          "cardTraining" : {
+
+          },
           "celebratedAchievements" : [
 
           ],
@@ -1324,14 +1585,26 @@
           "collected" : {
 
           },
+          "cosmetics" : {
+
+          },
           "counts" : {
             "dividendLogged" : 1,
             "monthlyDCA" : 1,
             "questDone" : 3
           },
+          "dcaBackfills" : [
+
+          ],
           "dcaMonths" : [
 
           ],
+          "dexShown" : {
+
+          },
+          "equippedCosmetics" : {
+
+          },
           "lastAward" : "dividendLogged",
           "longestStreak" : 0,
           "migration" : 0,
@@ -1341,6 +1614,9 @@
           "rewardKeys" : [
 
           ],
+          "trainingLedger" : {
+
+          },
           "unlocked" : {
 
           },
@@ -1421,6 +1697,15 @@
     {
       "expected" : {
         "state" : {
+          "battleHistory" : [
+
+          ],
+          "battleWonSeries" : [
+
+          ],
+          "cardTraining" : {
+
+          },
           "celebratedAchievements" : [
 
           ],
@@ -1430,9 +1715,15 @@
           "collected" : {
 
           },
+          "cosmetics" : {
+
+          },
           "counts" : {
 
           },
+          "dcaBackfills" : [
+
+          ],
           "dcaMonths" : [
             {
               "month" : 1,
@@ -1455,6 +1746,12 @@
               "year" : 2026
             }
           ],
+          "dexShown" : {
+
+          },
+          "equippedCosmetics" : {
+
+          },
           "longestStreak" : 5,
           "migration" : 0,
           "questsDone" : {
@@ -1463,6 +1760,9 @@
           "rewardKeys" : [
 
           ],
+          "trainingLedger" : {
+
+          },
           "unlocked" : {
 
           },

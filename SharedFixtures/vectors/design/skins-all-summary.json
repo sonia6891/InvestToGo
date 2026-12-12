@@ -232,6 +232,63 @@
             "kind" : "level",
             "level" : 5
           }
+        },
+        {
+          "art" : {
+            "folder" : "Skins/harvest",
+            "kind" : "vector"
+          },
+          "burst" : [
+            15320170,
+            12024095,
+            6192434,
+            16775916
+          ],
+          "code" : "SKN 005",
+          "colors" : {
+            "accent" : 12024095,
+            "card" : 16775916,
+            "dim" : 11049080,
+            "down" : 3107642,
+            "extra" : [
+              6192434,
+              15320170,
+              16775916
+            ],
+            "ink" : 3810836,
+            "line" : 14931636,
+            "page" : 16117468,
+            "sub" : 7034166,
+            "up" : 11547178
+          },
+          "feedback" : {
+            "haptic" : "faint",
+            "sound" : "scribble"
+          },
+          "fonts" : {
+            "big" : "BreeSerif-Regular",
+            "bigBold" : false,
+            "bigOverhang" : 0,
+            "body" : "NotoSerifTC-Medium",
+            "mono" : "BreeSerif-Regular",
+            "title" : "NotoSerifTC-Bold"
+          },
+          "id" : "harvest",
+          "metal" : null,
+          "name" : "收成",
+          "style" : {
+            "button" : "paperStitch",
+            "chart" : "plain",
+            "check" : "stitchDisc",
+            "decor" : "stalks",
+            "quick" : "stitchDisc",
+            "stage" : "paperDisc",
+            "tag" : "paperStrip"
+          },
+          "unlock" : {
+            "id" : "exDividendSkin",
+            "kind" : "achievement"
+          }
         }
       ],
       "input" : {

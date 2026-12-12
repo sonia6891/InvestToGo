@@ -2,9 +2,17 @@
   "cases" : [
     {
       "expected" : {
+        "battleAllSeries" : 0,
+        "battleFirst" : 0,
+        "battleFirstWin" : 0,
+        "battleWins10" : 0,
         "checkupDone" : 0,
         "dcaPunchCard" : 0,
         "dexCollector" : 0,
+        "dexSeriesBond" : 0,
+        "dexSeriesHighDividend" : 0,
+        "dexSeriesMarketCap" : 0,
+        "dexSeriesTheme" : 0,
         "dividendMilestone" : 0,
         "dividendStreak" : 0,
         "exDividendSkin" : 0,
@@ -39,9 +47,17 @@
     },
     {
       "expected" : {
+        "battleAllSeries" : 0,
+        "battleFirst" : 0,
+        "battleFirstWin" : 0,
+        "battleWins10" : 0,
         "checkupDone" : 3,
         "dcaPunchCard" : 12,
         "dexCollector" : 10,
+        "dexSeriesBond" : 1,
+        "dexSeriesHighDividend" : 5,
+        "dexSeriesMarketCap" : 2,
+        "dexSeriesTheme" : 2,
         "dividendMilestone" : 12,
         "dividendStreak" : 12,
         "exDividendSkin" : 0,
