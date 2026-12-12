@@ -1,5 +1,7 @@
 package com.sonia.etftogo.ui.shell
 
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -115,6 +117,24 @@ fun AppShell(store: AppStore) {
     // A tapped 年繳續訂提醒: 會員, where 管理訂閱 is.
     val openMember by store.openMember.collectAsStateWithLifecycle()
     LaunchedEffect(openMember) { if (openMember) { navigator.openStack(memberStack); store.memberOpened() } }
+    // A tapped reminder (iPhone `NotificationRouter`): 記一筆 over the lobby, 配息行事曆 under 配息, 到價提醒 under 工具.
+    val tapped by com.sonia.etftogo.reminders.NotificationRoutes.requested.collectAsStateWithLifecycle()
+    LaunchedEffect(tapped) {
+        when (tapped) {
+            "quickDCA" -> { navigator.toLobby(); navigator.showSheet(AppSheet.QUICK_DCA) }
+            "dividendCalendar" -> navigator.openIn(com.sonia.etftogo.nav.Feature.DIVIDENDS, AppRoute.DividendCalendar)
+            "priceAlerts" -> navigator.openIn(com.sonia.etftogo.nav.Feature.TOOLS, AppRoute.PriceAlerts)
+        }
+        if (tapped != null) com.sonia.etftogo.reminders.NotificationRoutes.handled()
+    }
+    // 到價提醒's check each time the app comes to the front, at most once in five minutes (iPhone `checkOnReturn`);
+    // never in UI tests.
+    val alertContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    if (!com.sonia.etftogo.ui.design.LocalUiTesting.current) {
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
+            store.viewModelScope.launch { com.sonia.etftogo.reminders.PriceAlertMonitor.checkOnReturn(alertContext, store.data, store.market, store.membership) }
+        }
+    }
 }
 
 /**
