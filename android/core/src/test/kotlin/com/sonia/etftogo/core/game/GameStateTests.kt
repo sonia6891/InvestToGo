@@ -2,12 +2,18 @@ package com.sonia.etftogo.core.game
 
 import com.sonia.etftogo.core.models.Portfolio
 import com.sonia.etftogo.core.support.CoreJson
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import java.time.ZoneId
 import java.util.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -185,5 +191,120 @@ class GameStateTests {
         val p = CoreJson.json.decodeFromString(Portfolio.serializer(), """{"schema":1,"holdings":[],"dividends":[],"favorites":[],"quotes":{}}""")
         assertNull(p.game)
         assertEquals(GameState(), p.game ?: GameState())
+    }
+
+    // Battle, training and the daily question (contract §A.15)
+
+    private fun encodeObject(g: GameState): JsonObject =
+        CoreJson.json.parseToJsonElement(CoreJson.json.encodeToString(GameState.serializer(), g)).jsonObject
+
+    @Test fun oldSaveWithoutTheNewFieldsDecodes() {
+        val g = decode("""{"xp":300,"coins":300,"rewardKeys":["reconciled|2026-10"],"migration":1}""")
+        assertEquals(emptyMap(), g.trainingLedger)
+        assertEquals(emptyMap(), g.cardTraining)
+        assertEquals(emptyList(), g.battleHistory)
+        assertEquals(emptySet(), g.battleWonSeries)
+        assertNull(g.lastQuiz)
+        assertEquals(0, g.trainingBalance)
+    }
+
+    @Test fun newFieldsRoundTripWithTheirKeys() {
+        var g = GameState(
+            trainingLedger = mapOf("train|checkin|2026-12-06" to 1, "train|dca|2026-12" to 10),
+            cardTraining = mapOf("0050" to CardTraining(10, StatAllocation(atk = 3, def = 2, hp = 2, spd = 2), Lv10Choice.MOVE, "2026-12")),
+            battleHistory = listOf(Battle.demoRecord(date(2026, 12, 6))),
+            battleWonSeries = setOf("bond"),
+            lastQuiz = QuizAnswer(day = "2026-12-06", id = "q070", choice = 2, correct = true),
+        )
+        g = g.count(CounterKey.BATTLE_PLAYED)
+        assertEquals(g, roundTrip(g))
+        val obj = encodeObject(g)
+        for (key in listOf("trainingLedger", "cardTraining", "battleHistory", "battleWonSeries", "lastQuiz")) assertNotNull(obj[key], key)
+        val card = obj["cardTraining"]!!.jsonObject["0050"]!!.jsonObject
+        assertEquals(10, card["level"]!!.jsonPrimitive.int)
+        assertEquals(JsonPrimitive("move"), card["lv10"])
+        assertEquals(3, card["alloc"]!!.jsonObject["atk"]!!.jsonPrimitive.int)
+        assertEquals(1, obj["counts"]!!.jsonObject["battlePlayed"]!!.jsonPrimitive.int)
+    }
+
+    @Test fun oneUnreadableBattleDoesNotLoseTheProgress() {
+        val g = decode("""{"xp":50,"battleHistory":[{"id":"x"}],"lastQuiz":{"day":1},"cardTraining":{"0050":{"level":42,"lv10":"later"}}}""")
+        assertEquals(50, g.xp)
+        assertEquals(emptyList(), g.battleHistory)
+        assertNull(g.lastQuiz)
+        assertEquals(10, g.cardTraining["0050"]?.level, "A level is kept to 1…10")
+        assertNull(g.cardTraining["0050"]?.lv10, "A choice a later build added reads as none")
+    }
+
+    @Test fun adoptionCleansTheTraining() {
+        val g = GameState(
+            trainingLedger = mapOf("train|checkin|2026-12-01" to 1, "train|bad" to 0, "train|worse" to -5),
+            cardTraining = mapOf(
+                "0050" to CardTraining(0, StatAllocation(atk = 1), Lv10Choice.BOOST),
+                "0056" to CardTraining(4, StatAllocation(atk = 2, def = 1), Lv10Choice.MOVE),
+                "00878" to CardTraining(3, StatAllocation(atk = -1, hp = 2)),
+                "00919" to CardTraining(10, StatAllocation(atk = 9), Lv10Choice.BOOST),
+            ),
+            battleHistory = (0 until 60).map { i ->
+                Battle.demoRecord(date(2026, 10, 1).plusSeconds(i * 3600L)).copy(id = "b$i")
+            },
+        )
+        val c = g.checkedForAdoption()
+        assertEquals(mapOf("train|checkin|2026-12-01" to 1), c.trainingLedger)
+        assertEquals(CardTraining(1, StatAllocation(), null), c.cardTraining["0050"])
+        assertEquals(CardTraining(4, StatAllocation(atk = 2, def = 1), null), c.cardTraining["0056"])
+        assertEquals(StatAllocation(), c.cardTraining["00878"]?.alloc, "A negative point resets the card's points")
+        assertEquals(CardTraining(10, StatAllocation(atk = 9), Lv10Choice.BOOST), c.cardTraining["00919"])
+        assertEquals(Battle.historyLimit, c.battleHistory.size)
+        assertEquals("b59", c.battleHistory.first().id, "The newest are kept")
+        assertEquals("b10", c.battleHistory.last().id)
+    }
+
+    @Test fun trainingIsNotProgressForAdoption() {
+        // A new phone checks in before signing in: the cloud's progress can still take its place (§A.11).
+        val g = GameState().checkIn(date(2026, 12, 6)).first
+        assertEquals(1, g.trainingEarned)
+        assertTrue(g.isFresh)
+    }
+
+    // 金幣商店
+
+    /** A save from before the shop: nothing bought, the default looks, and the coins held stay as they were. */
+    @Test fun saveFromBeforeTheShopDecodesWithNothingBought() {
+        val g = decode("""{"xp":900,"coins":640,"celebratedCoins":500}""")
+        assertEquals(emptyMap(), g.cosmetics)
+        assertEquals(emptyMap(), g.equippedCosmetics)
+        assertEquals(640, g.coins, "coins already held are kept")
+        assertEquals(0, g.coinsSpent)
+        assertEquals(640, g.coinsEarned)
+        assertEquals(140, g.coinsSinceCelebration)
+        for (slot in CosmeticSlot.entries) assertNull(g.equipped(slot))
+        // Unreadable shop fields read as none rather than losing the progress.
+        val odd = decode("""{"xp":10,"coins":10,"cosmetics":7,"equippedCosmetics":[1]}""")
+        assertEquals(10, odd.xp)
+        assertEquals(emptyMap(), odd.cosmetics)
+        assertEquals(emptyMap(), odd.equippedCosmetics)
+    }
+
+    @Test fun shopFieldsRoundTripWithTheirKeys() {
+        var g = GameState(xp = 2000, coins = 2000)
+        g = g.buyCosmetic("back.starry", date(2026, 12, 6)).first
+        g = g.equipCosmetic("back.starry").first
+        g = g.unequipCosmetic(CosmeticSlot.LOBBY_DECOR)
+        assertEquals(g, roundTrip(g))
+        val obj = encodeObject(g)
+        val worn = obj["equippedCosmetics"]!!.jsonObject
+        assertEquals(JsonPrimitive("back.starry"), worn["cardBack"])
+        assertEquals(JsonPrimitive(""), worn["lobbyDecor"], "a slot emptied on purpose is saved as such")
+        val bought = obj["cosmetics"]!!.jsonObject["back.starry"]!!.jsonObject
+        assertEquals(600, bought["price"]!!.jsonPrimitive.int)
+        assertNotNull(bought["at"])
+    }
+
+    @Test fun faceToFaceNicknameRoundTripsAndDefaultsToNil() {
+        assertNull(GameState().faceToFaceNickname)
+        assertNull(decode("""{"xp":40}""").faceToFaceNickname)
+        val g = GameState(faceToFaceNickname = "阿明")
+        assertEquals("阿明", roundTrip(g).faceToFaceNickname)
     }
 }

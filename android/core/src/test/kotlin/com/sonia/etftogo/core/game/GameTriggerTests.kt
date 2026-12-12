@@ -65,11 +65,28 @@ class GameTriggerTests {
     // Buys
 
     @Test fun buyThisMonthEarnsDCAAndFinishesTheQuest() {
+        // A newbie's first buy: 設定第一筆定投, the month's DCA, then 本月定投一次.
         val (g, events) = GameState(habit = Habit.DCA).logBuy(now, now)
-        assertEquals(listOf(XPEvent.MONTHLY_DCA, XPEvent.QUEST_DONE), events)
-        assertEquals(140, g.xp)
+        assertEquals(listOf(XPEvent.QUEST_DONE, XPEvent.MONTHLY_DCA, XPEvent.QUEST_DONE), events)
+        assertEquals(180, g.xp)
         assertTrue(g.isDone(Quests.dcaLogged, YearMonth.of(now)))
+        assertTrue(g.isDone(Quests.firstPlanSet, YearMonth.of(now)))
         assertEquals(none, g.logBuy(now, now).second, "A second buy the same month earns nothing")
+    }
+
+    /**
+     * QUEST-COMPLETION: 記一筆 is how most players set up their first DCA, so the newbie quest finishes there too,
+     * once ever; a history buy (an older month) or a later buy does not finish it.
+     */
+    @Test fun firstBuyThisMonthFinishesTheNewbieQuestOnce() {
+        val (history, historyEvents) = GameState().logBuy(date(2026, 3, 6), now)
+        assertEquals(none, historyEvents, "A history buy pays nothing")
+        assertFalse(history.isDone(Quests.firstPlanSet, YearMonth.of(now)))
+        val (g, events) = GameState(habit = Habit.DIVIDENDS).logBuy(now, now)
+        assertEquals(XPEvent.QUEST_DONE, events.first())
+        assertTrue(g.questsDone[YearMonth.of(now).key]?.contains("firstPlanSet") ?: false)
+        assertFalse(g.isNewbie)
+        assertEquals(none, g.complete(QuestTrigger.FIRST_PLAN_SET, now).second, "Finished once ever")
     }
 
     @Test fun buyLastMonthEarnsDCAButNotThisMonthsQuest() {
@@ -101,9 +118,9 @@ class GameTriggerTests {
         val lateNight = LocalDateTime.of(2026, 11, 30, 16, 30).toInstant(ZoneOffset.UTC)
         assertEquals(YearMonth(2026, 12), YearMonth.of(lateNight))
         val (g, events) = GameState(habit = Habit.DCA).logBuy(lateNight, lateNight)
-        assertEquals(listOf(XPEvent.MONTHLY_DCA, XPEvent.QUEST_DONE), events)
+        assertEquals(listOf(XPEvent.QUEST_DONE, XPEvent.MONTHLY_DCA, XPEvent.QUEST_DONE), events)
         assertEquals(setOf(YearMonth(2026, 12)), g.dcaMonths)
-        assertEquals(setOf("dcaLogged"), g.questsDone["2026-12"])
+        assertEquals(setOf("firstPlanSet", "dcaLogged"), g.questsDone["2026-12"])
         assertEquals(1, g.streak(lateNight))
         // One minute before Taipei midnight is still November.
         assertEquals(YearMonth(2026, 11), YearMonth.of(LocalDateTime.of(2026, 11, 30, 15, 59).toInstant(ZoneOffset.UTC)))
@@ -227,10 +244,42 @@ class GameTriggerTests {
 
     // Coming soon
 
-    @Test fun achievementsWithoutAFeatureAreComingSoonAndNeverUnlock() {
-        assertEquals(setOf("checkupDone", "exDividendSkin", "yearReport"), Achievements.all.filter { it.comingSoon }.map { it.id }.toSet())
+    @Test fun checkupAndYearReportCountNow() {
+        // 怪獸年報 (`recordYearReport`) and 組合體檢 (會員＋AI) are both in the app: nothing is waiting for a feature.
+        assertEquals(emptySet(), Achievements.all.filter { it.comingSoon }.map { it.id }.toSet())
         val g = GameState().count(CounterKey.CHECKUP).count(CounterKey.EX_DIVIDEND_SEASON).count(CounterKey.YEAR_REPORT)
         val fresh = g.refreshAchievements(Portfolio(), now).second
-        for (id in listOf("checkupDone", "exDividendSkin", "yearReport")) assertFalse(id in fresh, id)
+        assertTrue("checkupDone" in fresh)
+        assertTrue("yearReport" in fresh)
+    }
+
+    // Training points from the habits (contract §A.11)
+
+    @Test fun habitsEarnTrainingPointsOnceEachWhateverTheAmount() {
+        val h = Holding(symbol = "00878", name = "國泰永續高股息", shares = 1000.0, unitCost = 20.0, broker = "", strategy = Strategy.INCOME)
+        val p = Portfolio(holdings = listOf(h))
+        var g = GameState().migrate(p, date(2026, 10, 1))
+        // 記一筆配息: 3 points for the month, once, like its experience.
+        val (afterDividend, dividendEvents) = g.logDividend("00878", date(2026, 11, 10), true, now); g = afterDividend
+        assertEquals(dividend, dividendEvents)
+        assertEquals(3, g.trainingLedger["train|dividend|2026-11"])
+        g = g.logDividend("00878", date(2026, 10, 10), true, now).first
+        assertEquals(1, g.trainingLedger.filter { it.key.startsWith("train|dividend|") }.size)
+        // 對帳: 3 points a month, with its experience.
+        g = g.reconcile(now).first
+        assertEquals(3, g.trainingLedger["train|reconcile|2026-11"])
+        g = g.reconcile(date(2026, 11, 20)).first
+        assertEquals(1, g.trainingLedger.filter { it.key.startsWith("train|reconcile|") }.size)
+        // A history buy (an older month) records the month and pays nothing, points included.
+        g = g.logBuy(date(2026, 6, 6), now).first
+        assertNull(g.trainingLedger["train|dca|2026-06"])
+        // This month's buy: 10 points for the month, and the quest's 3.
+        val (afterBuy, buyEvents) = g.logBuy(now, now); g = afterBuy
+        assertEquals(listOf(XPEvent.MONTHLY_DCA, XPEvent.QUEST_DONE), buyEvents)
+        assertEquals(10, g.trainingLedger["train|dca|2026-11"])
+        assertEquals(3, g.trainingLedger["train|quest|2026-11|dcaLogged"])
+        assertEquals(3 + 3 + 10 + 3, g.trainingEarned)
+        // The migration's backfill paid nothing either.
+        assertNull(g.trainingLedger.keys.firstOrNull { it.startsWith("train|dca|") && it != "train|dca|2026-11" })
     }
 }
