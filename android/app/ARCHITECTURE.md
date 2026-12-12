@@ -123,8 +123,12 @@ The first launch stops at 「→ 輕點開始 ←」 (`splash`), then the accoun
 `habit-*`, `amount-*`, `etf-*`, `day-*`, `remind-*`, `onboarding-next`, `onboarding-start`); a later launch shows the
 gate after the opening in place of the lobby. `--open splash|onboarding` and `--page <n>` force the first-launch pages in
 UI tests, `--skip-onboarding` skips them. App lock is TODO.
-Not yet on Android: scheduling the 定投 reminder notification (onboarding saves the setting and asks for the
-permission only), and skipping the opening when opened from a notification.
+Reminders (`reminders/`): 扣款日提醒, 配息入帳提醒 and 除息提醒 are planned as on iPhone (core `DCAReminderPlan`,
+`ReminderPlans.kt`) and kept in `LocalReminders` (a plan in its own SharedPreferences file, one inexact
+`setAndAllowWhileIdle` alarm for the soonest note, re-armed after a restart). `ReminderSync` (started from `AppStore`)
+replans when the records, official notices or settings change; nothing is scheduled in UI tests. A tapped note's
+`route` extra goes through `NotificationRoutes` to the shell (記一筆, 配息行事曆, 到價提醒).
+Not yet on Android: skipping the opening when opened from a notification.
 
 The iPhone's launch arguments come in the Intent extra `args`:
 

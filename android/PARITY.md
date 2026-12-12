@@ -40,27 +40,27 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.2 ETF 詳情：價格、走勢、持股、配息、資訊、風險、費用、官方配息、加入口袋、用這檔試算 | `fundDetail` | 完成（主動式 ETF 持股異動區塊未做。報價照 iPhone：沒金鑰用證交所／櫃買每日收盤價並顯示「看即時價」開 Yahoo 股市；有金鑰時盤中由富果串流，這頁優先訂閱） | `ui/detail/DetailTextTest`；`data/market/*Test`、`LiveFeedTest` |
 | 6.2 圖鑑卡、第一次收進的翻卡 | `dexCard` | 完成（金幣商店卡框／卡背、落卡音效未畫） | `ui/dex/DexModelTest` |
 | 6.3 口袋：總市值、配置條、持有列、三個分頁 | `feature(.pocket)` | 待做 | — |
-| 6.3 新增與編輯持有、交易紀錄、資產配置、持股透視 | `holdingForm`、`tradeForm`、`trades`、`allocation`、`exposure` | 待做 | — |
+| 6.3 新增與編輯持有、交易紀錄、資產配置、持股透視 | `holdingForm`、`tradeForm`、`trades`、`allocation`、`exposure` | 交易紀錄、記一筆交易完成（`ui/records/TradesScreen.kt`）；其餘待做 | `records/RecordsBatchOneTest` |
 | 6.3 資產總覽 | `overview` | 待做 | — |
 | 6.4 配息首頁：今年已領、12 個月打勾圈、月曆、即將除息、近期配息 | `feature(.dividends)`、`recentDividends` | 待做 | — |
 | 6.4 配息明細、新增編輯、確認入帳、年度統計與 CSV、本月股息 | `dividendDetail`、`dividendForm`、`dividendDone`、`yearDividends`、`monthDividends` | 待做 | — |
 | 6.5 定期定額、股息複利、領息目標、三檔比較、費用比較、組合試算 | `plan`、`calculator`、`goal`、`comparison`、`combo` | 待做 | — |
-| 6.5 券商匯入（CSV）與截圖匯入 | `broker` | 待做（規則已完成） | `vectors/importing` |
-| 6.5 備份匯出與匯入 | `backup` | 待做（規則已完成） | `vectors/models/backup*` |
-| 6.5 提醒中心 | `reminders` | 待做 | — |
+| 6.5 券商匯入（CSV）與截圖匯入 | `broker` | CSV 匯入完成（`ui/backup/BrokerScreen.kt`，系統檔案挑選器）；截圖匯入待做：iPhone 用手機內建 Vision 文字辨識，Android 沒有內建的，要加手機上的文字辨識套件（待老闆決定） | `vectors/importing`；`records/BackupBatchTest` |
+| 6.5 備份匯出與匯入 | `backup` | 完成（`ui/backup/BackupScreen.kt`、`data/BackupFlows.kt`；匯出用系統「儲存到…」挑選器，復原副本的「分享」在 Android 是「儲存」） | `vectors/models/backup*`；`records/BackupBatchTest` |
+| 6.5 提醒中心 | `reminders` | 完成（`ui/records/RemindersScreen.kt`；除息、配息入帳、扣款日提醒真的排程：`reminders/`，存計畫、一個不精確鬧鐘 `setAndAllowWhileIdle`，重開機重設；只在打開提醒時要通知權限） | `records/RecordsBatchOneTest` |
 | 6.5 資料來源狀態、立即更新、富果金鑰 | `sources`、`connection` | 完成（富果盤中即時 `data/market/LiveFeed.kt` 照 iPhone `LiveFeed.swift`：WebSocket aggregates 頻道，金鑰只在 auth 訊息；免費方案 1 連線 5 檔訂閱、其餘 REST 輪詢，付費方案全市場快照；只在 App 在前景且台股盤中時跑，進背景就停並存下最後成交價；市場報價列顯示盤中即時／連線中／收盤後／連線提醒） | `data/market/MarketDataTest`、`LiveFeedTest`、`FugleKeyStore` 測試 |
 | 6.6 成就牆、圖鑑系列、定投紀錄 | `feature(.achievements)`、`dcaHistory` | 完成 | `vectors/game`；`ui/game/AchievementsModelTest` |
 | 6.7 外觀主題 5 套與主題選單（輪播、長按試穿、解鎖） | `skins` | 待做（資料已完成） | `vectors/design/skins-*` |
 | 6.7 收成主題（除息季限定） | `skins.json` 第 5 套 | 等 iPhone 合併 | — |
 | 6.8 重疊成分 | `exposure`（會員部分） | 待做 | — |
-| 6.8 主動式 ETF 追蹤 | `activeTracking` | 待做（規則已完成） | `vectors/analytics/snapshotdiff-*` |
+| 6.8 主動式 ETF 追蹤 | `activeTracking` | 完成（`ui/member/ActiveTrackingScreen.kt`；會員打開時安靜更新） | `vectors/analytics/snapshotdiff-*`；`records/PriceAlertsTest` |
 | 6.8 多情境試算 | `combo`（樂觀、保守、壓力測試） | 待做 | — |
 | 6.8 存錢目標反推 | `goalPlanner` | 待做（規則已完成） | `vectors/models/goalplanner-*` |
-| 6.8 口袋月報／年報 | `report` | 待做（規則已完成） | `vectors/analytics/pocketreport-*` |
+| 6.8 口袋月報／年報 | `report` | 完成（`ui/member/ReportScreen.kt`；iPhone 的「分享」圖片在 Android 是「儲存圖片」，用系統「儲存到…」挑選器存 PNG） | `vectors/analytics/pocketreport-*`；`records/PriceAlertsTest`（MemberPagesTest） |
 | 6.8 回測 | `backtest` | 待做（規則已完成） | `vectors/analytics/backtest-*` |
-| 6.8 到價提醒 | `priceAlerts`、`priceAlert` | 待做（規則已完成） | `vectors/models/alertengine-*` |
+| 6.8 到價提醒 | `priceAlerts`、`priceAlert` | 頁面與「打開 App 時檢查」完成（`ui/member/PriceAlertsScreen.kt`、`reminders/PriceAlertMonitor.kt`，五分鐘內不重查、先存再通知、點通知開到價提醒）；iPhone 的背景約每小時檢查還沒做（Android 要用 WorkManager，是新套件） | `vectors/models/alertengine-*`；`records/PriceAlertsTest` |
 | 6.9 會員頁與 Google Play 付款、恢復購買 | `member` | 完成（`ui/member/MemberScreen.kt`；價格讀 Google Play，讀取中以 NT$ 定價當標籤；實機購買要等 Play Console 建好商品才能測） | `member/MemberPageTest`、`billing/PlanChangeTest`、`billing/MembershipStoreTest` |
-| 6.10 設定、隱私（含 App 上鎖）、關於、通知中心、資料來源、離線細條、讀取失敗與重試 | `settings`、`privacy`、`about`、`notices`、`sources` | 資料來源、讀取失敗與重試完成；離線細條只在找 ETF 頁（iPhone 在每頁最上方）；其他待做 | `data/market/MarketDataTest` |
+| 6.10 設定、隱私（含 App 上鎖）、關於、通知中心、資料來源、離線細條、讀取失敗與重試 | `settings`、`privacy`、`about`、`notices`、`sources` | 資料來源、讀取失敗與重試、通知中心完成；離線細條只在找 ETF 頁（iPhone 在每頁最上方）；其他待做 | `data/market/MarketDataTest` |
 | 6.11 主畫面小工具（小、中） | 小工具 | 待做 | — |
 
 ## 三、iPhone `AppRoute` 逐項核對（`App/HomeScreens.swift`，45 個）
@@ -71,7 +71,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 定投紀錄（全部月份） | `dcaHistory` | 完成 | `game/DCAStreakTests`；`data/RecordFlowsTest`（回補）；`ui/LobbyLogicTest`（年份、記一筆、回補說明） |
 | 資產總覽 | `overview` | 待做 | — |
 | 本月股息 | `monthDividends(next:)` | 待做 | — |
-| 通知中心 | `notices` | 待做 | — |
+| 通知中心 | `notices` | 完成（`ui/records/NoticesScreen.kt`；大廳通知紅點的數字可用 `AppNotice.unreadCount`，大廳尚未接） | `records/RecordsBatchOneTest` |
 | 設定 | `settings` | 待做 | — |
 | 資料來源 | `sources` | 完成 | `data/market/MarketDataTest` |
 | 隱私與 App 上鎖 | `privacy` | 待做 | — |
@@ -83,7 +83,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 確認入帳 | `dividendDone(UUID)` | 待做 | — |
 | 持有明細 | `holdingDetail(UUID)` | 待做 | — |
 | 新增與編輯持有 | `holdingForm(id:symbol:)` | 待做 | — |
-| 記一筆交易 | `tradeForm` | 待做 | — |
+| 記一筆交易 | `tradeForm` | 完成（含券商手續費列、交易明細的編輯與刪除／同時還原持有） | `records/RecordsBatchOneTest` |
 | 我的自選 | `watchlist` | 完成 | `ui/find/FindLogicTest` |
 | 分類依據 | `basis(String)` | 完成 | `ui/find/FindLogicTest` |
 | 圖鑑卡 | `dexCard(String)` | 完成 | `ui/dex/DexModelTest` |
@@ -93,24 +93,24 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 股息複利 | `calculator` | 待做 | — |
 | 三檔比較 | `comparison` | 待做 | — |
 | 持股透視 | `exposure` | 待做 | — |
-| 備份 | `backup` | 待做 | — |
-| 券商匯入 | `broker` | 待做 | — |
+| 備份 | `backup` | 完成（見 6.5） | `records/BackupBatchTest` |
+| 券商匯入 | `broker` | CSV 完成；截圖匯入待做（見 6.5） | `records/BackupBatchTest` |
 | 富果金鑰（進階連線） | `connection` | 完成（金鑰以 Android Keystore 加密存在 noBackupFilesDir） | `data/market/FugleClientTest` 等 |
-| 提醒中心 | `reminders` | 待做 | — |
+| 提醒中心 | `reminders` | 完成（見 6.5） | `records/RecordsBatchOneTest` |
 | 怪獸會員（原列名「口袋會員」已作廢） | `member` | 完成（同第四節「會員方案頁」） | `member/MemberPageTest` |
 | 外觀主題 | `skins` | 待做 | — |
 | 存錢目標反推 | `goalPlanner` | 待做 | — |
 | 回測 | `backtest` | 待做 | — |
-| 主動式 ETF 追蹤 | `activeTracking` | 待做 | — |
-| 口袋月報／年報 | `report` | 待做 | — |
-| 到價提醒清單 | `priceAlerts` | 待做 | — |
-| 到價提醒（帶入代號） | `priceAlert(String)` | 待做 | — |
+| 主動式 ETF 追蹤 | `activeTracking` | 完成（見 6.8） | `records/PriceAlertsTest` |
+| 口袋月報／年報 | `report` | 完成（見 6.8） | `records/PriceAlertsTest`（MemberPagesTest） |
+| 到價提醒清單 | `priceAlerts` | 完成（背景檢查見 6.8） | `records/PriceAlertsTest` |
+| 到價提醒（帶入代號） | `priceAlert(String)` | 完成 | `records/PriceAlertsTest` |
 | 外觀元件預覽（只在除錯版） | `skinKitPreview` | 待做（除錯用） | — |
 | 組合試算 | `combo` | 待做 | — |
 | 組合試算：加入標的 | `comboAdding(String)` | 待做 | — |
 | 組合試算：設定 | `comboSettings` | 待做 | — |
 | 組合試算：結果 | `comboResult` | 待做 | — |
-| 交易紀錄 | `trades` | 待做 | — |
+| 交易紀錄 | `trades`、`tradesMonth` | 完成（三個篩選、交易明細；定投紀錄的月份會開該月） | `records/RecordsBatchOneTest` |
 | 資產配置 | `allocation` | 待做 | — |
 
 ## 四、11/22 之後 iPhone 新增的功能（2026-12-11 補列）
@@ -123,7 +123,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 規則核心：面對面對戰（種子、對戰識別碼、蓋牌承諾、訊息分包） | `Game/FaceToFace*.swift`、`SharedFixtures/face-to-face` | Android 待跟上 | — |
 | 規則核心：每日一題、簽到 | `Game/DailyQuiz.swift`、`quiz-bank.json` | 完成（大廳每日卡與每日一題視窗；開 App 自動簽到） | `game/DailyQuizTests`、`game/TrainingTests`；`data/RecordFlowsTest`（開 App 簽到） |
 | 規則核心：金幣商店（外觀主題卡、裝扮） | `Game/Cosmetics.swift` | Android 待跟上 | — |
-| 規則核心：扣款日提醒排程、小工具資料 | `Game/DCAReminderPlan.swift`、`WidgetSnapshot.swift` | Android 待跟上 | — |
+| 規則核心：扣款日提醒排程、小工具資料 | `Game/DCAReminderPlan.swift`、`WidgetSnapshot.swift` | 扣款日提醒排程完成（core `DCAReminderPlan` 已移植，app `reminders/ReminderSync.kt` 依設定與紀錄重排，點通知開記一筆）；小工具資料待跟上 | `records/RecordsBatchOneTest` |
 | 規則核心：前 3 天全開、到期鎖住、會員功能清單 | `Models/MemberOpen.swift`、`MemberFeature.swift` | 完成（core `models/MemberOpen.kt`、`MemberFeature.kt`） | core `models/MemberOpenTests` |
 | 規則核心：雲端同步合併 | `Sync/SyncPayload.swift` | 已在 core（`core/sync/SyncPayload.kt`），app 端已接上 | `sync/SyncPayloadTests` |
 | 規則核心：配息指標、價值指標、估值、產業分布 | `Analytics/DividendMetrics.swift`、`ValueMetrics.swift`、`IndustryExposure.swift`、`Sources/ValuationCore.swift` | 完成 | `analytics/DividendMetricsTests`、`ValueMetricsTests`、`IndustryExposureTests`；app `ValuationClientTest` |
@@ -137,7 +137,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 大廳：頂端三塊牌子、怪獸會員全開橫幅、小獸 3D、四個圓形物件、底部列 | `Lobby/*`、`Mascot3D.swift` | 完成（小獸用 iPhone 同一批預先算好的 3D 影格 `Mascot3D/*.clip` 播放；圖鑑、通知、成就的紅點數字等那些頁面移植後再接，現在是 0；金幣商店的大廳裝飾未移植） | `billing/MembershipStoreTest`；`ui/OpeningTest`（影格檔）；`ui/LobbyLogicTest` |
 | 大廳：「＋ 記一筆本月定投」小卡 | `Lobby/QuickDCASheet.swift` | 完成（「用說的」語音記帳隨 AI 工具另做） | `data/RecordFlowsTest`；`ui/LobbyLogicTest` |
 | 大廳：打開我的券商 | `Lobby/BrokerLink.swift` | 完成（Android 開 Google Play 搜尋該 App 名稱；各券商 Play 套件名稱未查證，見 ARCHITECTURE） | `ui/LobbyLogicTest`（固定拼音順序、沒有「推薦」） |
-| 大廳：每日卡、怪獸月報出爐卡 | `Battle/DailyCard.swift`、大廳卡片 | 完成（月報卡只給會員，用 `memberHas(REPORT)`；月報頁本身還沒移植） | `game/DailyQuizTests`；`ui/LobbyLogicTest` |
+| 大廳：每日卡、怪獸月報出爐卡 | `Battle/DailyCard.swift`、大廳卡片 | 完成（月報卡只給會員，用 `memberHas(REPORT)`；月報頁已移植） | `game/DailyQuizTests`；`ui/LobbyLogicTest` |
 | 等級說明、金幣說明 | `Lobby/LevelInfoSheet.swift`、`CoinInfoSheet.swift` | 完成 | `ui/LobbyLogicTest` |
 | 圖鑑收藏冊、圖鑑卡三階段、翻卡揭曉 | `dexBook`、`dexCard`、`Dex/*` | 完成 | `ui/dex/DexModelTest` |
 | 卡牌對戰首頁、暱稱 | `battleHome`、`NicknameSheet.swift` | Android 待跟上 | — |

@@ -34,16 +34,27 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.MemberAI -> com.sonia.etftogo.ui.member.MemberRoute(ai = true)
         is AppRoute.HoldingForm -> if (route.id == null) NewHolding() else Placeholder(route)
         AppRoute.DcaHistory -> com.sonia.etftogo.ui.lobby.DcaHistoryScreen()
-        AppRoute.Overview, is AppRoute.MonthDividends, AppRoute.Notices, AppRoute.Settings,
+        AppRoute.Trades -> com.sonia.etftogo.ui.records.TradesScreen()
+        is AppRoute.TradesMonth -> com.sonia.etftogo.ui.records.TradesScreen(com.sonia.etftogo.nav.yearMonthOf(route.month))
+        AppRoute.TradeForm -> com.sonia.etftogo.ui.records.TradeFormScreen()
+        AppRoute.Reminders -> com.sonia.etftogo.ui.records.RemindersScreen()
+        AppRoute.Notices -> com.sonia.etftogo.ui.records.NoticesScreen()
+        AppRoute.Backup -> com.sonia.etftogo.ui.backup.BackupScreen()
+        AppRoute.Broker -> com.sonia.etftogo.ui.backup.BrokerScreen()
+        AppRoute.PriceAlerts -> com.sonia.etftogo.ui.member.PriceAlertsScreen()
+        is AppRoute.PriceAlert -> com.sonia.etftogo.ui.member.PriceAlertsScreen(route.symbol)
+        AppRoute.ActiveTracking -> com.sonia.etftogo.ui.member.ActiveTrackingScreen()
+        AppRoute.Report -> com.sonia.etftogo.ui.member.ReportScreen()
+        AppRoute.Overview, is AppRoute.MonthDividends, AppRoute.Settings,
         AppRoute.Privacy, AppRoute.About, AppRoute.RecentDividends, AppRoute.YearDividends,
-        is AppRoute.DividendDetail, is AppRoute.DividendForm, is AppRoute.DividendDone, is AppRoute.HoldingDetail, AppRoute.TradeForm,
+        is AppRoute.DividendDetail, is AppRoute.DividendForm, is AppRoute.DividendDone, is AppRoute.HoldingDetail,
         AppRoute.Plan, AppRoute.Goal,
-        AppRoute.Calculator, AppRoute.Comparison, AppRoute.Exposure, AppRoute.Backup, AppRoute.Broker,
-        AppRoute.Reminders, AppRoute.Skins, AppRoute.GoalPlanner, AppRoute.Backtest, AppRoute.ActiveTracking,
-        AppRoute.Report, AppRoute.PriceAlerts, is AppRoute.PriceAlert, AppRoute.BattleHome, is AppRoute.DeckBuilder,
+        AppRoute.Calculator, AppRoute.Comparison, AppRoute.Exposure,
+        AppRoute.Skins, AppRoute.GoalPlanner, AppRoute.Backtest,
+        AppRoute.BattleHome, is AppRoute.DeckBuilder,
         is AppRoute.BattleReplay, is AppRoute.CardTraining, is AppRoute.Challenge, AppRoute.FaceToFace, AppRoute.DividendCalendar,
-        is AppRoute.HoldingDividends, is AppRoute.TradesMonth, AppRoute.Combo, is AppRoute.ComboAdding, AppRoute.ComboSettings,
-        AppRoute.ComboResult, AppRoute.Trades, AppRoute.Allocation, AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
+        is AppRoute.HoldingDividends, AppRoute.Combo, is AppRoute.ComboAdding, AppRoute.ComboSettings,
+        AppRoute.ComboResult, AppRoute.Allocation, AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
         is AppRoute.PocketNarrative, AppRoute.Prospectus, AppRoute.HoldingsPDF, AppRoute.VoiceEntry,
         AppRoute.CoinShop, 
         AppRoute.WidgetPreview -> Placeholder(route)

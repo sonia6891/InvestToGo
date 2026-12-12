@@ -50,6 +50,9 @@ class AppData(
 
     private val store = PortfolioStore(root)
 
+    /** `ETFToGo/Recovery` beside the records: the 復原副本 (iPhone `PortfolioStore.recoveryCopies`; BackupFlows.kt). */
+    val recoveryFolder: File = File(root, "ETFToGo/Recovery")
+
     private val _portfolio = MutableStateFlow(store.data)
     /** The records (iPhone `store.data`). `alerts` is always null here; read [alerts]. */
     val portfolio: StateFlow<Portfolio> = _portfolio.asStateFlow()
