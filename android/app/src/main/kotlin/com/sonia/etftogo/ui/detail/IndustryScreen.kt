@@ -31,7 +31,6 @@ import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.SkinBar
 import com.sonia.etftogo.ui.design.SkinCard
 import com.sonia.etftogo.ui.design.SkinFont
-import com.sonia.etftogo.ui.design.SkinPage
 import com.sonia.etftogo.ui.design.SkinSection
 import com.sonia.etftogo.ui.design.palette
 import com.sonia.etftogo.ui.design.skinText
@@ -40,12 +39,12 @@ import com.sonia.etftogo.ui.shell.LocalAppStore
 import kotlinx.coroutines.CancellationException
 
 /**
- * 產業分布 (iPhone `AppRoute.industry`, 【怪獸會員】). The iPhone opens 持股透視 on its 產業分布 tab; until 持股透視 is ported
- * this page shows that tab's content ([IndustryBreakdown]) on its own, so the tool list's entry works.
+ * 產業分布 (iPhone `AppRoute.industry`, 【怪獸會員】): 持股透視 opened on its 產業分布 tab, as the iPhone's
+ * `ExposureView(tab: ExposureView.industryTab)`.
  */
 @Composable
 fun IndustryScreen() {
-    SkinPage { IndustryBreakdown() }
+    com.sonia.etftogo.ui.research.ExposureScreen(com.sonia.etftogo.ui.research.ExposureLogic.INDUSTRY_TAB)
 }
 
 /**
