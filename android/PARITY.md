@@ -44,7 +44,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.3 資產總覽 | `overview` | 待做 | — |
 | 6.4 配息首頁：今年已領、12 個月打勾圈、月曆、即將除息、近期配息 | `feature(.dividends)`、`recentDividends` | 待做 | — |
 | 6.4 配息明細、新增編輯、確認入帳、年度統計與 CSV、本月股息 | `dividendDetail`、`dividendForm`、`dividendDone`、`yearDividends`、`monthDividends` | 待做 | — |
-| 6.5 定期定額、股息複利、領息目標、三檔比較、費用比較、組合試算 | `plan`、`calculator`、`goal`、`comparison`、`combo` | 待做 | — |
+| 6.5 定期定額、股息複利、領息目標、三檔比較、費用比較、組合試算 | `plan`、`calculator`、`goal`、`comparison`、`combo` | 完成（畫面；未在模擬器逐頁截圖比對） | `ui/tools/ToolCalculatorsTest` |
 | 6.5 券商匯入（CSV）與截圖匯入 | `broker` | 待做（規則已完成） | `vectors/importing` |
 | 6.5 備份匯出與匯入 | `backup` | 待做（規則已完成） | `vectors/models/backup*` |
 | 6.5 提醒中心 | `reminders` | 待做 | — |
@@ -52,12 +52,12 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.6 成就牆、圖鑑系列、定投紀錄 | `feature(.achievements)`、`dcaHistory` | 完成 | `vectors/game`；`ui/game/AchievementsModelTest` |
 | 6.7 外觀主題 5 套與主題選單（輪播、長按試穿、解鎖） | `skins` | 待做（資料已完成） | `vectors/design/skins-*` |
 | 6.7 收成主題（除息季限定） | `skins.json` 第 5 套 | 等 iPhone 合併 | — |
-| 6.8 重疊成分 | `exposure`（會員部分） | 待做 | — |
+| 6.8 重疊成分 | `exposure`（會員部分） | 完成（`MemberLock(.overlap)`） | `ui/tools/MemberToolsTest` |
 | 6.8 主動式 ETF 追蹤 | `activeTracking` | 待做（規則已完成） | `vectors/analytics/snapshotdiff-*` |
-| 6.8 多情境試算 | `combo`（樂觀、保守、壓力測試） | 待做 | — |
-| 6.8 存錢目標反推 | `goalPlanner` | 待做（規則已完成） | `vectors/models/goalplanner-*` |
+| 6.8 多情境試算 | `combo`（樂觀、保守、壓力測試） | 完成（`MemberLock(.scenarios)`、`ComboGate`） | `ui/tools/ToolCalculatorsTest` |
+| 6.8 存錢目標反推 | `goalPlanner` | 完成 | `vectors/models/goalplanner-*`；`ui/tools/MemberToolsTest` |
 | 6.8 口袋月報／年報 | `report` | 待做（規則已完成） | `vectors/analytics/pocketreport-*` |
-| 6.8 回測 | `backtest` | 待做（規則已完成） | `vectors/analytics/backtest-*` |
+| 6.8 回測 | `backtest` | 完成 | `vectors/analytics/backtest-*`；`ui/tools/MemberToolsTest` |
 | 6.8 到價提醒 | `priceAlerts`、`priceAlert` | 待做（規則已完成） | `vectors/models/alertengine-*` |
 | 6.9 會員頁與 Google Play 付款、恢復購買 | `member` | 完成（`ui/member/MemberScreen.kt`；價格讀 Google Play，讀取中以 NT$ 定價當標籤；實機購買要等 Play Console 建好商品才能測） | `member/MemberPageTest`、`billing/PlanChangeTest`、`billing/MembershipStoreTest` |
 | 6.10 設定、隱私（含 App 上鎖）、關於、通知中心、資料來源、離線細條、讀取失敗與重試 | `settings`、`privacy`、`about`、`notices`、`sources` | 資料來源、讀取失敗與重試完成；離線細條只在找 ETF 頁（iPhone 在每頁最上方）；其他待做 | `data/market/MarketDataTest` |
@@ -88,28 +88,28 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 分類依據 | `basis(String)` | 完成 | `ui/find/FindLogicTest` |
 | 圖鑑卡 | `dexCard(String)` | 完成 | `ui/dex/DexModelTest` |
 | ETF 詳情 | `fundDetail(String)` | 完成 | `ui/detail/DetailTextTest` |
-| 定期定額試算 | `plan` | 待做 | — |
-| 領息目標 | `goal` | 待做 | — |
-| 股息複利 | `calculator` | 待做 | — |
-| 三檔比較 | `comparison` | 待做 | — |
-| 持股透視 | `exposure` | 待做 | — |
+| 股息複利試算 | `plan` | 完成 | `ui/tools/ToolCalculatorsTest` |
+| 領息目標試算 | `goal` | 完成 | `ui/tools/ToolCalculatorsTest` |
+| 定期定額試算 | `calculator` | 完成 | `ui/tools/ToolCalculatorsTest` |
+| 三檔比較 | `comparison` | 完成（成分股頁：iPhone 是推一頁，安卓沒有這條路由，改用全螢幕視窗） | `ui/tools/ToolCalculatorsTest` |
+| 持股透視 | `exposure` | 完成 | `ui/tools/MemberToolsTest` |
 | 備份 | `backup` | 待做 | — |
 | 券商匯入 | `broker` | 待做 | — |
 | 富果金鑰（進階連線） | `connection` | 完成（金鑰以 Android Keystore 加密存在 noBackupFilesDir） | `data/market/FugleClientTest` 等 |
 | 提醒中心 | `reminders` | 待做 | — |
 | 怪獸會員（原列名「口袋會員」已作廢） | `member` | 完成（同第四節「會員方案頁」） | `member/MemberPageTest` |
 | 外觀主題 | `skins` | 待做 | — |
-| 存錢目標反推 | `goalPlanner` | 待做 | — |
-| 回測 | `backtest` | 待做 | — |
+| 存錢目標反推 | `goalPlanner` | 完成 | `ui/tools/MemberToolsTest` |
+| 回測 | `backtest` | 完成 | `ui/tools/MemberToolsTest` |
 | 主動式 ETF 追蹤 | `activeTracking` | 待做 | — |
 | 口袋月報／年報 | `report` | 待做 | — |
 | 到價提醒清單 | `priceAlerts` | 待做 | — |
 | 到價提醒（帶入代號） | `priceAlert(String)` | 待做 | — |
 | 外觀元件預覽（只在除錯版） | `skinKitPreview` | 待做（除錯用） | — |
-| 組合試算 | `combo` | 待做 | — |
-| 組合試算：加入標的 | `comboAdding(String)` | 待做 | — |
-| 組合試算：設定 | `comboSettings` | 待做 | — |
-| 組合試算：結果 | `comboResult` | 待做 | — |
+| 組合試算 | `combo` | 完成 | `ui/tools/ToolCalculatorsTest` |
+| 組合試算：加入標的 | `comboAdding(String)` | 完成（同 iPhone：該檔的定期定額試算） | `ui/tools/ToolCalculatorsTest` |
+| 組合試算：設定 | `comboSettings` | 完成 | `ui/tools/ToolCalculatorsTest` |
+| 組合試算：結果 | `comboResult` | 完成 | `ui/tools/ToolCalculatorsTest` |
 | 交易紀錄 | `trades` | 待做 | — |
 | 資產配置 | `allocation` | 待做 | — |
 
@@ -151,7 +151,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 持有的配息紀錄 | `holdingDividends(UUID)` | Android 待跟上 | — |
 | 某月交易紀錄 | `tradesMonth(YearMonth)` | Android 待跟上 | — |
 | 成分股反查【怪獸會員】 | `stockLookup` | 完成 | `ui/find/FindLogicTest`、`data/market/HoldingsClientTest` |
-| 產業分布【怪獸會員】 | `industry` | 部分（只有產業分布內容；iPhone 是打開持股透視的產業分頁，持股透視未移植） | `ui/detail/DetailTextTest` |
+| 產業分布【怪獸會員】 | `industry` | 完成（同 iPhone：打開持股透視的產業分布分頁） | `ui/detail/DetailTextTest`；`ui/tools/MemberToolsTest` |
 | ETF 價值分析、詳情 › 價值【怪獸會員】 | `valueAnalysis`、`fundValue(String)` | 完成 | `ui/detail/DetailTextTest`、`data/market/ValuationClientTest` |
 | 問怪獸【會員＋AI】 | `askPocket` | Android 待跟上 | — |
 | 組合體檢【會員＋AI】 | `checkup` | Android 待跟上 | — |

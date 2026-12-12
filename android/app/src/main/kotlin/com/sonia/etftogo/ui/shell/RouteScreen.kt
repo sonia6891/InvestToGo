@@ -37,13 +37,11 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.Overview, is AppRoute.MonthDividends, AppRoute.Notices, AppRoute.Settings,
         AppRoute.Privacy, AppRoute.About, AppRoute.RecentDividends, AppRoute.YearDividends,
         is AppRoute.DividendDetail, is AppRoute.DividendForm, is AppRoute.DividendDone, is AppRoute.HoldingDetail, AppRoute.TradeForm,
-        AppRoute.Plan, AppRoute.Goal,
-        AppRoute.Calculator, AppRoute.Comparison, AppRoute.Exposure, AppRoute.Backup, AppRoute.Broker,
-        AppRoute.Reminders, AppRoute.Skins, AppRoute.GoalPlanner, AppRoute.Backtest, AppRoute.ActiveTracking,
+        AppRoute.Backup, AppRoute.Broker,
+        AppRoute.Reminders, AppRoute.Skins, AppRoute.ActiveTracking,
         AppRoute.Report, AppRoute.PriceAlerts, is AppRoute.PriceAlert, AppRoute.BattleHome, is AppRoute.DeckBuilder,
         is AppRoute.BattleReplay, is AppRoute.CardTraining, is AppRoute.Challenge, AppRoute.FaceToFace, AppRoute.DividendCalendar,
-        is AppRoute.HoldingDividends, is AppRoute.TradesMonth, AppRoute.Combo, is AppRoute.ComboAdding, AppRoute.ComboSettings,
-        AppRoute.ComboResult, AppRoute.Trades, AppRoute.Allocation, AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
+        is AppRoute.HoldingDividends, is AppRoute.TradesMonth, AppRoute.Trades, AppRoute.Allocation, AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
         is AppRoute.PocketNarrative, AppRoute.Prospectus, AppRoute.HoldingsPDF, AppRoute.VoiceEntry,
         AppRoute.CoinShop, 
         AppRoute.WidgetPreview -> Placeholder(route)
@@ -53,6 +51,17 @@ fun RouteScreen(route: AppRoute) {
             com.sonia.etftogo.nav.Feature.TOOLS -> com.sonia.etftogo.ui.tools.ToolsScreen()
             else -> Placeholder(route)
         }
+        AppRoute.Plan -> com.sonia.etftogo.ui.tools.PlanScreen()
+        AppRoute.GoalPlanner -> com.sonia.etftogo.ui.tools.GoalPlannerScreen()
+        AppRoute.Backtest -> com.sonia.etftogo.ui.tools.BacktestScreen()
+        AppRoute.Exposure -> com.sonia.etftogo.ui.research.ExposureScreen()
+        AppRoute.Combo -> com.sonia.etftogo.ui.tools.ComboScreen()
+        is AppRoute.ComboAdding -> com.sonia.etftogo.ui.tools.ComboScreen(route.symbol)
+        AppRoute.ComboSettings -> com.sonia.etftogo.ui.tools.ComboSettingsScreen()
+        AppRoute.ComboResult -> com.sonia.etftogo.ui.tools.ComboResultScreen()
+        AppRoute.Goal -> com.sonia.etftogo.ui.tools.GoalScreen()
+        AppRoute.Calculator -> com.sonia.etftogo.ui.tools.CalculatorScreen()
+        AppRoute.Comparison -> com.sonia.etftogo.ui.tools.ComparisonScreen()
         AppRoute.Watchlist -> com.sonia.etftogo.ui.find.WatchlistScreen()
         is AppRoute.Basis -> com.sonia.etftogo.ui.find.BasisScreen(route.symbol)
         AppRoute.StockLookup -> com.sonia.etftogo.ui.find.StockLookupScreen()
