@@ -373,6 +373,7 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.browser)
     implementation(libs.okhttp)
+    implementation(libs.work.runtime.ktx)
 
     testImplementation(libs.junit4)
     testImplementation(kotlin("test-junit"))

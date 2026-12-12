@@ -61,8 +61,8 @@ import kotlinx.coroutines.launch
 object PriceAlertText {
     /** Android's wording of iPhone's 「未取得通知權限，可到 iPhone 設定 › 通知 開啟。」. */
     const val notificationsOff = "未取得通知權限，可到手機的「設定」開啟存股獸的通知。"
-    /** iPhone says 「iPhone 會在背景不定時檢查」; Android checks when the app is opened (see PriceAlertMonitor). */
-    const val note = "沒有富果金鑰時，以每日收盤價判斷；打開 App 時檢查，不保證即時。"
+    /** iPhone's sentence, its 「iPhone」 said as 「手機」: the background check is PriceAlertWork (about hourly, WorkManager). */
+    const val note = "沒有富果金鑰時，以每日收盤價判斷；手機會在背景不定時檢查，不保證即時。"
 
     /** 「監看中」, 「11/14 已到價，提醒已停用」 or 「已停用」. */
     fun status(alert: PriceAlert): String {

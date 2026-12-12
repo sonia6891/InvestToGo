@@ -169,6 +169,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         if (!launch.testing) startRenewalReminder(app, settings, cache)
         // 扣款日提醒, 配息入帳提醒, 除息提醒 and 到價提醒's checks (reminders/; nothing is scheduled in UI tests).
         com.sonia.etftogo.reminders.ReminderSync.start(app, data, market.official, viewModelScope, launch.testing)
+        addCloseable(com.sonia.etftogo.reminders.PriceAlertWork.attach(app, data, market, membership, viewModelScope, launch.testing))
     }
 
     /**

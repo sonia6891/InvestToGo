@@ -32,8 +32,7 @@ class CheckGate(private val gap: Duration) {
  * them on prices that are current (`AlertEngine.isCurrent`, never a trial match), saves the fired alerts switched off
  * first and only then posts 「到價提醒」, so an alert can never fire twice. A lapsed member's alerts are never fired.
  *
- * Not on Android yet: iPhone also asks iOS for a background refresh about hourly (BGAppRefreshTask). Android's
- * equivalent is WorkManager, a new dependency not added here.
+ * The background check about every hour (iPhone BGAppRefreshTask) is [PriceAlertWork] (WorkManager).
  */
 object PriceAlertMonitor {
     const val notificationPrefix = "price-alert-"
