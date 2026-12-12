@@ -50,6 +50,7 @@ fun RouteScreen(route: AppRoute) {
         is AppRoute.Feature -> when (route.value) {
             com.sonia.etftogo.nav.Feature.FIND -> com.sonia.etftogo.ui.find.DiscoverScreen()
             com.sonia.etftogo.nav.Feature.ACHIEVEMENTS -> com.sonia.etftogo.ui.game.AchievementsScreen()
+            com.sonia.etftogo.nav.Feature.TOOLS -> com.sonia.etftogo.ui.tools.ToolsScreen()
             else -> Placeholder(route)
         }
         AppRoute.Watchlist -> com.sonia.etftogo.ui.find.WatchlistScreen()

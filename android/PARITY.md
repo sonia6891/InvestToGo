@@ -67,7 +67,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 
 | iPhone 畫面或功能 | iPhone 識別碼或 route | Android 狀態 | 對應測試 |
 |---|---|---|---|
-| 物件入口畫面（找 ETF、配息、口袋、工具、成就） | `feature(Feature)` | 找 ETF、成就完成；配息、口袋、工具待做 | `ui/find/FindLogicTest`、`ui/game/AchievementsModelTest` |
+| 物件入口畫面（找 ETF、配息、口袋、工具、成就） | `feature(Feature)` | 找 ETF、成就、工具箱完成（工具箱照 iPhone `ToolsView`：7 張卡片、試算／研究比較／紀錄與通知／會員工具／AI 助手／資料與備份六組，怪獸會員項目戴皇冠；各工具頁本身多數待移植）；配息、口袋待做 | `ui/find/FindLogicTest`、`ui/game/AchievementsModelTest`、`ui/tools/ToolsModelTest` |
 | 定投紀錄（全部月份） | `dcaHistory` | 完成 | `game/DCAStreakTests`；`data/RecordFlowsTest`（回補）；`ui/LobbyLogicTest`（年份、記一筆、回補說明） |
 | 資產總覽 | `overview` | 待做 | — |
 | 本月股息 | `monthDividends(next:)` | 待做 | — |
