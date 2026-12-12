@@ -4,17 +4,23 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sonia.etftogo.billing.BillingRepository
+import com.sonia.etftogo.billing.BlockStoreDeviceCopy
 import com.sonia.etftogo.billing.Entitlement
+import com.sonia.etftogo.billing.FileMemberOpenVault
+import com.sonia.etftogo.billing.MemberOpenDeviceCopy
+import com.sonia.etftogo.billing.MemberOpenRecovery
+import com.sonia.etftogo.billing.MembershipStore
+import com.sonia.etftogo.core.models.MemberOpenDays
+import com.sonia.etftogo.core.models.MemberOpenRecord
+import com.sonia.etftogo.core.models.MemoryMemberOpenVault
 import com.sonia.etftogo.data.AppData
 import com.sonia.etftogo.data.AppSettings
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.Instant
 
 /**
  * The app's ViewModel: one per activity, shared by every screen (`val store: AppStore = viewModel()` once in
@@ -22,6 +28,7 @@ import java.io.File
  * - [data]: the records, alerts, fund list, settings and the worn 外觀主題 ([AppData]; read its StateFlows, call its
  *   update functions);
  * - [billing]: Google Play's answer about membership ([entitlement]);
+ * - [membership]: that answer with this phone's 前 3 天全開 ([MembershipStore.access]: who may use what);
  * - the launch flow state the shell reads ([onboarded], [paywalled]).
  */
 class AppStore(app: Application) : AndroidViewModel(app) {
@@ -40,11 +47,12 @@ class AppStore(app: Application) : AndroidViewModel(app) {
     /** The first-launch flow is done (iPhone `@AppStorage(Onboarding.doneKey)`). */
     val onboarded: StateFlow<Boolean> = _onboarded.asStateFlow()
 
+    lateinit var membership: MembershipStore
+        private set
+
     /**
      * After the 3 days without a plan, only the plan page shows (iPhone `MembershipStore.paywalled`,
-     * docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md). TODO(member-open port): the 3-day rule
-     * (`Models/MemberOpen.swift`) is not in :core yet, so this is false until it is; then derive it from
-     * [entitlement] and the open period here, and the shell's paywall branch already follows it.
+     * docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md); [MembershipStore] decides it.
      */
     lateinit var paywalled: StateFlow<Boolean>
         private set
@@ -66,8 +74,34 @@ class AppStore(app: Application) : AndroidViewModel(app) {
             (launch.testing && launch.value("--open") != null)
         billing = BillingRepository(app, viewModelScope, demoMember = launch.demoMember)
         entitlement = billing.entitlement
-        paywalled = billing.entitlement.map { false }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+        membership = MembershipStore(billing, viewModelScope, skipsAnswer = launch.testing)
+        paywalled = membership.paywalled
         billing.start()
+        startMemberOpen(app, launch)
+    }
+
+    /**
+     * 前 3 天全開's record (iPhone `MemberOpenDays.forLaunch`). UI tests keep it in memory, off unless
+     * `--member-open <day>` sets the day. A real launch reads the file in `noBackupFilesDir` after putting back this
+     * phone's Block Store copy when the file is missing (a reinstall), so deleting the app does not give 3 new days
+     * (see billing/MemberOpenStorage.kt).
+     */
+    private fun startMemberOpen(app: Application, launch: LaunchArgs) {
+        if (launch.testing) {
+            val vault = MemoryMemberOpenVault()
+            MemberOpenDays.uiTestDay(launch.list)?.let { vault.record = MemberOpenRecord(start = MemberOpenDays.uiTestStart(it, Instant.now())) }
+            membership.attach(MemberOpenDays(vault, starts = false, catchUp = false))
+            return
+        }
+        val device = MemberOpenDeviceCopy.deviceTag(BlockStoreDeviceCopy.androidId(app))
+        val copy = BlockStoreDeviceCopy(app)
+        val file = FileMemberOpenVault(File(app.noBackupFilesDir, "member-open.json")) { record ->
+            copy.write(MemberOpenDeviceCopy.encode(record, device))
+        }
+        viewModelScope.launch {
+            MemberOpenRecovery.prepare(file, copy, device)
+            membership.attach(MemberOpenDays(file))
+        }
     }
 
     /** Onboarding's 「開始」 (iPhone `onboarded = true`). */
@@ -78,6 +112,8 @@ class AppStore(app: Application) : AndroidViewModel(app) {
 
     /** Back in front: Play is asked again (a subscription that simply ran out sends no update). */
     fun returnedToFront() {
-        if (started) viewModelScope.launch { billing.refresh() }
+        if (!started) return
+        membership.refreshOpen()
+        viewModelScope.launch { billing.refresh() }
     }
 }

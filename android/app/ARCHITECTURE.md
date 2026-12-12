@@ -15,7 +15,8 @@ plan is 「怪獸會員」.
 | `ui/design/` | 外觀主題 (`AppSkins`, `LocalSkin`, `SkinTheme`), colours/fonts/spacing, shapes, components, feedback sounds | `App/Design/*` |
 | `ui/shell/` | `LaunchGate` (opening → onboarding → paywall → app), `AppShell` (NavHost + game bar + sheets), `GameBottomBar`, `RouteScreen`, placeholders, `SkinKitPreview` | `LaunchGate`, `RootView`, `GameBottomBar`, `RouteView` |
 | `ui/` | screens already ported (lobby, 新增持有) | `Lobby/*`, `HoldingForm` |
-| `billing/` | `Membership` (product ids, `Entitlement`), `BillingRepository` (Play Billing 9.2.1) | `Membership/MembershipStore.swift` |
+| `billing/` | `Membership` (product ids, `Entitlement`), `BillingRepository` (Play Billing 9.2.1), `MembershipStore`, `MemberAccess`, `PlanChange`, 3 days' storage | `Membership/MembershipStore.swift` |
+| `ui/member/` | 會員 page, paywall, `MemberLock`/`AILock`, 全開 banner and notes | `Membership/*` |
 | `net/` | `NetworkPolicy` (allowed hosts), `HttpClient` | spec 7.5, `Sources/*` |
 | `generated/` (build output, not in git) | `SharedImages`, `SharedFonts` name maps | asset catalogue names |
 
@@ -101,8 +102,8 @@ Unported routes show `Placeholder`: the Chinese title, the iPhone case name and 
 ## Launch flow and arguments
 
 `LaunchGate`: opening (first launch, then once a Taipei day; `splash`, `opening-skip`) → onboarding until `onboarded`
-(`onboarding-start`) → paywall when `AppStore.paywalled` (`member-paywall`) → `AppShell`. Opening, onboarding and
-paywall are placeholders; App lock and the account gate are TODO.
+(`onboarding-start`) → paywall when `AppStore.paywalled` (`member-paywall`, `ui/member/PaywallScreen`) → `AppShell`.
+Opening and onboarding are placeholders; App lock and the account gate are TODO.
 
 The iPhone's launch arguments come in the Intent extra `args`:
 
@@ -111,16 +112,33 @@ adb shell am start -n com.sonia.etftogo.debug/com.sonia.etftogo.MainActivity --e
 ```
 
 `--ui-testing` uses `files/ui-test/` (never the real records), skips the opening, and with `--reset` starts empty.
-`--demo-member`, `--skin <id>`, `--open <page>` (same page names as the iPhone's `launchStack`), `--symbol <code>`,
-`--opening` work as on iPhone.
+`--demo-member`, `--demo-store`, `--demo-monthly`, `--member-open <day>` (1–10; 4 and later: the paywall), `--skin <id>`,
+`--open <page>` (same page names as the iPhone's `launchStack`), `--symbol <code>`, `--opening` work as on iPhone.
 
-## Billing
+## Billing and membership (`billing/`, `ui/member/`)
 
 Four auto-renewing subscriptions with the iPhone's product ids (`MembershipProducts`): 怪獸會員 monthly/yearly and
-會員＋AI monthly/yearly, each with one base plan in Play Console. `BillingRepository` connects with automatic
-reconnection, reads purchases at launch and each return to the front, acknowledges any unacknowledged purchase at once,
-and publishes `Entitlement`. Prices come from Play (`loadProducts`), never from the app. The 3-day open period
-(`MemberOpen`) is not in core yet, so `AppStore.paywalled` is always false for now.
+會員＋AI monthly/yearly, each with one base plan in Play Console. `BillingRepository` (behind `BillingGateway`, so tests use
+a fake) connects with automatic reconnection, reads purchases at launch and each return to the front, acknowledges any
+unacknowledged purchase at once, and publishes `Entitlement` (a suspended purchase gives nothing). Prices come from
+Play (`quotes`), never from the app; the NT$ list price is only a dimmed label while Play is asked.
+
+`MembershipStore` (`store.membership`) puts Play's answer together with 前 3 天全開 (core `MemberOpenDays`) into
+`access: StateFlow<MemberAccess>`; `MemberAccess` is pure and holds the gates: `has(feature)`, `hasAI`, `openNow`,
+`paywalled`, `opensBanner`. The 3 days' start lives in `noBackupFilesDir/member-open.json` with a copy in Google Block
+Store, so a reinstall on the same phone does not restart them (`MemberOpenStorage.kt` explains why and cites the docs).
+
+Gate a member screen with the composables in `ui/member/MemberLock.kt`:
+
+```kotlin
+SkinPage(testTag = "backtest") {
+    MemberLock(MemberFeature.BACKTEST, preview = { SampleChart() }) { RealBacktest() }   // 【怪獸會員】
+}
+SkinPage(testTag = "ask-pocket") { AILock("問怪獸", pitch, "ask") { AskScreen() } }       // 【會員＋AI】
+```
+
+A plan change (月繳 ↔ 年繳, 怪獸會員 ↔ 會員＋AI) is a replacement of the held purchase; `PlanChange` picks the
+replacement mode (see its comment for Google's documentation).
 
 ## Network
 
@@ -138,13 +156,13 @@ GRADLE_OPTS="-Djava.io.tmpdir=D:/dev/tmp" ./gradlew :app:assembleDebug :app:test
 
 Unit tests (`src/test`): `PortfolioStoreTest`, `AppDataTest`, `HoldingFormTest`, `LobbyHeroTest`, `AppSkinsTest`,
 `RouteListTest` (routes vs `App/HomeScreens.swift`), `EntitlementTest` (ids vs the iPhone, entitlement rules),
-`NetworkPolicyTest`.
+`NetworkPolicyTest`, `MemberAccessTest` (the paywall decision), `MembershipStoreTest`, `MemberOpenStorageTest`,
+`PlanChangeTest`, `MemberPageTest`.
 
 ## Core APIs the app adapts around (to move into `android/core`)
 
 - `Skins.all` cannot read `skins.json`'s 收成 theme (unlock kind `achievement`, decor `stalks`): `ui/design/AppSkins.kt`
   reads it instead. Core needs `SkinUnlock.Achievement(id)`, `DecorKind.STALKS` and an unlock check that takes
   achievements; then `AppSkins` can become a thin wrapper.
-- `MemberOpen` (3 days open, then locked) for `AppStore.paywalled`.
 - Trade, dividend-reward and 除息季 flows (`applyTrade`, `markPaid`, `withDividendSeason`), import/export/recovery,
   catalogue refresh: see the TODO in `data/AppData.kt`.

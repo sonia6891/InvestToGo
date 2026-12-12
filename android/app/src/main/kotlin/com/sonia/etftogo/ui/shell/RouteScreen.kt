@@ -30,18 +30,20 @@ import com.sonia.etftogo.ui.design.skinText
 @Composable
 fun RouteScreen(route: AppRoute) {
     when (route) {
+        AppRoute.Member -> com.sonia.etftogo.ui.member.MemberRoute(ai = false)
+        AppRoute.MemberAI -> com.sonia.etftogo.ui.member.MemberRoute(ai = true)
         is AppRoute.HoldingForm -> if (route.id == null) NewHolding() else Placeholder(route)
         is AppRoute.Feature, AppRoute.DcaHistory, AppRoute.Overview, is AppRoute.MonthDividends, AppRoute.Notices, AppRoute.Settings,
         AppRoute.Sources, AppRoute.Privacy, AppRoute.About, AppRoute.Account, AppRoute.RecentDividends, AppRoute.YearDividends,
         is AppRoute.DividendDetail, is AppRoute.DividendForm, is AppRoute.DividendDone, is AppRoute.HoldingDetail, AppRoute.TradeForm,
         AppRoute.Watchlist, is AppRoute.Basis, is AppRoute.DexCard, AppRoute.DexBook, is AppRoute.FundDetail, AppRoute.Plan, AppRoute.Goal,
         AppRoute.Calculator, AppRoute.Comparison, AppRoute.Exposure, AppRoute.Backup, AppRoute.Broker, AppRoute.Connection,
-        AppRoute.Reminders, AppRoute.Member, AppRoute.Skins, AppRoute.GoalPlanner, AppRoute.Backtest, AppRoute.ActiveTracking,
+        AppRoute.Reminders, AppRoute.Skins, AppRoute.GoalPlanner, AppRoute.Backtest, AppRoute.ActiveTracking,
         AppRoute.Report, AppRoute.PriceAlerts, is AppRoute.PriceAlert, AppRoute.BattleHome, is AppRoute.DeckBuilder,
         is AppRoute.BattleReplay, is AppRoute.CardTraining, is AppRoute.Challenge, AppRoute.FaceToFace, AppRoute.DividendCalendar,
         is AppRoute.HoldingDividends, is AppRoute.TradesMonth, AppRoute.Combo, is AppRoute.ComboAdding, AppRoute.ComboSettings,
         AppRoute.ComboResult, AppRoute.Trades, AppRoute.Allocation, AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
-        is AppRoute.PocketNarrative, AppRoute.MemberAI, AppRoute.Prospectus, AppRoute.HoldingsPDF, AppRoute.VoiceEntry,
+        is AppRoute.PocketNarrative, AppRoute.Prospectus, AppRoute.HoldingsPDF, AppRoute.VoiceEntry,
         AppRoute.CoinShop, AppRoute.StockLookup, AppRoute.Industry, AppRoute.ValueAnalysis, is AppRoute.FundValue,
         AppRoute.WidgetPreview -> Placeholder(route)
         AppRoute.SkinKitPreview -> if (com.sonia.etftogo.BuildConfig.DEBUG) SkinKitPreview() else Placeholder(route)

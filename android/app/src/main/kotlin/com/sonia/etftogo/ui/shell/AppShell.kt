@@ -57,6 +57,9 @@ val LocalAppStore = staticCompositionLocalOf<AppStore> { error("No AppStore: scr
  * the game bar under feature screens, the quick pick, and the shell's sheets. The system back (button and gesture)
  * pops one screen, as iPhone's swipe from the left edge does; at the lobby it leaves the app.
  */
+/** To 會員 the way `--open member` stacks it: above 工具, so the bar's 「大廳」 leads back (iPhone `MemberOpenRoute`). */
+private val memberStack = listOf(AppRoute.Feature(com.sonia.etftogo.nav.Feature.TOOLS), AppRoute.Member)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppShell(store: AppStore) {
@@ -93,7 +96,9 @@ fun AppShell(store: AppStore) {
                             onAddHolding = { navigator.openIn(com.sonia.etftogo.nav.Feature.POCKET, AppRoute.HoldingForm()) },
                             onOpen = navigator::open,
                             onOpenFromLobby = navigator::openFromLobby,
+                            banner = { com.sonia.etftogo.ui.member.MemberOpenBanner(onOpen = { navigator.openStack(memberStack) }) },
                         )
+                        com.sonia.etftogo.ui.member.MemberOpenNotes(ready = sheet == null) { navigator.openStack(memberStack) }
                     }
                     appRoutes(registry, hooks)
                 }

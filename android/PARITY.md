@@ -58,7 +58,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.8 口袋月報／年報 | `report` | 待做（規則已完成） | `vectors/analytics/pocketreport-*` |
 | 6.8 回測 | `backtest` | 待做（規則已完成） | `vectors/analytics/backtest-*` |
 | 6.8 到價提醒 | `priceAlerts`、`priceAlert` | 待做（規則已完成） | `vectors/models/alertengine-*` |
-| 6.9 會員頁與 Google Play 付款、恢復購買 | `member` | 待做 | — |
+| 6.9 會員頁與 Google Play 付款、恢復購買 | `member` | 完成（`ui/member/MemberScreen.kt`；價格讀 Google Play，讀取中以 NT$ 定價當標籤；實機購買要等 Play Console 建好商品才能測） | `member/MemberPageTest`、`billing/PlanChangeTest`、`billing/MembershipStoreTest` |
 | 6.10 設定、隱私（含 App 上鎖）、關於、通知中心、資料來源、離線細條、讀取失敗與重試 | `settings`、`privacy`、`about`、`notices`、`sources` | 待做 | — |
 | 6.11 主畫面小工具（小、中） | 小工具 | 待做 | — |
 
@@ -96,7 +96,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 券商匯入 | `broker` | 待做 | — |
 | 富果金鑰（進階連線） | `connection` | 待做 | — |
 | 提醒中心 | `reminders` | 待做 | — |
-| 口袋會員 | `member` | 待做 | — |
+| 怪獸會員（原列名「口袋會員」已作廢） | `member` | 完成（同第四節「會員方案頁」） | `member/MemberPageTest` |
 | 外觀主題 | `skins` | 待做 | — |
 | 存錢目標反推 | `goalPlanner` | 待做 | — |
 | 回測 | `backtest` | 待做 | — |
@@ -123,7 +123,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 規則核心：每日一題、簽到 | `Game/DailyQuiz.swift`、`quiz-bank.json` | Android 待跟上 | — |
 | 規則核心：金幣商店（外觀主題卡、裝扮） | `Game/Cosmetics.swift` | Android 待跟上 | — |
 | 規則核心：扣款日提醒排程、小工具資料 | `Game/DCAReminderPlan.swift`、`WidgetSnapshot.swift` | Android 待跟上 | — |
-| 規則核心：前 3 天全開、到期鎖住、會員功能清單 | `Models/MemberOpen.swift`、`MemberFeature.swift` | Android 待跟上 | — |
+| 規則核心：前 3 天全開、到期鎖住、會員功能清單 | `Models/MemberOpen.swift`、`MemberFeature.swift` | 完成（core `models/MemberOpen.kt`、`MemberFeature.kt`） | core `models/MemberOpenTests` |
 | 規則核心：雲端同步合併 | `Sync/SyncPayload.swift` | Android 待跟上 | — |
 | 規則核心：配息指標、價值指標、估值、產業分布 | `Analytics/DividendMetrics.swift`、`ValueMetrics.swift`、`IndustryExposure.swift`、`Sources/ValuationCore.swift` | Android 待跟上 | — |
 | 規則核心：收成主題（第 5 套外觀主題） | `Resources/skins.json` | Android 待跟上（app 端 `ui/design/AppSkins.kt` 已能讀 5 套與成就解鎖；core 的 `Skins.all` 還不行） | `design/AppSkinsTest` |
@@ -133,7 +133,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 第一次同步：合併、用雲端取代、用手機取代、復原副本 | `Account/CloudSync.swift` | Android 待跟上 | — |
 | 帳號與雲端備份頁、登出、刪除帳號與雲端資料 | `account`（`AccountView.swift`） | Android 待跟上 | — |
 | 開發者帳號（付費牆與 AI 工具開放測試） | `Account/DeveloperAccess.swift` | Android 待跟上 | — |
-| 大廳：頂端三塊牌子、怪獸會員全開橫幅、小獸 3D、四個圓形物件、底部列 | `Lobby/*`、`Mascot3D.swift` | Android 待跟上 | — |
+| 大廳：頂端三塊牌子、怪獸會員全開橫幅、小獸 3D、四個圓形物件、底部列 | `Lobby/*`、`Mascot3D.swift` | Android 待跟上（其中「怪獸會員全開橫幅」`member-open-banner` 與第 1 天、最後一天說明視窗 `member-open-note` 已完成；大廳本身還是舊版） | `billing/MembershipStoreTest`（何時出現） |
 | 大廳：「＋ 記一筆本月定投」小卡 | `Lobby/QuickDCASheet.swift` | Android 待跟上 | — |
 | 大廳：打開我的券商 | `Lobby/BrokerLink.swift` | Android 待跟上 | — |
 | 大廳：每日卡、怪獸月報出爐卡 | `Battle/DailyCard.swift`、大廳卡片 | Android 待跟上 | — |
@@ -159,11 +159,11 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 說明書重點【會員＋AI】 | `prospectus` | Android 待跟上 | — |
 | 語音記帳【會員＋AI】 | `voiceEntry` | Android 待跟上 | — |
 | 集保 PDF 匯入 | `holdingsPDF` | Android 待跟上 | — |
-| 會員方案頁：怪獸會員 NT$150／月、NT$1,290／年；會員＋AI NT$390／月、NT$2,990／年 | `member`、`memberAI`、`Membership/*` | Android 待跟上 | — |
-| Google Play 帳款服務（程式庫 9.2.1）、恢復購買、管理訂閱 | `Membership/MemberView.swift`（StoreKit 的對應） | Android 待跟上 | — |
-| 前 3 天全開（不綁卡）、全開橫幅、第 4 天起只剩方案頁 | `Membership/MemberLock.swift`、`MemberOpenViews.swift`、`PaywallView.swift` | Android 待跟上 | — |
-| 挽回（到期後回來的方案頁） | `Membership/*` | Android 待跟上 | — |
-| 年繳續訂前 7 天提醒 | `Membership/YearlyRenewalReminder.swift` | Android 待跟上 | — |
+| 會員方案頁：怪獸會員 NT$150／月、NT$1,290／年；會員＋AI NT$390／月、NT$2,990／年 | `member`、`memberAI`、`Membership/*` | 完成（`member`、`memberAI` 同一頁，`memberAI` 預選會員＋AI；月繳／年繳、省 X%、約每月、比一比表、工具清單、「在 iPhone 訂閱的只在 iPhone 有效」） | `member/MemberPageTest` |
+| Google Play 帳款服務（程式庫 9.2.1）、恢復購買、管理訂閱 | `Membership/MemberView.swift`（StoreKit 的對應） | 完成（`BillingGateway` 介面；改方案用 `SubscriptionProductReplacementParams`：升級到會員＋AI 馬上生效，其他下一期生效；管理訂閱開 Google Play 訂閱頁；暫停中的訂閱不算會員） | `billing/PlanChangeTest`、`billing/EntitlementTest`、`member/MemberPageTest` |
+| 前 3 天全開（不綁卡）、全開橫幅、第 4 天起只剩方案頁 | `Membership/MemberLock.swift`、`MemberOpenViews.swift`、`PaywallView.swift` | 完成（開始時間存在 `noBackupFilesDir`，另存一份到 Google Block Store 讓同一支手機重裝不重來，見 `billing/MemberOpenStorage.kt`；`MemberLock`／`AILock` 可給各畫面套用；方案頁的「帳號」「匯出備份」目前開的是還沒移植的頁面） | `billing/MemberAccessTest`、`billing/MemberOpenStorageTest`、`billing/MembershipStoreTest` |
+| 挽回（到期後回來的方案頁） | `Membership/*` | 完成（曾是會員、到期或退款後：方案頁卡片寫「會員已到期」） | `billing/MembershipStoreTest` |
+| 年繳續訂前 7 天提醒 | `Membership/YearlyRenewalReminder.swift` | 不做（待確認）：Play 帳款程式庫的 `Purchase` 沒有下次扣款日，App 自己算不出續訂日；要做得靠伺服器向 Google Play Developer API 查 | — |
 | 後端：AI 驗證 Google Play 購買 | `Backend/supabase/functions/etftogo-ai/entitlement.ts` | Android 待跟上 | — |
 | 評分邀請 | `Review/ReviewPrompt.swift` | Android 待跟上 | — |
 | 當機回報、匿名使用統計（可關） | `Telemetry/*` | Android 待跟上 | — |

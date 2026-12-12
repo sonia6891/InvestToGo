@@ -93,7 +93,7 @@ fun LaunchGate(store: AppStore) {
             when (stage) {
                 LaunchStage.OPENING -> Opening { openingDone = true }
                 LaunchStage.ONBOARDING -> Onboarding { store.finishOnboarding() }
-                LaunchStage.PAYWALL -> Paywall()
+                LaunchStage.PAYWALL -> CompositionLocalProvider(LocalAppStore provides store) { com.sonia.etftogo.ui.member.PaywallScreen() }
                 LaunchStage.APP -> CompositionLocalProvider(LocalAppStore provides store) { AppShell(store) }
             }
         }
@@ -125,16 +125,5 @@ private fun Onboarding(onDone: () -> Unit) {
         SkinTag("Android 還在做")
         Text("習慣、每月金額與 ETF、提醒、開始，四頁還沒移植。", style = skinText(SkinFont.Body(15f), p.sub))
         SkinButton("開始", onClick = onDone, stretch = true, modifier = Modifier.testTag("onboarding-start"))
-    }
-}
-
-/** 第 4 天起的方案頁 (iPhone `PaywallView`, `member-paywall`): placeholder. */
-@Composable
-private fun Paywall() {
-    val p = LocalSkin.current.palette
-    Column(Modifier.fillMaxSize().background(p.page).safeDrawingPadding().padding(24.dp).testTag("member-paywall"),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
-        Text("怪獸會員", style = skinText(SkinFont.Title(24f), p.ink))
-        SkinTag("Android 還在做")
     }
 }

@@ -11,6 +11,8 @@ junit4 = "4.13.2"
 navigation = "2.10.2"
 # Released 2026-12-08; https://developer.android.com/google/play/billing/release-notes
 billing = "9.2.1"
+# 前 3 天全開 survives a reinstall (app/billing/MemberOpenStorage.kt). Newest on Google Maven, checked 2026-12-12.
+blockstore = "16.4.0"
 
 [libraries]
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
@@ -27,6 +29,7 @@ lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
 billing-ktx = { module = "com.android.billingclient:billing-ktx", version.ref = "billing" }
+play-services-blockstore = { module = "com.google.android.gms:play-services-auth-blockstore", version.ref = "blockstore" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 
 [plugins]

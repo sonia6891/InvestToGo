@@ -17,6 +17,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.sonia.etftogo.ui.member.MemberPage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -29,32 +32,45 @@ import kotlin.coroutines.resume
  * - Acknowledges every purchase as soon as it is seen (in the purchase callback and again at each [refresh]): Play
  *   refunds a purchase not acknowledged within 3 days.
  * - [entitlement] is the one answer screens read: which plans this Google account holds right now.
- * - [products] holds Play's product details (price text per plan) once asked; nothing is priced in the app.
- *
- * No paywall UI here yet: the 會員 page (`AppRoute.Member`) will call [loadProducts] and [launchPurchase].
+ * - [quotes] holds Play's price per plan once asked; nothing is priced in the app.
+ * - A purchase while a plan is held replaces it ([PlanChange] picks the replacement mode).
  */
-class BillingRepository(context: Context, private val scope: CoroutineScope, private val demoMember: Boolean = false) {
+class BillingRepository(context: Context, private val scope: CoroutineScope, private val demoMember: Boolean = false) : BillingGateway {
     private val _entitlement = MutableStateFlow(Entitlement(demo = demoMember))
-    val entitlement: StateFlow<Entitlement> = _entitlement.asStateFlow()
+    override val entitlement: StateFlow<Entitlement> = _entitlement.asStateFlow()
 
     private val _products = MutableStateFlow<Map<String, ProductDetails>>(emptyMap())
-    val products: StateFlow<Map<String, ProductDetails>> = _products.asStateFlow()
+    private val _quotes = MutableStateFlow<Map<String, PlanQuote>>(emptyMap())
+    override val quotes: StateFlow<Map<String, PlanQuote>> = _quotes.asStateFlow()
+    private val _loading = MutableStateFlow(false)
+    override val loading: StateFlow<Boolean> = _loading.asStateFlow()
+    private val _failed = MutableStateFlow(false)
+    override val failed: StateFlow<Boolean> = _failed.asStateFlow()
 
-    /** The last thing to tell the person (iPhone `MembershipStore.message`), e.g. a pending purchase. */
     private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    override val message: StateFlow<String?> = _message.asStateFlow()
+
+    /** The product the open purchase sheet sells, for the notice once Play accepts it. */
+    @Volatile private var buying: String? = null
+    private val loadLock = Mutex()
 
     private val purchasesListener = PurchasesUpdatedListener { result, purchases ->
+        val bought = buying
+        buying = null
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
                 if (purchases?.any { it.purchaseState == Purchase.PurchaseState.PENDING } == true) {
-                    _message.value = "購買等待確認中，完成後會自動解鎖。"
+                    _message.value = MemberPage.pendingMessage
                 }
-                scope.launch { refresh() }
+                scope.launch {
+                    refresh()
+                    // A change that starts at the next renewal leaves the old plan held: say it went through (iPhone).
+                    bought?.let { MemberPage.changeNotice(it, _entitlement.value.owned) }?.let { _message.value = it }
+                }
             }
             BillingClient.BillingResponseCode.USER_CANCELED -> Unit
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> scope.launch { refresh() }
-            else -> _message.value = "購買沒有完成，請稍後再試一次。"
+            else -> _message.value = MemberPage.purchaseFailed
         }
     }
 
@@ -64,27 +80,30 @@ class BillingRepository(context: Context, private val scope: CoroutineScope, pri
         .enableAutoServiceReconnection()
         .build()
 
-    /** Connects and reads the purchases; call once at launch. */
-    fun start() {
+    /** Connects, reads the purchases and the prices; call once at launch. */
+    override fun start() {
         client.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
-                if (result.responseCode == BillingClient.BillingResponseCode.OK) scope.launch { refresh() }
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) scope.launch { refresh(); loadProducts() }
             }
             override fun onBillingServiceDisconnected() = Unit // enableAutoServiceReconnection reconnects on the next call.
         })
     }
 
     /** Reads the current subscriptions, acknowledges what is not yet acknowledged, and publishes the entitlement. */
-    suspend fun refresh() {
+    override suspend fun refresh(): Boolean {
         val (result, purchases) = querySubscriptions()
-        if (result.responseCode != BillingClient.BillingResponseCode.OK) return
+        if (result.responseCode != BillingClient.BillingResponseCode.OK) return false
         val owned = purchases.map(::owned)
         Entitlement.toAcknowledge(owned).forEach { acknowledge(it.token) }
         _entitlement.value = Entitlement.from(owned, demo = demoMember)
+        return true
     }
 
     /** Asks Play for the four plans' details (prices). Plans Play does not return are simply not offered. */
-    suspend fun loadProducts(): Boolean {
+    override suspend fun loadProducts(): Boolean = loadLock.withLock {
+        _loading.value = true
+        _failed.value = false
         val params = QueryProductDetailsParams.newBuilder().setProductList(MembershipProducts.all.map {
             QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(BillingClient.ProductType.SUBS).build()
         }).build()
@@ -94,26 +113,48 @@ class BillingRepository(context: Context, private val scope: CoroutineScope, pri
             }
         }
         _products.value = list.associateBy { it.productId }
-        return MembershipProducts.pocket.any { it in _products.value }
+        _quotes.value = list.mapNotNull { d -> quote(d)?.let { d.productId to it } }.toMap()
+        val ok = MembershipProducts.pocket.any { it in _quotes.value }
+        _failed.value = !ok
+        _loading.value = false
+        ok
+    }
+
+    override suspend fun restore() {
+        if (!refresh()) { _message.value = MemberPage.restoreFailed; return }
+        if (!_entitlement.value.isMember) _message.value = MemberPage.nothingToRestore
     }
 
     /**
-     * Opens Play's purchase sheet for a plan (its only base plan's offer). [replacing] is the purchase token of a plan held
-     * now, for 月繳 ↔ 年繳 or 怪獸會員 ↔ 會員＋AI; the replacement mode is decided with the 會員 page port.
+     * Opens Play's purchase sheet for a plan (its only base plan's offer). While a plan is held, the purchase replaces
+     * it: `SubscriptionUpdateParams.setOldPurchaseToken` plus a per-product `SubscriptionProductReplacementParams`
+     * (`SubscriptionUpdateParams`' own replacement mode is deprecated since Play Billing Library 8.1,
+     * https://developer.android.com/google/play/billing/subscriptions#change).
      */
-    fun launchPurchase(activity: Activity, productId: String, replacing: String? = null): Boolean {
+    override fun purchase(activity: Activity, productId: String): Boolean {
         val details = _products.value[productId] ?: return false
         val offer = details.subscriptionOfferDetails?.firstOrNull()?.offerToken ?: return false
-        val builder = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(
-            BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details).setOfferToken(offer).build(),
-        ))
-        if (replacing != null) {
-            builder.setSubscriptionUpdateParams(BillingFlowParams.SubscriptionUpdateParams.newBuilder().setOldPurchaseToken(replacing).build())
+        val change = PlanChange.replacement(_entitlement.value, productId)
+        val product = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details).setOfferToken(offer)
+        if (change != null) {
+            product.setSubscriptionProductReplacementParams(
+                BillingFlowParams.ProductDetailsParams.SubscriptionProductReplacementParams.newBuilder()
+                    .setOldProductId(change.oldProduct)
+                    .setReplacementMode(change.mode)
+                    .build(),
+            )
         }
-        return client.launchBillingFlow(activity, builder.build()).responseCode == BillingClient.BillingResponseCode.OK
+        val builder = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(product.build()))
+        if (change != null) {
+            builder.setSubscriptionUpdateParams(BillingFlowParams.SubscriptionUpdateParams.newBuilder().setOldPurchaseToken(change.oldToken).build())
+        }
+        buying = productId
+        val ok = client.launchBillingFlow(activity, builder.build()).responseCode == BillingClient.BillingResponseCode.OK
+        if (!ok) { buying = null; _message.value = MemberPage.purchaseFailed }
+        return ok
     }
 
-    fun clearMessage() { _message.value = null }
+    override fun clearMessage() { _message.value = null }
 
     private suspend fun querySubscriptions(): Pair<BillingResult, List<Purchase>> = suspendCancellableCoroutine { cont ->
         client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { result, list ->
@@ -125,5 +166,12 @@ class BillingRepository(context: Context, private val scope: CoroutineScope, pri
         client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build()) { cont.resume(it) }
     }
 
-    private fun owned(p: Purchase) = OwnedPurchase(p.products, p.purchaseState == Purchase.PurchaseState.PURCHASED, p.isAcknowledged, p.purchaseToken)
+    private fun owned(p: Purchase) = OwnedPurchase(p.products, p.purchaseState == Purchase.PurchaseState.PURCHASED, p.isAcknowledged,
+        p.purchaseToken, suspended = p.isSuspended, autoRenewing = p.isAutoRenewing)
+
+    /** The recurring price of the plan's base plan (its last pricing phase: after any intro phase). */
+    private fun quote(d: ProductDetails): PlanQuote? {
+        val phase = d.subscriptionOfferDetails?.firstOrNull()?.pricingPhases?.pricingPhaseList?.lastOrNull() ?: return null
+        return PlanQuote(phase.formattedPrice, phase.priceAmountMicros, phase.priceCurrencyCode, PlanQuote.periodText(phase.billingPeriod))
+    }
 }

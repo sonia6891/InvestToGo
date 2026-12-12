@@ -35,16 +35,29 @@ data class OwnedPurchase(
     val purchased: Boolean,
     val acknowledged: Boolean,
     val token: String,
+    /**
+     * `Purchase.isSuspended`: bought but not active (paused, or paused after a declined payment); gives nothing until
+     * Play resumes it (https://developer.android.com/reference/com/android/billingclient/api/Purchase#isSuspended()).
+     */
+    val suspended: Boolean = false,
+    /** `Purchase.isAutoRenewing`: false once cancelled (still held until the period ends). */
+    val autoRenewing: Boolean = true,
 )
 
 /**
  * Whether this Google account has a membership (iPhone `MembershipStore.owned`/`isMember`/`isAIMember`). Membership is
  * what Play's current purchases say (no server, spec 7.9). [demo] is `--ui-testing --demo-member`.
  */
-data class Entitlement(val owned: Set<String> = emptySet(), val answered: Boolean = false, val demo: Boolean = false) {
+data class Entitlement(
+    val owned: Set<String> = emptySet(),
+    val answered: Boolean = false,
+    val demo: Boolean = false,
+    /** The purchase token of each plan held (the old purchase a plan change replaces, [PlanChange]). */
+    val tokens: Map<String, String> = emptyMap(),
+) {
     val isMember: Boolean get() = owned.isNotEmpty()
     val isAIMember: Boolean get() = owned.any { it in MembershipProducts.ai }
-    /** Member features open (iPhone `has(_:)`; the 3-day open period is a TODO, see AppStore). */
+    /** A plan is held or the demo member (the 3 days and the developer account are added by [MemberAccess]). */
     val hasMemberFeatures: Boolean get() = isMember || demo
 
     companion object {
@@ -52,8 +65,11 @@ data class Entitlement(val owned: Set<String> = emptySet(), val answered: Boolea
          * The plans held, from Play's purchase list: purchased (not pending) purchases of our products. An unacknowledged
          * purchase still counts (it is acknowledged right after); Play refunds it after 3 days if that never happens.
          */
-        fun from(purchases: List<OwnedPurchase>, demo: Boolean = false): Entitlement =
-            Entitlement(purchases.filter { it.purchased }.flatMap { it.products }.filter { it in MembershipProducts.all }.toSet(), answered = true, demo = demo)
+        fun from(purchases: List<OwnedPurchase>, demo: Boolean = false): Entitlement {
+            val active = purchases.filter { it.purchased && !it.suspended }
+            val tokens = active.flatMap { p -> p.products.filter { it in MembershipProducts.all }.map { it to p.token } }.toMap()
+            return Entitlement(tokens.keys, answered = true, demo = demo, tokens = tokens)
+        }
 
         /** Purchases to acknowledge: ours, purchased, not yet acknowledged. */
         fun toAcknowledge(purchases: List<OwnedPurchase>): List<OwnedPurchase> =

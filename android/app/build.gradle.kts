@@ -345,6 +345,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.navigation.compose)
     implementation(libs.billing.ktx)
+    implementation(libs.play.services.blockstore)
 
     testImplementation(libs.junit4)
     testImplementation(kotlin("test-junit"))

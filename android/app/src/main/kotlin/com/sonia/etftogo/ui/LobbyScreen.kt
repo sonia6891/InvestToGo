@@ -47,6 +47,8 @@ fun LobbyScreen(
     onOpen: (Feature) -> Unit = {},
     onOpenFromLobby: (AppRoute) -> Unit = {},
     now: Instant = Instant.now(),
+    /** Under the top row: 怪獸會員全開橫幅 (feature guide 3.2) while the 3 days run. */
+    banner: @Composable () -> Unit = {},
 ) {
     val game = portfolio.game ?: GameState()
     val hero = LobbyHero.of(game, now)
@@ -68,7 +70,9 @@ fun LobbyScreen(
             SkinChip("設定", selected = false, onClick = { onOpenFromLobby(AppRoute.Settings) }, modifier = Modifier.testTag("lobby-settings"))
         }
 
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(8.dp))
+        banner()
+        Spacer(Modifier.height(28.dp))
         Text(hero.tag, color = Palette.muted, fontSize = 15.sp)
         Text(
             "${hero.value}",
