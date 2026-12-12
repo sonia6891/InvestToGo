@@ -172,6 +172,17 @@ class PortfolioStore(root: File) {
         commit(data.copy(holdings = data.holdings.filter { it.id != holding.id }).log(TradeAction.REMOVE, stored))
     }
 
+    /**
+     * 雲端同步's first sign-in: the copy about to be replaced (this phone's, or the cloud's), saved in the recovery folder
+     * beside the records as a backup file 匯入 can read, 到價提醒 included (iPhone `saveRecoveryCopy`):
+     * `ETFToGo/Recovery/before-<label>-<UUID>.json`.
+     */
+    fun saveRecoveryCopy(records: Portfolio, label: String): File {
+        val target = File(file.parentFile, "Recovery/before-$label-${java.util.UUID.randomUUID().toString().uppercase()}.json")
+        atomicWrite(target, records.encode())
+        return target
+    }
+
     private fun atomicWrite(target: File, bytes: ByteArray) {
         target.parentFile.mkdirs()
         val temp = File(target.parentFile, target.name + ".tmp")

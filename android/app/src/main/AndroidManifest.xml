@@ -3,6 +3,8 @@
 
     <!-- Spec 7.5: the hosts in NetworkPolicy, HTTPS only (network_security_config). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 雲端同步: changes that waited offline are sent the moment the network is back (iPhone SYNC-ONLINE-RETRY). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Spec 7.3: no Google cloud backup of the records; a phone-to-phone transfer still carries them. -->
     <application

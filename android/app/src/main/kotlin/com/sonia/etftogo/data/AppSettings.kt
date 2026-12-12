@@ -18,6 +18,16 @@ class AppSettings(private val prefs: SharedPreferences) : KeyValueStore {
     override fun putString(key: String, value: String) = prefs.edit().putString(key, value).apply()
     override fun remove(key: String) = prefs.edit().remove(key).apply()
 
+    /** Kept here: SharedPreferences holds its listeners weakly. */
+    private val listeners = mutableListOf<SharedPreferences.OnSharedPreferenceChangeListener>()
+
+    /** Calls [block] with the key of every change (cloud sync follows the synced settings this way). */
+    fun onChange(block: (String?) -> Unit) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> block(key) }
+        listeners += listener
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
     /** iPhone UserDefaults key names. */
     object Keys {
         /** `Onboarding.doneKey`: the first-launch flow is finished. */

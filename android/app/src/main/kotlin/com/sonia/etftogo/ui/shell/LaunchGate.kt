@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonia.etftogo.AppStore
+import com.sonia.etftogo.account.AccountStore
+import com.sonia.etftogo.ui.account.AccountGate
 import com.sonia.etftogo.core.design.SkinArtName
 import com.sonia.etftogo.data.AppSettings
 import com.sonia.etftogo.ui.design.LocalSkin
@@ -41,16 +43,19 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** Where the launch flow is (iPhone `LaunchGate`). */
-enum class LaunchStage { OPENING, ONBOARDING, PAYWALL, APP }
+enum class LaunchStage { OPENING, ACCOUNT, ONBOARDING, PAYWALL, APP }
 
 /**
  * Which stage shows: the first launch goes opening → onboarding → lobby; a later launch plays the opening once a day,
  * then the lobby. After the 3 days without a plan, the paywall stands in place of the lobby (iPhone LaunchGate).
- * TODO(ports): App 上鎖 (after the opening) and 帳號登入 (AccountGate) go between the opening and the lobby.
+ * Until the account is ready (signed in and its first sync done) the sign-in gate stands after the opening: on the
+ * first launch before onboarding, later in place of the lobby (iPhone `AccountGate`, `FirstLaunchView`).
+ * TODO(ports): App 上鎖 goes after the opening.
  */
 object LaunchFlow {
-    fun stage(openingDone: Boolean, onboarded: Boolean, paywalled: Boolean): LaunchStage = when {
+    fun stage(openingDone: Boolean, onboarded: Boolean, paywalled: Boolean, accountReady: Boolean = true): LaunchStage = when {
         !openingDone -> LaunchStage.OPENING
+        !accountReady -> LaunchStage.ACCOUNT
         !onboarded -> LaunchStage.ONBOARDING
         paywalled -> LaunchStage.PAYWALL
         else -> LaunchStage.APP
@@ -71,6 +76,7 @@ fun LaunchGate(store: AppStore) {
     val skin by store.data.skin.collectAsStateWithLifecycle()
     val onboarded by store.onboarded.collectAsStateWithLifecycle()
     val paywalled by store.paywalled.collectAsStateWithLifecycle()
+    val accountPhase by store.account.phase.collectAsStateWithLifecycle()
     var openingDone by rememberSaveable {
         val today = LocalDate.now(ZoneId.of("Asia/Taipei")).toString()
         val plays = LaunchFlow.playsOpening(!onboarded, store.data.settings.getString(AppSettings.Keys.openingLastDay), today,
@@ -89,9 +95,10 @@ fun LaunchGate(store: AppStore) {
         }
     }
     SkinTheme(skin) {
-        Crossfade(LaunchFlow.stage(openingDone, onboarded, paywalled), label = "launch") { stage ->
+        Crossfade(LaunchFlow.stage(openingDone, onboarded, paywalled, accountPhase == AccountStore.Phase.READY), label = "launch") { stage ->
             when (stage) {
                 LaunchStage.OPENING -> Opening { openingDone = true }
+                LaunchStage.ACCOUNT -> AccountGate(store)
                 LaunchStage.ONBOARDING -> Onboarding { store.finishOnboarding() }
                 LaunchStage.PAYWALL -> Paywall()
                 LaunchStage.APP -> CompositionLocalProvider(LocalAppStore provides store) { AppShell(store) }

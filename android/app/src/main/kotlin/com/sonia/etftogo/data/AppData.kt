@@ -108,6 +108,38 @@ class AppData(root: File, val settings: KeyValueStore, private val clock: () -> 
 
     fun clearPendingUnlocks() { _pendingUnlocks.value = emptyList() }
 
+    // MARK: Cloud sync (iPhone CloudSync.write, saveRecoveryCopy, clearAll)
+
+    /**
+     * The records and the alerts become the cloud's (or the merge's); the caches already on this phone (quotes, price
+     * histories, the holdings history) stay. Throws when they cannot be saved.
+     */
+    fun replaceFromCloud(records: Portfolio) {
+        val current = store.data
+        val next = records.copy(quotes = current.quotes, histories = current.histories, componentHistory = current.componentHistory, alerts = null)
+        val alerts = records.alerts.orEmpty()
+        store.commit(next, clock())
+        _portfolio.value = store.data
+        if (store.lastUnlocks.isNotEmpty()) _pendingUnlocks.value = _pendingUnlocks.value + store.lastUnlocks
+        if (alerts != store.alerts) { store.saveAlerts(alerts); _alerts.value = store.alerts }
+    }
+
+    /** The copy about to be replaced, kept in `ETFToGo/Recovery` (iPhone `saveRecoveryCopy`). */
+    fun saveRecoveryCopy(records: Portfolio, label: String) { store.saveRecoveryCopy(records, label) }
+
+    /** 登出 or 刪除帳號 with 「清除這支手機的資料」: the records and the alerts emptied (iPhone `clearAll`). */
+    fun clearAll() {
+        store.commit(Portfolio(), clock())
+        _portfolio.value = store.data
+        if (store.alerts.isNotEmpty()) { store.saveAlerts(emptyList()); _alerts.value = store.alerts }
+    }
+
+    /** The worn 外觀主題 read again from the settings (after a sync wrote another phone's). */
+    fun reloadSkin() {
+        val skin = AppSkins.named(settings.getString(AppSettings.Keys.skin))
+        if (skin.id != _skin.value.id) _skin.value = skin
+    }
+
     // MARK: Settings
 
     /** Wears a 外觀主題 (iPhone `SkinStore.select`); unknown ids fall back to black-gold. */

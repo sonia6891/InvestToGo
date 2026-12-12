@@ -32,7 +32,7 @@ fun RouteScreen(route: AppRoute) {
     when (route) {
         is AppRoute.HoldingForm -> if (route.id == null) NewHolding() else Placeholder(route)
         is AppRoute.Feature, AppRoute.DcaHistory, AppRoute.Overview, is AppRoute.MonthDividends, AppRoute.Notices, AppRoute.Settings,
-        AppRoute.Sources, AppRoute.Privacy, AppRoute.About, AppRoute.Account, AppRoute.RecentDividends, AppRoute.YearDividends,
+        AppRoute.Sources, AppRoute.Privacy, AppRoute.About, AppRoute.RecentDividends, AppRoute.YearDividends,
         is AppRoute.DividendDetail, is AppRoute.DividendForm, is AppRoute.DividendDone, is AppRoute.HoldingDetail, AppRoute.TradeForm,
         AppRoute.Watchlist, is AppRoute.Basis, is AppRoute.DexCard, AppRoute.DexBook, is AppRoute.FundDetail, AppRoute.Plan, AppRoute.Goal,
         AppRoute.Calculator, AppRoute.Comparison, AppRoute.Exposure, AppRoute.Backup, AppRoute.Broker, AppRoute.Connection,
@@ -44,6 +44,7 @@ fun RouteScreen(route: AppRoute) {
         is AppRoute.PocketNarrative, AppRoute.MemberAI, AppRoute.Prospectus, AppRoute.HoldingsPDF, AppRoute.VoiceEntry,
         AppRoute.CoinShop, AppRoute.StockLookup, AppRoute.Industry, AppRoute.ValueAnalysis, is AppRoute.FundValue,
         AppRoute.WidgetPreview -> Placeholder(route)
+        AppRoute.Account -> com.sonia.etftogo.ui.account.AccountScreen()
         AppRoute.SkinKitPreview -> if (com.sonia.etftogo.BuildConfig.DEBUG) SkinKitPreview() else Placeholder(route)
     }
 }
