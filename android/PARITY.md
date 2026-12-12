@@ -153,12 +153,12 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 成分股反查【怪獸會員】 | `stockLookup` | 完成 | `ui/find/FindLogicTest`、`data/market/HoldingsClientTest` |
 | 產業分布【怪獸會員】 | `industry` | 完成（同 iPhone：打開持股透視的產業分布分頁） | `ui/detail/DetailTextTest`；`ui/tools/MemberToolsTest` |
 | ETF 價值分析、詳情 › 價值【怪獸會員】 | `valueAnalysis`、`fundValue(String)` | 完成 | `ui/detail/DetailTextTest`、`data/market/ValuationClientTest` |
-| 問怪獸【會員＋AI】 | `askPocket` | Android 待跟上 | — |
-| 組合體檢【會員＋AI】 | `checkup` | Android 待跟上 | — |
-| 配息白話解讀【會員＋AI】 | `dividendExplain(String)` | Android 待跟上 | — |
-| 怪獸戰報【會員＋AI】 | `pocketNarrative(YearMonth)` | Android 待跟上 | — |
-| 說明書重點【會員＋AI】 | `prospectus` | Android 待跟上 | — |
-| 語音記帳【會員＋AI】 | `voiceEntry` | Android 待跟上 | — |
+| 問怪獸【會員＋AI】 | `askPocket` | 完成（`ui/ai/AskPocketScreen.kt`；「會送出的資料」、包含金額開關、對話照 iPhone 截 11 輪／500／1,200／6,000；共用部件在 `ui/ai/AIParts.kt`、鎖卡 `AILock`；`--ui-testing --demo-ai` 用示意回覆不連網） | `ai/AIContractsTest` |
+| 組合體檢【會員＋AI】 | `checkup` | 完成（`ui/ai/CheckupScreen.kt`；占比、內建費用表、成分重疊、除息月份在手機算好才送；答完記「體檢完成」） | `ai/AIContractsTest` |
+| 配息白話解讀【會員＋AI】 | `dividendExplain(String)` | 完成（`ui/ai/DividendExplainScreen.kt`；只送官方公告最新 8 筆） | `ai/AIContractsTest` |
+| 怪獸戰報【會員＋AI】 | `pocketNarrative(YearMonth)` | 完成（`ui/ai/PocketNarrativeScreen.kt`；月份切換、包含領息金額開關照怪獸月報的設定開始；費用比較不送） | `ai/AIContractsTest` |
+| 說明書重點【會員＋AI】 | `prospectus` | 完成（`ui/ai/ProspectusScreen.kt`；系統檔案挑選器選 PDF，PdfBox-Android 在手機上讀成文字，最多 24,000 字、整頁為單位；固定五個標題） | `ai/AIContractsTest` |
+| 語音記帳【會員＋AI】 | `voiceEntry` | 完成（`ui/ai/VoiceEntryScreen.kt`、`VoiceRecognizer.kt`：Android 12 以上手機有中文模型時用 `createOnDeviceSpeechRecognizer` 在手機上辨識，否則用手機的系統語音辨識服務；不存錄音；說完了／離開畫面／30 秒停止；按開始才要麥克風權限。iPhone 記一筆小卡的「用說的」還沒接） | `ai/VoiceDraftTest`、`data/VoiceSaveTest`、`ai/AIContractsTest` |
 | 集保 PDF 匯入 | `holdingsPDF` | 完成（`ui/backup/HoldingsPdfScreen.kt`；PDF 文字用 PdfBox-Android 在手機上讀（內建 `getTextContents` 要 API 35）；規則在 core `importing/PDFHoldings.kt`；讀不到時會員＋AI 走 `ai/AIClient` 的 `etftogo-ai` `pdf_holdings`，送 Google Play 購買憑證） | `importing/PDFHoldingsParseTests`；`ai/AIClientTest` |
 | 會員方案頁：怪獸會員 NT$150／月、NT$1,290／年；會員＋AI NT$390／月、NT$2,990／年 | `member`、`memberAI`、`Membership/*` | 完成（`member`、`memberAI` 同一頁，`memberAI` 預選會員＋AI；月繳／年繳、省 X%、約每月、比一比表、工具清單、「在 iPhone 訂閱的只在 iPhone 有效」） | `member/MemberPageTest` |
 | Google Play 帳款服務（程式庫 9.2.1）、恢復購買、管理訂閱 | `Membership/MemberView.swift`（StoreKit 的對應） | 完成（`BillingGateway` 介面；改方案用 `SubscriptionProductReplacementParams`：升級到會員＋AI 馬上生效，其他下一期生效；管理訂閱開 Google Play 訂閱頁；暫停中的訂閱不算會員） | `billing/PlanChangeTest`、`billing/EntitlementTest`、`member/MemberPageTest` |

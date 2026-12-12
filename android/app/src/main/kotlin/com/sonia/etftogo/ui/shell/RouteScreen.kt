@@ -62,9 +62,14 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.Skins -> com.sonia.etftogo.ui.skins.SkinsScreen()
         AppRoute.CoinShop -> com.sonia.etftogo.ui.shop.CoinShopScreen()
         AppRoute.BattleHome, is AppRoute.DeckBuilder,
-        is AppRoute.BattleReplay, is AppRoute.CardTraining, is AppRoute.Challenge, AppRoute.FaceToFace,
-        AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
-        is AppRoute.PocketNarrative, AppRoute.Prospectus, AppRoute.VoiceEntry -> Placeholder(route)
+        is AppRoute.BattleReplay, is AppRoute.CardTraining, is AppRoute.Challenge, AppRoute.FaceToFace -> Placeholder(route)
+        AppRoute.AskPocket -> com.sonia.etftogo.ui.ai.AskPocketScreen()
+        AppRoute.Checkup -> com.sonia.etftogo.ui.ai.CheckupScreen()
+        is AppRoute.DividendExplain -> com.sonia.etftogo.ui.ai.DividendExplainScreen(route.code)
+        is AppRoute.PocketNarrative -> com.sonia.etftogo.ui.ai.PocketNarrativeScreen(
+            com.sonia.etftogo.core.game.YearMonth.fromKey(route.month) ?: com.sonia.etftogo.core.game.YearMonth.of(java.time.Instant.now()).previous())
+        AppRoute.Prospectus -> com.sonia.etftogo.ui.ai.ProspectusScreen()
+        AppRoute.VoiceEntry -> com.sonia.etftogo.ui.ai.VoiceEntryScreen()
         is AppRoute.Feature -> when (route.value) {
             com.sonia.etftogo.nav.Feature.FIND -> com.sonia.etftogo.ui.find.DiscoverScreen()
             com.sonia.etftogo.nav.Feature.ACHIEVEMENTS -> com.sonia.etftogo.ui.game.AchievementsScreen()

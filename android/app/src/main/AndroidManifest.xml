@@ -11,6 +11,17 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The reminder's alarm is set again after the phone restarts (the phone forgets alarms). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 語音記帳 (會員＋AI): asked the first time the person taps 「按一下開始說」; the audio goes only to the phone's
+         speech recognizer and is never saved. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- 語音記帳: apps targeting Android 11+ must declare the speech recognition service they look up
+         (SpeechRecognizer reference, developer.android.com). -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <!-- Spec 7.3: no Google cloud backup of the records; a phone-to-phone transfer still carries them. -->
     <application
