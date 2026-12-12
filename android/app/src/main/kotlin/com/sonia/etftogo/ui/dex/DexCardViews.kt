@@ -69,6 +69,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.sonia.etftogo.ui.shop.cardFrame
+import com.sonia.etftogo.ui.shop.drawCardBack
 import androidx.compose.ui.unit.sp
 import com.sonia.etftogo.core.design.SkinArtName
 import com.sonia.etftogo.core.design.SkinStyle.ButtonKind
@@ -264,6 +266,8 @@ fun DexCard(
     stage: DexCardStage = DexCardStage.LIT,
     growth: MonsterGrowth.Progress? = null,
     onArtMiddle: ((Float) -> Unit)? = null,
+    /** The card frame worn from 金幣商店 (a band outside the rim, so the rim and the foil stay); null for the plain card. */
+    cosmeticFrame: com.sonia.etftogo.ui.shop.CardFrameLook? = null,
 ) {
     val skin = LocalSkin.current
     val p = skin.palette
@@ -298,7 +302,7 @@ fun DexCard(
             }
             .padding(2.dp)
     }
-    Column(modifier.fillMaxWidth().then(framed).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().cardFrame(cosmeticFrame, seed, still = !animate).then(framed).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CardHeader(fund, series, hue, number, text, stage)
         CardWindow(fund, series, hue, art, held, stage, growth, onArtMiddle)
         Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -463,17 +467,22 @@ fun Modifier.dexSlotFrame(filled: Boolean, fill: Color? = null, rim: Color? = nu
 }
 
 /**
- * The back of a dex card (iPhone `DexCardBack`): the skin's card with its badge and 「ETF 圖鑑」. A back bought in 金幣商店
- * is not drawn yet (the shop is not ported); the skin's own pattern is a light diagonal weave of its line colour.
+ * The back of a dex card (iPhone `DexCardBack`): the skin's card with its badge and 「ETF 圖鑑」. The skin's own pattern is
+ * a light diagonal weave of its line colour; a back bought in 金幣商店 ([look]) fills the card instead, and the badge and
+ * name then sit on a plate of the card colour so they read on any pattern.
  */
 @Composable
-fun DexCardBack(modifier: Modifier = Modifier) {
+fun DexCardBack(modifier: Modifier = Modifier, look: com.sonia.etftogo.ui.shop.CardBackLook? = null) {
     val skin = LocalSkin.current
     val p = skin.palette
     val seed = SkinSeed.of("dex-back")
     Box(
         modifier.size(260.dp, 380.dp).clearAndSetSemantics {}.dexSlotFrame(true, cornerRadius = 20.dp, lineWidth = 3.dp, seed = seed)
             .clip(skin.cardShape(20f, seed)).drawBehind {
+                if (look != null) {
+                    drawCardBack(look, p)
+                    return@drawBehind
+                }
                 val step = 18.dp.toPx()
                 var x = -size.height
                 while (x < size.width) {
@@ -484,7 +493,9 @@ fun DexCardBack(modifier: Modifier = Modifier) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        val plate = if (look == null) Modifier else Modifier.background(p.card.copy(alpha = 0.94f), skin.cardShape(18f, SkinSeed.of("dex-back-plate")))
+            .padding(horizontal = 22.dp, vertical = 18.dp)
+        Column(plate, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             SkinImage(SkinArtName.BADGE, Modifier.size(120.dp))
             Text("ETF 圖鑑", style = skinText(SkinFont.Title(24f), p.ink))
         }

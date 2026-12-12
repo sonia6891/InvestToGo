@@ -137,6 +137,8 @@ fun SkinButton(
     accent: Boolean = false,
     enabled: Boolean = true,
     horizontal: Dp? = null,
+    /** A small picture before the title (金幣商店's price: the coin, then the number). */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val skin = LocalSkin.current
     val p = skin.palette
@@ -191,7 +193,11 @@ fun SkinButton(
     }
     if (!enabled) fg = fg.copy(alpha = 0.45f)
     Box(base.then(width).then(chrome).padding(horizontal = pad.first, vertical = pad.second), contentAlignment = Alignment.Center) {
-        Text(lead + title, style = skinText(role, fg), textAlign = TextAlign.Center, maxLines = 2)
+        if (leading == null) Text(lead + title, style = skinText(role, fg), textAlign = TextAlign.Center, maxLines = 2)
+        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            leading()
+            Text(lead + title, style = skinText(role, fg), textAlign = TextAlign.Center, maxLines = 1)
+        }
     }
 }
 

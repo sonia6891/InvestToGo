@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import com.sonia.etftogo.ui.shop.drawLobbyDecoration
 import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.LocalUiTesting
 import com.sonia.etftogo.ui.design.SkinMotion
@@ -79,7 +80,7 @@ object LobbyStageGeometry {
  * head; TalkBack hears it as the stage's one element.
  */
 @Composable
-fun LobbyStage(ambient: Boolean, line: String?, modifier: Modifier = Modifier) {
+fun LobbyStage(ambient: Boolean, line: String?, modifier: Modifier = Modifier, decoration: com.sonia.etftogo.ui.shop.LobbyDecorLook? = null) {
     val skin = LocalSkin.current
     val p = skin.palette
     val motion = SkinMotion.of(skin)
@@ -105,6 +106,11 @@ fun LobbyStage(ambient: Boolean, line: String?, modifier: Modifier = Modifier) {
                     drawPath(sparkle(at, r), p.accent.copy(alpha = glow.toFloat()))
                     drawPath(sparkle(at, r), Color.White.copy(alpha = 0.55f * glow.toFloat()))
                 }
+            }
+            // 金幣商店's decoration: behind everything that stands on the stage, on the stage's own clock (iPhone `LobbyDecoration`).
+            if (decoration != null) Canvas(Modifier.requiredSize(340.dp, g.height.dp)) {
+                val time = if (still) 0.0 else motion.clock(clock.toDouble())
+                drawLobbyDecoration(decoration, p, g.height, time, still)
             }
             Pedestal(p.accent, Modifier.padding(bottom = g.pedestalLift.dp).size(g.pedestalWidth.dp, (g.pedestalTop + g.pedestalDepth).dp))
             Canvas(Modifier.offset(y = (-(g.topMiddle - 9f)).dp).size(118.dp, 18.dp)) {
