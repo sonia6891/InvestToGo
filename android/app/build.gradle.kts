@@ -380,6 +380,7 @@ dependencies {
     implementation(libs.work.runtime.ktx)
     implementation(libs.mlkit.text.chinese)
     implementation(libs.pdfbox.android)
+    implementation(libs.biometric)
 
     testImplementation(libs.junit4)
     testImplementation(kotlin("test-junit"))

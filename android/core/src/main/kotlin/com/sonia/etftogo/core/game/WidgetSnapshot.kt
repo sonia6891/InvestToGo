@@ -87,6 +87,16 @@ data class WidgetSnapshot(
             return WidgetSnapshot(version, now, month.key, 0, 0, true, Habit.DCA, emptyList(), quests, "blackgold")
         }
 
+        /**
+         * A made-up snapshot for the gallery, the in-app preview and the tests (iPhone WidgetShared `WidgetSnapshot.sample`):
+         * DCA quests of [now]'s month, the first [done] of them ticked.
+         */
+        fun sample(streak: Int, longest: Int? = null, done: Int, isNewbie: Boolean = false, skinID: String = "blackgold", now: Instant): WidgetSnapshot {
+            val month = YearMonth.of(now)
+            val quests = Quests.forMonth(month, Habit.DCA, isNewbie).mapIndexed { i, q -> WidgetQuest(q.id, q.title, i < done) }
+            return WidgetSnapshot(version, now, month.key, streak, longest ?: streak, isNewbie, Habit.DCA, emptyList(), quests, skinID)
+        }
+
         /** The first instant of the next Taipei month; when the widget's timeline moves on. */
         fun nextMonthStart(after: Instant): Instant {
             val n = YearMonth.of(after).next()

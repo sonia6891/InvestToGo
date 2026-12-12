@@ -338,8 +338,11 @@ object BrokerApps {
     const val pickerNote = "選了以後，按「打開我的券商」就會到 Google Play 找到它，裝好的話可以直接打開。存股獸只幫你打開券商的 App，不會幫你下單，也不會把任何資料交給券商。"
     const val otherTitle = "其他（不記住）"
     const val changeTitle = "換一家券商"
+    /** 設定's row and its footer (iPhone `BrokerApps.settingsTitle`, `settingsNote`). */
+    const val settingsTitle = "我的券商 App"
+    const val settingsNote = "大廳的「打開我的券商」只會打開你自己的券商 App，下單在券商的 App 裡完成，回來再記一筆。"
     /** Every word the feature shows, for the test (no 「推薦」). */
-    val shownWords: List<String> get() = listOf(buttonTitle, pickerTitle, pickerNote, otherTitle, changeTitle) + all.flatMap { listOf(it.name, it.app) }
+    val shownWords: List<String> get() = listOf(buttonTitle, pickerTitle, pickerNote, otherTitle, changeTitle, settingsTitle, settingsNote) + all.flatMap { listOf(it.name, it.app) }
 }
 
 /** 定投紀錄's year cards: from the first year with a covered month (or this one) down to this year (iPhone `DCAHistoryView.years`). */

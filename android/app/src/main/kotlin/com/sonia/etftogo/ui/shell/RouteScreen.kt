@@ -56,14 +56,15 @@ fun RouteScreen(route: AppRoute) {
         is AppRoute.PriceAlert -> com.sonia.etftogo.ui.member.PriceAlertsScreen(route.symbol)
         AppRoute.ActiveTracking -> com.sonia.etftogo.ui.member.ActiveTrackingScreen()
         AppRoute.Report -> com.sonia.etftogo.ui.member.ReportScreen()
-        AppRoute.Settings,
-        AppRoute.Privacy, AppRoute.About,
-        AppRoute.Skins, AppRoute.BattleHome, is AppRoute.DeckBuilder,
+        AppRoute.Settings -> com.sonia.etftogo.ui.settings.SettingsScreen()
+        AppRoute.Privacy -> com.sonia.etftogo.ui.settings.PrivacyScreen()
+        AppRoute.About -> com.sonia.etftogo.ui.settings.AboutScreen()
+        AppRoute.Skins -> com.sonia.etftogo.ui.skins.SkinsScreen()
+        AppRoute.CoinShop -> com.sonia.etftogo.ui.shop.CoinShopScreen()
+        AppRoute.BattleHome, is AppRoute.DeckBuilder,
         is AppRoute.BattleReplay, is AppRoute.CardTraining, is AppRoute.Challenge, AppRoute.FaceToFace,
         AppRoute.AskPocket, AppRoute.Checkup, is AppRoute.DividendExplain,
-        is AppRoute.PocketNarrative, AppRoute.Prospectus, AppRoute.VoiceEntry,
-        AppRoute.CoinShop, 
-        AppRoute.WidgetPreview -> Placeholder(route)
+        is AppRoute.PocketNarrative, AppRoute.Prospectus, AppRoute.VoiceEntry -> Placeholder(route)
         is AppRoute.Feature -> when (route.value) {
             com.sonia.etftogo.nav.Feature.FIND -> com.sonia.etftogo.ui.find.DiscoverScreen()
             com.sonia.etftogo.nav.Feature.ACHIEVEMENTS -> com.sonia.etftogo.ui.game.AchievementsScreen()
@@ -96,6 +97,8 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.Connection -> com.sonia.etftogo.ui.sources.ConnectionScreen()
         AppRoute.Account -> com.sonia.etftogo.ui.account.AccountScreen()
         AppRoute.SkinKitPreview -> if (com.sonia.etftogo.BuildConfig.DEBUG) SkinKitPreview() else Placeholder(route)
+        // DEBUG only, as on iPhone; a release build has no way here (LaunchArgs opens it only in debug builds).
+        AppRoute.WidgetPreview -> if (com.sonia.etftogo.BuildConfig.DEBUG) WidgetPreview() else Placeholder(route)
     }
 }
 

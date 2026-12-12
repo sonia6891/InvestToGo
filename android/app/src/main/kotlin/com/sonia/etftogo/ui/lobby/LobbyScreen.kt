@@ -383,7 +383,7 @@ private fun StageWithObjects(ambient: Boolean, line: String?, unreadNotices: Int
     }
     Box(Modifier.fillMaxWidth()) {
         SkinDecor(DecorPage.LOBBY, Modifier.fillMaxWidth().height(LobbyStageGeometry.height.dp), soft = true)
-        LobbyStage(ambient, line, Modifier.fillMaxWidth())
+        LobbyStage(ambient, line, Modifier.fillMaxWidth(), decoration = com.sonia.etftogo.ui.shop.LobbyDecorLook.of(LocalAppStore.current.data.portfolio.collectAsStateWithLifecycle().value.game))
         Row(Modifier.fillMaxWidth().padding(top = LobbyShortcut.top.dp), verticalAlignment = Alignment.Top) {
             Column(verticalArrangement = Arrangement.spacedBy(LobbyShortcut.spacing.dp)) {
                 LobbyShortcut.left.forEach { shortcut(it) }

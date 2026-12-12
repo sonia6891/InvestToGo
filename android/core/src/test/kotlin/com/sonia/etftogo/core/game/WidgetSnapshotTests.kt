@@ -173,4 +173,16 @@ class WidgetSnapshotTests {
         assertEquals(Instant.parse("2026-11-30T16:00:00Z"), WidgetSnapshot.nextMonthStart(now))
         assertEquals(Instant.parse("2026-12-31T16:00:00Z"), WidgetSnapshot.nextMonthStart(at(2026, 12, 31, 23, 59)))
     }
+
+    @Test fun sampleTicksTheFirstQuestsAndKeepsTheRun() {
+        val s = WidgetSnapshot.sample(streak = 12, done = 2, skinID = "voxel", now = now)
+        assertEquals("2026-11", s.month)
+        assertEquals(12, s.streak); assertEquals(12, s.longestStreak)
+        assertEquals(listOf(true, true) + List(s.quests.size - 2) { false }, s.quests.map { it.done })
+        assertEquals(Quests.forMonth(YearMonth(2026, 11), Habit.DCA, false).map { it.id }, s.quests.map { it.id })
+        assertEquals("voxel", s.skinID)
+        val broken = WidgetSnapshot.sample(streak = 0, longest = 5, done = 0, now = now)
+        assertEquals(WidgetHero("今天開始", 1, "第 1 個月", "最長紀錄 5 個月"), WidgetHero.of(broken))
+        assertEquals("本月任務 0/${broken.quests.size}", broken.questLine)
+    }
 }

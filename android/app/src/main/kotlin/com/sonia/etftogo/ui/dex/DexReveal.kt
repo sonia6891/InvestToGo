@@ -164,10 +164,11 @@ fun DexRevealDialog(item: DexRevealItem, onDone: () -> Unit, onOpenCard: () -> U
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).graphicsLayer { alpha = faceAlpha.value }
                         .padding(horizontal = 20.dp, vertical = 8.dp)) {
                         DexCard(fund, ranking.first, ranking.second, art = art,
-                            held = portfolio.holdings.any { it.symbol == fund.id }, stage = item.stage)
+                            held = portfolio.holdings.any { it.symbol == fund.id }, stage = item.stage,
+                            cosmeticFrame = com.sonia.etftogo.ui.shop.CardFrameLook.of(portfolio.game))
                     }
                 } else {
-                    DexCardBack()
+                    DexCardBack(look = com.sonia.etftogo.ui.shop.CardBackLook.of(portfolio.game))
                 }
             }
             Box(Modifier.padding(vertical = 8.dp).graphicsLayer {

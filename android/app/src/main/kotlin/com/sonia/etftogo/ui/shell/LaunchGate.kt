@@ -113,7 +113,16 @@ fun LaunchGate(store: AppStore) {
     }
     SkinTheme(skin) {
         CompositionLocalProvider(LocalUiTesting provides store.args.testing, LocalAppStore provides store) {
-            Crossfade(LaunchFlow.stage(firstLaunch, openingDone, paywalled, accountReady), label = "launch") { stage ->
+            val launchStage = LaunchFlow.stage(firstLaunch, openingDone, paywalled, accountReady)
+            // App 上鎖 (iPhone `AppLock.openingEnded`): a cold launch locks once the opening has gone; onboarding never.
+            LaunchedEffect(launchStage) {
+                when (launchStage) {
+                    LaunchStage.FIRST_LAUNCH -> store.lock.openingEnded(onboarding = true)
+                    LaunchStage.OPENING -> Unit
+                    else -> store.lock.openingEnded(onboarding = false)
+                }
+            }
+            Crossfade(launchStage, label = "launch") { stage ->
                 when (stage) {
                     LaunchStage.FIRST_LAUNCH -> Crossfade(LaunchFlow.firstLaunchPage(pastSplash, accountReady), label = "first-launch") { page ->
                         when (page) {
@@ -134,6 +143,7 @@ fun LaunchGate(store: AppStore) {
                     LaunchStage.APP -> AppShell(store)
                 }
             }
+            com.sonia.etftogo.lock.LockOverlay(store.lock)
         }
     }
 }

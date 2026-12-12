@@ -231,7 +231,8 @@ private fun CardStack(
         ) { code ->
             val shownFund = if (code == fund.id) fund else store.market.dexFund(code)
             DexCard(shownFund, ranking.first, ranking.second, held = held && code == current, stage = store.data.dexLook(code),
-                growth = if (code == current) growth else null, onArtMiddle = { if (code == current) artMiddle = it })
+                growth = if (code == current) growth else null, onArtMiddle = { if (code == current) artMiddle = it },
+                cosmeticFrame = com.sonia.etftogo.ui.shop.CardFrameLook.of(store.data.portfolio.value.game))
         }
         val middle = artMiddle
         if (middle != null && width > 0) {
