@@ -1,6 +1,10 @@
 package com.sonia.etftogo.ui.opening
 
+import android.content.Intent
 import com.sonia.etftogo.ui.design.SkinMotion
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -10,6 +14,27 @@ import kotlin.math.sin
 
 // 開場動畫 (iPhone App/Onboarding/Opening.swift; docs/superpowers/specs/2026-11-21-opening-animation-design.md): about
 // three seconds, skippable with 略過 or a tap anywhere. The first launch then holds on 「→ 輕點開始 ←」; later launches go on.
+
+/**
+ * Whether this launch came from tapping one of the app's notifications (iPhone `OpeningLaunch`): the opening steps
+ * aside, the first launch to its final frame and later launches to the lobby. Every notification the app posts opens
+ * MainActivity with [extra]; a tap while the opening is already running ends it too (`onNewIntent`).
+ */
+object OpeningLaunch {
+    /** The Intent extra every notification's tap carries (reminders/LocalReminders.kt, billing/YearlyRenewalReminder.kt). */
+    const val extra = "fromNotification"
+    private val _fromNotification = MutableStateFlow(false)
+    val fromNotification: StateFlow<Boolean> = _fromNotification.asStateFlow()
+    fun notificationOpened() { _fromNotification.value = true }
+
+    /**
+     * A tap on a notification: the Intent carries [extra] and is not the same Intent given back when the app is opened
+     * again from Recents (`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`, developer.android.com/reference/android/content/Intent,
+     * checked 2026-12-12), which is an ordinary launch.
+     */
+    fun fromNotification(hasExtra: Boolean, flags: Int): Boolean =
+        hasExtra && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+}
 
 /** How the opening plays at this launch (iPhone `OpeningPlay`). */
 enum class OpeningPlay { OFF, STILL, ANIMATED }
@@ -46,11 +71,11 @@ object Opening {
     /**
      * Whether and how the opening plays (iPhone `Opening.play`): UI tests skip it on later launches and show the final
      * frame on the first, unless `--opening`; a later launch on a day it already played (`opening.lastDay`) skips it.
-     * A launch from a notification is not told apart on Android yet (TODO with the reminders port).
+     * A launch from a notification ([OpeningLaunch]) skips it like a UI test: the final frame on the first launch.
      */
-    fun play(firstLaunch: Boolean, testing: Boolean, forced: Boolean, playedToday: Boolean): OpeningPlay = when {
+    fun play(firstLaunch: Boolean, testing: Boolean, forced: Boolean, playedToday: Boolean, fromNotification: Boolean = false): OpeningPlay = when {
         testing && forced -> OpeningPlay.ANIMATED
-        testing -> if (firstLaunch) OpeningPlay.STILL else OpeningPlay.OFF
+        testing || fromNotification -> if (firstLaunch) OpeningPlay.STILL else OpeningPlay.OFF
         playedToday && !firstLaunch && !forced -> OpeningPlay.OFF
         else -> OpeningPlay.ANIMATED
     }

@@ -133,6 +133,7 @@ object LocalReminders {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT))
         val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(com.sonia.etftogo.ui.opening.OpeningLaunch.extra, true)
         note.route?.let { intent.putExtra(NotificationRoutes.extra, it) }
         val open = PendingIntent.getActivity(context, ReminderQueue.notificationId(note.id), intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

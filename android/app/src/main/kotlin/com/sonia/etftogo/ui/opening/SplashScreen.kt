@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,6 +98,10 @@ fun SplashScreen(play: OpeningPlay, ending: SplashEnding, holds: Boolean, onStar
         SplashEnding.TAP_TO_START -> ended = true
         SplashEnding.CONTINUES -> leave()
     }
+
+    // A notification tapped while the opening runs (iPhone `onChange(of: launch.fromNotification)` → `finishNow`).
+    val fromNotification by OpeningLaunch.fromNotification.collectAsState()
+    LaunchedEffect(fromNotification) { if (fromNotification && animated && !left) skip() }
 
     LaunchedEffect(Unit) {
         if (!animated) return@LaunchedEffect

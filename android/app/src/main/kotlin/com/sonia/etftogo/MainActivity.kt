@@ -34,6 +34,11 @@ class MainActivity : ComponentActivity() {
 
     /** A tapped 年繳續訂提醒 opens 會員 (iPhone `NotificationRouter.route`). */
     private fun routeFrom(intent: Intent?) {
+        // Any notification tapped: the opening steps aside (iPhone `NotificationRouter` → `OpeningLaunch`).
+        if (intent != null && com.sonia.etftogo.ui.opening.OpeningLaunch.fromNotification(
+                intent.hasExtra(com.sonia.etftogo.ui.opening.OpeningLaunch.extra), intent.flags)) {
+            com.sonia.etftogo.ui.opening.OpeningLaunch.notificationOpened()
+        }
         if (intent?.getStringExtra(YearlyRenewalReminder.routeExtra) == YearlyRenewalReminder.routeMember) store.requestMember()
         // 扣款日提醒 (記一筆), 除息提醒 (配息行事曆), 到價提醒 (its list): the shell opens it (reminders/LocalReminders.kt).
         else com.sonia.etftogo.reminders.NotificationRoutes.request(intent?.getStringExtra(com.sonia.etftogo.reminders.NotificationRoutes.extra))

@@ -128,7 +128,9 @@ Reminders (`reminders/`): 扣款日提醒, 配息入帳提醒 and 除息提醒 a
 `setAndAllowWhileIdle` alarm for the soonest note, re-armed after a restart). `ReminderSync` (started from `AppStore`)
 replans when the records, official notices or settings change; nothing is scheduled in UI tests. A tapped note's
 `route` extra goes through `NotificationRoutes` to the shell (記一筆, 配息行事曆, 到價提醒).
-Not yet on Android: skipping the opening when opened from a notification.
+A tapped notification (each carries `OpeningLaunch.extra`) skips the opening, as on iPhone. 到價提醒 is also checked about
+hourly in the background by WorkManager (`PriceAlertWork`, scheduled only while a member has an alert on). Files are
+shared through the system share sheet with `share/ShareFiles.kt` (FileProvider over `cacheDir/shared/` only).
 
 The iPhone's launch arguments come in the Intent extra `args`:
 

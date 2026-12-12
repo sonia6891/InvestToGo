@@ -35,7 +35,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.1 新手引導 4 頁（習慣、每月金額與 ETF、提醒、開始） | 新手引導 | 完成（文字照 iPhone；提醒只存設定與要通知權限，還不會真的排通知，見 ARCHITECTURE） | `ui/OpeningTest`（Onboarding） |
 | 6.1 大廳：連續定投月數、四角入口、等級列、本月任務卡與「記一筆」 | 大廳 | 完成（`ui/lobby/LobbyScreen.kt`） | `ui/LobbyLogicTest`、`ui/LobbyHeroTest` |
 | 6.1 六角快選、「‹ 大廳」、返回手勢、第一層下滑回大廳 | 導覽 | 待做（Android 殼已有：底部列 `bar-lobby`／`bar-back`／`bar-title`、快選 `quick-<功能>`、系統返回、第一層下拉回大廳；各功能畫面待移植） | `nav/RouteListTest` |
-| 6.1 大廳動態與獎勵重播、LEVEL×UP | `LobbyReplay` | 完成（重播：任務打勾、金幣跳數、訓練點、經驗條與升級閃光；金幣飛行改成就地跳數。LEVEL×UP 的「分享這一刻」圖片還沒做） | `vectors/game/lobbyreplay-*`；`ui/LobbyLogicTest`（時間表、播放結果、LevelUp 文字） |
+| 6.1 大廳動態與獎勵重播、LEVEL×UP | `LobbyReplay` | 完成（重播：任務打勾、金幣跳數、訓練點、經驗條與升級閃光；金幣飛行改成就地跳數。LEVEL×UP 的「分享這一刻」圖片照 iPhone 分享） | `vectors/game/lobbyreplay-*`；`ui/LobbyLogicTest`（時間表、播放結果、LevelUp 文字） |
 | 6.2 搜尋、分類籤、完整分類、分類依據、我的自選 | `feature(.find)`、`watchlist` | 完成（首頁帶入搜尋 `discoverRequest` 未做） | `ui/find/FindLogicTest` |
 | 6.2 ETF 詳情：價格、走勢、持股、配息、資訊、風險、費用、官方配息、加入口袋、用這檔試算 | `fundDetail` | 完成（主動式 ETF 持股異動區塊未做。報價照 iPhone：沒金鑰用證交所／櫃買每日收盤價並顯示「看即時價」開 Yahoo 股市；有金鑰時盤中由富果串流，這頁優先訂閱） | `ui/detail/DetailTextTest`；`data/market/*Test`、`LiveFeedTest` |
 | 6.2 圖鑑卡、第一次收進的翻卡 | `dexCard` | 完成（金幣商店卡框／卡背、落卡音效未畫） | `ui/dex/DexModelTest` |
@@ -46,7 +46,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.4 配息明細、新增編輯、確認入帳、年度統計與 CSV、本月股息 | `dividendDetail`、`dividendForm`、`dividendDone`、`yearDividends`、`monthDividends` | 待做 | — |
 | 6.5 定期定額、股息複利、領息目標、三檔比較、費用比較、組合試算 | `plan`、`calculator`、`goal`、`comparison`、`combo` | 完成（畫面；未在模擬器逐頁截圖比對） | `ui/tools/ToolCalculatorsTest` |
 | 6.5 券商匯入（CSV）與截圖匯入 | `broker` | CSV 匯入完成（`ui/backup/BrokerScreen.kt`，系統檔案挑選器）；截圖匯入待做：iPhone 用手機內建 Vision 文字辨識，Android 沒有內建的，要加手機上的文字辨識套件（待老闆決定） | `vectors/importing`；`records/BackupBatchTest` |
-| 6.5 備份匯出與匯入 | `backup` | 完成（`ui/backup/BackupScreen.kt`、`data/BackupFlows.kt`；匯出用系統「儲存到…」挑選器，復原副本的「分享」在 Android 是「儲存」） | `vectors/models/backup*`；`records/BackupBatchTest` |
+| 6.5 備份匯出與匯入 | `backup` | 完成（`ui/backup/BackupScreen.kt`、`data/BackupFlows.kt`；「儲存或分享備份」與復原副本的「分享」照 iPhone 開系統分享選單：`share/ShareFiles.kt`，FileProvider 只開放快取的 `shared/`） | `vectors/models/backup*`；`records/BackupBatchTest` |
 | 6.5 提醒中心 | `reminders` | 完成（`ui/records/RemindersScreen.kt`；除息、配息入帳、扣款日提醒真的排程：`reminders/`，存計畫、一個不精確鬧鐘 `setAndAllowWhileIdle`，重開機重設；只在打開提醒時要通知權限） | `records/RecordsBatchOneTest` |
 | 6.5 資料來源狀態、立即更新、富果金鑰 | `sources`、`connection` | 完成（富果盤中即時 `data/market/LiveFeed.kt` 照 iPhone `LiveFeed.swift`：WebSocket aggregates 頻道，金鑰只在 auth 訊息；免費方案 1 連線 5 檔訂閱、其餘 REST 輪詢，付費方案全市場快照；只在 App 在前景且台股盤中時跑，進背景就停並存下最後成交價；市場報價列顯示盤中即時／連線中／收盤後／連線提醒） | `data/market/MarketDataTest`、`LiveFeedTest`、`FugleKeyStore` 測試 |
 | 6.6 成就牆、圖鑑系列、定投紀錄 | `feature(.achievements)`、`dcaHistory` | 完成 | `vectors/game`；`ui/game/AchievementsModelTest` |
@@ -56,9 +56,9 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 6.8 主動式 ETF 追蹤 | `activeTracking` | 完成（`ui/member/ActiveTrackingScreen.kt`；會員打開時安靜更新） | `vectors/analytics/snapshotdiff-*`；`records/PriceAlertsTest` |
 | 6.8 多情境試算 | `combo`（樂觀、保守、壓力測試） | 完成（`MemberLock(.scenarios)`、`ComboGate`） | `ui/tools/ToolCalculatorsTest` |
 | 6.8 存錢目標反推 | `goalPlanner` | 完成 | `vectors/models/goalplanner-*`；`ui/tools/MemberToolsTest` |
-| 6.8 口袋月報／年報 | `report` | 完成（`ui/member/ReportScreen.kt`；iPhone 的「分享」圖片在 Android 是「儲存圖片」，用系統「儲存到…」挑選器存 PNG） | `vectors/analytics/pocketreport-*`；`records/PriceAlertsTest`（MemberPagesTest） |
+| 6.8 口袋月報／年報 | `report` | 完成（`ui/member/ReportScreen.kt`；「分享」照 iPhone 把卡片圖片 PNG 交給系統分享選單） | `vectors/analytics/pocketreport-*`；`records/PriceAlertsTest`（MemberPagesTest） |
 | 6.8 回測 | `backtest` | 完成 | `vectors/analytics/backtest-*`；`ui/tools/MemberToolsTest` |
-| 6.8 到價提醒 | `priceAlerts`、`priceAlert` | 頁面與「打開 App 時檢查」完成（`ui/member/PriceAlertsScreen.kt`、`reminders/PriceAlertMonitor.kt`，五分鐘內不重查、先存再通知、點通知開到價提醒）；iPhone 的背景約每小時檢查還沒做（Android 要用 WorkManager，是新套件） | `vectors/models/alertengine-*`；`records/PriceAlertsTest` |
+| 6.8 到價提醒 | `priceAlerts`、`priceAlert` | 頁面與「打開 App 時檢查」完成（`ui/member/PriceAlertsScreen.kt`、`reminders/PriceAlertMonitor.kt`，五分鐘內不重查、先存再通知、點通知開到價提醒）；背景約每小時檢查完成（`reminders/PriceAlertWork.kt`，WorkManager 2.12.0，需要網路，會員且有開著的提醒才排程） | `vectors/models/alertengine-*`；`records/PriceAlertsTest`、`reminders/PriceAlertWorkTest` |
 | 6.9 會員頁與 Google Play 付款、恢復購買 | `member` | 完成（`ui/member/MemberScreen.kt`；價格讀 Google Play，讀取中以 NT$ 定價當標籤；實機購買要等 Play Console 建好商品才能測） | `member/MemberPageTest`、`billing/PlanChangeTest`、`billing/MembershipStoreTest` |
 | 6.10 設定、隱私（含 App 上鎖）、關於、通知中心、資料來源、離線細條、讀取失敗與重試 | `settings`、`privacy`、`about`、`notices`、`sources` | 資料來源、讀取失敗與重試、通知中心完成；離線細條只在找 ETF 頁（iPhone 在每頁最上方）；其他待做 | `data/market/MarketDataTest` |
 | 6.11 主畫面小工具（小、中） | 小工具 | 待做 | — |
@@ -71,7 +71,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 定投紀錄（全部月份） | `dcaHistory` | 完成 | `game/DCAStreakTests`；`data/RecordFlowsTest`（回補）；`ui/LobbyLogicTest`（年份、記一筆、回補說明） |
 | 資產總覽 | `overview` | 待做 | — |
 | 本月股息 | `monthDividends(next:)` | 待做 | — |
-| 通知中心 | `notices` | 完成（`ui/records/NoticesScreen.kt`；大廳通知紅點的數字可用 `AppNotice.unreadCount`，大廳尚未接） | `records/RecordsBatchOneTest` |
+| 通知中心 | `notices` | 完成（`ui/records/NoticesScreen.kt`；大廳「通知」物件的紅點已接 `AppNotice.unreadCount`） | `records/RecordsBatchOneTest`、`ui/lobby/LobbyBadgeTest` |
 | 設定 | `settings` | 待做 | — |
 | 資料來源 | `sources` | 完成 | `data/market/MarketDataTest` |
 | 隱私與 App 上鎖 | `privacy` | 待做 | — |
@@ -129,12 +129,12 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 規則核心：配息指標、價值指標、估值、產業分布 | `Analytics/DividendMetrics.swift`、`ValueMetrics.swift`、`IndustryExposure.swift`、`Sources/ValuationCore.swift` | 完成 | `analytics/DividendMetricsTests`、`ValueMetricsTests`、`IndustryExposureTests`；app `ValuationClientTest` |
 | 規則核心：收成主題（第 5 套外觀主題） | `Resources/skins.json` | 完成（`ui/design/AppSkins.kt` 改用 core 的 `Skins`；配息記在 7–9 月解鎖） | `design/AppSkinsTest`；`game/DividendSeasonTests`；`data/RecordFlowsTest` |
 | App 名稱「存股獸」 | `strings.xml` `app_name` | 完成 | — |
-| 開場動畫（存股獸動畫） | `ETFToGoApp.swift` 開場 | 完成（時間照 iPhone；略過鍵 `opening-skip`；第一次開停在「→ 輕點開始 ←」。從通知打開時略過開場還沒做） | `ui/OpeningTest` |
+| 開場動畫（存股獸動畫） | `ETFToGoApp.swift` 開場 | 完成（時間照 iPhone；略過鍵 `opening-skip`；第一次開停在「→ 輕點開始 ←」；點通知打開時照 iPhone 略過開場：`OpeningLaunch`） | `ui/OpeningTest`、`ui/opening/OpeningLaunchTest` |
 | Google 登入（Android 只有 Google）、登入過期、帳號被刪 | `Account/ProviderSignIn.swift`、`AuthClient.swift`、`AccountGate.swift` | 程式完成，等老闆在 Google Cloud 建網頁與 Android 用戶端、填 `CloudConfig.googleWebClientId` 後實機登入一次才算完成（2026-12-12） | `account/AuthTest`、`AccountStoreTest` |
 | 第一次同步：合併、用雲端取代、用手機取代、復原副本；之後改了 2 秒內背景同步、回前景與恢復網路時再同步 | `Account/CloudSync.swift` | 完成（同一組 Supabase 函式與同一份 payload JSON，iPhone 與 Android 共用一份雲端備份；尚未用真帳號對實際雲端跑過） | `account/CloudSyncTest`、`data/AppDataSyncTest` |
 | 帳號與雲端備份頁、登出、刪除帳號與雲端資料 | `account`（`AccountView.swift`） | 程式完成，還沒在手機上看過畫面（2026-12-12 模擬器不在）；「會員訂閱・管理訂閱」留給會員移植 | `account/AccountStoreTest`、`CloudSyncTest` |
 | 開發者帳號（付費牆與 AI 工具開放測試） | `Account/DeveloperAccess.swift` | 完成（`AppStore.developer`，經 `MembershipStore` 接到付費牆與會員功能） | `account/DeveloperAccessTest` |
-| 大廳：頂端三塊牌子、怪獸會員全開橫幅、小獸 3D、四個圓形物件、底部列 | `Lobby/*`、`Mascot3D.swift` | 完成（小獸用 iPhone 同一批預先算好的 3D 影格 `Mascot3D/*.clip` 播放；圖鑑、通知、成就的紅點數字等那些頁面移植後再接，現在是 0；金幣商店的大廳裝飾未移植） | `billing/MembershipStoreTest`；`ui/OpeningTest`（影格檔）；`ui/LobbyLogicTest` |
+| 大廳：頂端三塊牌子、怪獸會員全開橫幅、小獸 3D、四個圓形物件、底部列 | `Lobby/*`、`Mascot3D.swift` | 完成（小獸用 iPhone 同一批預先算好的 3D 影格 `Mascot3D/*.clip` 播放；通知的紅點已接未讀數；圖鑑、成就的紅點數字等那些頁面移植後再接；金幣商店的大廳裝飾未移植） | `billing/MembershipStoreTest`；`ui/OpeningTest`（影格檔）；`ui/LobbyLogicTest` |
 | 大廳：「＋ 記一筆本月定投」小卡 | `Lobby/QuickDCASheet.swift` | 完成（「用說的」語音記帳隨 AI 工具另做） | `data/RecordFlowsTest`；`ui/LobbyLogicTest` |
 | 大廳：打開我的券商 | `Lobby/BrokerLink.swift` | 完成（Android 開 Google Play 搜尋該 App 名稱；各券商 Play 套件名稱未查證，見 ARCHITECTURE） | `ui/LobbyLogicTest`（固定拼音順序、沒有「推薦」） |
 | 大廳：每日卡、怪獸月報出爐卡 | `Battle/DailyCard.swift`、大廳卡片 | 完成（月報卡只給會員，用 `memberHas(REPORT)`；月報頁已移植） | `game/DailyQuizTests`；`ui/LobbyLogicTest` |

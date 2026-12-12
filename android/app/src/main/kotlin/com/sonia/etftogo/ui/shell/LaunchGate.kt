@@ -24,6 +24,7 @@ import com.sonia.etftogo.ui.design.SkinTheme
 import com.sonia.etftogo.ui.opening.Onboarding
 import com.sonia.etftogo.ui.opening.OnboardingFlow
 import com.sonia.etftogo.ui.opening.Opening
+import com.sonia.etftogo.ui.opening.OpeningLaunch
 import com.sonia.etftogo.ui.opening.OpeningPlay
 import com.sonia.etftogo.ui.opening.SplashEnding
 import com.sonia.etftogo.ui.opening.SplashScreen
@@ -80,11 +81,13 @@ fun LaunchGate(store: AppStore) {
     var pastSplash by rememberSaveable { mutableStateOf(forced == "onboarding") }
     val today = remember { LocalDate.now(ZoneId.systemDefault()).toString() }
     val firstPlay = remember {
-        Opening.play(firstLaunch = true, testing = store.args.testing, forced = store.args.has("--opening"), playedToday = false)
+        Opening.play(firstLaunch = true, testing = store.args.testing, forced = store.args.has("--opening"), playedToday = false,
+            fromNotification = OpeningLaunch.fromNotification.value)
     }
     val laterPlay = remember {
         Opening.play(firstLaunch = false, testing = store.args.testing, forced = store.args.has("--opening"),
-            playedToday = store.data.settings.getString(AppSettings.Keys.openingLastDay) == today)
+            playedToday = store.data.settings.getString(AppSettings.Keys.openingLastDay) == today,
+            fromNotification = OpeningLaunch.fromNotification.value)
     }
     var openingDone by rememberSaveable { mutableStateOf(laterPlay == OpeningPlay.OFF) }
     LaunchedEffect(Unit) {

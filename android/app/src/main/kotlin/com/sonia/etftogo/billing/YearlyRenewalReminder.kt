@@ -115,7 +115,8 @@ object YearlyRenewalReminder {
         manager.createNotificationChannel(NotificationChannel(channel, "會員", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(
             context, 1,
-            Intent(context, MainActivity::class.java).putExtra(routeExtra, routeMember).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(context, MainActivity::class.java).putExtra(routeExtra, routeMember).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(com.sonia.etftogo.ui.opening.OpeningLaunch.extra, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val note = NotificationCompat.Builder(context, channel)
