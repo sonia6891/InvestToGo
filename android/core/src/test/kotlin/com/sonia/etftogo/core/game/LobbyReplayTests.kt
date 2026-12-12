@@ -1,5 +1,10 @@
 package com.sonia.etftogo.core.game
 
+import com.sonia.etftogo.core.models.Holding
+import com.sonia.etftogo.core.models.Portfolio
+import com.sonia.etftogo.core.models.Strategy
+import com.sonia.etftogo.core.models.TradeAction
+import com.sonia.etftogo.core.support.CoreJson
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -63,10 +68,23 @@ class LobbyReplayTests {
         val quests = Quests.forMonth(month, Habit.DCA, isNewbie = false)
         val done = quests.take(2).map { it.id }.toSet()
         val game = GameState(habit = Habit.DCA, dcaMonths = setOf(month.previous()), questsDone = mapOf(month.key to done), xp = 340, coins = 330)
-        val s = LobbySnapshot.of(game, com.sonia.etftogo.core.models.Portfolio(), now)
+        val records = Portfolio(game = game).log(TradeAction.BUY, testHolding, now)
+        val s = LobbySnapshot.of(game, records, now)
         assertEquals(done, s.quests)
         assertEquals(340, s.xp); assertEquals(330, s.coins)
         assertEquals("2026-11", s.month)
+    }
+
+    private val testHolding = Holding(symbol = "0050", name = "測試", shares = 100.0, unitCost = 10.0, broker = "", strategy = Strategy.SAVING)
+
+    @Test fun snapshotUnticksADeletedDCA() {
+        val now = taipei(2026, 11, 12)
+        val month = YearMonth.of(now)
+        val game = GameState(habit = Habit.DCA, dcaMonths = setOf(month), questsDone = mapOf(month.key to setOf(Quests.dcaLogged.id)))
+        var records = Portfolio(game = game)
+        assertFalse(Quests.dcaLogged.id in LobbySnapshot.of(game, records, now).quests, "No buy this month: the tick is gone")
+        records = records.log(TradeAction.BUY, testHolding, now)
+        assertTrue(Quests.dcaLogged.id in LobbySnapshot.of(game, records, now).quests)
     }
 
     // arrival (what the lobby plays on arriving)
@@ -100,5 +118,46 @@ class LobbyReplayTests {
 
     @Test fun arrivalWithNoLevelDueIsJustTheDifference() {
         assertNull(LobbyReplay.arrival(snap(300), snap(300), emptyList(), null, 1))
+    }
+
+    // training points (contract §A.19)
+
+    private fun trained(points: Int?, xp: Int = 100) = snap(xp).copy(training = points)
+
+    @Test fun trainingAloneReplays() {
+        val r = assertNotNull(LobbyReplay.between(trained(3), trained(5)))
+        assertEquals(3, r.trainingFrom); assertEquals(5, r.trainingTo)
+        assertEquals(2, r.trainingGained)
+        assertEquals(r.xpFrom, r.xpTo)
+        assertEquals(emptyList(), r.newQuests)
+    }
+
+    @Test fun trainingCarriedWithOtherGrowth() {
+        val r = assertNotNull(LobbyReplay.between(trained(3, xp = 100), trained(3, xp = 140)))
+        assertEquals(0, r.trainingGained)
+        assertEquals(3, r.trainingFrom); assertEquals(3, r.trainingTo)
+    }
+
+    @Test fun fewerTrainingPointsIsARestoreAndNoReplay() {
+        assertNull(LobbyReplay.between(trained(5), trained(3)))
+        assertNull(LobbyReplay.between(trained(5, xp = 100), trained(3, xp = 200)))
+    }
+
+    @Test fun snapshotWithoutTrainingDoesNotCount() {
+        // Saved by an older build: no count, so this visit replays no points and nothing else grew.
+        assertNull(LobbyReplay.between(trained(null), trained(7)))
+        val r = assertNotNull(LobbyReplay.between(trained(null, xp = 100), trained(7, xp = 120)))
+        assertEquals(0, r.trainingGained)
+        assertEquals(7, r.trainingTo)
+        assertNull(LobbyReplay.between(trained(4), trained(null)))
+    }
+
+    @Test fun snapshotCarriesTrainingAndOldSnapshotsDecode() {
+        val now = taipei(2026, 12, 6)
+        val game = GameState().checkIn(now).first
+        assertEquals(1, LobbySnapshot.of(game, Portfolio(), now).training)
+        val old = CoreJson.json.decodeFromString(LobbySnapshot.serializer(), """{"xp":10,"coins":10,"month":"2026-11","quests":[]}""")
+        assertNull(old.training)
+        assertNull(LobbyReplay.arrival(old, snap(10), emptyList(), null, 1))
     }
 }

@@ -19,7 +19,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 口袋月報／年報 (spec 5.5): what a card counts for a period, and when the lobby announces a new one. */
+/** 怪獸月報／年報 (spec 5.5): what a card counts for a period, and when the lobby announces a new one. */
 class PocketReportTests {
     private fun date(y: Int, m: Int, d: Int, hour: Int = 12) = taipei(y, m, d, hour)
     private val now = taipei(2026, 11, 14)
@@ -179,5 +179,53 @@ class PocketReportTests {
         game = game.copy(collected = mapOf("0050" to date(2026, 10, 31, 23)))
         p = p.copy(game = game)
         assertTrue(PocketReport.noticeDue(now, "", true, p))
+    }
+
+    // 費用比較 (FEE-SAVINGS)
+
+    /** The estimate: each held fund compared, against the lowest-fee other one, when that one costs more a year. */
+    @Test fun feeSavingsEstimate() {
+        val fees = mapOf("0050" to 0.43, "00878" to 0.30, "0056" to 0.75)
+        // 00878 held, worth 1,000,000: the cheapest other is 0050 at 0.43%, 0.13 points more → about 1,300 a year.
+        val found = FeeSavings.estimate(listOf("0050", "00878", "0056"), mapOf("00878" to 1_000_000.0, "0056" to 500_000.0), fees, "2026-11-12")
+        assertEquals(listOf(FeeSaving("2026-11-12", "00878", "0050", 1_300)), found,
+            "0056 is held too, but 0050 costs less than it: nothing is saved there")
+        assertEquals(emptyList(), FeeSavings.estimate(listOf("00878"), mapOf("00878" to 1_000_000.0), fees, "2026-11-12"), "one fund compares with nothing")
+        assertEquals(emptyList(), FeeSavings.estimate(listOf("00878", "9999"), mapOf("00878" to 1_000_000.0), fees, "2026-11-12"), "no published rate, no estimate")
+        assertEquals(emptyList(), FeeSavings.estimate(listOf("0050", "00878"), emptyMap(), fees, "2026-11-12"), "nothing held, nothing saved")
+        assertEquals(emptyList(), FeeSavings.estimate(listOf("0050", "00878"), mapOf("00878" to Double.NaN), fees, "2026-11-12"))
+    }
+
+    /** A later estimate on the same day replaces the earlier one; the newest are kept. */
+    @Test fun feeSavingsAreKeptOnePerFundPerDay() {
+        val first = FeeSaving("2026-11-12", "00878", "0050", 1_300)
+        val again = FeeSaving("2026-11-12", "00878", "0056", 900)
+        val next = FeeSaving("2026-11-13", "00878", "0050", 1_400)
+        assertEquals(listOf(again), FeeSavings.adding(listOf(again), listOf(first)))
+        assertEquals(listOf(first, next), FeeSavings.adding(listOf(next), listOf(first)))
+        val many = (1..200).map { FeeSaving(String.format("2026-%02d-%02d", (it - 1) / 28 + 1, (it - 1) % 28 + 1), "00878", "0050", it) }
+        val kept = FeeSavings.adding(emptyList(), many)
+        assertEquals(FeeSavings.limit, kept.size)
+        assertEquals(200, kept.last().amount, "the newest stay")
+        assertEquals(kept, FeeSavings.decode(FeeSavings.encode(kept)))
+        assertEquals(emptyList(), FeeSavings.decode("not json".toByteArray()))
+        assertEquals(emptyList(), FeeSavings.decode(null))
+    }
+
+    /** On the card: each fund's latest estimate in the period, added up, only with the amounts shown. */
+    @Test fun feeSavingsOnTheCard() {
+        val list = listOf(
+            FeeSaving("2026-10-03", "00878", "0050", 1_000),
+            FeeSaving("2026-10-20", "00878", "0050", 1_200),
+            FeeSaving("2026-10-21", "0050", "0056", 300),
+            FeeSaving("2026-11-02", "00878", "0050", 5_000),
+        )
+        val october = ReportPeriod.Month(month(2026, 10))
+        assertEquals(1_500, FeeSavings.total(list, october, now))
+        assertEquals(5_300, FeeSavings.total(list, ReportPeriod.Year(2026), now))
+        assertNull(FeeSavings.total(list, ReportPeriod.Month(month(2026, 9)), now))
+        assertEquals(1_500, PocketReport.make(october, Portfolio(), now, feeSavings = list).feeSavings)
+        assertNull(PocketReport.make(october, Portfolio(), now, showDividends = false, feeSavings = list).feeSavings, "hidden with the amounts")
+        assertNull(PocketReport.make(october, Portfolio(), now).feeSavings)
     }
 }

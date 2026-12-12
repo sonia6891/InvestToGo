@@ -121,9 +121,55 @@ class QuestAchievementTests {
             assertFalse("萬" in a.title, a.title)
             assertFalse("元" in a.title, a.title)
         }
-        assertEquals(11, Achievements.all.size)
-        assertEquals(11, Achievements.all.map { it.id }.toSet().size)
+        assertEquals(19, Achievements.all.size)
+        assertEquals(19, Achievements.all.map { it.id }.toSet().size)
         assertEquals("累計領息里程碑", Achievements.all.firstOrNull { it.id == "dividendMilestone" }?.title)
+        // The 「對戰」 series closes the catalogue and is not hidden.
+        assertEquals(listOf("battleFirst", "battleFirstWin", "battleAllSeries", "battleWins10"), Achievements.battleIDs)
+        assertEquals(Achievements.battleIDs, Achievements.all.takeLast(4).map { it.id })
+        assertTrue(Achievements.all.filter { it.id in Achievements.battleIDs }.all { !it.comingSoon })
+    }
+
+    @Test fun everyAchievementSaysHowToEarnIt() {
+        for (a in Achievements.all) {
+            assertFalse(a.detail.isEmpty(), a.id)
+            assertFalse("萬" in a.detail, a.id)
+        }
+        assertEquals("連續 6 個月，每個月都有一筆已入帳的配息。", Achievements.all.firstOrNull { it.id == "dividendStreak" }?.detail)
+        assertEquals("收集債券系列的每一張卡。", Achievements.all.firstOrNull { it.id == "dexSeriesBond" }?.detail)
+    }
+
+    @Test fun battleAchievements() {
+        var g = GameState()
+        assertTrue(g.refreshAchievements(Portfolio(), date(2026, 12, 6)).second.none { it in Achievements.battleIDs })
+        g = g.count(CounterKey.BATTLE_PLAYED)
+        assertEquals(1, g.counts["battlePlayed"], "The counter's JSON key is its name")
+        val (afterFirst, firstIds) = g.refreshAchievements(Portfolio(), date(2026, 12, 6)); g = afterFirst
+        assertTrue("battleFirst" in firstIds)
+        assertFalse("battleFirstWin" in firstIds)
+        repeat(10) { g = g.count(CounterKey.BATTLE_WON) }
+        // A series key this build does not know does not count toward the four.
+        g = g.copy(battleWonSeries = setOf("marketCap", "highDividend", "bond", "gold"))
+        val (afterWins, winIds) = g.refreshAchievements(Portfolio(), date(2026, 12, 7)); g = afterWins
+        assertEquals(setOf("battleFirstWin", "battleWins10"), winIds.toSet())
+        g = g.copy(battleWonSeries = g.battleWonSeries + "theme")
+        assertEquals(listOf("battleAllSeries"), g.refreshAchievements(Portfolio(), date(2026, 12, 8)).second)
+    }
+
+    @Test fun yearReportCountsOncePerYear() {
+        var g = GameState()
+        val (first, counted) = g.recordYearReport(2025); g = first
+        assertTrue(counted)
+        val (again, countedAgain) = g.recordYearReport(2025); g = again
+        assertFalse(countedAgain, "The same year again counts nothing")
+        assertEquals(1, g.counter(CounterKey.YEAR_REPORT))
+        assertTrue("yearReport|2025" in g.rewardKeys)
+        val (afterRefresh, ids) = g.refreshAchievements(Portfolio(), date(2026, 1, 3)); g = afterRefresh
+        assertTrue("yearReport" in ids)
+        val (next, countedNext) = g.recordYearReport(2026); g = next
+        assertTrue(countedNext)
+        assertEquals(2, g.counter(CounterKey.YEAR_REPORT))
+        assertEquals(0, g.xp, "Opening a report earns no experience")
     }
 
     @Test fun dcaPunchCardUnlocksAt12() {
@@ -183,9 +229,10 @@ class QuestAchievementTests {
         g = g.count(CounterKey.CHECKUP).count(CounterKey.EX_DIVIDEND_SEASON).count(CounterKey.YEAR_REPORT)
         g = g.copy(collected = (0 until 10).associate { "etf$it" to date(2026, 1, 1) })
         val ids = g.refreshAchievements(Portfolio(), date(2026, 11, 12)).second
-        for (id in listOf("reconcileMaster", "feeSaver", "dexCollector")) assertTrue(id in ids, id)
-        // No feature counts these yet: they stay 「即將推出」 whatever the counter says (ruling R31).
-        for (id in listOf("checkupDone", "exDividendSkin", "yearReport")) assertFalse(id in ids, id)
+        for (id in listOf("reconcileMaster", "feeSaver", "dexCollector", "exDividendSkin")) assertTrue(id in ids, id)
+        // 年報 and 組合體檢 are both in the app, so both count.
+        assertTrue("yearReport" in ids)
+        assertTrue("checkupDone" in ids)
     }
 
     @Test fun gameStateDecodesJSONWithoutNewKeys() {
