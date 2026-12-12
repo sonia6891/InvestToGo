@@ -181,7 +181,7 @@ fun ComparisonScreen() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<Int?>(null) }
-    var components by remember { mutableStateOf<String?>(null) }
+    val nav = com.sonia.etftogo.nav.LocalNavigator.current
     val symbols = ComparisonDefaults.symbols(portfolio.comparison)
     val pairs = ComparisonDefaults.pairs(symbols.size)
     val stats = symbols.associateWith { YearStats.of(portfolio, it) }
@@ -240,7 +240,7 @@ fun ComparisonScreen() {
             val current = pairs[minOf(pair, pairs.size - 1)]
             SkinSegmented(pairs.indices.toList(), minOf(pair, pairs.size - 1), { pair = it },
                 title = { "${symbols[pairs[it].first]} × ${symbols[pairs[it].second]}" })
-            OverlapPanel(symbols[current.first], symbols[current.second], portfolio.components, onComponents = { components = it })
+            OverlapPanel(symbols[current.first], symbols[current.second], portfolio.components, onComponents = { nav.push(com.sonia.etftogo.nav.AppRoute.Components(it)) })
         }
         Text(ComparisonDefaults.FOOTNOTE, style = skinText(SkinFont.Body(11f), p.sub))
     }
@@ -251,7 +251,6 @@ fun ComparisonScreen() {
             save(ComparisonDefaults.set(symbols, index, code))
         }, excluded = symbols.toSet())
     }
-    components?.let { code -> ComponentsPage(code) { components = null } }
 }
 
 @Composable
@@ -350,21 +349,8 @@ internal fun LinkText(text: String, onClick: () -> Unit) {
     }
 }
 
-/**
- * One ETF's holdings on a page of their own (iPhone `ComponentsView`, pushed from the overlap panel). The iPhone pushes a
- * view that is not an `AppRoute`; Android shows it over the screen with a back link, so the route list stays the iPhone's.
- */
+/** One ETF's holdings on a page of their own (iPhone `ComponentsView`, pushed from the overlap panel's 成分股 links). */
 @Composable
-private fun ComponentsPage(symbol: String, onClose: () -> Unit) {
-    val p = LocalSkin.current.palette
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(p.page).testTag("components-$symbol")) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                LinkText("‹ 返回", onClose)
-                Text("$symbol 成分股", style = skinText(SkinFont.Title(17f), p.ink), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(56.dp))
-            }
-            SkinPage { ComponentsContent(symbol) }
-        }
-    }
+fun ComponentsScreen(symbol: String) {
+    SkinPage(testTag = "components-$symbol") { ComponentsContent(symbol) }
 }

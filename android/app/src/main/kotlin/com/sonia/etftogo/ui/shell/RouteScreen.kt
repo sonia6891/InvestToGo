@@ -67,6 +67,7 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.StockLookup -> com.sonia.etftogo.ui.find.StockLookupScreen()
         is AppRoute.FundDetail -> com.sonia.etftogo.ui.detail.FundDetailScreen(route.symbol)
         is AppRoute.FundValue -> com.sonia.etftogo.ui.detail.FundValueScreen(route.symbol)
+        is AppRoute.Components -> com.sonia.etftogo.ui.tools.ComponentsScreen(route.symbol)
         AppRoute.ValueAnalysis -> com.sonia.etftogo.ui.detail.ValueAnalysisScreen()
         AppRoute.Industry -> com.sonia.etftogo.ui.detail.IndustryScreen()
         AppRoute.DexBook -> com.sonia.etftogo.ui.dex.DexBookScreen()

@@ -109,6 +109,11 @@ sealed interface AppRoute {
     @Serializable data object Industry : AppRoute
     @Serializable data object ValueAnalysis : AppRoute
     @Serializable data class FundValue(val symbol: String) : AppRoute
+    /**
+     * One ETF's holdings on a page of their own (iPhone `ComponentsView`, which 三檔比較's overlap panel pushes with a
+     * `NavigationLink(destination:)` rather than an `AppRoute` case): a page pushed the same way here.
+     */
+    @Serializable data class Components(val symbol: String) : AppRoute
 }
 
 /** The iPhone case name, e.g. "dividendForm" (placeholders show it; PARITY.md lists by it). */
@@ -131,6 +136,9 @@ val allRouteSamples: List<AppRoute> = listOf(
     AppRoute.MemberAI, AppRoute.Prospectus, AppRoute.HoldingsPDF, AppRoute.VoiceEntry, AppRoute.CoinShop, AppRoute.StockLookup,
     AppRoute.Industry, AppRoute.ValueAnalysis, AppRoute.FundValue("0050"),
 )
+
+/** Pages the iPhone pushes as a view of their own rather than an `AppRoute` case (see [AppRoute.Components]). */
+val pushedPageSamples: List<AppRoute> = listOf(AppRoute.Components("0050"))
 
 /** The screen's own title (iPhone navigation titles), shown by placeholders. */
 val AppRoute.title: String
@@ -205,6 +213,7 @@ val AppRoute.title: String
         AppRoute.Industry -> "產業分布"
         AppRoute.ValueAnalysis -> "ETF 價值分析"
         is AppRoute.FundValue -> "價值分析"
+        is AppRoute.Components -> "$symbol 成分股"
     }
 
 /** The name on the game bar for a screen opened straight from the lobby (iPhone `AppRoute.barTitle`). */

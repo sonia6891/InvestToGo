@@ -86,6 +86,7 @@ fun NavGraphBuilder.appRoutes(registry: RouteRegistry, shell: ShellHooks) {
     screen<AppRoute.Industry>(registry, shell)
     screen<AppRoute.ValueAnalysis>(registry, shell)
     screen<AppRoute.FundValue>(registry, shell)
+    screen<AppRoute.Components>(registry, shell)
 }
 
 /** What the shell gives each destination: whether an entry stands right on the lobby, and the way back to it. */

@@ -30,10 +30,19 @@ class RouteListTest {
         assertEquals(iosCases().sorted(), allRouteSamples.map { it.iosName }.sorted())
     }
 
+    /** Each page pushed without an iPhone `AppRoute` case is one the iPhone pushes as a view (`ComponentsView`). */
+    @Test
+    fun pushedPagesArePushedOnTheIPhone() {
+        val research = File("../../App/ResearchViews.swift").readText()
+        assertEquals(listOf("components"), pushedPageSamples.map { it.iosName })
+        assertTrue("NavigationLink(destination: ComponentsView(symbol:" in research)
+        assertEquals("0050 成分股", AppRoute.Components("0050").title)
+    }
+
     @Test
     fun everyRouteIsRegistered() {
         val registered = File("src/main/kotlin/com/sonia/etftogo/nav/AppRoutes.kt").readText()
-        for (route in allRouteSamples) {
+        for (route in allRouteSamples + pushedPageSamples) {
             assertTrue("screen<AppRoute.${route::class.simpleName}>" in registered, "${route.iosName} is not registered")
         }
     }

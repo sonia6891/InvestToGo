@@ -91,7 +91,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 股息複利試算 | `plan` | 完成 | `ui/tools/ToolCalculatorsTest` |
 | 領息目標試算 | `goal` | 完成 | `ui/tools/ToolCalculatorsTest` |
 | 定期定額試算 | `calculator` | 完成 | `ui/tools/ToolCalculatorsTest` |
-| 三檔比較 | `comparison` | 完成（成分股頁：iPhone 是推一頁，安卓沒有這條路由，改用全螢幕視窗） | `ui/tools/ToolCalculatorsTest` |
+| 三檔比較 | `comparison` | 完成（成分股頁照 iPhone 推新的一頁：`AppRoute.Components`，iPhone 以 `NavigationLink` 推 `ComponentsView`） | `ui/tools/ToolCalculatorsTest`、`nav/RouteListTest` |
 | 持股透視 | `exposure` | 完成 | `ui/tools/MemberToolsTest` |
 | 備份 | `backup` | 待做 | — |
 | 券商匯入 | `broker` | 待做 | — |
