@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSerializationApi::class)
+@file:OptIn(ExperimentalSerializationApi::class, kotlinx.serialization.InternalSerializationApi::class)
 
 package com.sonia.etftogo.core.game
 
@@ -14,6 +14,8 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.SerialKind
+import kotlinx.serialization.descriptors.buildSerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.descriptors.element
 import kotlinx.serialization.encoding.Decoder
@@ -315,8 +317,6 @@ object Battle {
         return BattleResult(winner, rounds, wins.a, wins.b, events)
     }
 
-    private fun Long.urem(n: Long): Long = java.lang.Long.remainderUnsigned(this, n)
-
     /** One round: who goes first, the exchange of hits, 回氣, and who won it. Returns the round's winner. */
     private fun play(round: Int, fighters: BattleSides<BattleFighter>, rng: SplitMix64, wins: BattleSides<Int>, events: MutableList<BattleEvent>): BattleSide {
         val fa = fighters.a
@@ -519,7 +519,8 @@ data class BattleRecord(
 /** `seen` falls back to false and `kind` to cloud; everything else must be there. */
 object BattleRecordSerializer : KSerializer<BattleRecord> {
     private val plain = BattleRecord.generatedSerializer()
-    override val descriptor: SerialDescriptor = plain.descriptor
+    // Not a class descriptor: `StrictShape` would refuse a mistyped lenient field before this decoder reads it as Swift's `try?` does.
+    override val descriptor: SerialDescriptor = buildSerialDescriptor("com.sonia.etftogo.core.game.BattleRecord", SerialKind.CONTEXTUAL)
     override fun serialize(encoder: Encoder, value: BattleRecord) = plain.serialize(encoder, value)
     override fun deserialize(decoder: Decoder): BattleRecord {
         val obj = (decoder as JsonDecoder).decodeJsonElement() as? JsonObject ?: throw SerializationException("battle is not an object")

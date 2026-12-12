@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSerializationApi::class)
+@file:OptIn(ExperimentalSerializationApi::class, kotlinx.serialization.InternalSerializationApi::class)
 
 package com.sonia.etftogo.core.game
 
@@ -11,6 +11,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.SerialKind
+import kotlinx.serialization.descriptors.buildSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
@@ -44,7 +46,8 @@ data class CardTraining(
 /** Every field falls back to its default, a level from a damaged file is kept to 1…10, an unknown choice reads as none. */
 object CardTrainingSerializer : KSerializer<CardTraining> {
     private val plain = CardTraining.generatedSerializer()
-    override val descriptor: SerialDescriptor = plain.descriptor
+    // Not a class descriptor: `StrictShape` would refuse a mistyped lenient field before this decoder reads it as Swift's `try?` does.
+    override val descriptor: SerialDescriptor = buildSerialDescriptor("com.sonia.etftogo.core.game.CardTraining", SerialKind.CONTEXTUAL)
     override fun serialize(encoder: Encoder, value: CardTraining) = plain.serialize(encoder, value)
     override fun deserialize(decoder: Decoder): CardTraining {
         val obj = (decoder as JsonDecoder).decodeJsonElement() as? JsonObject ?: throw SerializationException("training is not an object")
