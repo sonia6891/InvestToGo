@@ -14,6 +14,21 @@ plugins {
 // sets these variables; on a computer without them a release build is simply left unsigned.
 val uploadKeystore: String? = System.getenv("ETF_UPLOAD_KEYSTORE")
 
+// The Supabase project's public (anon) key, read from the iPhone's one copy (App/Telemetry/UsageStats.swift
+// `WorkstationTransport.anonKey`, which the iPhone's CloudConfig also uses), so the two apps never hold different keys.
+val supabaseAnonKey: String = run {
+    val swift = rootProject.file("../App/Telemetry/UsageStats.swift").readText()
+    Regex("""static let anonKey = "([^"]+)"""").find(swift)?.groupValues?.get(1)
+        ?: error("App/Telemetry/UsageStats.swift has no `static let anonKey`: the Android build reads the Supabase key there")
+}
+
+// The privacy policy's address, from the iPhone's one copy (App/Membership/MemberView.swift `MemberView.privacy`).
+val privacyURL: String = run {
+    val swift = rootProject.file("../App/Membership/MemberView.swift").readText()
+    Regex("""static let privacy = URL\(string: "([^"]+)"\)""").find(swift)?.groupValues?.get(1)
+        ?: error("App/Membership/MemberView.swift has no `static let privacy`: the Android build reads the policy's address there")
+}
+
 android {
     namespace = "com.sonia.etftogo"
     // Compose and lifecycle 2026.09 need the Android 37 SDK to compile; the app still targets 36 (spec 7.1).
@@ -27,6 +42,8 @@ android {
         versionCode = System.getenv("ETF_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
+        buildConfigField("String", "PRIVACY_URL", "\"$privacyURL\"")
     }
 
     signingConfigs {
@@ -346,7 +363,11 @@ dependencies {
     implementation(libs.navigation.compose)
     implementation(libs.billing.ktx)
     implementation(libs.play.services.blockstore)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services.auth)
+    implementation(libs.googleid)
 
     testImplementation(libs.junit4)
     testImplementation(kotlin("test-junit"))
+    testImplementation(libs.coroutines.test)
 }

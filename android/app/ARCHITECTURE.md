@@ -18,6 +18,8 @@ plan is 「怪獸會員」.
 | `billing/` | `Membership` (product ids, `Entitlement`), `BillingRepository` (Play Billing 9.2.1), `MembershipStore`, `MemberAccess`, `PlanChange`, 3 days' storage | `Membership/MembershipStore.swift` |
 | `ui/member/` | 會員 page, paywall, `MemberLock`/`AILock`, 全開 banner and notes | `Membership/*` |
 | `net/` | `NetworkPolicy` (allowed hosts), `HttpClient` | spec 7.5, `Sources/*` |
+| `account/` | `AccountStore` (gate phase, tokens, 登出, 刪除帳號), `SupabaseAuthApi`, `CredentialManagerGoogle`, `FileSessionVault` + `KeystoreCipher`, `CloudSync` (+ `SupabaseSyncBackend`, `AppDataSyncLocal`), `DeveloperAccess` | `App/Account/*` |
+| `ui/account/` | `AccountGate` (登入, 第一次同步), `AccountScreen` (`account` route) | `AccountGate.swift`, `AccountView.swift` |
 | `generated/` (build output, not in git) | `SharedImages`, `SharedFonts` name maps | asset catalogue names |
 
 ## Shared assets (copied at build time, never committed twice)
@@ -103,7 +105,9 @@ Unported routes show `Placeholder`: the Chinese title, the iPhone case name and 
 
 `LaunchGate`: opening (first launch, then once a Taipei day; `splash`, `opening-skip`) → onboarding until `onboarded`
 (`onboarding-start`) → paywall when `AppStore.paywalled` (`member-paywall`, `ui/member/PaywallScreen`) → `AppShell`.
-Opening and onboarding are placeholders; App lock and the account gate are TODO.
+The account gate (`AccountGate`: `login`, `login-google`, `first-sync`, `first-sync-merge`…) stands after the opening
+until `store.account.phase` is READY: on the first launch before onboarding, later in place of the lobby. Opening and
+onboarding are placeholders; App lock is TODO.
 
 The iPhone's launch arguments come in the Intent extra `args`:
 
@@ -112,8 +116,10 @@ adb shell am start -n com.sonia.etftogo.debug/com.sonia.etftogo.MainActivity --e
 ```
 
 `--ui-testing` uses `files/ui-test/` (never the real records), skips the opening, and with `--reset` starts empty.
-`--demo-member`, `--demo-store`, `--demo-monthly`, `--member-open <day>` (1–10; 4 and later: the paywall), `--skin <id>`,
-`--open <page>` (same page names as the iPhone's `launchStack`), `--symbol <code>`, `--opening` work as on iPhone.
+`--signed-out` (start at the sign-in screen), `--cloud-has-data` (the in-memory cloud has another phone's copy, so
+signing in asks 「手機和雲端都有資料」), `--demo-member`, `--demo-store`, `--demo-monthly`, `--member-open <day>` (1–10;
+4 and later: the paywall), `--skin <id>`, `--open <page>` (same page names as the iPhone's `launchStack`),
+`--symbol <code>`, `--opening` work as on iPhone.
 
 ## Billing and membership (`billing/`, `ui/member/`)
 
@@ -140,6 +146,23 @@ SkinPage(testTag = "ask-pocket") { AILock("問怪獸", pitch, "ask") { AskScreen
 A plan change (月繳 ↔ 年繳, 怪獸會員 ↔ 會員＋AI) is a replacement of the held purchase; `PlanChange` picks the
 replacement mode (see its comment for Google's documentation).
 
+## Account and cloud sync
+
+Same backend, calls and payload as the iPhone (Supabase `bpovoxjdqdwhhlfwgpep`, never changed from here):
+
+- Sign-in: Credential Manager's Sign in with Google (`GetSignInWithGoogleOption` with `CloudConfig.googleWebClientId`
+  and the SHA-256 of a raw nonce) gives an ID token; `POST /auth/v1/token?grant_type=id_token` with `provider=google`,
+  the token and the raw nonce gives the session. The session is sealed with an AES-GCM key kept in the Android Keystore
+  and stored in `noBackupFilesDir/account/session.bin` (never backed up or transferred). Tokens are refreshed a minute
+  before they run out, one refresh at a time; a refused refresh token signs out keeping the records.
+- Sync: `rpc/etftogo_sync_get`, `rpc/etftogo_sync_put` (version check), `functions/v1/etftogo-delete-account`. Rules are
+  core's `SyncPayload`/`SyncMerge`/`SyncState`. A change to the records, alerts or a synced setting is sent 2 seconds
+  later; going to the background sends it at once; back in front (at most every 30 s) and back online it asks again.
+- `store.developer: StateFlow<Boolean>`: 開發者帳號 (`etftogo_is_developer()`) and its switch are on; membership and the
+  paywall treat the phone as a member while true.
+- The Supabase anon key and the privacy policy URL are read at build time from the iPhone's Swift files (BuildConfig).
+- UI tests never reach Google or Supabase: the account is simulated and the cloud is in memory.
+
 ## Network
 
 Only `HttpClient` talks to the network, and only to `NetworkPolicy.allowedHosts` over HTTPS without redirects; the
@@ -157,7 +180,8 @@ GRADLE_OPTS="-Djava.io.tmpdir=D:/dev/tmp" ./gradlew :app:assembleDebug :app:test
 Unit tests (`src/test`): `PortfolioStoreTest`, `AppDataTest`, `HoldingFormTest`, `LobbyHeroTest`, `AppSkinsTest`,
 `RouteListTest` (routes vs `App/HomeScreens.swift`), `EntitlementTest` (ids vs the iPhone, entitlement rules),
 `NetworkPolicyTest`, `MemberAccessTest` (the paywall decision), `MembershipStoreTest`, `MemberOpenStorageTest`,
-`PlanChangeTest`, `MemberPageTest`.
+`PlanChangeTest`, `MemberPageTest`, `account/*` (`AuthTest`, `AccountStoreTest`, `CloudSyncTest`, `DeveloperAccessTest`),
+`AppDataSyncTest`.
 
 ## Core APIs the app adapts around (to move into `android/core`)
 

@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
         store.start(LaunchArgs.from(intent))
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) = store.returnedToFront()
+            override fun onStop(owner: LifecycleOwner) = store.leftFront()
         })
         setContent { LaunchGate(store) }
     }

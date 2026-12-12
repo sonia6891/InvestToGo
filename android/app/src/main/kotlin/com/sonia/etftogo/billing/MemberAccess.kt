@@ -9,7 +9,7 @@ import java.time.Instant
  * Play's answer ([entitlement]) put together with this phone's 3 days ([open], judged at [judgedAt], the clock never
  * earlier than the latest moment it has shown). Pure, so the paywall decision is unit-tested.
  *
- * [developer]: the 開發者帳號 (another port; false until it lands). [skipsAnswer]: UI tests do not wait for Play.
+ * [developer]: the 開發者帳號 (`AppStore.developer`, through [MembershipStore]). [skipsAnswer]: UI tests do not wait for Play.
  */
 data class MemberAccess(
     val entitlement: Entitlement,

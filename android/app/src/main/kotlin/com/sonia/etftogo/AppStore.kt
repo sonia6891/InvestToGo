@@ -1,6 +1,29 @@
 package com.sonia.etftogo
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
+import com.sonia.etftogo.account.AccountStore
+import com.sonia.etftogo.account.AppDataSyncLocal
+import com.sonia.etftogo.account.CloudSync
+import com.sonia.etftogo.account.CredentialManagerGoogle
+import com.sonia.etftogo.account.DeveloperAccess
+import com.sonia.etftogo.account.FileSessionVault
+import com.sonia.etftogo.account.GoogleIdTokens
+import com.sonia.etftogo.account.KeystoreCipher
+import com.sonia.etftogo.account.MemorySessionVault
+import com.sonia.etftogo.account.MemorySyncBackend
+import com.sonia.etftogo.account.SupabaseAuthApi
+import com.sonia.etftogo.account.SupabaseDeveloperApi
+import com.sonia.etftogo.account.SupabaseSyncBackend
+import com.sonia.etftogo.core.models.Holding
+import com.sonia.etftogo.core.models.Strategy
+import com.sonia.etftogo.core.models.Portfolio
+import com.sonia.etftogo.core.sync.SyncPayload
+import com.sonia.etftogo.core.sync.SyncSettings
+import com.sonia.etftogo.net.HttpClient
+import kotlinx.coroutines.flow.drop
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sonia.etftogo.billing.BillingRepository
@@ -29,7 +52,8 @@ import java.time.Instant
  *   update functions);
  * - [billing]: Google Play's answer about membership ([entitlement]);
  * - [membership]: that answer with this phone's 前 3 天全開 ([MembershipStore.access]: who may use what);
- * - the launch flow state the shell reads ([onboarded], [paywalled]).
+ * - the launch flow state the shell reads ([onboarded], [paywalled]);
+ * - the account ([account], its gate and token), the cloud sync ([cloudSync]) and 開發者帳號 ([developer]).
  */
 class AppStore(app: Application) : AndroidViewModel(app) {
     /** Set by MainActivity before anything reads [data] (the Intent's `--ui-testing --reset` must apply first). */
@@ -57,6 +81,22 @@ class AppStore(app: Application) : AndroidViewModel(app) {
     lateinit var paywalled: StateFlow<Boolean>
         private set
 
+    /** The account on this phone (sign-in gate, tokens, 登出, 刪除帳號). */
+    lateinit var account: AccountStore
+        private set
+    lateinit var cloudSync: CloudSync
+        private set
+    lateinit var developerAccess: DeveloperAccess
+        private set
+    /**
+     * 開發者帳號 (iPhone `MembershipStore.developer`): the signed-in account is on the server's developer list and its
+     * 「全部功能打開」 switch is on. Membership, the paywall and the AI tools treat this phone as a member while true.
+     */
+    lateinit var developer: StateFlow<Boolean>
+        private set
+    /** Sign in with Google through Credential Manager. */
+    val google: GoogleIdTokens = CredentialManagerGoogle()
+
     private var started = false
 
     fun start(launch: LaunchArgs) {
@@ -72,9 +112,10 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         launch.value("--skin")?.takeIf { launch.testing }?.let(data::selectSkin)
         _onboarded.value = settings.getBool(AppSettings.Keys.onboarded) || data.portfolio.value.holdings.isNotEmpty() ||
             (launch.testing && launch.value("--open") != null)
+        startAccount(app, settings, launch)
         billing = BillingRepository(app, viewModelScope, demoMember = launch.demoMember)
         entitlement = billing.entitlement
-        membership = MembershipStore(billing, viewModelScope, skipsAnswer = launch.testing)
+        membership = MembershipStore(billing, viewModelScope, skipsAnswer = launch.testing, developer = developer)
         paywalled = membership.paywalled
         billing.start()
         startMemberOpen(app, launch)
@@ -104,6 +145,56 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * The account, the cloud sync and 開發者帳號 (iPhone `AccountStore`, `CloudSync.attach`, `DeveloperAccess`). Under
+     * `--ui-testing` nothing reaches Google or Supabase: the account is simulated (signed in and ready unless
+     * `--signed-out`) and the cloud is in memory (`--cloud-has-data`: another phone's copy with one 006208 holding).
+     */
+    private fun startAccount(app: Application, settings: AppSettings, launch: LaunchArgs) {
+        val http = HttpClient()
+        val simulated = launch.testing
+        val vault = if (simulated) MemorySessionVault(if (launch.has("--signed-out")) null else AccountStore.testSession)
+            else FileSessionVault(File(app.noBackupFilesDir, "account/session.bin"), KeystoreCipher())
+        account = AccountStore(vault, SupabaseAuthApi(http), settings, simulated, viewModelScope)
+        val backend = if (simulated) MemorySyncBackend(if (launch.has("--cloud-has-data")) uiTestCloud() else null) else SupabaseSyncBackend(http)
+        // A simulated launch starts with an empty in-memory cloud: a state kept by an earlier test run would read as
+        // "deleted on another phone" and sign the app out.
+        if (simulated) settings.remove(CloudSync.savedKey)
+        val local = AppDataSyncLocal(data)
+        cloudSync = CloudSync(backend, account, local, settings, viewModelScope, "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}".take(80))
+        account.forgetSync = cloudSync::forget
+        account.clearPhone = local::clearPhone
+        account.deleteCloud = cloudSync::deleteCloud
+        developerAccess = DeveloperAccess(settings, SupabaseDeveloperApi(http), enabled = !launch.testing)
+        developerAccess.load(account.session.value?.userID)
+        developer = developerAccess.developer
+
+        // Every save of the records, the alerts or a synced setting starts the 2-second wait.
+        val synced = SyncSettings.all.map { it.key }.toSet()
+        viewModelScope.launch { data.portfolio.drop(1).collect { cloudSync.changed() } }
+        viewModelScope.launch { data.alerts.drop(1).collect { cloudSync.changed() } }
+        settings.onChange { key -> if (key == null || key in synced) cloudSync.changed() }
+        viewModelScope.launch {
+            account.phase.collect { phase ->
+                // Another phone's settings may have brought onboarding with them (feature guide §2.3).
+                if (phase == AccountStore.Phase.READY && settings.getBool(AppSettings.Keys.onboarded)) _onboarded.value = true
+            }
+        }
+        // 開發者帳號: the kept answer at once, then the server's, for each account signed in.
+        viewModelScope.launch { account.session.collect { developerAccess.refresh(account) } }
+        // Back online: what waited is sent (SYNC-ONLINE-RETRY).
+        if (!simulated) runCatching {
+            app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) { viewModelScope.launch { cloudSync.cameOnline() } }
+            })
+        }
+    }
+
+    /** Going to the background: a change still in its 2-second wait is sent now (iPhone `CloudSync.leaving`). */
+    fun leftFront() {
+        if (started) cloudSync.leaving()
+    }
+
     /** Onboarding's 「開始」 (iPhone `onboarded = true`). */
     fun finishOnboarding() {
         data.settings.putBool(AppSettings.Keys.onboarded, true)
@@ -115,5 +206,14 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         if (!started) return
         membership.refreshOpen()
         viewModelScope.launch { billing.refresh() }
+        // Another phone's changes are fetched on the way back (at most every 30 seconds), and the developer list asked.
+        cloudSync.returned()
+        viewModelScope.launch { developerAccess.refresh(account) }
     }
 }
+
+/** `--cloud-has-data`: the in-memory cloud starts with another phone's copy (iPhone `CloudSync.uiTestCloud`). */
+private fun uiTestCloud(): SyncPayload = SyncPayload.make(
+    Portfolio(holdings = listOf(Holding(symbol = "006208", name = "富邦台50", shares = 100.0, unitCost = 100.0, broker = "", strategy = Strategy.SAVING))),
+    emptyList(), emptyMap(),
+)

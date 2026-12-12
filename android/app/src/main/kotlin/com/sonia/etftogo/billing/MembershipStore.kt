@@ -30,6 +30,8 @@ class MembershipStore(
     val billing: BillingGateway,
     private val scope: CoroutineScope,
     private val skipsAnswer: Boolean = false,
+    /** 開發者帳號 (AppStore.developer): the account is on the server's list and its switch is on. */
+    private val developer: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
     var days: MemberOpenDays? = null
         private set
@@ -40,9 +42,12 @@ class MembershipStore(
     /** A note (day 1, last day) has been shown or closed: read again. */
     private val _notesTick = MutableStateFlow(0)
 
-    val access: StateFlow<MemberAccess> = combine(billing.entitlement, _open, _judged, billing.quotes) { e, open, at, quotes ->
-        MemberAccess(e, open, at, skipsAnswer = skipsAnswer, aiOnSale = MembershipProducts.ai.any { it in quotes })
-    }.stateIn(scope, SharingStarted.Eagerly, MemberAccess(billing.entitlement.value, MemberOpenInfo.off, Instant.EPOCH, skipsAnswer = skipsAnswer))
+    val access: StateFlow<MemberAccess> = combine(billing.entitlement, _open, _judged, billing.quotes, developer) { e, open, at, quotes, dev ->
+        MemberAccess(e, open, at, developer = dev, skipsAnswer = skipsAnswer, aiOnSale = MembershipProducts.ai.any { it in quotes })
+    }.stateIn(
+        scope, SharingStarted.Eagerly,
+        MemberAccess(billing.entitlement.value, MemberOpenInfo.off, Instant.EPOCH, developer = developer.value, skipsAnswer = skipsAnswer),
+    )
 
     val paywalled: StateFlow<Boolean> = access.map { it.paywalled }.stateIn(scope, SharingStarted.Eagerly, false)
 

@@ -124,15 +124,15 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 規則核心：金幣商店（外觀主題卡、裝扮） | `Game/Cosmetics.swift` | Android 待跟上 | — |
 | 規則核心：扣款日提醒排程、小工具資料 | `Game/DCAReminderPlan.swift`、`WidgetSnapshot.swift` | Android 待跟上 | — |
 | 規則核心：前 3 天全開、到期鎖住、會員功能清單 | `Models/MemberOpen.swift`、`MemberFeature.swift` | 完成（core `models/MemberOpen.kt`、`MemberFeature.kt`） | core `models/MemberOpenTests` |
-| 規則核心：雲端同步合併 | `Sync/SyncPayload.swift` | Android 待跟上 | — |
+| 規則核心：雲端同步合併 | `Sync/SyncPayload.swift` | 已在 core（`core/sync/SyncPayload.kt`），app 端已接上 | `sync/SyncPayloadTests` |
 | 規則核心：配息指標、價值指標、估值、產業分布 | `Analytics/DividendMetrics.swift`、`ValueMetrics.swift`、`IndustryExposure.swift`、`Sources/ValuationCore.swift` | Android 待跟上 | — |
 | 規則核心：收成主題（第 5 套外觀主題） | `Resources/skins.json` | Android 待跟上（app 端 `ui/design/AppSkins.kt` 已能讀 5 套與成就解鎖；core 的 `Skins.all` 還不行） | `design/AppSkinsTest` |
 | App 名稱「存股獸」 | `strings.xml` `app_name` | 完成 | — |
 | 開場動畫（存股獸動畫） | `ETFToGoApp.swift` 開場 | Android 待跟上 | — |
-| Google 登入（Android 只有 Google）、登入過期、帳號被刪 | `Account/ProviderSignIn.swift`、`AuthClient.swift`、`AccountGate.swift` | Android 待跟上 | — |
-| 第一次同步：合併、用雲端取代、用手機取代、復原副本 | `Account/CloudSync.swift` | Android 待跟上 | — |
-| 帳號與雲端備份頁、登出、刪除帳號與雲端資料 | `account`（`AccountView.swift`） | Android 待跟上 | — |
-| 開發者帳號（付費牆與 AI 工具開放測試） | `Account/DeveloperAccess.swift` | Android 待跟上 | — |
+| Google 登入（Android 只有 Google）、登入過期、帳號被刪 | `Account/ProviderSignIn.swift`、`AuthClient.swift`、`AccountGate.swift` | 程式完成，等老闆在 Google Cloud 建網頁與 Android 用戶端、填 `CloudConfig.googleWebClientId` 後實機登入一次才算完成（2026-12-12） | `account/AuthTest`、`AccountStoreTest` |
+| 第一次同步：合併、用雲端取代、用手機取代、復原副本；之後改了 2 秒內背景同步、回前景與恢復網路時再同步 | `Account/CloudSync.swift` | 完成（同一組 Supabase 函式與同一份 payload JSON，iPhone 與 Android 共用一份雲端備份；尚未用真帳號對實際雲端跑過） | `account/CloudSyncTest`、`data/AppDataSyncTest` |
+| 帳號與雲端備份頁、登出、刪除帳號與雲端資料 | `account`（`AccountView.swift`） | 程式完成，還沒在手機上看過畫面（2026-12-12 模擬器不在）；「會員訂閱・管理訂閱」留給會員移植 | `account/AccountStoreTest`、`CloudSyncTest` |
+| 開發者帳號（付費牆與 AI 工具開放測試） | `Account/DeveloperAccess.swift` | 完成（`AppStore.developer`，經 `MembershipStore` 接到付費牆與會員功能） | `account/DeveloperAccessTest` |
 | 大廳：頂端三塊牌子、怪獸會員全開橫幅、小獸 3D、四個圓形物件、底部列 | `Lobby/*`、`Mascot3D.swift` | Android 待跟上（其中「怪獸會員全開橫幅」`member-open-banner` 與第 1 天、最後一天說明視窗 `member-open-note` 已完成；大廳本身還是舊版） | `billing/MembershipStoreTest`（何時出現） |
 | 大廳：「＋ 記一筆本月定投」小卡 | `Lobby/QuickDCASheet.swift` | Android 待跟上 | — |
 | 大廳：打開我的券商 | `Lobby/BrokerLink.swift` | Android 待跟上 | — |

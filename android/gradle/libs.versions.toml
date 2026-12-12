@@ -13,6 +13,12 @@ navigation = "2.10.2"
 billing = "9.2.1"
 # 前 3 天全開 survives a reinstall (app/billing/MemberOpenStorage.kt). Newest on Google Maven, checked 2026-12-12.
 blockstore = "16.4.0"
+# Sign in with Google through Credential Manager (developer.android.com/identity/sign-in/credential-manager-siwg-implementation).
+# Checked 2026-12-12: credentials 1.6.0 is the newest stable (developer.android.com/jetpack/androidx/releases/credentials);
+# googleid 1.2.1 is the newest on Google Maven (maven-metadata.xml).
+credentials = "1.6.0"
+googleid = "1.2.1"
+coroutinesTest = "1.11.0"
 
 [libraries]
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
@@ -31,6 +37,10 @@ navigation-compose = { module = "androidx.navigation:navigation-compose", versio
 billing-ktx = { module = "com.android.billingclient:billing-ktx", version.ref = "billing" }
 play-services-blockstore = { module = "com.google.android.gms:play-services-auth-blockstore", version.ref = "blockstore" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
+credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
+coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
