@@ -167,7 +167,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         val cache = if (launch.testing) null else EntitlementCache(settings)
         billing = BillingRepository(app, viewModelScope, demoMember = launch.demoMember, cache = cache)
         entitlement = billing.entitlement
-        membership = MembershipStore(billing, viewModelScope, skipsAnswer = launch.testing, developer = developer)
+        membership = MembershipStore(billing, viewModelScope, skipsAnswer = launch.testing, developer = developer, demoAI = launch.demoAI)
         paywalled = membership.paywalled
         billing.start()
         startMemberOpen(app, launch)

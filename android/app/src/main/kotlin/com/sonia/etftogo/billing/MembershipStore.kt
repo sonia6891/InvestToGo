@@ -32,6 +32,8 @@ class MembershipStore(
     private val skipsAnswer: Boolean = false,
     /** 開發者帳號 (AppStore.developer): the account is on the server's list and its switch is on. */
     private val developer: StateFlow<Boolean> = MutableStateFlow(false),
+    /** `--ui-testing --demo-ai`: the AI tools open with canned answers. */
+    private val demoAI: Boolean = false,
 ) {
     var days: MemberOpenDays? = null
         private set
@@ -45,10 +47,10 @@ class MembershipStore(
     val access: StateFlow<MemberAccess> = combine(
         combine(billing.entitlement, billing.gaveUp) { e, g -> e to g }, _open, _judged, billing.quotes, developer,
     ) { (e, gaveUp), open, at, quotes, dev ->
-        MemberAccess(e, open, at, developer = dev, skipsAnswer = skipsAnswer, aiOnSale = MembershipProducts.ai.any { it in quotes }, playGaveUp = gaveUp)
+        MemberAccess(e, open, at, developer = dev, skipsAnswer = skipsAnswer, aiOnSale = MembershipProducts.ai.any { it in quotes }, playGaveUp = gaveUp, demoAI = demoAI)
     }.stateIn(
         scope, SharingStarted.Eagerly,
-        MemberAccess(billing.entitlement.value, MemberOpenInfo.off, Instant.EPOCH, developer = developer.value, skipsAnswer = skipsAnswer),
+        MemberAccess(billing.entitlement.value, MemberOpenInfo.off, Instant.EPOCH, developer = developer.value, skipsAnswer = skipsAnswer, demoAI = demoAI),
     )
 
     val paywalled: StateFlow<Boolean> = access.map { it.paywalled }.stateIn(scope, SharingStarted.Eagerly, false)

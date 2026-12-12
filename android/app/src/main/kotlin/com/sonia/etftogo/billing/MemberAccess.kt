@@ -21,6 +21,8 @@ data class MemberAccess(
     val aiOnSale: Boolean = false,
     /** Play cannot be asked ([BillingGateway.gaveUp]): the kept answer in [entitlement] is final for now. */
     val playGaveUp: Boolean = false,
+    /** `--ui-testing --demo-ai` (iPhone `MembershipStore.demoAI`): the AI tools open, with canned answers (`AIDemoTransport`). */
+    val demoAI: Boolean = false,
 ) {
     /** Play's answer, or the kept one when Play cannot be asked: the paywall and the notes may be decided. */
     private val settled: Boolean get() = entitlement.answered || skipsAnswer || playGaveUp
@@ -38,7 +40,7 @@ data class MemberAccess(
     fun has(@Suppress("UNUSED_PARAMETER") feature: MemberFeature): Boolean = isMember || demoMember || openNow || developer
 
     /** The AI tools: 會員＋AI only (the 3 days never open them: each answer is a paid model call). */
-    val hasAI: Boolean get() = entitlement.isAIMember || developer
+    val hasAI: Boolean get() = entitlement.isAIMember || developer || demoAI
 
     /** 全部外觀主題 are a member's, and so the 3 days'. */
     val wearsMemberSkins: Boolean get() = isMember || openNow || developer

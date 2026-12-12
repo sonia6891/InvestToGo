@@ -23,6 +23,9 @@ class LaunchArgs(val list: List<String>) {
     /** `--ui-testing --demo-member`, or `--demo-store` which implies it (iPhone `MembershipStore.demoMember`). */
     val demoMember: Boolean get() = has("--demo-member") || has("--demo-store")
 
+    /** `--ui-testing --demo-ai` (iPhone `MembershipStore.demoAI`): the AI tools open and answer with fixed samples, no network. */
+    val demoAI: Boolean get() = has("--demo-ai")
+
     /**
      * The stack `--open` starts on (iPhone `AppRoute.launchStack` and `Feature.launch`): above the lobby, bottom first.
      * Empty: the lobby.

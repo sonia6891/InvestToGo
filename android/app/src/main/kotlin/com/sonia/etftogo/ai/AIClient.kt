@@ -19,7 +19,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-/** iPhone `AIKind`: the server's kinds (only those Android has a screen for are called). */
+/** iPhone `AIKind`: the server's kinds. */
 enum class AIKind(val raw: String) {
     ASK("ask"), CHECKUP("checkup"), EXPLAIN_DIVIDEND("explain_dividend"), NARRATIVE("narrative"), PROSPECTUS("prospectus"),
     PDF_HOLDINGS("pdf_holdings"), VOICE_ENTRY("voice_entry"),
@@ -118,6 +118,33 @@ class AIClient(
         val input = buildJsonObject { put("text", text); put("source", source.raw) }
         return run(AIKind.PDF_HOLDINGS, input, ::holdingLots)
     }
+
+    /** 問怪獸: the conversation (its last turn the person's) and the pocket the screen listed. */
+    suspend fun ask(messages: List<AIChatMessage>, pocket: AIPocketContext): AIAnswer<AIAskReply> {
+        val input = buildJsonObject {
+            put("messages", JsonArray(messages.map { it.json() }))
+            put("pocket", pocket.json())
+        }
+        return run(AIKind.ASK, input, AIAskReply::from)
+    }
+
+    /** 組合體檢. */
+    suspend fun checkup(facts: AICheckupFacts): AIAnswer<AICheckupResult> =
+        run(AIKind.CHECKUP, buildJsonObject { put("facts", facts.json()) }, AICheckupResult::from)
+
+    /** 配息公告白話解讀. */
+    suspend fun explainDividend(input: AIDividendInput): AIAnswer<AIDividendExplanation> =
+        run(AIKind.EXPLAIN_DIVIDEND, input.json(), AIDividendExplanation::from)
+
+    /** 怪獸戰報. */
+    suspend fun narrative(input: AINarrativeInput): AIAnswer<AINarrative> = run(AIKind.NARRATIVE, input.json(), AINarrative::from)
+
+    /** 說明書重點. */
+    suspend fun prospectus(input: AIProspectusInput): AIAnswer<AIProspectusSummary> =
+        run(AIKind.PROSPECTUS, input.json(), AIProspectusSummary::from)
+
+    /** 語音記帳. */
+    suspend fun voiceEntry(input: AIVoiceInput): AIAnswer<AIVoiceEntry> = run(AIKind.VOICE_ENTRY, input.json(), AIVoiceEntry::from)
 
     /** This month's count of [kind]. Needs a signed-in account, not a subscription. */
     suspend fun usage(kind: AIKind): AIUsageCount? {
