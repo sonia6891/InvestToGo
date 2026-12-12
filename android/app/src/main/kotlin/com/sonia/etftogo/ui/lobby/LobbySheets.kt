@@ -190,8 +190,9 @@ private val slashDate = DateTimeFormatter.ofPattern("yyyy/M/d", Locale.TAIWAN)
 
 /**
  * 記一筆定投 (iPhone `QuickDCASheet`): the code, amount, date, shares (estimated from the last close until edited) and
- * the broker (following the code until edited), then 「記好了」, saved through [logQuickDCA]. The voice row (會員＋AI)
- * comes with the AI tools.
+ * the broker (following the code until edited), then 「記好了」, saved through [logQuickDCA]. Where 會員＋AI's tools are
+ * listed, 「用說的」 at the top opens 語音記帳 in this sheet ([com.sonia.etftogo.ui.ai.VoiceEntrySheet]); a save there closes
+ * the sheet too.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -215,6 +216,9 @@ fun QuickDCASheet(onDone: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
+    // 「用說的」 (語音記帳, 會員＋AI) is open in this sheet (iPhone `voice`, a sheet over this one).
+    var voice by remember { mutableStateOf(false) }
+    val access by store.membership.access.collectAsStateWithLifecycle()
 
     val code = symbol.trim().uppercase(Locale.ROOT)
     val amount = amountText.trim().toLongOrNull()
@@ -247,10 +251,18 @@ fun QuickDCASheet(onDone: () -> Unit) {
         }
     }
 
+    if (voice) {
+        // Saved by voice: this sheet closes with it, as after its own 「記好了」.
+        com.sonia.etftogo.ui.ai.VoiceEntrySheet(onClose = { voice = false }, onSaved = onDone, closeSheet = onDone)
+        return
+    }
+
     Column(Modifier.testTag("quick-dca-sheet").imePadding()) {
         SheetBar("記一筆定投", action = null)
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // iPhone `MembershipStore.showsAITools`: the plan is on sale here, or the tools are open.
+            if (access.aiOnSale || access.hasAI) VoiceRow { voice = true }
             SheetSection(null, "記好後會出現在交易紀錄，之後可以編輯，或刪除並還原持有。") {
                 FormRow("ETF 代號") {
                     OutlinedTextField(symbol, { symbol = it; saveError = null; estimate(); followBroker() }, Modifier.fillMaxWidth().testTag("quick-dca-symbol"),
@@ -309,6 +321,16 @@ fun QuickDCASheet(onDone: () -> Unit) {
                 picking = false
             }) { Text("好") } },
             dismissButton = { TextButton({ picking = false }) { Text("取消") } }) { DatePicker(state) }
+    }
+}
+
+/** 「用說的」: the same entry by voice (語音記帳), shown only where 會員＋AI's tools are listed (iPhone `voiceRow`). */
+@Composable
+private fun VoiceRow(onVoice: () -> Unit) {
+    val p = LocalSkin.current.palette
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("不想打字？說出來就好", style = skinText(SkinFont.Body(12f), p.sub), modifier = Modifier.weight(1f))
+        SkinButton("用說的", onClick = onVoice, primary = false, modifier = Modifier.testTag("quick-dca-voice"))
     }
 }
 

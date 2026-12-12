@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">存股獸</string>
+    <!-- 連續定投 widget (iPhone StreakWidget: configurationDisplayName, description). -->
+    <string name="streak_widget_name">連續定投</string>
+    <string name="streak_widget_description">連續定投的月數與本月任務</string>
 </resources>

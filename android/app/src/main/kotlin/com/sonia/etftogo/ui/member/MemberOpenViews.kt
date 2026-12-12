@@ -43,7 +43,8 @@ import com.sonia.etftogo.ui.design.SkinImage
 import com.sonia.etftogo.ui.design.palette
 import com.sonia.etftogo.ui.design.skinText
 import com.sonia.etftogo.ui.shell.LocalAppStore
-import com.sonia.etftogo.ui.shell.Placeholder
+import com.sonia.etftogo.nav.appRoutes
+import androidx.navigation.compose.composable
 import kotlinx.coroutines.delay
 
 // 前 3 天全開 as the lobby shows it (iPhone `MemberOpenViews.swift`, feature guide 3.2 and 7.1): the banner on every day
@@ -115,27 +116,40 @@ fun MemberOpenNotes(ready: Boolean, onMember: () -> Unit) {
 
 /**
  * 第 4 天起的方案頁 (iPhone `PaywallView`, `member-paywall`, feature guide 7.2): in place of the lobby, the 會員 page
- * locked out, with 帳號 and 匯出備份 reachable in a small stack of its own (system back returns to the plans). No other
- * screen of the app is reachable and no record is touched; a purchase turns `paywalled` off and the lobby comes back.
+ * locked out, in a stack of its own (iPhone `NavigationStack { MemberView(lockedOut: true).appRoutes() }`), so 帳號與資料
+ * opens the real 帳號 (登出, 刪除帳號, 管理訂閱) and 備份 screens; system back or 「‹ 方案」 returns to the plans. No record is
+ * touched; a purchase turns `paywalled` off and the lobby comes back.
  */
 @Composable
 fun PaywallScreen() {
     val p = LocalSkin.current.palette
-    var inner by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = inner != null) { inner = null }
-    Box(Modifier.fillMaxSize().background(p.page).safeDrawingPadding().testTag("member-paywall")) {
-        when (inner) {
-            // 帳號 (Google sign-in is another port: its placeholder for now) and the backup (export only, when ported).
-            "account" -> Placeholder(AppRoute.Account)
-            "backup" -> Placeholder(AppRoute.Backup)
-            else -> MemberScreen(lockedOut = true, onAccount = { inner = "account" }, onBackup = { inner = "backup" })
-        }
-        if (inner != null) {
-            SkinButton("‹ 方案", onClick = { inner = null }, primary = false,
-                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).testTag("member-paywall-back"))
+    val nav = androidx.navigation.compose.rememberNavController()
+    val registry = androidx.compose.runtime.remember { com.sonia.etftogo.nav.RouteRegistry() }
+    val navigator = androidx.compose.runtime.remember(nav) { com.sonia.etftogo.nav.AppNavigator(nav, sheets = {}) }
+    val hooks = androidx.compose.runtime.remember(nav) {
+        com.sonia.etftogo.nav.ShellHooks(isFirstLayer = { false }, toLobby = { nav.popBackStack<PaywallHome>(inclusive = false) })
+    }
+    val backStack by nav.currentBackStack.collectAsStateWithLifecycle()
+    val inner = backStack.lastOrNull()?.let(registry::decode) != null
+    androidx.compose.runtime.CompositionLocalProvider(com.sonia.etftogo.nav.LocalNavigator provides navigator) {
+        Box(Modifier.fillMaxSize().background(p.page).safeDrawingPadding().testTag("member-paywall")) {
+            androidx.navigation.compose.NavHost(nav, startDestination = PaywallHome, modifier = Modifier.fillMaxSize()) {
+                composable<PaywallHome> {
+                    MemberScreen(lockedOut = true, onAccount = { nav.navigate(AppRoute.Account) }, onBackup = { nav.navigate(AppRoute.Backup) })
+                }
+                appRoutes(registry, hooks)
+            }
+            if (inner) {
+                SkinButton("‹ 方案", onClick = { nav.popBackStack<PaywallHome>(inclusive = false) }, primary = false,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).testTag("member-paywall-back"))
+            }
         }
     }
 }
+
+/** The paywall stack's first screen: the 會員 page locked out. */
+@kotlinx.serialization.Serializable
+private data object PaywallHome
 
 /** 會員 and 會員＋AI as routes (`member`, `memberAI`) inside the shell. */
 @Composable

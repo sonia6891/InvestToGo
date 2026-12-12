@@ -85,6 +85,34 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- 連續定投 home-screen widget (widget/StreakWidget.kt, iPhone StreakWidget): 2×2 and 4×2 in the widget picker,
+             as iPhone's small and medium sizes. -->
+        <receiver
+            android:name=".widget.StreakWidgetSmallReceiver"
+            android:exported="true"
+            android:label="@string/streak_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/streak_widget_small_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.StreakWidgetMediumReceiver"
+            android:exported="true"
+            android:label="@string/streak_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/streak_widget_medium_info" />
+        </receiver>
+        <!-- The widget's next draw at the Taipei month start (or 15 minutes after a file it could not read). -->
+        <receiver
+            android:name=".widget.StreakWidgetRefresh"
+            android:exported="false" />
         <!-- 分享 (share/ShareFiles.kt): the file being shared, from cacheDir/shared/ only, read through a per-URI grant. -->
         <provider
             android:name="androidx.core.content.FileProvider"

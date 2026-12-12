@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget picker's preview tile: black-gold's page colour with its accent band along the top. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#1A1A1D" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+</layer-list>

@@ -226,7 +226,11 @@ object PrivacyPage {
     val ai = listOf(
         "只有按下送出時，畫面上「會送出的資料」列出的內容才會經由我們的伺服器交給 AI 服務（Anthropic）產生回覆；不含帳號、電子郵件或姓名，不會被保存，也不會拿去訓練模型。伺服器只記每月用了幾次。內容僅供參考，不構成投資建議。",
         "說明書重點與集保 PDF 匯入在手機上讀取 PDF，只有按下按鈕時才送出其中的文字。",
+        // iPhone's third paragraph (Apple 的語音辨識) in Android's terms, as ui/ai/VoiceRecognizer.kt does it: the phone's own
+        // recognizer when it has one that takes zh-TW (Android 12+), otherwise the phone's system recognition service.
+        voice,
     )
+    const val voice = "語音記帳只在你點一下之後才聽：手機能自己辨識時（Android 12 以上、手機有中文語音模型）就在手機上辨識，否則交給手機的系統語音辨識服務（多數手機是 Google 的）；不會錄下來存檔，也不會傳到我們的伺服器；按下「整理成一筆」時只送出辨識出的文字。App 不會在背景聆聽。"
     const val fugle = "使用 Android Keystore 加密保存，只傳給富果官方 API，不寫入備份。"
 
     /** The AI card shows where the plan is offered or its tools are open (iPhone `showsAIPlan || showsAITools`, = on sale, held, or open). */

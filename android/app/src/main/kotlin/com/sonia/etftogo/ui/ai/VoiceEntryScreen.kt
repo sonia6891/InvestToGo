@@ -11,9 +11,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +56,7 @@ import com.sonia.etftogo.ui.design.SkinSection
 import com.sonia.etftogo.ui.design.ToolPageHeader
 import com.sonia.etftogo.ui.design.palette
 import com.sonia.etftogo.ui.design.skinText
+import com.sonia.etftogo.ui.lobby.SheetBar
 import com.sonia.etftogo.ui.lobby.rememberConfirm
 import com.sonia.etftogo.ui.member.AILock
 import com.sonia.etftogo.ui.member.AILockCopy
@@ -79,8 +84,29 @@ fun VoiceEntryScreen() {
     }
 }
 
+/**
+ * 「用說的」 from 記一筆定投 (iPhone `VoiceEntrySheet`): the same tool in the 記一筆定投 sheet, titled 「用說的記一筆」, with
+ * 「關閉」 back to the form. A save calls [onSaved] (the sheet closes, as after its own 「記好了」). A screen it opens (the
+ * plan, 新增交易紀錄) closes the sheet first and opens on top ([com.sonia.etftogo.nav.AppNavigator.closingSheet]).
+ */
 @Composable
-private fun VoiceEntryContent() {
+fun VoiceEntrySheet(onClose: () -> Unit, onSaved: () -> Unit, closeSheet: () -> Unit) {
+    val nav = LocalNavigator.current
+    val inSheet = remember(nav) { nav.closingSheet(closeSheet) }
+    CompositionLocalProvider(LocalNavigator provides inSheet) {
+        Column(Modifier.testTag("voice-sheet").imePadding()) {
+            SheetBar("用說的記一筆", action = "關閉", actionTag = "voice-close", onAction = onClose)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                AILock("語音記帳", PITCH, "voice", AILockCopy.documents) { VoiceEntryContent(onSaved) }
+                AIDisclaimer()
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceEntryContent(onSaved: () -> Unit = {}) {
     val store = LocalAppStore.current
     val context = LocalContext.current
     val portfolio by store.data.portfolio.collectAsStateWithLifecycle()
@@ -157,6 +183,7 @@ private fun VoiceEntryContent() {
             draft = null
             transcript = ""
             saved = if (kind == VoiceDraft.Kind.BUY) "記好了！這筆買進已在交易紀錄。" else "記好了！這筆配息已在配息紀錄。"
+            onSaved()
         }
     }
 
