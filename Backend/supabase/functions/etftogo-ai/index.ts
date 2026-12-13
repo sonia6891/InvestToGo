@@ -58,7 +58,7 @@
 import Anthropic from "npm:@anthropic-ai/sdk@1.8.0";
 
 import { APPLE_ROOT_G3_SHA256, type EntitlementRules, hmacHex, isKey, verifyEntitlement } from "./entitlement.ts";
-import { type GooglePlayRules, serviceAccount, verifyGooglePlay } from "./google_play.ts";
+import { type GooglePlayRules, playServiceAccountJson, serviceAccount, verifyGooglePlay } from "./google_play.ts";
 import { BUDGET, isObject, type Json, type Kind, KINDS, num, type Plan, PLANS, sentChars } from "./plans.ts";
 
 // ETFTOGO_AI_MODEL swaps the model without a code change (a retired id, say); the replacement must take adaptive
@@ -315,7 +315,7 @@ Deno.serve(async (request) => {
   }
 
   const subscription = await verifyEntitlement(body.entitlement, entitlementRules(key)) ??
-    await verifyGooglePlay(body.googlePlay, googlePlayRules(key), serviceAccount(Deno.env.get("ETFTOGO_GOOGLE_PLAY_SERVICE_ACCOUNT"))) ??
+    await verifyGooglePlay(body.googlePlay, googlePlayRules(key), serviceAccount(playServiceAccountJson())) ??
     await developerSubscription(key, uid, () => isDeveloper(authorization));
   if (!subscription) return failure(kind, new Failure("member_required"));
 

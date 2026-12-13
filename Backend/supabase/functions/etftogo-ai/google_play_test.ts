@@ -2,7 +2,7 @@
 // can be tried without a network or a purchase:  deno test google_play_test.ts
 // A real purchase can only be tried after deploying, with a Play licence tester.
 
-import { type Fetch, forgetAccessToken, type GooglePlayRules, serviceAccount, verifyGooglePlay } from "./google_play.ts";
+import { type Fetch, forgetAccessToken, type GooglePlayRules, playServiceAccountJson, serviceAccount, verifyGooglePlay } from "./google_play.ts";
 
 function assertEquals(actual: unknown, expected: unknown, label: string) {
   if (actual !== expected) throw new Error(`${label}: expected ${expected}, got ${actual}`);
@@ -138,4 +138,12 @@ Deno.test("serviceAccount reads only a real key file", () => {
   assertEquals(serviceAccount("not json"), null, "bad json");
   assertEquals(serviceAccount(JSON.stringify({ client_email: "a" })), null, "no key");
   assertEquals(serviceAccount(JSON.stringify({ client_email: "a", private_key: "x" })), null, "not a PEM");
+});
+
+Deno.test("playServiceAccountJson: own secret first, then the shared one", () => {
+  const env = (m: Record<string, string>) => ({ get: (k: string) => m[k] });
+  assertEquals(playServiceAccountJson(env({ ETFTOGO_GOOGLE_PLAY_SERVICE_ACCOUNT: "own", MM_GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: "mm" })), "own", "own first");
+  assertEquals(playServiceAccountJson(env({ MM_GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: "mm" })), "mm", "shared");
+  assertEquals(playServiceAccountJson(env({ ETFTOGO_GOOGLE_PLAY_SERVICE_ACCOUNT: "  ", MM_GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: "mm" })), "mm", "blank own");
+  assertEquals(playServiceAccountJson(env({})), undefined, "none");
 });

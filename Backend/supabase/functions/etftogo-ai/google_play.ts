@@ -62,6 +62,16 @@ const base64url = (bytes: Uint8Array) =>
 const encodeJson = (value: unknown) => base64url(new TextEncoder().encode(JSON.stringify(value)));
 
 /** The service account from the secret's JSON, or null when it is missing or not one. */
+/** The service account key: this app's own secret ETFTOGO_GOOGLE_PLAY_SERVICE_ACCOUNT, or, while that is not set, the
+ * studio's existing MM_GOOGLE_PLAY_SERVICE_ACCOUNT_JSON (the same Play developer account; the owner chose on 2026-12-13
+ * to share it, with "View financial data" granted on this app too). Read only, never changed here. */
+export function playServiceAccountJson(env: { get(name: string): string | undefined } = Deno.env): string | undefined {
+  const own = (env.get("ETFTOGO_GOOGLE_PLAY_SERVICE_ACCOUNT") ?? "").trim();
+  if (own) return own;
+  const shared = (env.get("MM_GOOGLE_PLAY_SERVICE_ACCOUNT_JSON") ?? "").trim();
+  return shared || undefined;
+}
+
 export function serviceAccount(json: string | undefined): ServiceAccount | null {
   if (!json) return null;
   try {

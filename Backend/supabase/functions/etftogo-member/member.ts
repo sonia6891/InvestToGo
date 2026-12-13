@@ -36,7 +36,7 @@
 //   502 upstream         the database or Google did not answer; try again later
 //   503 not_configured   renewal: the service account secret is not set yet; open: the migration is not applied yet
 
-import { type Fetch, serviceAccount, subscriptionStatus } from "../etftogo-ai/google_play.ts";
+import { type Fetch, playServiceAccountJson, serviceAccount, subscriptionStatus } from "../etftogo-ai/google_play.ts";
 
 export const MEMBER_PRODUCTS = [
   "tw.sonia.etftogo.member.pocket.monthly",
@@ -74,7 +74,7 @@ export function envFromDeno(): Env {
     supabaseUrl: Deno.env.get("SUPABASE_URL") ?? "",
     publicKey,
     packageName: Deno.env.get("ETFTOGO_AI_PACKAGE_NAME") ?? "com.sonia.etftogo",
-    serviceAccountJson: Deno.env.get("ETFTOGO_GOOGLE_PLAY_SERVICE_ACCOUNT"),
+    serviceAccountJson: playServiceAccountJson(),
   };
 }
 
