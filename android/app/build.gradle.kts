@@ -47,7 +47,8 @@ android {
     }
 
     // The mascot's clips are WebP frames already: stored as they are, so they open as one mapped file.
-    androidResources { noCompress += "clip" }
+    // The real-time mascot (assets/mascot-all.glb) likewise: read whole into Filament.
+    androidResources { noCompress += listOf("clip", "glb") }
 
     signingConfigs {
         if (uploadKeystore != null) {
@@ -382,6 +383,7 @@ dependencies {
     implementation(libs.pdfbox.android)
     implementation(libs.biometric)
     implementation(libs.glance.appwidget)
+    implementation(libs.sceneview)
 
     testImplementation(libs.junit4)
     testImplementation(kotlin("test-junit"))

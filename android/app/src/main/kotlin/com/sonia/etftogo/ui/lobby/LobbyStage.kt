@@ -12,6 +12,7 @@ import androidx.compose.ui.res.painterResource
 import com.sonia.etftogo.ui.design.sharedImage
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -44,6 +45,8 @@ import com.sonia.etftogo.ui.design.palette
 import com.sonia.etftogo.ui.design.rememberClock
 import com.sonia.etftogo.ui.design.rememberReduceMotion
 import com.sonia.etftogo.ui.mascot.Mascot3D
+import com.sonia.etftogo.ui.mascot.LocalLiveMascotInTests
+import com.sonia.etftogo.ui.mascot.MascotLive
 import com.sonia.etftogo.ui.mascot.MascotClipGeometry
 import com.sonia.etftogo.ui.mascot.MascotClipStore
 import com.sonia.etftogo.ui.mascot.MascotMotion
@@ -143,8 +146,11 @@ fun LobbyStage(ambient: Boolean, line: String?, modifier: Modifier = Modifier, d
                 drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.42f), Color.Black.copy(alpha = 0f)), Offset(size.width / 2, size.height / 2), size.width / 2))
             }
             if (clips) {
-                Mascot3D(Modifier.offset(x = g.shift3D.dp).padding(bottom = g.footing3D.dp)
-                    .size(MascotClipGeometry.width.dp, MascotClipGeometry.height.dp), active = ambient)
+                // The real-time 3D mascot (使用者 2026-12-13), over the pre-rendered frames until it is drawn.
+                MascotLive(Modifier.offset(x = g.shift3D.dp).padding(bottom = g.footing3D.dp)
+                    .size(MascotClipGeometry.width.dp, MascotClipGeometry.height.dp), active = ambient || LocalLiveMascotInTests.current) {
+                    Mascot3D(Modifier.fillMaxSize(), active = ambient)
+                }
             } else {
                 MascotMotion(Modifier.offset(x = g.mascotShift.dp).padding(bottom = g.footing.dp).size(g.mascot.dp), active = ambient)
             }

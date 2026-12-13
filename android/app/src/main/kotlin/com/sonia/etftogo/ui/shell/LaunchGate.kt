@@ -112,7 +112,8 @@ fun LaunchGate(store: AppStore) {
         }
     }
     SkinTheme(skin) {
-        CompositionLocalProvider(LocalUiTesting provides store.args.testing, LocalAppStore provides store) {
+        CompositionLocalProvider(LocalUiTesting provides store.args.testing, LocalAppStore provides store,
+            com.sonia.etftogo.ui.mascot.LocalLiveMascotInTests provides store.args.liveMascot) {
             val launchStage = LaunchFlow.stage(firstLaunch, openingDone, paywalled, accountReady)
             // App 上鎖 (iPhone `AppLock.openingEnded`): a cold launch locks once the opening has gone; onboarding never.
             LaunchedEffect(launchStage) {
