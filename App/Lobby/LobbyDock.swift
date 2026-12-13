@@ -135,6 +135,17 @@ enum DockItem: String, CaseIterable, Hashable, Identifiable {
         return out
     }
 
+    /// The red dots on the bar and on 「我的常用」. 成就: the achievements reached since the wall was last seen (E2).
+    /// 對戰: the battles not looked at yet, plus one while today's check-in still waits (使用者 2026-12-13, the nav
+    /// redesign: 每日簽到 and 每日一題 moved from the lobby's 每日 card to the top of 對戰's page, so its dot moved here
+    /// with them). Opening the app is the check-in (contract §D.7), so that one only shows for a day that began while
+    /// the app stayed open. While the records are not read (`recordsReady` false) the game reads as empty, so the
+    /// check-in is not counted: never a dot for a check-in that may well be done.
+    static func badges(achievements: Int, game: GameState, now: Date, recordsReady: Bool) -> [DockItem: Int] {
+        let checkInWaiting = recordsReady && !game.checkedIn(on: GameState.day(now))
+        return [.achievements: max(0, achievements), .battle: game.unseenBattles + (checkInWaiting ? 1 : 0)]
+    }
+
     /// What VoiceOver hears: the name, and how many new things wait.
     static func spoken(_ item: DockItem, count: Int) -> String {
         guard count > 0 else { return item.title }
@@ -291,7 +302,8 @@ struct LobbyDockBar: View {
         }
         .accessibilityLabel(DockItem.spoken(item, count: badge))
         .accessibilityAction(named: "加到我的常用") { addFavorite(item) }
-        .accessibilityIdentifier(item == .battle ? "dock-battle" : "lobby-\(item.rawValue)") // the daily card owns lobby-battle
+        // 對戰 keeps the name the UI tests know it by (the 每日 card's old 對戰 button was lobby-battle).
+        .accessibilityIdentifier(item == .battle ? "dock-battle" : "lobby-\(item.rawValue)")
     }
 }
 

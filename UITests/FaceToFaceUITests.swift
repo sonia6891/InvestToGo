@@ -155,8 +155,36 @@ final class FaceToFaceUITests: XCTestCase {
     // MARK: Flows
 
     private func openFaceToFace(_ app: XCUIApplication) {
-        tap(app, "lobby-battle", bringing: "battle-f2f", timeout: 20)
+        openBattle(app)
         tap(app, "battle-f2f", bringing: "f2f-host")
+    }
+
+    /// 對戰 from the lobby's bottom bar (使用者 2026-12-13, the nav redesign: the 每日 card and its 對戰 button left the
+    /// lobby), as `BattleUITests.openBattle` does: › until 對戰's middle is clear of the ‹ › arrows, then a tap.
+    private func openBattle(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons["dock-battle"], next = app.buttons["dock-next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20), "The lobby's bottom bar is up", file: file, line: line)
+        for _ in 0..<6 where !inView(app, button) {
+            next.tap(); sleep(1)
+        }
+        guard inView(app, button) else {
+            capture(app, "missing-dock-battle")
+            XCTFail("對戰 never came into view in the bottom bar", file: file, line: line)
+            return
+        }
+        button.tap()
+        let page = element(app, "battle-f2f")
+        if !page.waitForExistence(timeout: 4), inView(app, button) {
+            XCTContext.runActivity(named: "Tap 對戰 again: the first tap brought nothing") { _ in button.tap() }
+        }
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "對戰 opens its page", file: file, line: line)
+    }
+
+    /// A bar item there and hittable, its middle clear of the ‹ › arrows over both edges (`LobbyDockBar.arrow`).
+    private func inView(_ app: XCUIApplication, _ item: XCUIElement) -> Bool {
+        guard item.exists, item.isHittable else { return false }
+        let window = app.windows.firstMatch.frame
+        return item.frame.midX >= window.minX + 28 && item.frame.midX <= window.maxX - 28
     }
 
     /// From the lobby to a finished battle in a room this phone opened, 小存 joining.

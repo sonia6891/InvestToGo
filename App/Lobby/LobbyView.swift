@@ -35,9 +35,9 @@ struct LobbyHero: Equatable {
 /// the mascot alone on its pedestal (`LobbyStage`), both sides clear, with a bubble over its head while this month's DCA
 /// is not on record; one big 「記一筆本月定投」 under the stage, with what it earns, and a smaller 「打開我的券商」 under that
 /// (`OpenBrokerButton`, which only opens the person's own broker app); 「我的常用」, the items the person dragged up from the
-/// bar (`FavoritesCard`); this month's quests as a compact card of chips; the 每日 card (with 對戰); and, pinned to the
-/// bottom, every feature and tool in a row that scrolls sideways (`LobbyDockBar`). The skin's decoration lives only in the
-/// stage's zone. On a short screen (iPhone SE) the page scrolls under the pinned row.
+/// bar (`FavoritesCard`); this month's quests as a compact card of chips; and, pinned to the bottom, every feature and
+/// tool in a row that scrolls sideways (`LobbyDockBar`). The 每日 card left for 對戰's page (使用者 2026-12-13). The
+/// skin's decoration lives only in the stage's zone. On a short screen (iPhone SE) the page scrolls under the pinned row.
 struct LobbyView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin
@@ -147,8 +147,8 @@ struct LobbyView: View {
                               update: { favoritesStored = DockItem.encode($0) })
                 if reportNotice, membership.has(.report) { reportNoticeCard }
                 questCard(game, month: YearMonth(now), ambient: ambient)
-                // 每日簽到 and 每日一題 (contract §D.3), under the month's quests; 對戰 in its header.
-                DailyCard(onBattle: { openBattle() })
+                // 每日簽到 and 每日一題 moved to the top of 對戰's page (使用者 2026-12-13, the nav redesign); their red dot
+                // is on 對戰 in the bottom bar (`DockItem.badges`).
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 16)
         }
@@ -514,8 +514,11 @@ struct LobbyView: View {
     /// 「我的常用」 as stored, or the defaults before the person first changes it.
     private var favorites: [DockItem] { DockItem.favorites(favoritesStored, showsAI: membership.showsAITools) }
 
-    /// The red dots: achievements reached since the wall was last seen (E2).
-    private func badges(_ game: GameState) -> [DockItem: Int] { [.achievements: seen.count(game)] }
+    /// The red dots: achievements reached since the wall was last seen (E2) on 成就; on 對戰 the battles not looked at
+    /// yet and today's check-in while it waits (`DockItem.badges`).
+    private func badges(_ game: GameState) -> [DockItem: Int] {
+        DockItem.badges(achievements: seen.count(game), game: game, now: Date(), recordsReady: !store.recordsLocked && !store.readFailed)
+    }
 
     /// A tap on an item, in the bar or in 「我的常用」: the skin's confirm, then its screen.
     private func go(_ item: DockItem) {
@@ -573,12 +576,6 @@ struct LobbyView: View {
         .fixedSize()
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
-    }
-
-    /// 對戰 from the 每日 card, opened straight from the lobby.
-    private func openBattle() {
-        ConfirmFeedback.confirm(skin)
-        navigation.openFromLobby(LobbyShortcut.battle.route)
     }
 
     // MARK: 記一筆本月定投

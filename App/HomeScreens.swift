@@ -31,6 +31,8 @@ enum AppRoute: Hashable {
     case battleHome, deckBuilder(preselect: String?, challenge: String?), battleReplay(id: String), cardTraining(code: String), challenge(code: String)
     /// 面對面對戰 (design 2026-12-08 §5.1): 開房間, 加入, 跟小存練習 and the room, from 對戰首頁.
     case faceToFace
+    /// 訓練 from 對戰首頁 (使用者 2026-12-13, the nav redesign): pick one of the collected cards, then its `cardTraining`.
+    case trainingPicker
     /// 配息行事曆, one holding's 配息紀錄, and one Taipei month's trades (定投紀錄's ticked month).
     case dividendCalendar, holdingDividends(UUID), tradesMonth(YearMonth)
     case combo, comboAdding(String), comboSettings, comboResult, trades, allocation
@@ -102,6 +104,7 @@ struct RouteView: View {
         case .cardTraining(let code): CardTrainingView(code: code)
         case .challenge(let code): ChallengeAcceptView(code: code)
         case .faceToFace: FaceToFaceHomeView()
+        case .trainingPicker: TrainingPickerView()
         case .dividendCalendar: DividendCalendarView()
         case .holdingDividends(let id): HoldingDividendsView(id: id)
         case .askPocket: AskPocketView()
