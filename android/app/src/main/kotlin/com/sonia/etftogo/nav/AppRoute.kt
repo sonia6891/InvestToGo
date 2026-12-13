@@ -87,6 +87,8 @@ sealed interface AppRoute {
     @Serializable data class CardTraining(val code: String) : AppRoute
     @Serializable data class Challenge(val code: String) : AppRoute
     @Serializable data object FaceToFace : AppRoute
+    /** 對戰首頁「訓練卡片」打開的挑卡頁（iPhone `trainingPicker`，使用者 2026-12-13 導覽改版），挑一張再進它的 [CardTraining]。 */
+    @Serializable data object TrainingPicker : AppRoute
     @Serializable data object DividendCalendar : AppRoute
     @Serializable data class HoldingDividends(val id: String) : AppRoute
     @Serializable data class TradesMonth(val month: String) : AppRoute
@@ -130,7 +132,7 @@ val allRouteSamples: List<AppRoute> = listOf(
     AppRoute.Member, AppRoute.Skins, AppRoute.GoalPlanner, AppRoute.Backtest, AppRoute.ActiveTracking, AppRoute.Report,
     AppRoute.PriceAlerts, AppRoute.PriceAlert("0050"), AppRoute.SkinKitPreview, AppRoute.WidgetPreview, AppRoute.BattleHome,
     AppRoute.DeckBuilder(), AppRoute.BattleReplay("demo-battle"), AppRoute.CardTraining("0050"), AppRoute.Challenge("123456"),
-    AppRoute.FaceToFace, AppRoute.DividendCalendar, AppRoute.HoldingDividends("x"), AppRoute.TradesMonth("2026-12"),
+    AppRoute.FaceToFace, AppRoute.TrainingPicker, AppRoute.DividendCalendar, AppRoute.HoldingDividends("x"), AppRoute.TradesMonth("2026-12"),
     AppRoute.Combo, AppRoute.ComboAdding("0050"), AppRoute.ComboSettings, AppRoute.ComboResult, AppRoute.Trades,
     AppRoute.Allocation, AppRoute.AskPocket, AppRoute.Checkup, AppRoute.DividendExplain("0050"), AppRoute.PocketNarrative("2026-11"),
     AppRoute.MemberAI, AppRoute.Prospectus, AppRoute.HoldingsPDF, AppRoute.VoiceEntry, AppRoute.CoinShop, AppRoute.StockLookup,
@@ -191,6 +193,7 @@ val AppRoute.title: String
         is AppRoute.CardTraining -> "卡牌訓練"
         is AppRoute.Challenge -> "應戰"
         AppRoute.FaceToFace -> "面對面對戰"
+        AppRoute.TrainingPicker -> "訓練"
         AppRoute.DividendCalendar -> "配息行事曆"
         is AppRoute.HoldingDividends -> "配息紀錄"
         is AppRoute.TradesMonth -> "交易紀錄"
@@ -222,7 +225,7 @@ val AppRoute.barTitle: String
         is AppRoute.Feature -> value.title
         AppRoute.DexBook -> "圖鑑"
         AppRoute.BattleHome, is AppRoute.DeckBuilder, is AppRoute.BattleReplay, is AppRoute.Challenge, AppRoute.FaceToFace -> "對戰"
-        is AppRoute.CardTraining -> "訓練"
+        is AppRoute.CardTraining, AppRoute.TrainingPicker -> "訓練"
         AppRoute.Reminders -> "提醒中心"
         AppRoute.Notices -> "通知中心"
         AppRoute.Report -> "怪獸月報"

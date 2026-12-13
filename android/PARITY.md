@@ -137,13 +137,15 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 大廳：頂端三塊牌子、怪獸會員全開橫幅、小獸 3D、四個圓形物件、底部列 | `Lobby/*`、`Mascot3D.swift` | 完成（小獸用 iPhone 同一批預先算好的 3D 影格 `Mascot3D/*.clip` 播放；通知的紅點已接未讀數；圖鑑、成就的紅點數字等那些頁面移植後再接；金幣商店的大廳裝飾照 iPhone 畫在台子後面） | `billing/MembershipStoreTest`；`ui/OpeningTest`（影格檔）；`ui/LobbyLogicTest` |
 | 大廳：「＋ 記一筆本月定投」小卡 | `Lobby/QuickDCASheet.swift` | 完成（含「用說的」：會員＋AI 有賣或已開時出現，在同一個記一筆底部面板裡換成「用說的記一筆」，「關閉」回表單，記好了一起關；iPhone 是疊第二層面板，Android 底部面板只疊一層，所以換內容；從裡面開別的頁時先關面板再開） | `data/RecordFlowsTest`；`ui/LobbyLogicTest` |
 | 大廳：打開我的券商 | `Lobby/BrokerLink.swift` | 完成（Android 開 Google Play 搜尋該 App 名稱；各券商 Play 套件名稱未查證，見 ARCHITECTURE） | `ui/LobbyLogicTest`（固定拼音順序、沒有「推薦」） |
-| 大廳：每日卡、怪獸月報出爐卡 | `Battle/DailyCard.swift`、大廳卡片 | 完成（月報卡只給會員，用 `memberHas(REPORT)`；月報頁已移植） | `game/DailyQuizTests`；`ui/LobbyLogicTest` |
+| 每日卡（對戰頁最上面）、怪獸月報出爐卡（大廳） | `Battle/DailyCard.swift`、大廳卡片 | 完成（2026-12-13 照 iPhone 796b586：每日卡從大廳移到對戰頁最上面，大廳底部列「對戰」紅點＝還沒看的對戰＋今天還沒簽到時 1（紀錄讀不到時不算簽到），識別碼 `dock-battle`；月報卡只給會員，用 `memberHas(REPORT)`；月報頁已移植） | `game/DailyQuizTests`；`ui/LobbyLogicTest`；`ui/lobby/DockBadgesTest` |
+| 大廳：本月任務多一格每月輪替的「試試○○」 | `Game/TryQuest.swift`、`Lobby/TryQuestPlaces.swift` | 完成（2026-12-13 照 iPhone e24d3e7：core `game/TryQuest.kt`、`Quests.lobby`；`GameState.featuresTried` 存檔與雲端同步都保留，合併取較早的月份；每個畫面經 `AppRoutes.kt` 的 `TriedFeatureNote` 記下；「本月任務 x / 3」仍只算三個；識別碼 `lobby-quest-try`；iPhone 的獎勵字樣呼吸動畫 Android 沒做） | core `game/TryQuestTests`；`ui/lobby/TryQuestPlaceTest`；共用向量 `vectors/game/gamestate-script.json`、`vectors/models/portfolio-decodebackup.json` 補上 `featuresTried` |
 | 等級說明、金幣說明 | `Lobby/LevelInfoSheet.swift`、`CoinInfoSheet.swift` | 完成 | `ui/LobbyLogicTest` |
 | 圖鑑收藏冊、圖鑑卡三階段、翻卡揭曉 | `dexBook`、`dexCard`、`Dex/*` | 完成 | `ui/dex/DexModelTest` |
 | 卡牌對戰首頁、暱稱 | `battleHome`、`NicknameSheet.swift` | 完成（`ui/battle/BattleHomeScreen.kt`、`BattleSheets.kt`：怎麼玩第一次自動打開、相剋輪、取暱稱；伺服器 `etftogo-battle` 同一支；`--ui-testing` 用記憶體伺服器，挑戰碼 123456）。差異：Google 登入不留姓名，暱稱欄不預填 | `battle/BattleServiceTest`；core `game/BattleScreensTests` |
 | 挑牌組、發出挑戰（6 位數挑戰碼）、輸入挑戰碼應戰 | `deckBuilder`、`challenge` | 完成（`ui/battle/DeckBuilderScreen.kt`：出戰順序、我的卡、挑戰碼面板、應戰；上一副牌組存在手機 `battle.lastDeck`） | `battle/BattleServiceTest`；core `game/BattleScreensTests` |
 | 對戰回放 | `battleReplay` | 完成（`ui/battle/BattleReplayScreen.kt`：同一份回放腳本與時間；移除動畫時加文字紀錄；打開即清紅點） | core `game/BattleScreensTests`（回放字幕與畫格） |
 | 卡牌訓練 | `cardTraining` | 完成（`ui/battle/CardTrainingScreen.kt`：升級、素質、重新分配確認、Lv10 選擇、訓練點怎麼來） | core `game/TrainingTests` |
+| 對戰頁「訓練卡片」：先挑卡再訓練 | `trainingPicker` | 完成（2026-12-13 照 iPhone 796b586：`ui/battle/TrainingPickerScreen.kt`，一排三張、大字級兩張；`--open trainingPicker` 只給 UI 測試） | `ui/battle/TrainingPickerTest`；`nav/RouteListTest` |
 | 挑戰連結 `etftogo://battle?code=…` | 深層連結 | 完成（`AndroidManifest.xml` intent-filter；`battle/BattleLinks.kt`，殼層從大廳打開應戰；只收 6 位半形數字） | `battle/BattleServiceTest`；core `game/BattleScreensTests`（`codeFromLink`） |
 | 面對面藍牙對戰（開房間、加入、跟小存練習），iPhone 對 Android | `faceToFace`、`Battle/Nearby/*` | 程式完成（`battle/nearby/*`、`ui/battle/FaceToFaceScreen.kt`；同一組 UUID、分包、流程；開房間時把手機藍牙名稱暫時改成房號、離開就改回）；還沒用兩支實機、也還沒和 iPhone 實際連過 | `battle/FaceToFaceSessionTest`；core `game/FaceToFaceTests`；`SharedFixtures/face-to-face` |
 | 金幣商店 | `coinShop`、`Shop/*` | 完成（卡框、卡背、大廳裝飾；點名字試穿、買前確認、買下馬上換上；大廳記得的金幣數跟著扣掉） | `ui/shop/CoinShopTest` |

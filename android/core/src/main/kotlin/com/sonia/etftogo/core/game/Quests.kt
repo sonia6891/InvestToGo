@@ -2,16 +2,18 @@ package com.sonia.etftogo.core.game
 
 import java.time.Instant
 
+/** `FEATURE_TRIED` 是大廳每月輪替的「試試○○」任務（[TryFeature]、`Quests.tryQuest`），由 `noteTried` 完成。 */
 enum class QuestTrigger(val rawValue: String) {
     DCA_LOGGED("dcaLogged"), DIVIDENDS_VIEWED("dividendsViewed"), NEW_ETF_RESEARCHED("newETFResearched"), REMINDER_SET("reminderSet"),
-    RECONCILED("reconciled"), FIRST_PLAN_SET("firstPlanSet"), FIRST_DEX_CARD("firstDexCard");
+    RECONCILED("reconciled"), FIRST_PLAN_SET("firstPlanSet"), FIRST_DEX_CARD("firstDexCard"), FEATURE_TRIED("featureTried");
 
     companion object {
         fun of(raw: String): QuestTrigger? = entries.firstOrNull { it.rawValue == raw }
     }
 }
 
-data class Quest(val id: String, val title: String, val trigger: QuestTrigger)
+/** `feature`：「試試」任務要打開的功能；其他任務都是 null。 */
+data class Quest(val id: String, val title: String, val trigger: QuestTrigger, val feature: TryFeature? = null)
 
 object Quests {
     val dcaLogged = Quest("dcaLogged", "本月定投一次", QuestTrigger.DCA_LOGGED)
@@ -46,6 +48,35 @@ object Quests {
         val rest = monthly.filter { it != c }
         val seed = m.year * 12 + m.month
         return listOf(c, rest[Math.floorMod(seed, rest.size)], rest[Math.floorMod(seed + 1, rest.size)])
+    }
+
+    /** 「試試」任務在 `GameState.questsDone` 裡的 id（大廳的 `lobby-quest-try`），每個月都一樣，所以一個月最多一個。 */
+    const val tryID = "try"
+
+    /** 「試試」任務：要打開 [feature]。 */
+    fun trying(feature: TryFeature): Quest = Quest(tryID, feature.questTitle, QuestTrigger.FEATURE_TRIED, feature)
+
+    /**
+     * 這個月的「試試」功能（iPhone `Quests.tryFeature`）：在月份 [m] 以前沒用過的功能裡（`GameState.triedBefore`），取
+     * `(年*12+月) % 個數` 那一個；同一個月永遠同一個。這個月才第一次打開的仍算新的，所以整個月不會換，完成後也一樣。
+     * 新手（還沒定投）沒有；全部用過也沒有。
+     */
+    fun tryFeature(m: YearMonth, game: GameState): TryFeature? {
+        if (game.isNewbie) return null
+        val fresh = TryFeature.entries.filter { !game.triedBefore(it, m) }
+        if (fresh.isEmpty()) return null
+        val seed = m.year * 12 + m.month
+        return fresh[Math.floorMod(seed, fresh.size)]
+    }
+
+    /** 這個月的「試試」任務，沒有就是 null（見 [tryFeature]）。 */
+    fun tryQuest(m: YearMonth, game: GameState): Quest? = tryFeature(m, game)?.let { trying(it) }
+
+    /** 大廳任務卡在月份 [m] 的全部任務：這個月的三個（[forMonth]），有「試試」任務時接在後面。 */
+    fun lobby(m: YearMonth, game: GameState): List<Quest> {
+        val regular = forMonth(m, game.habit ?: Habit.DCA, game.isNewbie)
+        val extra = tryQuest(m, game) ?: return regular
+        return regular + extra
     }
 }
 

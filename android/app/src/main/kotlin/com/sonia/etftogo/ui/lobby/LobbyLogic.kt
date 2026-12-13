@@ -14,6 +14,7 @@ import com.sonia.etftogo.core.game.LobbySnapshot
 import com.sonia.etftogo.core.game.Quest
 import com.sonia.etftogo.core.game.QuestTrigger
 import com.sonia.etftogo.core.game.Quests
+import com.sonia.etftogo.core.game.TryFeature
 import com.sonia.etftogo.core.game.XPEvent
 import com.sonia.etftogo.core.game.YearMonth
 import com.sonia.etftogo.core.game.achievementsSinceCelebration
@@ -38,7 +39,8 @@ import java.util.Locale
 /**
  * The screens the lobby opens on their own (iPhone `LobbyShortcut`): their names, what TalkBack hears and the red dot's
  * words. 使用者 2026-12-13 (the nav redesign): the round objects beside the mascot are gone; 圖鑑 and 會員 are in the bottom
- * bar ([DockItem]), 通知 is a small button in the top bar's corner, 對戰 stays on the 每日 card.
+ * bar ([DockItem]), 通知 is a small button in the top bar's corner, and 對戰 is in the bottom bar too, its page now topped by
+ * the 每日 card (每日簽到 and 每日一題) that used to hold its button.
  */
 enum class LobbyShortcut(val raw: String, val title: String, val label: String) {
     DEX("dex", "圖鑑", "我的圖鑑"),
@@ -108,6 +110,8 @@ object QuestChip {
         QuestTrigger.RECONCILED -> "對帳"
         QuestTrigger.FIRST_PLAN_SET -> "第一筆定投"
         QuestTrigger.FIRST_DEX_CARD -> "第 1 張卡"
+        // 「試試對戰」：功能自己的名稱，晶片才看得出會去哪裡（在任務卡自己的一列）。
+        QuestTrigger.FEATURE_TRIED -> quest.title
     }
 }
 
@@ -115,6 +119,8 @@ object QuestChip {
 sealed interface QuestPlace {
     data class OfFeature(val feature: Feature) : QuestPlace
     data class Screen(val feature: Feature, val route: AppRoute) : QuestPlace
+    /** 大廳自己打開的畫面，退一步就是大廳（圖鑑、對戰：[LobbyShortcut]）。 */
+    data class LobbyScreen(val route: AppRoute) : QuestPlace
 
     companion object {
         fun of(trigger: QuestTrigger): QuestPlace? = when (trigger) {
@@ -123,6 +129,27 @@ sealed interface QuestPlace {
             QuestTrigger.NEW_ETF_RESEARCHED, QuestTrigger.FIRST_DEX_CARD -> OfFeature(Feature.FIND)
             QuestTrigger.REMINDER_SET, QuestTrigger.FIRST_PLAN_SET -> Screen(Feature.TOOLS, AppRoute.Reminders)
             QuestTrigger.RECONCILED -> Screen(Feature.TOOLS, AppRoute.Broker)
+            // 「試試○○」打開它自己的功能（[of] TryFeature）。
+            QuestTrigger.FEATURE_TRIED -> null
+        }
+
+        /**
+         * 「試試」任務要打開 [feature] 的地方（iPhone TryQuestPlaces.swift）：在工具或配息裡面，和手動走進去的一樣；圖鑑和對戰
+         * 則像大廳自己的按鈕那樣，單獨站在大廳上面。
+         */
+        fun of(feature: TryFeature): QuestPlace = when (feature) {
+            TryFeature.CALCULATOR -> Screen(Feature.TOOLS, AppRoute.Calculator)
+            TryFeature.BATTLE -> LobbyScreen(AppRoute.BattleHome)
+            TryFeature.COMPARISON -> Screen(Feature.TOOLS, AppRoute.Comparison)
+            TryFeature.DIVIDEND_CALENDAR -> Screen(Feature.DIVIDENDS, AppRoute.DividendCalendar)
+            TryFeature.COIN_SHOP -> Screen(Feature.TOOLS, AppRoute.CoinShop)
+            TryFeature.COMBO -> Screen(Feature.TOOLS, AppRoute.Combo)
+            TryFeature.WATCHLIST -> Screen(Feature.TOOLS, AppRoute.Watchlist)
+            TryFeature.DEX_BOOK -> LobbyScreen(AppRoute.DexBook)
+            TryFeature.GOAL -> Screen(Feature.TOOLS, AppRoute.Goal)
+            TryFeature.EXPOSURE -> Screen(Feature.TOOLS, AppRoute.Exposure)
+            TryFeature.ACHIEVEMENTS -> OfFeature(Feature.ACHIEVEMENTS)
+            TryFeature.COMPOUND -> Screen(Feature.TOOLS, AppRoute.Plan)
         }
     }
 }

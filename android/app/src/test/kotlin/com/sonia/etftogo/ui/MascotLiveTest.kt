@@ -36,13 +36,10 @@ class MascotLiveTest {
 
     @Test fun pageNumbers() {
         assertEquals(listOf("wave", "hop", "turn", "think", "lookaround", "cheer"), MascotLiveSpec.actions)
-        assertEquals(listOf("wave", "hop"), MascotLiveSpec.tap)
+        assertEquals(6.0, MascotLiveSpec.idleMin); assertEquals(12.0, MascotLiveSpec.idleMax)
         assertEquals(5.0, MascotLiveSpec.returnAfter)
         assertEquals(0.3, MascotLiveSpec.fade)
-        // A full swipe across a 400 dp phone is about one turn.
-        assertEquals(1.0, 400 * 1.15 * MascotLiveSpec.radiansPerDp(400f) / (2 * PI), 1e-9)
-        assertEquals(MascotLiveSpec.radiansPerDp(320f), MascotLiveSpec.radiansPerDp(200f))
-        assertEquals(MascotLiveSpec.radiansPerDp(520f), MascotLiveSpec.radiansPerDp(900f))
+        assertEquals(0.012, MascotLiveSpec.radiansPerDp)
     }
 
     @Test fun lensGivesThePagesFieldOfView() {
@@ -53,9 +50,9 @@ class MascotLiveTest {
     @Test fun dragSpinsAndFlingSlowsDown() {
         val spin = MascotSpin()
         spin.press(0.0)
-        spin.drag(50f, 0.05, 400f)
-        spin.drag(50f, 0.1, 400f)
-        assertEquals(100 * MascotLiveSpec.radiansPerDp(400f), spin.angle, 1e-9)
+        spin.drag(50f, 0.05)
+        spin.drag(50f, 0.1)
+        assertEquals(100 * MascotLiveSpec.radiansPerDp, spin.angle, 1e-9)
         spin.release(0.11)
         assertTrue(spin.velocity > 0)
         val v = spin.velocity
@@ -66,7 +63,7 @@ class MascotLiveTest {
     @Test fun heldStillBeforeLettingGoFlingsNothing() {
         val spin = MascotSpin()
         spin.press(0.0)
-        spin.drag(80f, 0.05, 400f)
+        spin.drag(80f, 0.05)
         spin.release(0.5)
         assertEquals(0.0, spin.velocity)
     }
@@ -74,7 +71,7 @@ class MascotLiveTest {
     @Test fun flingIsCapped() {
         val spin = MascotSpin()
         spin.press(0.0)
-        spin.drag(400f, 0.001, 400f)
+        spin.drag(400f, 0.001)
         spin.release(0.002)
         assertEquals(MascotLiveSpec.maxSpin, spin.velocity)
     }
@@ -82,7 +79,7 @@ class MascotLiveTest {
     @Test fun turnsBackToTheNearestFrontFiveSecondsAfterLettingGo() {
         val spin = MascotSpin()
         spin.press(0.0)
-        spin.drag(1.5f / MascotLiveSpec.radiansPerDp(400f).toFloat(), 1.0, 400f) // about 86 degrees
+        spin.drag(1.5f / MascotLiveSpec.radiansPerDp.toFloat(), 1.0) // about 86 degrees
         spin.release(2.0)
         val turned = spin.angle
         var t = 2.0
@@ -92,7 +89,7 @@ class MascotLiveTest {
         assertEquals(0.0, spin.angle, 1e-3)
         // Past half a turn it goes on to the next front, not back the long way.
         val far = MascotSpin()
-        far.press(0.0); far.drag((1.6 * PI / MascotLiveSpec.radiansPerDp(400f)).toFloat(), 1.0, 400f); far.release(2.0)
+        far.press(0.0); far.drag((1.6 * PI / MascotLiveSpec.radiansPerDp).toFloat(), 1.0); far.release(2.0)
         t = 2.0
         while (t < 16.0) { t += 1.0 / 60; far.step(1.0 / 60, t) }
         assertEquals(2 * PI, far.angle, 1e-3)
@@ -104,26 +101,29 @@ class MascotLiveTest {
         assertNull(d.current)
         assertEquals("idle", d.pose(1.0).clip)
         assertEquals(1.0, d.pose(1.0).time, 1e-9)
-        d.update(MascotLiveSpec.firstAction)
+        val first = d.nextAutoAt
+        assertTrue(first in 6.0..12.0)
+        d.update(first)
         val action = assertNotNull(d.current)
         assertTrue(action in MascotLiveSpec.actions)
-        val mid = d.pose(MascotLiveSpec.firstAction + 0.15)
+        val mid = d.pose(first + 0.15)
         assertEquals(action, mid.clip)
         assertEquals("idle", mid.from)
         assertEquals(0.5, mid.weight, 1e-9)
-        assertNull(d.pose(MascotLiveSpec.firstAction + 0.31).from, "blend done after 0.3 s")
+        assertNull(d.pose(first + 0.31).from, "blend done after 0.3 s")
     }
 
     @Test fun actionRunsOutBackToIdleAndWaitsFourToEightSeconds() {
         val d = MascotDirector(durations, Random(2))
-        d.update(2.5)
+        val start = d.nextAutoAt
+        d.update(start)
         val action = d.current!!
-        val end = 2.5 + durations.getValue(action) + 1e-9
+        val end = start + durations.getValue(action) + 1e-9
         d.update(end - 0.01)
         assertEquals(action, d.current)
         d.update(end)
         assertNull(d.current)
-        assertTrue(d.nextAutoAt - end in 4.0..8.0)
+        assertTrue(d.nextAutoAt - end in 6.0..12.0)
         // The clip being left holds its last frame while idle fades in.
         val p = d.pose(end + 0.1)
         assertEquals("idle", p.clip); assertEquals(action, p.from); assertEquals(durations.getValue(action), p.fromTime, 1e-6)
@@ -142,12 +142,14 @@ class MascotLiveTest {
         }
     }
 
-    @Test fun tapPlaysWaveOrHopAndHoldsOffAutoWhileDragging() {
+    @Test fun tapPlaysAnActionUnlessOneIsPlayingAndAutoWaitsWhileDragging() {
         val d = MascotDirector(durations, Random(4))
         d.tap(1.0)
-        assertTrue(d.current in MascotLiveSpec.tap)
+        val first = assertNotNull(d.current)
+        d.tap(1.2)
+        assertEquals(first, d.current, "a tap during an action changes nothing")
         val e = MascotDirector(durations, Random(5))
-        e.update(10.0, allowAuto = false)
+        e.update(20.0, allowAuto = false)
         assertNull(e.current)
     }
 

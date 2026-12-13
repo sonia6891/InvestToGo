@@ -217,7 +217,6 @@ private fun MascotLiveScene(modifier: Modifier, active: Boolean, fallback: @Comp
                     var total = androidx.compose.ui.geometry.Offset.Zero
                     var horizontal = false
                     val slop = viewConfiguration.touchSlop
-                    val width = size.width / density.density
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Main)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -226,7 +225,7 @@ private fun MascotLiveScene(modifier: Modifier, active: Boolean, fallback: @Comp
                         val now = clock
                         if (!horizontal && abs(total.x) > slop && abs(total.x) > abs(total.y)) { horizontal = true; spin.press(now) }
                         if (!horizontal && abs(total.y) > slop) break // a scroll: the page takes it
-                        if (horizontal) { spin.drag(delta.x / density.density, now, width); change.consume() }
+                        if (horizontal) { spin.drag(delta.x / density.density, now); change.consume() }
                         if (!change.pressed) {
                             if (horizontal) spin.release(now)
                             else if ((System.nanoTime() - start) / 1e9 < MascotLiveSpec.tapTime && total.getDistance() / density.density < MascotLiveSpec.tapSlop &&
@@ -298,7 +297,7 @@ object MascotLiveLight {
     }
 }
 
-/** `--ui-testing --live-mascot`: let the live mascot move under UI tests (they otherwise keep it still). */
+/** `--ui-testing --mascot-live` (iPhone's flag): let the live mascot move under UI tests (they otherwise keep it still). */
 val LocalLiveMascotInTests = androidx.compose.runtime.compositionLocalOf { false }
 
 /** The part of the frame a tap counts on (the page hit-tests a cylinder round the body): the middle, from the soles up. */

@@ -84,6 +84,48 @@ data class DividendYear(val total: Double = 0.0, val count: Int = 0, val months:
 }
 
 /**
+ * 新手配息頁（沒有配息紀錄也沒有持有）在「記一筆配息」下面的四張卡（iPhone `DividendStarter`，2026-12-13 改版）：
+ * 有紀錄的配息頁會連到的四區，順序固定，每張說明之後這裡會出現什麼，並給一個下一步。卡片裡沒有任何數字，
+ * 所以新手不會看到 NT$ 0（R15）。
+ */
+data class DividendStarter(val kind: Kind, val title: String, val detail: String, val step: Step, val stepTitle: String) {
+    enum class Kind(val rawValue: String) { CALENDAR("calendar"), RECENT("recent"), MONTH("month"), YEAR("year") }
+
+    enum class Step {
+        /** 配息行事曆：自選的代號已經標好除息、發放日。 */
+        OPEN_CALENDAR,
+        /** 找 ETF：先挑要看或要放進怪獸的 ETF。 */
+        FIND_ETF,
+        /** 新增持有（「＋ 加一檔」）。 */
+        ADD_HOLDING,
+        /** 記一筆配息的表單。 */
+        LOG_DIVIDEND,
+    }
+
+    val id: String get() = kind.rawValue
+
+    companion object {
+        /**
+         * [watching]：自選裡有沒有代號。有的話，還沒持有或記錄前行事曆就能顯示它的除息與發放日；
+         * 沒有的話行事曆會是空的，所以下一步改成去找 ETF。
+         */
+        fun sections(watching: Boolean): List<DividendStarter> = Kind.entries.map { kind ->
+            when (kind) {
+                Kind.CALENDAR -> if (watching)
+                    DividendStarter(kind, "配息行事曆", "你自選的 ETF，除息日與發放日會標在月曆上，一個月一頁。", Step.OPEN_CALENDAR, "打開行事曆")
+                else
+                    DividendStarter(kind, "配息行事曆", "自選或放進怪獸的 ETF，除息日與發放日會標在月曆上，一個月一頁。", Step.FIND_ETF, "去找 ETF")
+                Kind.RECENT -> DividendStarter(kind, "近期配息",
+                    "記下的配息會依已入帳、已公告、預估分好；怪獸裡的 ETF 有新的官方公告，也會列在這裡一鍵加入。", Step.ADD_HOLDING, "＋ 加一檔")
+                Kind.MONTH -> DividendStarter(kind, "本月股息", "這個月已領與待領的配息，會分開加總。", Step.LOG_DIVIDEND, "記這個月的配息")
+                Kind.YEAR -> DividendStarter(kind, "年度配息統計",
+                    "每個月領到的配息會畫成長條圖，也能匯出 CSV；以前領過的配息也可以補記。", Step.LOG_DIVIDEND, "補記以前的配息")
+            }
+        }
+    }
+}
+
+/**
  * A coming ex-dividend of a held ETF (iPhone `UpcomingDividend`): the day, the amount per unit and an estimate for the
  * shares held, one per code and ex-date whatever the number of brokers holding it.
  */

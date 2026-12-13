@@ -75,6 +75,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonia.etftogo.core.design.SkinArtName
+import com.sonia.etftogo.core.game.GameState
+import com.sonia.etftogo.core.game.checkedIn
+import com.sonia.etftogo.core.game.gameDay
+import com.sonia.etftogo.core.game.unseenBattles
 import com.sonia.etftogo.nav.AppRoute
 import com.sonia.etftogo.nav.Feature
 import com.sonia.etftogo.ui.design.AppSkin
@@ -86,6 +90,7 @@ import com.sonia.etftogo.ui.design.palette
 import com.sonia.etftogo.ui.design.sharedImage
 import com.sonia.etftogo.ui.design.skinText
 import kotlinx.coroutines.launch
+import java.time.Instant
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -192,6 +197,17 @@ enum class DockItem(val raw: String, val title: String) {
             val i = before?.let { out.indexOf(it) } ?: -1
             if (i >= 0) out.add(i, item) else out.add(item)
             return out
+        }
+
+        /**
+         * 底部列和「我的常用」上的紅點（iPhone `DockItem.badges`）。成就：上次看成就牆以後新達成的。對戰：還沒看的對戰，今天還沒
+         * 簽到時再加 1（使用者 2026-12-13 導覽改版：每日簽到和每日一題從大廳的每日卡移到對戰頁最上面，紅點也跟著移到這裡）。
+         * 開 App 就會簽到，所以簽到那一個只會出現在 App 一直開著跨過一天的時候。紀錄還沒讀到時（[recordsReady] false）遊戲讀起來是
+         * 空的，簽到不算：不能為一個很可能已經做過的簽到亮紅點。
+         */
+        fun badges(achievements: Int, game: GameState, now: Instant, recordsReady: Boolean): Map<DockItem, Int> {
+            val checkInWaiting = recordsReady && !game.checkedIn(gameDay(now))
+            return mapOf(ACHIEVEMENTS to maxOf(0, achievements), BATTLE to game.unseenBattles + (if (checkInWaiting) 1 else 0))
         }
 
         /** What TalkBack hears: the name, and how many new things wait. */
@@ -352,7 +368,8 @@ private fun BarCell(item: DockItem, badge: Int, favorites: List<DockItem>, drag:
             onClick { open(item); true }
             if (item !in favorites && favorites.size < DockItem.maxFavorites)
                 customActions = listOf(CustomAccessibilityAction("加到我的常用") { addFavorite(item); true })
-        }.testTag("lobby-${item.raw}"),
+        // 對戰沿用 iPhone 的識別碼 dock-battle（以前每日卡上的對戰按鈕叫 lobby-battle）。
+        }.testTag(if (item == DockItem.BATTLE) "dock-battle" else "lobby-${item.raw}"),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box {
             DockIcon(item, Modifier.size(DockGeometry.icon.dp))

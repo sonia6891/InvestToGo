@@ -23,8 +23,8 @@ class LaunchArgs(val list: List<String>) {
     /** `--ui-testing --demo-member`, or `--demo-store` which implies it (iPhone `MembershipStore.demoMember`). */
     val demoMember: Boolean get() = has("--demo-member") || has("--demo-store")
 
-    /** `--ui-testing --live-mascot`: the lobby's real-time mascot moves as it does outside tests (to check it on an emulator). */
-    val liveMascot: Boolean get() = has("--live-mascot")
+    /** `--ui-testing --mascot-live` (iPhone `MascotLive.forcedByTest`): the lobby's real-time mascot moves although UI tests keep everything else still. */
+    val liveMascot: Boolean get() = has("--mascot-live")
 
     /** `--ui-testing --demo-ai` (iPhone `MembershipStore.demoAI`): the AI tools open and answer with fixed samples, no network. */
     val demoAI: Boolean get() = has("--demo-ai")
@@ -66,6 +66,8 @@ class LaunchArgs(val list: List<String>) {
             "deckBuilder" -> listOf(AppRoute.BattleHome, AppRoute.DeckBuilder(preselect = symbol))
             "battleReplay" -> listOf(AppRoute.BattleHome, AppRoute.BattleReplay("demo-battle"))
             "training" -> listOf(find, AppRoute.DexCard(symbol), AppRoute.CardTraining(symbol))
+            // 對戰首頁「訓練卡片」打開的挑卡頁（iPhone 2026-12-13）。
+            "trainingPicker" -> listOf(AppRoute.BattleHome, AppRoute.TrainingPicker)
             "challenge" -> listOf(AppRoute.BattleHome, AppRoute.Challenge("123456"))
             "faceToFace" -> listOf(AppRoute.BattleHome, AppRoute.FaceToFace)
             "dividend-calendar" -> listOf(AppRoute.Feature(Feature.DIVIDENDS), AppRoute.DividendCalendar)

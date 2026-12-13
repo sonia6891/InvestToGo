@@ -18,12 +18,9 @@ object MascotLiveSpec {
     const val asset = "mascot-all.glb"
     const val idle = "idle"
     val actions = listOf("wave", "hop", "turn", "think", "lookaround", "cheer")
-    /** A tap on the mascot plays one of these. */
-    val tap = listOf("wave", "hop")
-    /** Seconds of idle between the actions it plays by itself, and before the first one. */
-    const val idleMin = 4.0
-    const val idleMax = 8.0
-    const val firstAction = 2.5
+    /** Seconds of idle between the actions it plays by itself, and before the first one (iPhone `MascotLiveSchedule.rest`). */
+    const val idleMin = 6.0
+    const val idleMax = 12.0
     /** Seconds without a touch before it turns back to face the front. */
     const val returnAfter = 5.0
     /** Seconds to blend from one clip into the next (back to idle a little longer). */
@@ -40,8 +37,8 @@ object MascotLiveSpec {
     /** After the lobby's first frame, how long before the 3D engine starts (ms). */
     const val startDelayMillis = 400L
 
-    /** Radians per dp of drag: about one turn for a full swipe across a phone. */
-    fun radiansPerDp(widthDp: Float): Double = 2 * PI / (max(320f, min(widthDp, 520f)) * 1.15)
+    /** Radians per dp of drag (iPhone `MascotLive.turnPerPoint`). */
+    const val radiansPerDp = 0.012
 }
 
 /** Drag to spin about the vertical axis, a fling that slows down, and a spring back to the front after [MascotLiveSpec.returnAfter]. */
@@ -59,10 +56,10 @@ class MascotSpin {
         dragging = true; velocity = 0.0; lastTouch = now; lastMove = now
     }
 
-    fun drag(dxDp: Float, now: Double, widthDp: Float) {
+    fun drag(dxDp: Float, now: Double) {
         if (!dragging) return
         val dt = max(0.001, now - lastMove)
-        val turn = dxDp * MascotLiveSpec.radiansPerDp(widthDp)
+        val turn = dxDp * MascotLiveSpec.radiansPerDp
         angle += turn
         velocity = 0.7 * (turn / dt) + 0.3 * velocity
         lastMove = now; lastTouch = now
@@ -111,9 +108,9 @@ data class MascotLivePose(val clip: String, val time: Double, val from: String? 
 }
 
 /**
- * What plays when (the page's mixer): idle on a loop; every [MascotLiveSpec.idleMin]–[MascotLiveSpec.idleMax] seconds a
- * random action, never the same one twice running; a tap plays a wave or a hop. Each change cross-fades. Clip lengths
- * come from the model.
+ * What plays when (iPhone `MascotLiveSchedule`): idle on a loop; after [MascotLiveSpec.idleMin]–[MascotLiveSpec.idleMax]
+ * seconds of it a random action, never the one just done; a tap plays one at once unless one is playing. Each change
+ * cross-fades. Clip lengths come from the model.
  */
 class MascotDirector(private val durations: Map<String, Double>, private val random: Random = Random.Default) {
     private data class Playing(val clip: String, val startedAt: Double)
@@ -124,8 +121,10 @@ class MascotDirector(private val durations: Map<String, Double>, private val ran
     private var fadeStart = 0.0
     private var fadeLength = MascotLiveSpec.fade
     private var lastAuto = ""
-    var nextAutoAt = MascotLiveSpec.firstAction
+    var nextAutoAt = restAfter(0.0)
         private set
+
+    private fun restAfter(now: Double): Double = now + MascotLiveSpec.idleMin + random.nextDouble() * (MascotLiveSpec.idleMax - MascotLiveSpec.idleMin)
 
     /** The action playing, or null while idling. */
     val current: String? get() = playing.clip.takeIf { it != MascotLiveSpec.idle }
@@ -140,15 +139,23 @@ class MascotDirector(private val durations: Map<String, Double>, private val ran
         startFade(Playing(clip, now), now, MascotLiveSpec.fade)
     }
 
+    /** A tap: an action at once, unless one is already playing. */
     fun tap(now: Double) {
-        val pool = MascotLiveSpec.tap.filter(::has)
-        if (pool.isNotEmpty()) play(pool[random.nextInt(pool.size)], now)
+        if (current == null) playNext(now)
+    }
+
+    private fun playNext(now: Double) {
+        val pool = MascotLiveSpec.actions.filter { it != lastAuto && has(it) }
+        if (pool.isEmpty()) return
+        val pick = pool[random.nextInt(pool.size)]
+        lastAuto = pick
+        play(pick, now)
     }
 
     private fun backToIdle(now: Double) {
         if (current == null) return
         startFade(Playing(MascotLiveSpec.idle, now), now, MascotLiveSpec.fadeBack)
-        nextAutoAt = now + MascotLiveSpec.idleMin + random.nextDouble() * (MascotLiveSpec.idleMax - MascotLiveSpec.idleMin)
+        nextAutoAt = restAfter(now)
     }
 
     private fun startFade(next: Playing, now: Double, length: Double) {
@@ -170,14 +177,7 @@ class MascotDirector(private val durations: Map<String, Double>, private val ran
     fun update(now: Double, allowAuto: Boolean = true) {
         val action = current
         if (action != null && now - playing.startedAt >= duration(action)) backToIdle(now)
-        else if (action == null && allowAuto && now >= nextAutoAt) {
-            val pool = MascotLiveSpec.actions.filter { it != lastAuto && has(it) }
-            if (pool.isNotEmpty()) {
-                val pick = pool[random.nextInt(pool.size)]
-                lastAuto = pick
-                play(pick, now)
-            }
-        }
+        else if (action == null && allowAuto && now >= nextAutoAt) playNext(now)
     }
 
     fun pose(now: Double): MascotLivePose {

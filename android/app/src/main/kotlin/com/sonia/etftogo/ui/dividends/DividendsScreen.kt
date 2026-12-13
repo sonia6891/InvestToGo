@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -39,6 +40,7 @@ import com.sonia.etftogo.core.support.money
 import com.sonia.etftogo.core.support.shown
 import com.sonia.etftogo.data.market.OfflineText
 import com.sonia.etftogo.nav.AppRoute
+import com.sonia.etftogo.nav.Feature
 import com.sonia.etftogo.nav.LocalNavigator
 import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.SkinButton
@@ -58,7 +60,9 @@ import kotlinx.coroutines.launch
 /**
  * 配息 (iPhone `DividendsView`, spec 5.8): the skin's coin pile, this year's received total with a tag, twelve month
  * checks, 股息收成, the coming ex-dividends of held ETFs with 「全部」 (配息行事曆) and 「記一筆配息」. A newcomer sees the pile,
- * one sentence and the button — never an NT$ 0. Opening it ticks 看一次配息 when that is one of this month's quests.
+ * one sentence and the button — never an NT$ 0 — and then the same four sections a filled page links to (配息行事曆、近期配息、
+ * 本月股息、年度配息統計), each saying what will appear there with one next step ([DividendStarter], 2026-12-13 改版).
+ * Opening it ticks 看一次配息 when that is one of this month's quests.
  */
 @Composable
 fun DividendsScreen() {
@@ -94,6 +98,7 @@ fun DividendsScreen() {
                     modifier = Modifier.testTag("dividends-newbie"))
                 SkinButton("記一筆配息", onClick = { nav.push(AppRoute.DividendForm()) }, modifier = Modifier.testTag("dividends-log"))
             }
+            Starters(DividendStarter.sections(watching = portfolio.favorites.isNotEmpty()))
         } else {
             Received(year, hidden)
             Months(year, now.atZone(java.time.ZoneId.systemDefault()).monthValue)
@@ -110,6 +115,32 @@ fun DividendsScreen() {
                 SkinLinkRow("本月股息", "已領與待領一次看", { nav.push(AppRoute.MonthDividends(false)) }, Modifier.testTag("dividends-month"))
                 Line()
                 SkinLinkRow("年度配息統計", "每月長條圖與紀錄匯出", { nav.push(AppRoute.YearDividends) }, Modifier.testTag("dividends-year"))
+            }
+        }
+    }
+}
+
+/** 新手的四區，一區一張卡：說明之後這裡會出現什麼，加一個下一步（iPhone `starters` / `starterCard`）。 */
+@Composable
+private fun Starters(sections: List<DividendStarter>) {
+    val nav = LocalNavigator.current
+    val p = LocalSkin.current.palette
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        sections.forEach { item ->
+            SkinCard {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(item.title, style = skinText(SkinFont.Title(15f), p.ink),
+                        modifier = Modifier.testTag("dividends-starter-${item.id}").semantics { heading() })
+                    Text(item.detail, style = skinText(SkinFont.Body(12f), p.sub))
+                    SkinButton(item.stepTitle, onClick = {
+                        when (item.step) {
+                            DividendStarter.Step.OPEN_CALENDAR -> nav.push(AppRoute.DividendCalendar)
+                            DividendStarter.Step.FIND_ETF -> nav.open(Feature.FIND)
+                            DividendStarter.Step.ADD_HOLDING -> nav.push(AppRoute.HoldingForm())
+                            DividendStarter.Step.LOG_DIVIDEND -> nav.push(AppRoute.DividendForm())
+                        }
+                    }, primary = false, horizontal = 14.dp, modifier = Modifier.testTag("dividends-starter-${item.id}-step"))
+                }
             }
         }
     }

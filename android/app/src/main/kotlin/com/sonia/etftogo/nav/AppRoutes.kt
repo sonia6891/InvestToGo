@@ -7,6 +7,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import com.sonia.etftogo.ui.lobby.TriedFeatureNote
 import com.sonia.etftogo.ui.shell.RouteScreen
 import com.sonia.etftogo.ui.shell.pullDownToLobby
 
@@ -64,6 +65,7 @@ fun NavGraphBuilder.appRoutes(registry: RouteRegistry, shell: ShellHooks) {
     screen<AppRoute.CardTraining>(registry, shell)
     screen<AppRoute.Challenge>(registry, shell)
     screen<AppRoute.FaceToFace>(registry, shell)
+    screen<AppRoute.TrainingPicker>(registry, shell)
     screen<AppRoute.DividendCalendar>(registry, shell)
     screen<AppRoute.HoldingDividends>(registry, shell)
     screen<AppRoute.TradesMonth>(registry, shell)
@@ -94,7 +96,8 @@ class ShellHooks(val isFirstLayer: (NavBackStackEntry) -> Boolean, val toLobby: 
 
 /**
  * One destination: decoded into its route and drawn by [RouteScreen]. A first layer (right above the lobby) can be
- * pulled down to go back to the lobby (spec 6.1 「第一層往下滑回大廳」).
+ * pulled down to go back to the lobby (spec 6.1 「第一層往下滑回大廳」). Each one notes the 試試 feature it belongs to
+ * ([TriedFeatureNote]).
  */
 inline fun <reified T : AppRoute> NavGraphBuilder.screen(registry: RouteRegistry, shell: ShellHooks) {
     registry.add(T::class) { it.toRoute<T>() }
@@ -102,5 +105,7 @@ inline fun <reified T : AppRoute> NavGraphBuilder.screen(registry: RouteRegistry
         val route = entry.toRoute<T>()
         val modifier = if (shell.isFirstLayer(entry)) Modifier.pullDownToLobby(shell.toLobby) else Modifier
         Box(modifier.fillMaxSize()) { RouteScreen(route) }
+        // 本月任務的「試試○○」：畫面一出現就記下它屬於的功能（iPhone `appRoutes()` 的 `TriedFeatureNote`）。
+        TriedFeatureNote(route)
     }
 }

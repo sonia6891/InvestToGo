@@ -84,6 +84,11 @@ data class GameState(
     val equippedCosmetics: Map<String, String> = emptyMap(),
     /** The highest `DexCardStage` whose reveal each card has shown, code -> raw value. */
     val dexShown: Map<String, Int> = emptyMap(),
+    /**
+     * 大廳的「試試」任務（[TryFeature]）：打開過的功能，raw value -> 第一次打開那個月的 `YearMonth.key`。看不懂的名稱（較新
+     * 版本寫的）保留不理（iPhone `featuresTried`）。
+     */
+    val featuresTried: Map<String, String> = emptyMap(),
 ) {
     fun counter(key: CounterKey): Int = counts[key.rawValue] ?: 0
     fun count(key: CounterKey): GameState = copy(counts = counts + (key.rawValue to counter(key) + 1))
@@ -185,6 +190,7 @@ object GameStateSerializer : KSerializer<GameState> {
             cosmetics = lenient("cosmetics", MapSerializer(String.serializer(), CosmeticPurchase.serializer())) ?: emptyMap(),
             equippedCosmetics = lenient("equippedCosmetics", MapSerializer(String.serializer(), String.serializer())) ?: emptyMap(),
             dexShown = lenient("dexShown", ints) ?: emptyMap(),
+            featuresTried = lenient("featuresTried", MapSerializer(String.serializer(), String.serializer())) ?: emptyMap(),
         )
     }
 }

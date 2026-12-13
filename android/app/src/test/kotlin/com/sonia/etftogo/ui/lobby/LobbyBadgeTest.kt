@@ -26,7 +26,7 @@ class LobbyBadgeTest {
         assertEquals("9+", LobbyShortcut.badgeText(10))
     }
 
-    /** Only 通知 counts unread notices; 圖鑑 and 會員 have no dot, 對戰's is on the 每日 card. */
+    /** Only 通知 counts unread notices; 圖鑑 and 會員 have no dot, 對戰's is on the bottom bar ([DockItem.badges]). */
     @Test fun onlyNoticesCarryTheUnreadCount() {
         assertEquals(3, LobbyShortcut.badge(LobbyShortcut.NOTICES, 3))
         assertEquals(0, LobbyShortcut.badge(LobbyShortcut.DEX, 3))

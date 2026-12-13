@@ -18,12 +18,12 @@ data class LobbySnapshot(
 ) {
     companion object {
         /**
-         * The lobby's quests that are done this Taipei month, by the same list the quest card shows. A DCA whose buy was
-         * deleted does not count (`records`).
+         * The lobby's quests that are done this Taipei month, by the same list the quest card shows (the 試試 one too,
+         * `Quests.lobby`). A DCA whose buy was deleted does not count (`records`).
          */
         fun of(game: GameState, records: Portfolio, now: Instant): LobbySnapshot {
             val month = YearMonth.of(now)
-            val done = Quests.forMonth(month, game.habit ?: Habit.DCA, game.isNewbie).filter { game.isDone(it, month, records) }.map { it.id }
+            val done = Quests.lobby(month, game).filter { game.isDone(it, month, records) }.map { it.id }
             return LobbySnapshot(game.xp, game.coins, month.key, done.toSet(), game.trainingEarned)
         }
     }

@@ -85,7 +85,6 @@ import com.sonia.etftogo.core.models.Portfolio
 import com.sonia.etftogo.core.analytics.PocketReport
 import com.sonia.etftogo.data.AppSettings
 import com.sonia.etftogo.data.acceptLevelUp
-import com.sonia.etftogo.data.checkIn
 import com.sonia.etftogo.nav.AppRoute
 import com.sonia.etftogo.nav.AppSheet
 import com.sonia.etftogo.nav.Feature
@@ -115,13 +114,13 @@ import kotlinx.coroutines.launch
 /** What the top row shows while the replay runs (iPhone `LobbyDisplay`). */
 data class LobbyDisplay(val level: Int, val fraction: Float, val coins: Int, val unticked: Set<String>)
 
-/** The lobby's sheets of its own (iPhone `LobbyInfo` and the broker picker, 每日一題). */
-private enum class LobbyModal { BROKER, QUIZ }
+/** The lobby's sheets of its own (iPhone `LobbyInfo` and the broker picker). 每日一題 moved to 對戰's page with the 每日 card. */
+private enum class LobbyModal { BROKER }
 
 /**
  * The lobby (iPhone `LobbyView`, spec §3): the three plates (等級、金幣、連續定投), the 怪獸會員全開 [banner], 存股獸 on its
- * stage with the four round objects, 「＋ 記一筆本月定投」 and 打開我的券商, 怪獸月報 (member), 本月任務, 每日, the footer
- * and the four features at the bottom. Arriving replays what changed since it was last shown (LobbyReplay), then
+ * stage, 「＋ 記一筆本月定投」 and 打開我的券商, 「我的常用」, 怪獸月報 (member), 本月任務 (with the month's 試試○○ on a row
+ * of its own) and the bottom bar. The 每日 card left for 對戰's page (使用者 2026-12-13, the nav redesign). Arriving replays what changed since it was last shown (LobbyReplay), then
  * LEVEL×UP if a level is due. [sheetUp]: one of the shell's sheets (記一筆, 等級, 金幣) is over it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -175,10 +174,11 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
         val text = DockItem.encode(list)
         data.settings.putString(AppSettings.Keys.lobbyFavorites, text); favoritesStored = text
     }
-    // The red dot on 成就: achievements reached since the wall was last seen (read again when the lobby is back in front).
+    // The red dots (iPhone `DockItem.badges`): on 成就 the achievements reached since the wall was last seen (read again
+    // when the lobby is back in front); on 對戰 the battles not looked at yet and today's check-in while it waits.
     var achievementsSeenAt by remember { mutableStateOf(AchievementSeen.seenAt(data.settings)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { achievementsSeenAt = AchievementSeen.seenAt(data.settings) }
-    val badges = mapOf(DockItem.ACHIEVEMENTS to AchievementSeen.unseen(game, achievementsSeenAt))
+    val badges = DockItem.badges(AchievementSeen.unseen(game, achievementsSeenAt), game, now, recordsReady = !locked)
     val drag = remember { DockDrag() }
     var menu by remember { mutableStateOf<Pair<DockItem, DragFrom>?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -207,7 +207,7 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
         val records = data.portfolio.value
         val g = records.game ?: GameState()
         val t = data.now()
-        val order = Quests.forMonth(YearMonth.of(t), g.habit ?: Habit.DCA, g.isNewbie).map { it.id }
+        val order = Quests.lobby(YearMonth.of(t), g).map { it.id }
         val snapshot = LobbySnapshot.of(g, records, t)
         val r = LobbyReplay.arrival(shownStore.load(), snapshot, order, g.levelUpDue, g.celebratedLevel)
         shownStore.save(snapshot)
@@ -287,10 +287,10 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
                         when (place) {
                             is QuestPlace.OfFeature -> navigator.open(place.feature)
                             is QuestPlace.Screen -> navigator.openIn(place.feature, place.route)
+                            is QuestPlace.LobbyScreen -> navigator.openFromLobby(place.route)
                         }
                     })
-                DailyCard(game, now, locked, onCheckIn = { data.checkIn(); confirm(null) }, onQuiz = { modal = LobbyModal.QUIZ },
-                    onBattle = { confirm(null); navigator.openFromLobby(LobbyShortcut.BATTLE.route) })
+                // 每日簽到和每日一題移到對戰頁最上面（使用者 2026-12-13 導覽改版）；紅點在底部列的「對戰」（DockItem.badges）。
             }
             Dock {
                 LobbyDockBar(DockItem.bar(showsAI), badges, favorites, drag,
@@ -308,10 +308,6 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
         LobbyModal.BROKER -> ModalBottomSheet(onDismissRequest = { modal = null }, containerColor = p.page,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             BrokerPickerSheet(onPick = { broker -> modal = null; broker?.let { openBroker(context, it) } }, onCancel = { modal = null })
-        }
-        LobbyModal.QUIZ -> ModalBottomSheet(onDismissRequest = { modal = null }, containerColor = p.page,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            DailyQuizSheet(onClose = { modal = null })
         }
         null -> Unit
     }
@@ -496,10 +492,14 @@ private fun QuestCard(game: GameState, records: Portfolio, month: YearMonth, unt
     val skin = LocalSkin.current
     val p = skin.palette
     val quests = Quests.forMonth(month, game.habit ?: Habit.DCA, game.isNewbie)
+    // 這個月的「試試○○」（導覽改版 2026-12-13）：在三格下面自己一列，旁邊寫自己的獎勵，所以「本月任務 x / 3」、進度條和
+    // 小工具仍只算原本三個。
+    val extra = Quests.tryQuest(month, game)
     fun doneOf(q: Quest) = game.isDone(q, month, records)
     val done = quests.count { doneOf(it) && it.id !in unticked }
     val finalDone = quests.count(::doneOf)
-    val reward = quests.size * (GameRules.xp[XPEvent.QUEST_DONE] ?: 0)
+    val questXP = GameRules.xp[XPEvent.QUEST_DONE] ?: 0
+    val reward = quests.size * questXP
     SkinCard(Modifier.fillMaxWidth().testTag("lobby-quests")) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.clearAndSetSemantics { contentDescription = "本月任務 $finalDone/${quests.size}" }, horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -515,25 +515,45 @@ private fun QuestCard(game: GameState, records: Portfolio, month: YearMonth, unt
         SkinBar(if (quests.isEmpty()) 0f else done.toFloat() / quests.size, Modifier.fillMaxWidth().semantics { contentDescription = "本月任務進度" },
             height = if (skin.style.button == SkinStyle.ButtonKind.PIXEL_BLOCK) 12.dp else 6.dp)
         Spacer(Modifier.height(8.dp))
+        val chip: @Composable (Quest, Modifier) -> Unit = { quest, modifier ->
+            val isDone = doneOf(quest)
+            val shown = isDone && quest.id !in unticked
+            val feature = quest.feature
+            val action: (() -> Unit)? = when {
+                isDone -> null
+                quest.trigger == QuestTrigger.DCA_LOGGED -> if (locked) null else onDca
+                // 「試試○○」打開它的功能；打開就完成任務（TriedFeatureNote）。
+                feature != null -> { { onPlace(QuestPlace.of(feature)) } }
+                else -> QuestPlace.of(quest.trigger)?.let { place -> { onPlace(place) } }
+            }
+            val base = modifier.defaultMinSize(minHeight = 44.dp)
+            val mod = if (action != null) base.clickable(role = Role.Button, onClickLabel = questHint(quest), onClick = action) else base
+            Box(mod.clearAndSetSemantics {
+                contentDescription = quest.title; stateDescription = if (isDone) "已完成" else "未完成"
+            }.testTag("lobby-quest-${quest.id}"), contentAlignment = Alignment.Center) {
+                QuestChipFace(QuestChip.title(quest), shown, Modifier.scale(if (popping == quest.id) 1.25f else 1f))
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            quests.forEach { quest ->
-                val isDone = doneOf(quest)
-                val shown = isDone && quest.id !in unticked
-                val action: (() -> Unit)? = when {
-                    isDone -> null
-                    quest.trigger == QuestTrigger.DCA_LOGGED -> if (locked) null else onDca
-                    else -> QuestPlace.of(quest.trigger)?.let { place -> { onPlace(place) } }
-                }
-                val base = Modifier.defaultMinSize(minHeight = 44.dp)
-                val mod = if (action != null) base.clickable(role = Role.Button, onClick = action) else base
-                Box(mod.clearAndSetSemantics {
-                    contentDescription = quest.title; stateDescription = if (isDone) "已完成" else "未完成"
-                }.testTag("lobby-quest-${quest.id}"), contentAlignment = Alignment.Center) {
-                    QuestChipFace(QuestChip.title(quest), shown, Modifier.scale(if (popping == quest.id) 1.25f else 1f))
-                }
+            quests.forEach { quest -> chip(quest, Modifier) }
+        }
+        // 「試試○○」：它的晶片，和這一列最後面它的獎勵。
+        extra?.let { quest ->
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                chip(quest, Modifier.weight(1f, fill = false))
+                Spacer(Modifier.weight(1f))
+                Text("+$questXP XP", style = skinText(SkinFont.Mono(11f), p.sub), modifier = Modifier.clearAndSetSemantics {})
             }
         }
     }
+}
+
+/** What TalkBack says a quest's chip does (iPhone `questHint`). */
+private fun questHint(quest: Quest): String = when {
+    quest.trigger == QuestTrigger.DCA_LOGGED -> "記一筆本月定投"
+    quest.feature != null -> "打開${quest.feature?.title}"
+    else -> "前往完成"
 }
 
 /** The bar pinned to the bottom (iPhone `dock`), under a thin line in the skin's divider, on a page-coloured backing. */

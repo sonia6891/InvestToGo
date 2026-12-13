@@ -61,14 +61,16 @@ import com.sonia.etftogo.ui.design.SkinTag
 import com.sonia.etftogo.ui.design.skinText
 import com.sonia.etftogo.ui.detail.shareText
 import com.sonia.etftogo.ui.dividends.SectionHeading
+import com.sonia.etftogo.ui.lobby.DailyCard
 import com.sonia.etftogo.ui.shell.LocalAppStore
 import com.sonia.etftogo.nav.LocalNavigator
 import java.time.Instant
 
 /**
- * 對戰首頁 (contract 2026-12-06 §C.5, iPhone BattleHomeView): the nickname and training points, 「怎麼玩」 (open by itself
- * the first time) and 相剋輪, 「發出挑戰」 and a challenge code to accept, the challenges waiting for a friend, and the
- * battles played. Read from the server each time it appears.
+ * 對戰首頁 (contract 2026-12-06 §C.5, iPhone BattleHomeView): on top the 每日 card (每日簽到 and 每日一題, moved here from
+ * the lobby by the 2026-12-13 nav redesign), then the nickname and training points with 「訓練卡片」 (the same 訓練 a card's
+ * 圖鑑卡 opens, after picking the card), 「怎麼玩」 (open by itself the first time) and 相剋輪, 「發出挑戰」 and a challenge
+ * code to accept, the challenges waiting for a friend, and the battles played. Read from the server each time it appears.
  */
 @Composable
 fun BattleHomeScreen() {
@@ -111,6 +113,8 @@ fun BattleHomeScreen() {
 
     SkinPage(testTag = "battle-home") {
         SkinPageTitle("對戰")
+        // 每日簽到和每日一題不用帳號：放最上面，在登入卡之前。
+        DailyCard()
         if (!signedIn) SkinCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(BattleText.signedOut, style = skinText(SkinFont.Body(15f), p.ink))
@@ -134,6 +138,9 @@ fun BattleHomeScreen() {
                     SkinButton("怎麼玩", onClick = { howTo = true }, primary = false, horizontal = 14.dp, modifier = Modifier.testTag("battle-how-to-open"))
                     SkinButton("相剋輪", onClick = { wheel = true }, primary = false, horizontal = 14.dp, modifier = Modifier.testTag("battle-wheel"))
                 }
+                // 訓練（使用者 2026-12-13 導覽改版）：之前只能從圖鑑 › 一張卡 › 訓練進去；這裡先挑卡。
+                SkinButton("訓練卡片", onClick = { nav.push(AppRoute.TrainingPicker) }, primary = false, stretch = true,
+                    modifier = Modifier.testTag("battle-train"))
             }
         }
         SkinSection("挑戰", subtitle = "發出挑戰碼給朋友，或輸入朋友給你的挑戰碼") {

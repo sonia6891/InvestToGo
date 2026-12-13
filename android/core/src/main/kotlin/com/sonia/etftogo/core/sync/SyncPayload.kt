@@ -345,6 +345,8 @@ object SyncMerge {
             battleHistory = battles(a.battleHistory, b.battleHistory),
             battleWonSeries = a.battleWonSeries + b.battleWonSeries,
             lastQuiz = later(a.lastQuiz, b.lastQuiz),
+            // 兩支手機上較早的「第一次打開」月份（大廳的「試試」任務，iPhone `featuresTried` 合併規則）。
+            featuresTried = union(a.featuresTried, b.featuresTried) { x, y -> minOf(x, y) },
         )
         return g
     }
