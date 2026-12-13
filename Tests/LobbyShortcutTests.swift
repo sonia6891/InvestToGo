@@ -200,7 +200,7 @@ final class LobbyShortcutTests: XCTestCase {
         XCTAssertTrue(DockItem.allCases.allSatisfy { $0.title.count <= 5 }, "short enough for the bar")
     }
 
-    /// Every framed tile is in the asset catalogue, each item its own picture.
+    /// Every 3D dock picture is in the asset catalogue, each item its own picture.
     func testEveryItemHasItsOwnTile() {
         let tiles = DockItem.allCases.map(\.tile)
         XCTAssertEqual(Set(tiles).count, tiles.count)

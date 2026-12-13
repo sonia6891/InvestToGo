@@ -108,7 +108,7 @@ struct LobbyStage: View {
                         .frame(width: 300, height: Self.height, alignment: .top)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                 }
-                if DockIcon.framed(skin) {
+                if DockIcon.dockArt(skin) {
                     // A soft shadow on the floor, then the film's podium.
                     Ellipse().fill(Color.black.opacity(0.55))
                         .frame(width: Self.pedestalWidth * 1.05, height: 26).blur(radius: 12)

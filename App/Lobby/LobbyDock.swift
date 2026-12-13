@@ -37,7 +37,7 @@ enum DockItem: String, CaseIterable, Hashable, Identifiable {
         }
     }
 
-    /// The black-gold skin's 3D object in its gold-rimmed tile (使用者 2026-12-13: every icon 3D, in one framed style).
+    /// The black-gold skin's 3D object, standing on its own with no tile behind it (使用者 2026-12-13: every icon 3D; later the same day: take the frames off).
     var tile: String {
         switch self {
         case .reminders: return "Dock/tile_reminder"
@@ -145,16 +145,16 @@ enum DockItem: String, CaseIterable, Hashable, Identifiable {
     }
 }
 
-/// An item's picture: the black-gold skin's framed 3D tile, or the worn skin's own object.
+/// An item's picture: the black-gold skin's 3D object, or the worn skin's own object.
 struct DockIcon: View {
     @Environment(\.skin) private var skin
     let item: DockItem
 
-    /// The skins whose objects are drawn in the framed 3D tiles.
-    static func framed(_ skin: Skin) -> Bool { skin.id == "blackgold" }
+    /// The skins whose items are drawn with the 3D dock pictures.
+    static func dockArt(_ skin: Skin) -> Bool { skin.id == "blackgold" }
 
     var body: some View {
-        if Self.framed(skin) {
+        if Self.dockArt(skin) {
             Image(item.tile).resizable().interpolation(.high).scaledToFit()
         } else {
             SkinImage(item.art).padding(4)
