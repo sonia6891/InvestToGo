@@ -291,7 +291,7 @@ struct LobbyDockBar: View {
         }
         .accessibilityLabel(DockItem.spoken(item, count: badge))
         .accessibilityAction(named: "加到我的常用") { addFavorite(item) }
-        .accessibilityIdentifier("lobby-\(item.rawValue)")
+        .accessibilityIdentifier(item == .battle ? "dock-battle" : "lobby-\(item.rawValue)") // the daily card owns lobby-battle
     }
 }
 
