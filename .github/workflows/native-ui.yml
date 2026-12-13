@@ -6,13 +6,19 @@ on:
         description: 同時在蘋果後台建立會員人工智慧訂閱方案
         type: boolean
         default: false
+      asc_intro:
+        description: 只設定蘋果後台的月繳首月半價（dry-run 只列出、apply 寫入），不建置 App
+        type: choice
+        options: ["off", "dry-run", "apply"]
+        default: "off"
 permissions:
   contents: read
 concurrency:
-  group: native-ui-${{ github.ref }}
+  group: native-ui-${{ github.ref }}-${{ inputs.asc_intro }}
   cancel-in-progress: false
 jobs:
   core:
+    if: ${{ inputs.asc_intro != 'dry-run' && inputs.asc_intro != 'apply' }}
     # PocketCore's shared logic is tested on Linux first, so a failing change never takes Mac minutes.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -55,6 +61,7 @@ jobs:
           node design/3d/skins/harvest/harvest_chest_import.mjs "$RUNNER_TEMP/harvest-chest"
           diff -r "$RUNNER_TEMP/harvest-chest" design/3d/chest-import/harvest --exclude=compare.png
   skin-matrix:
+    if: ${{ inputs.asc_intro != 'dry-run' && inputs.asc_intro != 'apply' }}
     # The five-skin screenshot matrix (Task 13): every skin × the screens on the design canvas, named
     # <skin>-<screen>.png, then one contact sheet laid out like the canvas. Its own job beside `simulator` so the
     # 65 launches never push that job past its limit.
@@ -157,6 +164,7 @@ jobs:
           retention-days: 14
   simulator:
     needs: core
+    if: ${{ inputs.asc_intro != 'dry-run' && inputs.asc_intro != 'apply' }}
     runs-on: xcode-27
     # The UI tests and the per-skin launches (five skins, 收成 included; 100 is the old 90 plus its launches), then
     # the Release compile and the App Store screens below (up to about 15 more: two of them wait for real data, a
@@ -715,6 +723,62 @@ jobs:
             fi
           done
           "$PY" Scripts/asc_app.py yearly "${ARGS[@]}"
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/etf-signing"
+  # The first month half price on the two monthly plans (owner 2026-12-13, Scripts/asc_app.py intro), alone: started
+  # with asc_intro set to dry-run (prints what it would create) or apply; the build jobs above are skipped then. It
+  # lives here because a new workflow file can only be started from the default branch.
+  asc-intro:
+    if: ${{ inputs.asc_intro == 'dry-run' || inputs.asc_intro == 'apply' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ETF_BUNDLE_ID: ${{ vars.ETF_BUNDLE_ID }}
+      ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require the App Store Connect API key and Bundle ID
+        env:
+          APPLE_ASC_KEY_P8: ${{ secrets.APPLE_ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in ETF_BUNDLE_ID ASC_KEY_ID ASC_ISSUER_ID APPLE_ASC_KEY_P8; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing $name"; missing=1; fi
+          done
+          [[ "$missing" == 0 ]]
+          # The UI-review build's id has no App Store app.
+          [[ "$ETF_BUNDLE_ID" != "tw.sonia.etftogo.uireview" ]] || { echo "::error::ETF_BUNDLE_ID is the UI-review id"; exit 1; }
+      - name: Prepare the API key
+        env:
+          ASC_KEY_P8: ${{ secrets.APPLE_ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/etf-signing"
+          python3 - <<'PY'
+          import os, pathlib, re
+          body = re.sub(r"-----[A-Z ]+-----|\s", "", os.environ["ASC_KEY_P8"].strip())
+          pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(body[i:i + 64] for i in range(0, len(body), 64)) + "\n-----END PRIVATE KEY-----\n"
+          (pathlib.Path(os.environ["RUNNER_TEMP"]) / "etf-signing" / "AuthKey.p8").write_text(pem)
+          PY
+          python3 -m venv "$RUNNER_TEMP/asc-venv"
+          # cryptography for the token (as in the TestFlight workflow); Pillow because test_asc_app.py tests the review
+          # picture's flattening with it and fails in CI without it.
+          "$RUNNER_TEMP/asc-venv/bin/pip" install --quiet cryptography pillow==12.3.0
+      - name: Test asc_app.py
+        # No network: App Store Connect is a fake in the test. A broken script never writes.
+        run: '"$RUNNER_TEMP/asc-venv/bin/python" -m unittest discover -s Scripts -p ''test_asc_app.py'''
+      - name: Set the first month half price in App Store Connect
+        env:
+          DRY_RUN: ${{ inputs.asc_intro == 'dry-run' }}
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [[ "$DRY_RUN" == "true" ]]; then ARGS=(--dry-run); fi
+          "$RUNNER_TEMP/asc-venv/bin/python" Scripts/asc_app.py intro "${ARGS[@]}"
       - name: Remove the key
         if: always()
         run: rm -rf "$RUNNER_TEMP/etf-signing"
