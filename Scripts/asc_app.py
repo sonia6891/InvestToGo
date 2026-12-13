@@ -1287,7 +1287,8 @@ def post_intro_offer(sid: str, territory: str, point: str) -> dict:
     numberOfPeriods are required; startDate and endDate are optional and left out (starts now, no end); the
     subscription relationship is required, territory and subscriptionPricePoint are given for the one territory."""
     return call("POST", "subscriptionIntroductoryOffers", {"data": {"type": "subscriptionIntroductoryOffers",
-        "attributes": {"offerMode": INTRO_MODE, "duration": INTRO_DURATION, "numberOfPeriods": INTRO_PERIODS},
+        "attributes": {"offerMode": INTRO_MODE, "duration": INTRO_DURATION, "numberOfPeriods": INTRO_PERIODS,
+                       "endDate": INTRO_END},
         "relationships": {"subscription": {"data": {"type": "subscriptions", "id": sid}},
                           "territory": {"data": {"type": "territories", "id": territory}},
                           "subscriptionPricePoint": {"data": {"type": "subscriptionPricePoints", "id": point}}}}})
@@ -1390,6 +1391,51 @@ def intro(dry_run: bool = False) -> None:
     if missing:
         raise Unfinished(f"首月半價還有 {len(missing)} 項要處理，見上面的警告；其他的都做好了。")
     print("首月半價：試跑完成，沒有寫入。" if dry_run else "首月半價：這個指令能做的都做好了。")
+
+
+# The offer runs to 2026-12-31 (owner 2026-12-13: 「活動期限只到十二月三十一號…要結束啊」). Apple's help says an offer
+# "ends on the selected end date, with the exact time varying by region" without saying whether that day is included,
+# so the end date is the next day, 2027-01-01: 12/31 is still half price everywhere. PATCH
+# /v1/subscriptionIntroductoryOffers/{id} (SubscriptionIntroductoryOfferUpdateRequest) takes endDate as its only
+# attribute; the help page says an offer can't be edited, so a refusal is reported, not worked around.
+INTRO_END = "2027-01-01"
+
+
+def intro_end(end: str = INTRO_END, dry_run: bool = False) -> None:
+    app = app_id()
+    group, products = plan_group(app, [plan.product for plan in INTRO_PLANS])
+    print(f"首月半價的結束日設為 {end}（{'試跑，不寫入' if dry_run else '寫入'}）。")
+    left: list[str] = []
+    for plan in INTRO_PLANS:
+        sub = products.get(plan.product)
+        if sub is None:
+            left.append(f"{plan.label} 不在訂閱群組裡")
+            continue
+        done = kept = 0
+        for territory, offers in offers_by_territory(sub["id"]).items():
+            for offer in offers:
+                if not is_half_price_offer(offer):
+                    continue
+                if (offer.get("attributes") or {}).get("endDate") == end:
+                    kept += 1
+                    continue
+                if dry_run:
+                    done += 1
+                    continue
+                try:
+                    call("PATCH", f"subscriptionIntroductoryOffers/{offer['id']}", {"data": {
+                        "type": "subscriptionIntroductoryOffers", "id": offer["id"], "attributes": {"endDate": end}}})
+                    done += 1
+                except ApiError as error:
+                    if status(error) in (401, 403):
+                        raise
+                    left.append(f"{plan.label} {territory}：{error}")
+        print(f"總結 {plan.label}：{'會改' if dry_run else '已改'} {done}、原本就是 {end} 的 {kept} 個地區。")
+    for item in left:
+        print(f"::warning::沒改成：{item}")
+    if left:
+        raise Unfinished(f"首月半價結束日還有 {len(left)} 項沒改成，見上面的警告。")
+    print("首月半價結束日：試跑完成，沒有寫入。" if dry_run else "首月半價結束日：都設好了。")
 
 
 def picture_argument(argv: list[str], index: int) -> str | None:
@@ -1502,10 +1548,12 @@ def main(argv: list[str]) -> int:
             yearly(picture_argument(argv, 2), picture_argument(argv, 3))
         elif command == "intro" and set(argv[2:]) <= {"--dry-run"}:
             intro("--dry-run" in argv[2:])
+        elif command == "intro-end" and set(argv[2:]) <= {"--dry-run"}:
+            intro_end(dry_run="--dry-run" in argv[2:])
         else:
             raise SystemExit("usage: asc_app.py rename <name> | subtitle <text> | testflight [build] | certificates"
                              " | listing <folder> | pocket [review-member-pocket.png] | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]"
-                             " | intro [--dry-run]")
+                             " | intro [--dry-run] | intro-end [--dry-run]")
     except ApiError as error:
         print(f"::error::{error}")
         return 1

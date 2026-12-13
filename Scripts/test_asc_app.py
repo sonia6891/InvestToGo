@@ -340,7 +340,8 @@ class FakeASC:
             case ("POST", ["v1", "subscriptionIntroductoryOffers"]):
                 # SubscriptionIntroductoryOfferCreateRequest: three required attributes, no dates (starts now, no end).
                 assert data["type"] == "subscriptionIntroductoryOffers"
-                assert attrs == {"offerMode": "PAY_AS_YOU_GO", "duration": "ONE_MONTH", "numberOfPeriods": 1}, attrs
+                assert attrs == {"offerMode": "PAY_AS_YOU_GO", "duration": "ONE_MONTH", "numberOfPeriods": 1,
+                                 "endDate": "2027-01-01"}, attrs
                 assert {k: v["data"]["type"] for k, v in rel.items()} == {
                     "subscription": "subscriptions", "territory": "territories", "subscriptionPricePoint": "subscriptionPricePoints"}
                 sid, territory, point = target("subscription"), target("territory"), target("subscriptionPricePoint")
@@ -352,6 +353,11 @@ class FakeASC:
                     raise self.error(method, route, 409)
                 oid = self.new("IO")
                 self.intros[oid] = {"sub": sid, "territory": territory, "point": point, **attrs}
+                return {"data": self.intro_json(oid)}
+            case ("PATCH", ["v1", "subscriptionIntroductoryOffers", oid]):
+                # SubscriptionIntroductoryOfferUpdateRequest: endDate is the only attribute.
+                assert data["type"] == "subscriptionIntroductoryOffers" and data["id"] == oid and set(attrs) == {"endDate"}, data
+                self.intros[oid]["endDate"] = attrs["endDate"]
                 return {"data": self.intro_json(oid)}
         raise AssertionError(f"unexpected call: {method} {route}")
 
@@ -1245,6 +1251,40 @@ class MainTests(unittest.TestCase):
                 self.assertEqual(asc_app.main(argv), 0)
                 run.assert_called_once_with(*expected)
 
+
+
+class IntroEndTests(unittest.TestCase):
+    """`asc_app.py intro-end`: the half-price offers end on 2027-01-01 (12/31 still half price); yearly untouched."""
+    PRICED, POINTS = IntroTests.PRICED, IntroTests.POINTS
+    setUp = IntroTests.setUp
+    fake = IntroTests.fake
+
+    def made(self):
+        fake = self.fake()
+        with mock.patch.object(asc_app, "call", fake), contextlib.redirect_stdout(io.StringIO()):
+            asc_app.intro()
+        for v in fake.intros.values():
+            v["endDate"] = None   # as the offers made before the end date existed
+        return fake
+
+    def end(self, fake, dry_run=False):
+        before = len(fake.calls)
+        with mock.patch.object(asc_app, "call", fake), contextlib.redirect_stdout(io.StringIO()):
+            asc_app.intro_end(dry_run=dry_run)
+        return fake.calls[before:]
+
+    def test_existing_offers_get_the_end_date_and_a_second_run_changes_nothing(self):
+        fake = self.made()
+        calls = self.end(fake)
+        self.assertTrue(fake.intros and all(v["endDate"] == "2027-01-01" for v in fake.intros.values()))
+        self.assertFalse(any("AY1" in r for _, r, *_ in calls))
+        self.assertFalse(any(m in ("POST", "DELETE") for m, *_ in calls))
+        self.assertFalse(any(m == "PATCH" for m, *_ in self.end(fake)))
+
+    def test_dry_run_writes_nothing(self):
+        fake = self.made()
+        self.assertFalse(any(m in ("PATCH", "POST", "DELETE") for m, *_ in self.end(fake, dry_run=True)))
+        self.assertTrue(all(v["endDate"] is None for v in fake.intros.values()))
 
 if __name__ == "__main__":
     unittest.main()
