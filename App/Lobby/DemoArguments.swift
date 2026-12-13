@@ -25,6 +25,8 @@ import Foundation
 ///   picture of the monthly 會員＋AI plan.
 /// - `--demo-intro`: with `--demo-store`, the monthly plans show the screenshots' 新訂戶第一個月 offer
 ///   (`MembershipStore.demoIntro`, `MemberPage.demoIntros`), as a person the App Store says can take it sees it.
+/// - `--demo-xmas`: with `--demo-store --demo-intro`, the lobby shows the 年底限定｜新訂戶首月半價 card (and 通知中心 its
+///   line) with those offers, whatever the date (`HolidayIntroNotice.demo`). Without it a UI-test launch never shows it.
 ///
 /// Read elsewhere: `--skin <id>` (SkinStore), `--open <feature>` (the root view), `--open <screen>` (a screen with what
 /// is under it in the app, `AppRoute.launchStack`: e.g. `coinShop`, `comparison`, `valueAnalysis`, `fundValue`,

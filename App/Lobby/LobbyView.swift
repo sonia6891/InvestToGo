@@ -93,6 +93,8 @@ struct LobbyView: View {
     @AppStorage("readNotices") private var readNotices = ""
     /// 「我的常用」 (使用者 2026-12-13): ids joined by commas; nil until the person first changes it (`DockItem.favorites`).
     @AppStorage("lobbyFavorites") private var favoritesStored: String?
+    /// The campaign whose 年底限定 card was closed with its ✕ (`HolidayIntroNotice.dismissedKey`).
+    @AppStorage(HolidayIntroNotice.dismissedKey) private var holidayDismissed = ""
     private let shownStore = LobbyShownStore()
     static let space = "lobby-replay"
 
@@ -146,6 +148,11 @@ struct LobbyView: View {
                 FavoritesCard(items: favorites, badges: badges(game), floating: ambient, open: { go($0) },
                               update: { favoritesStored = DockItem.encode($0) })
                 if reportNotice, membership.has(.report) { reportNoticeCard }
+                // 年底限定｜新訂戶首月半價 (使用者 2026-12-13): under the stage and the buttons, over the quests, so the
+                // mascot never moves for it; only for someone the App Store says can take the offer, until 12/31.
+                if let holiday = HolidayIntroNotice.current(membership, now: now, dismissed: holidayDismissed) {
+                    holidayCard(holiday)
+                }
                 questCard(game, month: YearMonth(now), ambient: ambient)
                 // 每日簽到 and 每日一題 moved to the top of 對戰's page (使用者 2026-12-13, the nav redesign); their red dot
                 // is on 對戰 in the bottom bar (`DockItem.badges`).
@@ -386,6 +393,53 @@ struct LobbyView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("上個月的怪獸月報出爐了，打開看看")
         .accessibilityIdentifier("lobby-report-notice")
+    }
+
+    // MARK: 年底限定｜新訂戶首月半價
+
+    /// The campaign's card (`HolidayIntroNotice`): the crown, the title and the App Store's prices in one line; a tap
+    /// opens 會員 the way the 3 days' banner does (`MemberOpenRoute`), and the small ✕ hides it for the campaign.
+    private func holidayCard(_ notice: HolidayIntroNotice) -> some View {
+        SkinCard {
+            HStack(alignment: .top, spacing: 6) {
+                Button {
+                    replayer.cancel()
+                    ConfirmFeedback.confirm(skin)
+                    MemberOpenRoute.toMember(navigation)
+                } label: {
+                    HStack(spacing: 10) {
+                        MemberCrown().frame(width: 22, height: 22)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(notice.title).skinFont(.title(14)).skinForeground(\.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(notice.line).skinFont(.body(12)).skinForeground(\.sub)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 4)
+                        Text("›").skinFont(.title(18)).skinForeground(\.sub).accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(notice.title)，\(notice.line)")
+                .accessibilityHint("打開怪獸會員")
+                .accessibilityIdentifier("lobby-xmas")
+                Button {
+                    holidayDismissed = HolidayIntroNotice.campaign
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
+                        .skinForeground(\.sub)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("關閉這則優惠")
+                .accessibilityIdentifier("lobby-xmas-close")
+            }
+        }
+        // Very large text sizes stop growing here: the card stays a small note over the quests.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
     }
 
     // MARK: Top bar
