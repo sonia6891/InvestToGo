@@ -1414,7 +1414,7 @@ class FakeReview:
             case ("GET", ["builds"]):
                 wanted = q["filter[preReleaseVersion.version]"][0]
                 found = [b for b in self.builds if b["attributes"]["marketing"] == wanted
-                         and b["attributes"]["processingState"] == q["filter[processingState]"][0]]
+                         and ("filter[processingState]" not in q or b["attributes"]["processingState"] == q["filter[processingState]"][0])]
                 return {"data": sorted(found, key=lambda b: b["attributes"]["uploadedDate"], reverse=True)}
             case ("GET", ["apps", "A1", "appStoreVersions"]):
                 return {"data": [self.version_json(v) for v in self.versions]}

@@ -1603,12 +1603,15 @@ def version_state(version: dict) -> str | None:
 
 def newest_build(app: str, marketing: str) -> dict:
     """The newest processed, unexpired build of that marketing version (GET /v1/builds filters)."""
-    builds = call("GET", f"builds?filter[app]={app}&filter[preReleaseVersion.version]={urllib.parse.quote(marketing)}"
-                         f"&filter[processingState]=VALID&filter[expired]=false&sort=-uploadedDate&limit=5")["data"]
-    for build in builds:
+    # Read without the state filters and pick here: the filtered query once came back empty a minute after it
+    # listed two VALID builds, so every build of the version is printed with its state.
+    seen = call("GET", f"builds?filter[app]={app}&filter[preReleaseVersion.version]={urllib.parse.quote(marketing)}"
+                       f"&sort=-uploadedDate&limit=10")["data"]
+    for build in seen:
         a = build["attributes"]
         print(f"  組建 {a.get('version')}（{build['id']}）：{a.get('processingState')}，上傳 {a.get('uploadedDate')}，"
               f"過期 {a.get('expired')}，usesNonExemptEncryption {a.get('usesNonExemptEncryption')}")
+    builds = [b for b in seen if b["attributes"].get("processingState") == "VALID" and not b["attributes"].get("expired")]
     if not builds:
         raise ApiError(f"TestFlight 沒有版本 {marketing} 處理完成（VALID）的組建；什麼都沒改。")
     return builds[0]
