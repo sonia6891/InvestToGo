@@ -161,21 +161,17 @@ final class OpeningTests: XCTestCase {
         XCTAssertTrue(LobbyReturn.replays(away: 30 * 60))
     }
 
-    /// 開場動畫片 (2026-12-13): both films ship in the app, without a sound track (so they never stop the person's music),
-    /// and the first launch's film is the longer one.
+    /// 開場動畫片 (2026-12-13): the film ships in the app, without a sound track (so it never stops the person's music),
+    /// and is long enough for the name and the line to come in over its end.
     @MainActor
-    func testOpeningFilmsShipSilent() async throws {
-        for cut in [OpeningFilm.Cut.full, .short] {
-            let url = try XCTUnwrap(OpeningFilm.url(cut), "\(cut.rawValue).mp4 is in the app")
-            let asset = AVURLAsset(url: url)
-            let audio = try await asset.loadTracks(withMediaType: .audio)
-            XCTAssertTrue(audio.isEmpty, "\(cut.rawValue).mp4 has no sound track")
-            let video = try await asset.loadTracks(withMediaType: .video)
-            XCTAssertFalse(video.isEmpty, "\(cut.rawValue).mp4 has a picture")
-        }
-        let full = try await AVURLAsset(url: XCTUnwrap(OpeningFilm.url(.full))).load(.duration).seconds
-        let short = try await AVURLAsset(url: XCTUnwrap(OpeningFilm.url(.short))).load(.duration).seconds
-        XCTAssertGreaterThan(full, short)
-        XCTAssertGreaterThan(short, OpeningFilm.titleLead)
+    func testOpeningFilmShipsSilent() async throws {
+        let url = try XCTUnwrap(OpeningFilm.url(.full), "opening-v1.mp4 is in the app")
+        let asset = AVURLAsset(url: url)
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertTrue(audio.isEmpty, "opening-v1.mp4 has no sound track")
+        let video = try await asset.loadTracks(withMediaType: .video)
+        XCTAssertFalse(video.isEmpty, "opening-v1.mp4 has a picture")
+        let seconds = try await asset.load(.duration).seconds
+        XCTAssertGreaterThan(seconds, OpeningFilm.titleLead)
     }
 }

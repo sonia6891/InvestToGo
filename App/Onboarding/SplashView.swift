@@ -4,8 +4,7 @@ import SwiftUI
 /// the mascot (存股獸) drops in and lands, the skin's rays sweep out, then 「存股獸」, the skin's tag and 「存 ETF，也存下好習慣。」.
 /// `ending` says what follows: on the first launch 「→ 輕點開始 ←」 and a tap anywhere starts; on later launches it goes
 /// on by itself. 略過 (or a tap anywhere) skips: to the final frame on the first launch, to the lobby on later ones.
-/// Since 2026-12-13 the animated opening is the owner's film (`OpeningFilm`): the whole film on the first launch, the
-/// 7-second cut on later ones, with 「存股獸」 and the line laid on its last seconds. The drawn opening stays for Reduce
+/// Since 2026-12-13 the animated opening is the owner's film (`OpeningFilm`), whole on every launch that plays it, with 「存股獸」 and the line laid on its last seconds. The drawn opening stays for Reduce
 /// Motion, the still final frame (UI tests, a launch from a notification) and a film that cannot play.
 struct SplashView: View {
     enum Ending { case tapToStart, continues }
@@ -37,7 +36,7 @@ struct SplashView: View {
         let animated = play == .animated
         _ended = State(initialValue: !animated)
         _shown = State(initialValue: animated ? 0 : 1)
-        _film = StateObject(wrappedValue: OpeningFilm(animated ? (ending == .tapToStart ? .full : .short) : nil))
+        _film = StateObject(wrappedValue: OpeningFilm(animated ? .full : nil))
     }
 
     private var animated: Bool { play == .animated }

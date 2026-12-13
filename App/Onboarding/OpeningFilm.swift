@@ -3,14 +3,13 @@ import SwiftUI
 import UIKit
 
 /// 開場動畫片 (使用者 2026-12-13): the opening film the owner had made, played silent and full screen in place of the drawn
-/// opening. The first launch plays the whole film (App/Resources/Opening/opening-v1.mp4, 15 s); a later launch, once a
-/// day, plays the 7-second cut (opening-short-v1.mp4: the coin dropping into the pouch, then the ending on the podium).
-/// Both files have no sound track, so playing them never touches the audio session or stops the person's music.
+/// opening: App/Resources/Opening/opening-v1.mp4, 15 s, whole every time it plays (the first launch, then the first
+/// launch of each day). The owner kept it whole rather than cut (「完整版的影片做的很好，不用剪太可惜了」); 略過 at the
+/// top right skips it, as in 喵！別忘了！. The file has no sound track, so playing them never touches the audio session or stops the person's music.
 /// The app lays 「存股獸」 and its line on the last seconds (`titleLead`), as 喵的又要上班了 does.
 @MainActor final class OpeningFilm: ObservableObject {
     enum Cut: String {
         case full = "opening-v1"
-        case short = "opening-short-v1"
     }
 
     /// The name and the line come in this long before the film ends.
