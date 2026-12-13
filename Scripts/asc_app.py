@@ -22,6 +22,28 @@ each a year long, at the level of its monthly plan (so 月繳 ↔ 年繳 is neit
 怪獸會員's territories, NT$ prices and Apple's equalized ones, a localization for each of 怪獸會員's languages, a
 review note and, when given, its review screenshot ("-" for none). The same rules: only what is missing is added,
 nothing is deleted or submitted, and work left for the owner ends with exit 1.
+intro [--dry-run]: half price for a new subscriber's first month (owner 2026-12-13) on the two monthly plans, 怪獸會員
+(tw.sonia.etftogo.member.pocket.monthly, NT$150 → NT$75) and 會員＋AI (tw.sonia.etftogo.member.ai.monthly, NT$390 →
+NT$195), as an App Store introductory offer: PAY_AS_YOU_GO, ONE_MONTH, 1 period, no start or end date (starts now, never
+ends), one offer per territory where the plan has a price. Taiwan gets the price point at exactly half the decided
+price (or, with a warning, the highest one below half), every other priced territory Apple's equalization of that
+point. It first prints each plan's state, the app's App Store versions and any open review submissions (read only). A
+territory that already has a pay-as-you-go one-month one-period offer is left alone; one with any other offer is left
+for the owner (App Store Connect lets a newer overlapping offer overwrite an older one). Nothing is deleted or
+submitted, the yearly plans are not touched, and work left for the owner ends with exit 1. --dry-run only prints what
+it would create.
+Review, as Apple's documentation stood on 2026-12-13: no page says outright whether an introductory offer goes to App
+Review. App Store Connect Help sets one up from the subscription's Subscription Prices section, says it then appears
+on the product page by itself and starts at once when today is the start date, with no submission step and no app
+version (https://developer.apple.com/help/app-store-connect/manage-subscriptions/set-up-introductory-offers-for-auto-renewable-subscriptions);
+neither that page nor the API reference
+(https://developer.apple.com/documentation/appstoreconnectapi/post-v1-subscriptionintroductoryoffers) names a
+subscription state it needs; and while an In-App Purchase waits for or is in review only its reference name, pricing
+and availability can be edited
+(https://developer.apple.com/help/app-store-connect/reference/in-app-purchases-and-subscriptions/in-app-purchase-statuses).
+So the offer needs neither review nor a new app version, and since it is part of the pricing it can be added while the
+subscription is WAITING_FOR_REVIEW (an inference from those pages, not a sentence of Apple's); customers see it once
+the subscription itself is approved and on sale. If App Store Connect refuses one, the run reports it per territory.
 
 Environment: ASC_KEY_ID, ASC_ISSUER_ID, ETF_BUNDLE_ID, RUNNER_TEMP (the key in $RUNNER_TEMP/etf-signing/AuthKey.p8).
 `subscription` also uses Pillow when the screenshot has an alpha channel.
@@ -1163,6 +1185,213 @@ def pocket(screenshot: str | None = None) -> None:
     report(group["id"], missing, [(POCKET_MONTHLY, pocket_sub["id"])])
 
 
+# intro: half price for the first month on the two monthly plans (owner 2026-12-13): 怪獸會員 NT$150 → NT$75 and
+# 會員＋AI NT$390 → NT$195 for a new subscriber's first month, as an App Store introductory offer (pay as you go, one
+# one-month period) in every territory where the plan has a price, starting now with no end date. The yearly plans get
+# none. See the module docstring for what Apple's documentation says about review.
+INTRO_PLANS = (POCKET_MONTHLY, AI_MONTHLY)
+INTRO_MODE, INTRO_DURATION, INTRO_PERIODS = "PAY_AS_YOU_GO", "ONE_MONTH", 1
+# A review submission in one of these states is still open (COMPLETE is the only finished one).
+OPEN_SUBMISSIONS = {"READY_FOR_REVIEW", "WAITING_FOR_REVIEW", "IN_REVIEW", "UNRESOLVED_ISSUES", "CANCELING", "COMPLETING"}
+INTRO_REVIEW_NOTE = ("說明：蘋果文件沒有直接寫首月半價（推廣價）要不要送審。查到的是：推廣價在訂閱的「訂閱價格」裡設定，設好就自動顯示"
+                     "在商店頁、選今天開始就立即生效，沒有送審步驟，也不用新的 App 版本；訂閱在「等待審查」時仍可改價格和上架地區。"
+                     "訂閱本身要先核准上架，顧客才看得到推廣價。最多一小時後才會到沙盒。")
+
+
+def today() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+
+
+def print_app_state(app: str) -> None:
+    """The app's App Store versions and its open review submissions, read only. A read that fails is said and the run
+    goes on: it only tells the owner what is live."""
+    try:
+        versions = listing(f"apps/{app}/appStoreVersions?limit=200")[0]
+        for v in versions:
+            a = v["attributes"]
+            print(f"App 版本 {a.get('versionString')}（{a.get('platform')}）：appVersionState {a.get('appVersionState')}，"
+                  f"appStoreState {a.get('appStoreState')}")
+        if not versions:
+            print("App 版本：一個都沒有。")
+    except ApiError as error:
+        if status(error) in (401, 403):
+            raise
+        print(f"::warning::讀不到 App 版本：{error}")
+    try:
+        submissions = listing(f"reviewSubmissions?filter[app]={app}&limit=200")[0]
+        open_ones = [s for s in submissions if s["attributes"].get("state") in OPEN_SUBMISSIONS]
+        for s in open_ones:
+            a = s["attributes"]
+            print(f"送審中的項目 {s['id']}：{a.get('state')}（{a.get('platform')}，送出 {a.get('submittedDate') or '還沒送出'}）")
+        if not open_ones:
+            print("送審：沒有進行中的送審。")
+    except ApiError as error:
+        if status(error) in (401, 403):
+            raise
+        print(f"::warning::讀不到送審狀態：{error}")
+
+
+def current_taiwan_price(sid: str) -> Decimal | None:
+    """The plan's Taiwan price in effect today (a price scheduled for later is not it), or None when unreadable."""
+    rows, included = listing(f"subscriptions/{sid}/prices?filter[territory]=TWN&include=subscriptionPricePoint&limit=200")
+    prices = {p["id"]: customer_price(p) for p in included if p.get("type") == "subscriptionPricePoints"}
+    now = today()
+    current = [r for r in rows if ((r.get("attributes") or {}).get("startDate") or "") <= now]
+    if not current:
+        return None
+    latest = max(current, key=lambda r: (r.get("attributes") or {}).get("startDate") or "")
+    return prices.get(related(latest, "subscriptionPricePoint"))
+
+
+def half_price_point(sid: str, plan: Plan) -> tuple[dict | None, Decimal]:
+    """(Taiwan price point, half of the plan's price): the point at exactly half, else the highest one below half with
+    a warning naming it; (None, half) when there is none below half."""
+    half = plan.taiwan_price / 2
+    points = listing(f"subscriptions/{sid}/pricePoints?filter[territory]=TWN&limit=8000")[0]
+    exact = next((p for p in points if customer_price(p) == half), None)
+    if exact is not None:
+        return exact, half
+    below = [p for p in points if customer_price(p) is not None and customer_price(p) < half]
+    if not below:
+        return None, half
+    chosen = max(below, key=customer_price)
+    print(f"::warning::{plan.label}：台灣的價格表沒有剛好 NT${half.normalize():f}（{plan.price_text} 的一半），"
+          f"改用低於一半的最高價位 NT${customer_price(chosen).normalize():f}。")
+    return chosen, half
+
+
+def offer_territory(offer: dict) -> str | None:
+    return related(offer, "territory") or point_territory(related(offer, "subscriptionPricePoint"))
+
+
+def is_half_price_offer(offer: dict) -> bool:
+    a = offer.get("attributes") or {}
+    return (a.get("offerMode") == INTRO_MODE and a.get("duration") == INTRO_DURATION
+            and a.get("numberOfPeriods") == INTRO_PERIODS and a.get("targetSubscriptionPlanType") in (None, "UPFRONT"))
+
+
+def offers_by_territory(sid: str) -> dict[str, list[dict]]:
+    """{territory: introductory offers there that have not ended}."""
+    found: dict[str, list[dict]] = {}
+    now = today()
+    for offer in listing(f"subscriptions/{sid}/introductoryOffers?include=territory,subscriptionPricePoint&limit=200")[0]:
+        end = (offer.get("attributes") or {}).get("endDate")
+        territory = offer_territory(offer)
+        if territory and not (end and end < now):
+            found.setdefault(territory, []).append(offer)
+    return found
+
+
+def post_intro_offer(sid: str, territory: str, point: str) -> dict:
+    """POST /v1/subscriptionIntroductoryOffers (SubscriptionIntroductoryOfferCreateRequest): offerMode, duration and
+    numberOfPeriods are required; startDate and endDate are optional and left out (starts now, no end); the
+    subscription relationship is required, territory and subscriptionPricePoint are given for the one territory."""
+    return call("POST", "subscriptionIntroductoryOffers", {"data": {"type": "subscriptionIntroductoryOffers",
+        "attributes": {"offerMode": INTRO_MODE, "duration": INTRO_DURATION, "numberOfPeriods": INTRO_PERIODS},
+        "relationships": {"subscription": {"data": {"type": "subscriptions", "id": sid}},
+                          "territory": {"data": {"type": "territories", "id": territory}},
+                          "subscriptionPricePoint": {"data": {"type": "subscriptionPricePoints", "id": point}}}}})
+
+
+def intro_for(plan: Plan, sub: dict | None, dry_run: bool, missing: list) -> dict[str, int]:
+    """One monthly plan's half-price first month in every territory where it has a price. Returns counts."""
+    counts = {"created": 0, "kept": 0, "left": 0}
+    if sub is None:
+        missing.append(f"{plan.label}（{plan.product}）不在怪獸會員的訂閱群組裡，沒有設首月半價。")
+        counts["left"] += 1
+        return counts
+    sid = sub["id"]
+    state = sub["attributes"].get("state")
+    print(f"— {plan.label}（{plan.product}）：狀態 {state}（{STATES.get(state, '請看 App Store Connect')}）—")
+    priced = sorted((t for t in priced_territories(sid) if t), key=lambda t: t != "TWN")
+    if not priced:
+        missing.append(f"{plan.label} 一個價格也沒有，沒有地方設首月半價。")
+        counts["left"] += 1
+        return counts
+    current = current_taiwan_price(sid)
+    if current is None:
+        print(f"::warning::{plan.label}：讀不到台灣現在的價格，照決定的 {plan.price_text} 算一半。")
+    elif current != plan.taiwan_price:
+        print(f"::warning::{plan.label}：台灣現在是 NT${current.normalize():f}，不是決定的 {plan.price_text}；"
+              f"首月半價照 {plan.price_text} 的一半算。")
+    else:
+        print(f"{plan.label}：台灣現在 {plan.price_text}。")
+    existing = offers_by_territory(sid)
+    taiwan, half = half_price_point(sid, plan)
+    if taiwan is None:
+        missing.append(f"{plan.label}：台灣的價格表沒有 NT${half.normalize():f} 或更低的價位，沒有設首月半價。")
+        counts["left"] += len(priced)
+        return counts
+    point_for = {**equalized_points(taiwan["id"]), "TWN": taiwan["id"]}
+    print(f"{plan.label}：首月 NT${customer_price(taiwan).normalize():f}（台灣），其他地區用蘋果的等值價；"
+          f"{len(priced)} 個有價格的地區。")
+    made, kept, conflicts, none, refused = [], [], [], [], []
+    for territory in priced:
+        offers = existing.get(territory, [])
+        if any(is_half_price_offer(o) for o in offers):
+            kept.append(territory)
+            continue
+        if offers:
+            # Another kind of offer (a free trial, another length...). App Store Connect lets a newer offer overwrite
+            # an overlapping one, and nothing is ever replaced or deleted here: the owner decides.
+            kinds = "、".join(f"{(o.get('attributes') or {}).get('offerMode')}/{(o.get('attributes') or {}).get('duration')}"
+                             f"×{(o.get('attributes') or {}).get('numberOfPeriods')}" for o in offers)
+            conflicts.append(f"{territory}（{kinds}）")
+            continue
+        if territory not in point_for:
+            none.append(territory)
+            continue
+        if dry_run:
+            made.append(territory)
+            continue
+        try:
+            post_intro_offer(sid, territory, point_for[territory])
+        except ApiError as error:
+            if status(error) in (401, 403):  # the key itself: every other territory would be refused the same way
+                raise
+            print(f"::warning::{plan.label} {territory}：首月半價沒有建立：{error}")
+            refused.append(territory)
+            continue
+        made.append(territory)
+    verb = "會建立" if dry_run else "已建立"
+    if made:
+        print(f"{plan.label}：{verb} {len(made)} 個地區的首月半價：{'、'.join(made)}。")
+    if kept:
+        print(f"{plan.label}：{len(kept)} 個地區原本就有首月優惠（隨用隨付、一個月、一期），不動：{'、'.join(kept)}。")
+    if conflicts:
+        missing.append(f"{plan.label}：這些地區已經有別的推廣優惠，這裡不蓋過也不刪，請在 App Store Connect 決定："
+                       f"{'、'.join(conflicts)}。")
+    if none:
+        missing.append(f"{plan.label}：這些地區沒有對應的等值價位，請在 App Store Connect 手動設首月半價：{'、'.join(none)}。")
+    if refused:
+        missing.append(f"{plan.label}：這些地區 App Store Connect 不收首月半價（原因在上面的警告），請在 App Store Connect "
+                       f"確認：{'、'.join(refused)}。")
+    counts.update(created=len(made), kept=len(kept), left=len(conflicts) + len(none) + len(refused))
+    return counts
+
+
+def intro(dry_run: bool = False) -> None:
+    app = app_id()
+    print_app_state(app)
+    group, products = plan_group(app, [plan.product for plan in INTRO_PLANS])
+    print(f"訂閱群組「{group['attributes'].get('referenceName')}」。{'（試跑：只列出會建立什麼，不寫入）' if dry_run else ''}")
+    missing: list[str] = []
+    summary = []
+    for plan in INTRO_PLANS:
+        counts = intro_for(plan, products.get(plan.product), dry_run, missing)
+        summary.append((plan, counts))
+    print(INTRO_REVIEW_NOTE)
+    for plan, counts in summary:
+        print(f"總結 {plan.label}：{'會建立' if dry_run else '新建立'} {counts['created']}、原本就有 {counts['kept']}、"
+              f"沒做成 {counts['left']} 個地區。")
+    print("年繳方案不設首月半價，沒有動。沒有刪除任何東西。")
+    for item in missing:
+        print(f"::warning::還沒完成：{item}")
+    if missing:
+        raise Unfinished(f"首月半價還有 {len(missing)} 項要處理，見上面的警告；其他的都做好了。")
+    print("首月半價：試跑完成，沒有寫入。" if dry_run else "首月半價：這個指令能做的都做好了。")
+
+
 def picture_argument(argv: list[str], index: int) -> str | None:
     """A picture given on the command line; "-" (or nothing) for none."""
     value = argv[index] if len(argv) > index else ""
@@ -1271,9 +1500,12 @@ def main(argv: list[str]) -> int:
             product_page(argv[2])
         elif command == "yearly":
             yearly(picture_argument(argv, 2), picture_argument(argv, 3))
+        elif command == "intro" and set(argv[2:]) <= {"--dry-run"}:
+            intro("--dry-run" in argv[2:])
         else:
             raise SystemExit("usage: asc_app.py rename <name> | subtitle <text> | testflight [build] | certificates"
-                             " | listing <folder> | pocket [review-member-pocket.png] | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]")
+                             " | listing <folder> | pocket [review-member-pocket.png] | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]"
+                             " | intro [--dry-run]")
     except ApiError as error:
         print(f"::error::{error}")
         return 1
