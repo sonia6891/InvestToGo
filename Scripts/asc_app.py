@@ -1809,14 +1809,20 @@ def resubmit2(dry_run: bool = False, texts_dir: str | None = None) -> None:
         print("::warning::舊送審裡的訂閱項目沒辦法全部認出來；版本會放進草稿，但不會自動送出。")
 
     # The draft (never sent) is used instead of a second one when it holds nothing but what goes in anyway.
-    use_draft = None
+    use_draft, web_finish = None, False
     if draft is not None and draft["attributes"].get("state") == "READY_FOR_REVIEW":
         wanted = {("appStoreVersion", vid)} | {(k, r["id"]) for k, r in carried}
         foreign = [i["id"] for i in draft_items if target_key(i) not in wanted]
         if foreign:
-            raise ApiError(f"草稿 {DRAFT_SUBMISSION} 裡有別的項目（{', '.join(foreign)}），不動它；什麼都沒改，請看 App Store Connect。")
-        use_draft = DRAFT_SUBMISSION
-        print(f"草稿 {DRAFT_SUBMISSION} 沒送出過、裡面只有要送的東西（或是空的）：會把項目放進這份草稿，不另外建一份。")
+            # Apple's answer leaves these items' targets out, so they can't be told apart from what goes in; the
+            # draft is left alone and the submission is finished on the web page, where they are named.
+            web_finish = True
+            print(f"::warning::草稿 {DRAFT_SUBMISSION} 裡有認不出來的項目（{', '.join(foreign)}），不動它；"
+                  "撤回、改版本號、換組建、改文字照做，最後送出改在網頁做。")
+        else:
+            use_draft = DRAFT_SUBMISSION
+        if use_draft:
+            print(f"草稿 {DRAFT_SUBMISSION} 沒送出過、裡面只有要送的東西（或是空的）：會把項目放進這份草稿，不另外建一份。")
 
     print(f"步驟 2：撤回送審 {OLD_SUBMISSION}（{old_state}）")
     if old_state in CANCELLABLE:
@@ -1868,6 +1874,13 @@ def resubmit2(dry_run: bool = False, texts_dir: str | None = None) -> None:
         print("步驟 5：沒有給 --texts，商店文字和審查備註不動。")
 
     print("步驟 6：送審")
+    if web_finish:
+        print(f"  {'會' if dry_run else ''}停在送出前：草稿 {DRAFT_SUBMISSION} 有認不出來的項目，送出改在網頁做——"
+              f"打開 App Store Connect 的 {NEW_VERSION} 版本頁按「新增以供審查」，訂閱群組 {GROUP_PAGE}，最後「提交以供審查」。")
+        if dry_run:
+            print("試跑完成，沒有寫入。")
+            return
+        raise Unfinished(f"{NEW_VERSION} 已經準備好（撤回、版本號、組建、文字），最後送出要在網頁做。")
     have = {target_key(i) for i in (draft_items if use_draft else [])} - {None}
     version_ref = {"type": "appStoreVersions", "id": vid}
     to_add = [("appStoreVersion", version_ref)] if ("appStoreVersion", vid) not in have else []

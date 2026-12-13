@@ -1585,11 +1585,21 @@ class Resubmit2Tests(unittest.TestCase):
         self.assertIn("已經另外有一個 2.0 版本", str(ended))
         self.assertEqual(fake.writes(), [])
 
-    def test_a_draft_holding_something_else_is_not_touched(self):
+    def test_a_draft_holding_something_else_is_not_touched_and_the_send_is_left_to_the_web(self):
         fake = FakeReview(draft_items=[("appEvent", "appEvents", "E1")])
         out, ended = self.run_resubmit(fake)
-        self.assertIsInstance(ended, asc_app.ApiError, out)
-        self.assertIn("草稿", str(ended))
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        self.assertIn("網頁", str(ended))
+        writes = fake.writes()
+        self.assertFalse(any("reviewSubmissions/4874c465" in r or (m == "POST" and "reviewSubmission" in r)
+                             for m, r in writes), writes)
+        self.assertNotIn("submitted", str([c for c in fake.calls if c[0] == "PATCH"]))
+
+    def test_dry_run_with_such_a_draft_writes_nothing(self):
+        fake = FakeReview(draft_items=[("appEvent", "appEvents", "E1")])
+        out, ended = self.run_resubmit(fake, dry_run=True)
+        self.assertIsNone(ended, out)
+        self.assertIn("網頁", out)
         self.assertEqual(fake.writes(), [])
 
     def test_a_submission_in_an_unexpected_state_is_not_canceled(self):
