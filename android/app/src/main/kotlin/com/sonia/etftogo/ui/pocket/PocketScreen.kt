@@ -115,7 +115,7 @@ private fun TopBar(count: Int, filled: Boolean, hidden: Boolean, toggle: () -> U
     val alerts by store.data.alerts.collectAsStateWithLifecycle()
     val official by store.market.official.collectAsStateWithLifecycle()
     val s = store.data.settings
-    val unread = AppNotice.unreadCount(AppNotice.all(portfolio, alerts, official, store.data.now()), s.getString(AppSettings.Keys.readNotices),
+    val unread = AppNotice.unreadCount(AppNotice.all(portfolio, alerts, official, store.data.now(), holiday = com.sonia.etftogo.ui.member.rememberHolidayNotice(dismissed = "")), s.getString(AppSettings.Keys.readNotices),
         s.getString(AppSettings.Keys.startedDay))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("PKT×%03d".format(count), style = skinText(SkinFont.Mono(11f), p.sub), modifier = Modifier.weight(1f))
