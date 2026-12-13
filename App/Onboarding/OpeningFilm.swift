@@ -4,7 +4,7 @@ import UIKit
 
 /// 開場動畫片 (使用者 2026-12-13): the opening film the owner had made, played silent and full screen in place of the drawn
 /// opening: App/Resources/Opening/opening-v1.mp4, 15 s, whole every time it plays (the first launch, then the first
-/// launch of each day). The owner kept it whole rather than cut (「完整版的影片做的很好，不用剪太可惜了」); 略過 at the
+/// launch of each day). The owner kept it whole rather than cut (使用者 2026-12-13: the whole film is good, no need to cut it); 略過 at the
 /// top right skips it, as in 喵！別忘了！. The file has no sound track, so playing them never touches the audio session or stops the person's music.
 /// The app lays 「存股獸」 and its line on the last seconds (`titleLead`), as 喵的又要上班了 does.
 @MainActor final class OpeningFilm: ObservableObject {
