@@ -1051,6 +1051,19 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(find.exists && find.isHittable, "略過 goes straight to the lobby")
     }
 
+    /// 開場動畫片, signed out (使用者 2026-12-13): 略過 lands on the film's last frame with Apple and Google sign-in, and a
+    /// stray tap there does not go on.
+    func testOpeningSkipSignedOutOffersSignIn() {
+        let app = launch(["--opening", "--signed-out"])
+        let skip = app.buttons["opening-skip"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 10), "The opening offers 略過")
+        skip.tap()
+        XCTAssertTrue(app.buttons["login-apple"].waitForExistence(timeout: 5), "Apple sign-in is offered")
+        XCTAssertTrue(app.buttons["login-google"].exists, "Google sign-in is offered")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+        XCTAssertTrue(app.buttons["login-apple"].exists, "A tap on the picture does not go on without signing in")
+    }
+
     /// 工具 › 提醒 has the debit-day reminder chosen in onboarding: on or off, the day and the time (final review I5).
     func testReminderCenterHasTheDebitDayReminder() {
         // The reminder is on from the start (a launch default), so no notification permission prompt gets in the way.

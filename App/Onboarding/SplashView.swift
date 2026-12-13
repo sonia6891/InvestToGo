@@ -20,6 +20,8 @@ struct SplashView: View {
     @ObservedObject private var launch = OpeningLaunch.shared
     /// The film for this launch (none unless the opening is animated).
     @StateObject private var film: OpeningFilm
+    /// Signed out, the film's last frame carries the sign-in buttons (使用者 2026-12-13).
+    @ObservedObject private var account = AccountStore.shared
     /// When the timeline started: the first time the app is in front, so a launch in the background does not use it up.
     @State private var began: Date?
     /// The timeline is over: the final frame stays (and, on the first launch, 輕點開始 shows).
@@ -44,6 +46,8 @@ struct SplashView: View {
     private var running: Bool { animated && began != nil && !ended && !reduceMotion && !usesFilm }
     /// The film plays (and, once over, its last frame stays) instead of the drawn opening.
     private var usesFilm: Bool { animated && !reduceMotion && !film.failed }
+    /// Signed out: the film never goes on by itself; its end (or 略過) shows Apple and Google sign-in over the last frame.
+    private var signingIn: Bool { usesFilm && account.phase == .signedOut }
 
     var body: some View {
         Group {
@@ -80,6 +84,14 @@ struct SplashView: View {
         .onChange(of: launch.fromNotification) { _, value in if value { finishNow() } }
         .onChange(of: film.finished) { _, value in if value { filmFinished() } }
         .onChange(of: film.failed) { _, value in if value { filmFailed() } }
+        // Signed in over the film's last frame: on to the first sync and the onboarding (or the lobby).
+        .onChange(of: account.phase) { old, value in
+            guard old == .signedOut, value != .signedOut, usesFilm, ended, !left else { return }
+            switch ending {
+            case .tapToStart: onStart()
+            case .continues: leave()
+            }
+        }
     }
 
     // MARK: Film
@@ -102,13 +114,24 @@ struct SplashView: View {
                 .offset(y: film.titled ? 0 : 12)
                 .padding(.top, 20)
                 Spacer(minLength: 16)
-                if ending == .tapToStart && ended {
+                if ended && signingIn {
+                    SignInPanel(onFilm: true)
+                        .padding(.horizontal, 8)
+                        .transition(.opacity)
+                } else if ending == .tapToStart && ended {
                     startButton.transition(.opacity)
                 } else {
                     Color.clear.frame(width: 200, height: 44).accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
+            .background(alignment: .bottom) {
+                // A shade under the sign-in buttons so they read over the podium.
+                if ended && signingIn {
+                    LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 360).ignoresSafeArea().allowsHitTesting(false).transition(.opacity)
+                }
+            }
         }
         .background(Color.black.ignoresSafeArea())
     }
@@ -120,7 +143,8 @@ struct SplashView: View {
         case .tapToStart:
             if !ended { withAnimation(.easeOut(duration: 0.4)) { ended = true } }
         case .continues:
-            if Opening.holds(ProcessInfo.processInfo.arguments) { ended = true } else { leave() }
+            if signingIn { withAnimation(.easeOut(duration: 0.4)) { ended = true } }
+            else if Opening.holds(ProcessInfo.processInfo.arguments) { ended = true } else { leave() }
         }
     }
 
@@ -198,7 +222,7 @@ struct SplashView: View {
     }
 
     /// 略過 while the opening plays (on later launches until it has gone).
-    private var showsSkip: Bool { animated && (ending == .continues || !ended) }
+    private var showsSkip: Bool { animated && (ending == .continues || !ended) && !(ended && signingIn) }
 
     private var skipButton: some View {
         Button(action: skip) {
@@ -270,12 +294,20 @@ struct SplashView: View {
             if usesFilm { film.skipToEnd() }
             withAnimation(.easeOut(duration: 0.25)) { ended = true }
         case .continues:
-            leave()
+            if signingIn {
+                guard !ended else { return }
+                film.skipToEnd()
+                withAnimation(.easeOut(duration: 0.25)) { ended = true }
+            } else {
+                leave()
+            }
         }
     }
 
     /// A tap anywhere: skips while the opening plays; on the first launch's final frame, starts.
     private func tapped() {
+        // Over the sign-in buttons a stray tap does nothing: signing in is the way on.
+        if ended && signingIn { return }
         if ending == .tapToStart && ended { onStart() } else { skip() }
     }
 
@@ -288,6 +320,7 @@ struct SplashView: View {
             if usesFilm { film.skipToEnd() }
             ended = true
         case .continues:
+            if signingIn && !background { film.skipToEnd(); ended = true; return }
             leave()
             // The lobby is built already in the background and never hears it go there: the 到價提醒 background check
             // it would have asked for is asked for here (`RootView` does the same on going to the background).
