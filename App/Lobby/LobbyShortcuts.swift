@@ -3,7 +3,8 @@ import SwiftUI
 /// The screens the lobby opens on their own, with the lobby one step back (`LobbyNavigation.openFromLobby`): their names,
 /// what VoiceOver hears and the red dot's words. 使用者 2026-12-13 (the nav redesign): the round objects beside the mascot
 /// are gone, so both its sides are clear; 圖鑑 and 會員 are in the bottom bar (`DockItem`) and can be dragged up to 「我的常用」,
-/// 通知 is a small button in the top bar's corner, and 對戰 stays on the 每日 card beside the training points it spends.
+/// 通知 is a small button in the top bar's corner, and 對戰 is in the bottom bar too, its page now topped by the 每日 card
+/// (每日簽到 and 每日一題) that used to hold its button.
 enum LobbyShortcut: String, CaseIterable, Hashable {
     case dex, notices, member, battle
 

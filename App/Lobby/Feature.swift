@@ -67,6 +67,8 @@ extension AppRoute {
         case "deckBuilder" where testing: return [.battleHome, .deckBuilder(preselect: symbol, challenge: nil)]
         case "battleReplay" where testing: return [.battleHome, .battleReplay(id: "demo-battle")]
         case "training" where testing: return [.feature(.find), .dexCard(symbol), .cardTraining(code: symbol)]
+        // 訓練 as 對戰首頁's 「訓練卡片」 opens it (使用者 2026-12-13): the cards to pick from.
+        case "trainingPicker" where testing: return [.battleHome, .trainingPicker]
         case "challenge" where testing: return [.battleHome, .challenge(code: "123456")]
         // 面對面對戰 (design 2026-12-08): with `--demo-nearby` 小存 is on the other end.
         case "faceToFace" where testing: return [.battleHome, .faceToFace]
@@ -105,7 +107,7 @@ extension AppRoute {
         case .feature(let feature): return feature.title
         case .dexBook: return "圖鑑"
         case .battleHome, .deckBuilder, .battleReplay, .challenge, .faceToFace: return "對戰"
-        case .cardTraining: return "訓練"
+        case .cardTraining, .trainingPicker: return "訓練"
         case .reminders: return "提醒中心"
         case .notices: return "通知中心"
         case .report: return "怪獸月報"

@@ -46,6 +46,13 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(element.exists && element.isHittable, "\(element) can be reached", file: file, line: line)
         element.tap()
     }
+    /// A lobby bottom-bar item there and hittable, its middle (where a tap lands) clear of the ‹ › arrows over the bar's
+    /// edges (26 points wide, `LobbyDockBar.arrow`): an item at the edge can sit half under one.
+    private func barItemInView(_ app: XCUIApplication, _ item: XCUIElement) -> Bool {
+        guard item.exists, item.isHittable else { return false }
+        let window = app.windows.firstMatch.frame
+        return item.frame.midX >= window.minX + 28 && item.frame.midX <= window.maxX - 28
+    }
     private func waitForLabel(_ element: XCUIElement, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let found = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
         XCTAssertEqual(XCTWaiter().wait(for: [found], timeout: 5), .completed, "Expected \(label), got \(element.exists ? element.label : "nothing")", file: file, line: line)
@@ -190,28 +197,30 @@ final class ETFToGoUITests: XCTestCase {
         }
     }
 
-    /// LOBBY-BAR-TITLE in every skin: 通知 and 設定 in the top bar's corner, 圖鑑 in 「我的常用」, 會員 further along the
-    /// bottom bar (使用者 2026-12-13 nav redesign) and 對戰 on the 每日 card open their own screen on their own; the bar
-    /// names that screen (never 「找 ETF」 or 「工具」), and 大廳 comes straight back. Top to bottom, so the page only ever
-    /// scrolls further down; the bottom bar is paged with its › arrow.
+    /// LOBBY-BAR-TITLE in every skin: 通知 and 設定 in the top bar's corner, 圖鑑 in 「我的常用」, 會員 and 對戰 further
+    /// along the bottom bar (使用者 2026-12-13 nav redesign; the 每日 card and its 對戰 button left the lobby) open their
+    /// own screen on their own; the bar names that screen (never 「找 ETF」 or 「工具」), and 大廳 comes straight back.
+    /// Top to bottom, so the page only ever scrolls further down; the bottom bar is paged with its › arrow.
     func testLobbyObjectsNameTheirScreensInEverySkin() {
         let objects: [(String, String)] = [("lobby-notices", "通知中心"), ("lobby-settings", "設定"), ("favorite-dex", "圖鑑"),
-                       ("lobby-member", "會員"), ("lobby-battle", "對戰")]
+                       ("lobby-member", "會員"), ("dock-battle", "對戰")]
         for id in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
             let app = launch(["--demo-streak", "3", "--quiet-toasts", "--skin", id])
             XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "\(id): the lobby is up")
             for (entry, title) in objects {
                 let button = app.buttons[entry]
-                // 對戰 and 設定 sit further down the page, under the quests. The dock (找 ETF … 工具) is a bottom inset the
-                // page scrolls under, so a button half behind it still counts as hittable while its middle is on the
-                // dock: run 48010288611 tapped 對戰 there and opened 工具. Scrolled until it clears the dock.
-                // 會員 is on a later page of the bottom bar: › until it shows (the page itself does not scroll for it).
-                for _ in 0..<5 where entry == "lobby-member" && !(button.exists && button.isHittable) {
+                // A button further down the page: the dock (找 ETF … 工具) is a bottom inset the page scrolls under, so a
+                // button half behind it still counts as hittable while its middle is on the dock (run 48010288611
+                // tapped the old 對戰 button there and opened 工具). Scrolled until it clears the dock.
+                // 會員 and 對戰 are on a later page of the bottom bar: › until the item's middle is clear of the ‹ ›
+                // arrows over the bar's edges (the page itself does not scroll for them).
+                let inBar = entry == "lobby-member" || entry == "dock-battle"
+                for _ in 0..<5 where inBar && !barItemInView(app, button) {
                     app.buttons["dock-next"].tap(); sleep(1)
                 }
                 _ = button.waitForExistence(timeout: 10)
                 let dock = app.buttons["lobby-find"]
-                for _ in 0..<4 where entry != "lobby-member" && (!(button.exists && button.isHittable)
+                for _ in 0..<4 where !inBar && (!(button.exists && button.isHittable)
                     || (dock.exists && dock.isHittable && button.frame.maxY > dock.frame.minY - 4)) { app.swipeUp() }
                 let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)
                 XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "\(id): \(entry) can be tapped")

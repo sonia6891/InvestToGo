@@ -224,3 +224,75 @@ struct CardTrainingView: View {
         }
     }
 }
+
+/// 訓練 from 對戰首頁's 「訓練卡片」 (使用者 2026-12-13, the nav redesign; until then 訓練 was only on a card's 圖鑑卡): the
+/// training points, then every collected card that can fight (`BattleDeck.candidates`, as 挑牌組 lists them), each with
+/// its level and 攻守體速, opening the same 訓練 its 圖鑑卡 opens (`CardTrainingView`).
+struct TrainingPickerView: View {
+    @EnvironmentObject private var store: PortfolioStore
+    @Environment(\.skin) private var skin
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init() {}
+
+    /// Three cards a row; two at the accessibility text sizes, so the names and numbers stay readable.
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 3)
+    }
+
+    var body: some View {
+        let game = store.data.game ?? GameState()
+        let funds = BattleDeck.candidates(collected: game.collected, funds: store.dexFunds)
+        Page {
+            SkinCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("訓練點 \(game.trainingBalance)")
+                        .skinFont(.title(17))
+                        .accessibilityIdentifier("train-pick-balance")
+                    Text("選一張卡，用訓練點升級、分配素質。")
+                        .skinFont(.body(13)).foregroundStyle(skin.color(\.sub))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if funds.isEmpty {
+                emptyCard
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionHeading(title: "我的卡")
+                    LazyVGrid(columns: columns, spacing: 8) {
+                        ForEach(funds, id: \.id) { fund in tile(fund, game: game) }
+                    }
+                }
+            }
+            BattleDisclaimer()
+        }
+        .navigationTitle("訓練").navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+    }
+
+    private func tile(_ fund: Fund, game: GameState) -> some View {
+        let card = game.deckCard(code: fund.id, order: 1, series: DexSeries.of(fund))
+        return NavigationLink(value: AppRoute.cardTraining(code: fund.id)) {
+            BattleCardTile(code: fund.id, series: card.series, card: card,
+                           name: DexCharacters.name(fund.id) ?? fund.name, compact: true)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("train-pick-\(fund.id)")
+    }
+
+    /// No card collected yet: where they come from.
+    private var emptyCard: some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("還沒有收集到圖鑑卡。在圖鑑收集卡之後，就能在這裡訓練。")
+                    .skinFont(.body(14)).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("train-pick-empty")
+                NavigationLink(value: AppRoute.dexBook) { Text("去圖鑑看看") }
+                    .buttonStyle(SkinButtonStyle(primary: false, horizontal: 18, seed: SkinSeed.of("去圖鑑看看")))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}

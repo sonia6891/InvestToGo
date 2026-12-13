@@ -218,6 +218,31 @@ final class LobbyShortcutTests: XCTestCase {
         XCTAssertLessThanOrEqual(FloatingIcon<EmptyView>.lift, 6, "a hover, not a hop")
     }
 
+    /// 使用者 2026-12-13 (the nav redesign): 每日簽到 and 每日一題 moved from the lobby's 每日 card to 對戰's page, so the
+    /// card's red dot moved to 對戰 in the bar: the battles not looked at yet, and one while today's check-in waits.
+    func testTheBattleDotCountsNewBattlesAndAWaitingCheckIn() {
+        let now = GameRules.taipei.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 9))!
+        let tomorrow = GameRules.taipei.date(byAdding: .day, value: 1, to: now)!
+        var game = GameState()
+        XCTAssertEqual(DockItem.badges(achievements: 0, game: game, now: now, recordsReady: true)[.battle], 1,
+                       "today's check-in waits")
+        XCTAssertEqual(DockItem.badges(achievements: 0, game: game, now: now, recordsReady: false)[.battle], 0,
+                       "records not read yet: the game reads as empty, so no dot for the check-in")
+        game.checkIn(now: now)
+        XCTAssertEqual(DockItem.badges(achievements: 2, game: game, now: now, recordsReady: true), [.achievements: 2, .battle: 0])
+        let record = BattleRecord(id: "b1", playedAt: now, mySide: .a, opponent: "對手", deckA: Battle.demoDeckA,
+                                  deckB: Battle.demoDeckB, seed: Battle.demoSeed, winner: .a, winsA: 3, winsB: 1)
+        game.recordBattle(record, now: now)
+        XCTAssertEqual(DockItem.badges(achievements: 0, game: game, now: now, recordsReady: true)[.battle], 1, "a new battle")
+        XCTAssertEqual(DockItem.badges(achievements: 0, game: game, now: tomorrow, recordsReady: true)[.battle], 2,
+                       "a new battle and a new day's check-in")
+        XCTAssertEqual(DockItem.badges(achievements: 0, game: game, now: tomorrow, recordsReady: false)[.battle], 1,
+                       "the battle still counts while the check-in does not")
+        game.markBattleSeen("b1")
+        XCTAssertEqual(DockItem.badges(achievements: 0, game: game, now: now, recordsReady: true)[.battle], 0, "looked at")
+        XCTAssertEqual(DockItem.badges(achievements: -3, game: game, now: now, recordsReady: true)[.achievements], 0)
+    }
+
     func testTheBarsPageFollowsTheScroll() {
         XCTAssertEqual(LobbyDockBar.page(offset: 0, pageWidth: 300, pages: 5), 0)
         XCTAssertEqual(LobbyDockBar.page(offset: 310, pageWidth: 300, pages: 5), 1)
