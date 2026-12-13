@@ -1,0 +1,24 @@
+{
+  "_說明": "App Store 自訂產品頁（擁有者 2026-12-14 同意：2.0 審核通過後建這三頁、指派關鍵字、單獨送審）。截圖檔名對應 release store-listing-2026-12-09 的 6.9/ 和 6.3/。關鍵字必須來自最新已核准版本，而且三頁之間不重複；沒列進來的關鍵字留給預設頁。宣傳文字最多 170 字，不寫「免費」、不比較哪檔 ETF 比較好、不寫限期優惠。",
+  "locale": "zh-Hant",
+  "pages": [
+    {
+      "name": "領息",
+      "keywords": ["月配息", "高股息", "殖利率", "除權息", "領息", "股利", "00878", "0056", "00919"],
+      "promotionalText": "今年領了多少息，一眼看到。持有的 ETF 一公告除息，預估入帳就先幫你算好，月配、季配都記在同一本配息行事曆。前 3 天全部功能打開。",
+      "screenshots": ["06-dividends.png", "04-pocket.png", "08-report.png", "03-lobby.png", "01-hero.png", "02-features.png", "10-plans.png"]
+    },
+    {
+      "name": "怪獸遊戲",
+      "keywords": ["遊戲", "對戰", "圖鑑"],
+      "promotionalText": "把存 ETF 變成養怪獸遊戲。每檔 ETF 都是一張圖鑑卡，記一筆定期定額小獸就升級；挑 5 張卡跟朋友對戰，五套外觀主題任你換。前 3 天全部功能打開。",
+      "screenshots": ["01-hero.png", "05-dex.png", "07-battle.png", "03-lobby.png", "09-skins.png", "06-dividends.png", "10-plans.png"]
+    },
+    {
+      "name": "試算工具",
+      "keywords": ["回測", "複利", "計算機", "本益比", "重疊", "集保"],
+      "promotionalText": "回測、複利試算、重疊透視、三檔比較，存股要算的都在工具箱。先算清楚再定期定額，市值和損益一頁看懂。前 3 天全部功能打開。",
+      "screenshots": ["02-features.png", "04-pocket.png", "08-report.png", "06-dividends.png", "03-lobby.png", "10-plans.png"]
+    }
+  ]
+}

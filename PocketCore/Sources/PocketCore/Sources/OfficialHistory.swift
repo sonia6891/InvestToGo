@@ -165,6 +165,47 @@ enum OfficialHistory {
         return out
     }
 
+    // MARK: Adjusted closes
+
+    /// Total-return closes from the exchanges' plain closes, for 走勢 and 歷史績效 without a 富果 key. Walking back from
+    /// the newest bar, every earlier close is scaled by (P − D) ÷ P for a cash dividend D (P the close before the
+    /// ex-date) and by 1 ÷ ratio for a split: the usual back-adjustment, so the newest close stays the real one. An
+    /// event on a day without a bar counts from the first bar after it; one before the first bar or after the last
+    /// changes nothing, and a dividend not below the close before it is left out rather than making prices negative.
+    /// Bars with the same date keep the last one; bars without a positive close are dropped.
+    static func adjustedCloses(_ bars: [DailyBar], dividends: [DividendEvent], splits: [SplitEvent]) -> [PricePoint] {
+        var days: [DailyBar] = []
+        for bar in bars.sorted(by: { $0.date < $1.date }) where bar.close > 0 && bar.close.isFinite {
+            if days.last?.date == bar.date { days[days.count - 1] = bar } else { days.append(bar) }
+        }
+        guard !days.isEmpty else { return [] }
+        /// The first bar on or after `day`; nil when it is after the last bar.
+        func index(onOrAfter day: String) -> Int? { days.firstIndex { $0.date >= day } }
+        var cash: [Int: Double] = [:]
+        for event in dividends where event.cash > 0 && event.cash.isFinite {
+            guard let i = index(onOrAfter: event.exDate), i > 0 else { continue }
+            cash[i, default: 0] += event.cash
+        }
+        var ratio: [Int: Double] = [:]
+        for split in splits where split.ratio > 0 && split.ratio.isFinite {
+            guard let i = index(onOrAfter: split.resumeDate), i > 0 else { continue }
+            ratio[i, default: 1] *= split.ratio
+        }
+        var factor = 1.0
+        var out: [PricePoint] = []
+        out.reserveCapacity(days.count)
+        for i in stride(from: days.count - 1, through: 0, by: -1) {
+            out.append(PricePoint(date: days[i].date, close: days[i].close * factor))
+            // An event on bar i changes every close before it.
+            if let d = cash[i] {
+                let p = days[i - 1].close
+                if d < p { factor *= (p - d) / p }
+            }
+            if let r = ratio[i] { factor /= r }
+        }
+        return out.reversed()
+    }
+
     // MARK: URLs
 
     private static func ymd(_ date: Date, separator: String) -> String {

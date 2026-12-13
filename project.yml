@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: '5.0'
     TARGETED_DEVICE_FAMILY: '1'
-    MARKETING_VERSION: '1.0'
+    MARKETING_VERSION: '2.0'
     CURRENT_PROJECT_VERSION: '1'
     CODE_SIGN_STYLE: Automatic
     # The production id is the CI variable ETF_BUNDLE_ID; the widget is <id>.widget and the App Group group.<id> (§10.6).
@@ -19,6 +19,11 @@ packages:
   Sentry:
     url: https://github.com/getsentry/sentry-cocoa
     exactVersion: 8.58.4
+  # Meta (Facebook) App Events: only the one Subscribe sent by hand when a membership purchase succeeds
+  # (App/Telemetry/MetaEvents.swift). Pinned like Sentry, to the current stable release.
+  Facebook:
+    url: https://github.com/meta/facebook-ios-sdk
+    exactVersion: 19.0.1
 targets:
   ETFToGo:
     type: application
@@ -26,6 +31,8 @@ targets:
     dependencies:
       - package: Sentry
         product: Sentry
+      - package: Facebook
+        product: FacebookCore
       # The 連續定投 widget, embedded in the app.
       - target: ETFToGoWidget
     # PocketCore's sources and data are compiled into the app; the same files form a SwiftPM package for Linux tests.
@@ -38,6 +45,9 @@ targets:
     info:
       path: Support/ETFToGo-Info.plist
       properties:
+        # CFBundleName defaults to $(PRODUCT_NAME) = ETFToGo, and iOS shows it in the 「…想要使用 supabase.co 登入」
+        # prompt of Google sign-in (使用者 2026-12-07: the prompt still said ETF to go after the rename).
+        CFBundleName: 存股獸
         UIAppFonts:
           - Anton-Regular.ttf
           - PressStart2P-Regular.ttf
@@ -58,14 +68,38 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         # Sentry's DSN; empty in Debug (and so in CI, which builds Debug), the project DSN in Release.
         SentryDSN: '$(SENTRY_DSN)'
+        # Meta (Facebook) App Events (App/Telemetry/MetaEvents.swift): the app id and client token come from
+        # the build settings below, which the TestFlight workflow fills from the GitHub variable META_APP_ID and the
+        # secret META_CLIENT_TOKEN (never kept in the repository); empty, Meta stays off, as Sentry does without a DSN. The display name is the name that app will be registered under.
+        FacebookAppID: '$(META_APP_ID)'
+        FacebookClientToken: '$(META_CLIENT_TOKEN)'
+        FacebookDisplayName: 存股獸
+        # App events are logged automatically, as in 喵的，又要上班了 (the owner, 2026-11-11: without installs and
+        # purchases Meta's install ads never leave 學習中): installs, launches and in-app purchases go to Meta for
+        # ad measurement, and MetaEvents adds Subscribe by hand. No tracking prompt, so no advertising identifier is
+        # collected; screen titles and app links (metadata) and the SDK's diagnostics stay off.
+        FacebookAutoLogAppEventsEnabled: true
+        FacebookAdvertiserIDCollectionEnabled: false
+        FBSDKAutoLogMetaDataEnabled: false
+        FBSDKAutoLogProductImprovementEnabled: false
+        LSApplicationQueriesSchemes:
+          - fbapi
+          - fb-messenger-share-api
+          - fbauth2
+          - fbshareextension
         # The App Group the widget's file lives in (WidgetFile); the unsigned simulator build may have no container.
         ETFAppGroup: '$(APP_GROUP_ID)'
-        # The widget opens the lobby through etftogo://lobby (AppURL); Google sign-in comes back through
-        # etftogo://auth-callback (ASWebAuthenticationSession catches it, App/Account/ProviderSignIn.swift).
+        # The widget opens the lobby through etftogo://lobby (AppURL). Google sign-in comes back to its iOS client's
+        # reversed id (ASWebAuthenticationSession catches it without a registered scheme, App/Account/ProviderSignIn.swift).
         CFBundleURLTypes:
           - CFBundleURLName: tw.sonia.etftogo
             CFBundleURLSchemes:
               - etftogo
+          # The Facebook SDK's callback scheme, fb<app id>: it follows META_APP_ID, so it is complete the
+          # moment the id is filled in below.
+          - CFBundleURLName: tw.sonia.etftogo.facebook
+            CFBundleURLSchemes:
+              - fb$(META_APP_ID)
         # 到價提醒 (PriceAlertMonitor): the background refresh task that checks prices when iOS allows it. The
         # identifier is the one the code registers; it does not have to match the bundle id.
         BGTaskSchedulerPermittedIdentifiers:
@@ -84,10 +118,16 @@ targets:
       configs:
         # Written into project.pbxproj as a quoted string, not an .xcconfig, so the `//` is not a comment there.
         # CI checks the resolved Release value with -showBuildSettings.
+        # Meta App Events stays off until the 存股獸 Meta app exists: its app id and client token are then
+        # filled in here (Release at least), as the Sentry DSN was.
         Debug:
           SENTRY_DSN: ''
+          META_APP_ID: ''
+          META_CLIENT_TOKEN: ''
         Release:
           SENTRY_DSN: 'https://879ab668f46097254e4b9af68234f109@o4512394043260928.ingest.us.sentry.io/4512422000197632'
+          META_APP_ID: ''
+          META_CLIENT_TOKEN: ''
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(ETF_APP_BUNDLE_ID)
         # Empty by default (Automatic signing ignores it); the TestFlight run names the app's manual profile.
@@ -98,7 +138,16 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         # App 上鎖 (2026-11-22 design): what iOS shows when it first asks to allow Face ID.
-        INFOPLIST_KEY_NSFaceIDUsageDescription: 用 Face ID 解鎖 存股獸
+        INFOPLIST_KEY_NSFaceIDUsageDescription: 用 Face ID 解鎖存股獸
+        # The share sheet's 儲存影像 for the level-up card and the report card (ShareLink with an Image): without this
+        # key iOS ends the app the moment that action is tapped. Tests/InfoPlistKeysTests.swift checks it is there.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: 讓你把升級卡、月報等分享圖片存進照片。
+        # 語音記帳 (App/AI/VoiceRecognizer.swift): the microphone while the person speaks, and speech to text. iOS ends
+        # the app the moment it asks without these keys. Tests/InfoPlistKeysTests.swift checks both.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: 語音記帳時用麥克風收音，只在你按下開始後才收；錄音不會存下，也不會傳到存股獸的伺服器。
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: 把你說的記帳內容轉成文字，讓你確認後再記下；手機支援時只在手機上辨識。
+        # 面對面對戰 (App/Battle/Nearby/BluetoothNearbyLink.swift): Bluetooth LE between the two phones; iOS ends the app without it.
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: 面對面對戰時，用藍牙找到旁邊朋友的手機，直接交換暱稱和出戰的卡；不會用來定位。
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   # The 連續定投 widget (small and medium). It compiles PocketCore's sources for the streak rules and the skins, but not the
   # fund data (it never reads it); it reads only the amount-free widget.json in the App Group.
@@ -115,6 +164,13 @@ targets:
           - Resources/annual-fees.json
           - Resources/official-dividends.json
           - Resources/dex-facts.json
+          # Where each character stands in its render (CharacterFraming): only the app draws characters.
+          - Resources/dex-character-frames.json
+          # Each character's story under its dex card: only the app shows it.
+          - Resources/dex-character-stories.json
+          # The daily-quiz bank (contract 2026-12-06 §D.13): the widget never reads it. The battle nickname list lives in
+          # App/Battle, which the widget does not compile.
+          - Resources/quiz-bank.json
     info:
       path: Support/ETFToGoWidget-Info.plist
       properties:

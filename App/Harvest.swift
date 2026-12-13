@@ -1,7 +1,7 @@
 import SwiftUI
 
-// 企劃 2（領息具現化＋堅持機制）的接線：把口袋裡的真實紀錄餵進 PocketCore 的 `DividendHarvest` 與
-// `DCAStreak`，畫面只負責顯示。兩個模型都只吃已記錄的數字，不預測、不推測。
+// 企劃 2（領息具現化＋連勝機制）的接線：把口袋裡的真實紀錄餵進 PocketCore 的 `DividendHarvest` 與
+// `DCAStreak`，畫面只負責顯示。兩個模型都只用已記錄的數字，不預測、不推測。
 
 extension PortfolioStore {
     /// 股息收成：只餵已入帳的配息，預估與已公告未入帳的不算收成（與怪獸成長的養分規則一致）。
@@ -36,7 +36,7 @@ extension PortfolioStore {
     }
 }
 
-/// 配息頁的「股息收成」區塊：累積收成、往下一個里程碑的進度、每檔貢獻。還沒有入帳配息時只給一句
+/// 配息頁的「股息收成」區塊：累積收成、往下一個里程碑的進度、每檔收成多少。還沒有入帳配息時只給一句
 /// 引導，不顯示 0 元假進度（與配息頁新來者的慣例一致）。
 struct HarvestSection: View {
     @EnvironmentObject var store: PortfolioStore

@@ -56,7 +56,7 @@ final class LobbyTests: XCTestCase {
         XCTAssertNil(Feature.launch(["--ui-testing", "--open", "lobby"]))
         XCTAssertNil(Feature.launch(["--ui-testing", "--open", "skinKit"]))
         XCTAssertNil(Feature.launch(["--ui-testing"]))
-        XCTAssertEqual(Feature.allCases.map(\.title), ["找 ETF", "配息", "口袋", "工具", "成就"])
+        XCTAssertEqual(Feature.allCases.map(\.title), ["找 ETF", "配息", "怪獸", "工具", "成就"])
     }
 
     func testPullDownReturnsOnlyFromTheTopThird() {

@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Spec 7.5: the hosts in NetworkPolicy, HTTPS only (network_security_config). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 雲端同步: changes that waited offline are sent the moment the network is back (iPhone SYNC-ONLINE-RETRY). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 扣款日提醒 (onboarding page 3, 工具 › 提醒): asked when the reminder is turned on (Android 13+). The 年繳續訂提醒
+         (billing/YearlyRenewalReminder.kt) uses it too but never asks for it itself, as on the iPhone. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The reminder's alarm is set again after the phone restarts (the phone forgets alarms). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 語音記帳 (會員＋AI): asked the first time the person taps 「按一下開始說」; the audio goes only to the phone's
+         speech recognizer and is never saved. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- 語音記帳: apps targeting Android 11+ must declare the speech recognition service they look up
+         (SpeechRecognizer reference, developer.android.com). -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    <!-- 面對面對戰 (design 2026-12-08 §6; developer.android.com/develop/connectivity/bluetooth/bt-permissions): Android
+         12+ asks for 附近的裝置 when 開房間 or 加入 is tapped. Scanning is never used for location, so SCAN says so;
+         CONNECT also lets the host show its room number as the phone's Bluetooth name while the room waits. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Android 9–11: the old Bluetooth permissions (granted at install), and location, which scanning needs there
+         (asked when 加入 is tapped). -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <!-- Not every phone has Bluetooth LE: the app installs anyway, and 面對面對戰 says the phone can not play. -->
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+
+    <!-- Spec 7.3: no Google cloud backup of the records; a phone-to-phone transfer still carries them. -->
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="false"
+        android:theme="@style/Theme.ETFToGo">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- A challenge a friend sent (「傳給朋友」): etftogo://battle?code=123456 opens 應戰. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="etftogo" android:host="battle" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".billing.RenewalReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- 扣款日提醒, 配息入帳提醒, 除息提醒 (reminders/LocalReminders.kt): the due ones are posted when the alarm goes
+             off, and the alarm is set again after a restart. -->
+        <receiver
+            android:name=".reminders.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- 連續定投 home-screen widget (widget/StreakWidget.kt, iPhone StreakWidget): 2×2 and 4×2 in the widget picker,
+             as iPhone's small and medium sizes. -->
+        <receiver
+            android:name=".widget.StreakWidgetSmallReceiver"
+            android:exported="true"
+            android:label="@string/streak_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/streak_widget_small_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.StreakWidgetMediumReceiver"
+            android:exported="true"
+            android:label="@string/streak_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/streak_widget_medium_info" />
+        </receiver>
+        <!-- The widget's next draw at the Taipei month start (or 15 minutes after a file it could not read). -->
+        <receiver
+            android:name=".widget.StreakWidgetRefresh"
+            android:exported="false" />
+        <!-- 分享 (share/ShareFiles.kt): the file being shared, from cacheDir/shared/ only, read through a per-URI grant. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+        <!-- 從截圖匯入: Google Play services downloads ML Kit's Chinese text model when the app is installed
+             (developers.google.com/ml-kit/vision/text-recognition/v2/android). -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr_chinese" />
+        <!-- 從截圖匯入: the backported photo picker on Android 9-10 (developer.android.com/training/data-storage/shared/photo-picker). -->
+        <service
+            android:name="com.google.android.gms.metadata.ModuleDependencies"
+            android:enabled="false"
+            android:exported="false"
+            tools:ignore="MissingClass">
+            <intent-filter>
+                <action android:name="com.google.android.gms.metadata.MODULE_DEPENDENCIES" />
+            </intent-filter>
+            <meta-data android:name="photopicker_activity:0:required" android:value="" />
+        </service>
+    </application>
+</manifest>

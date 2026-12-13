@@ -77,8 +77,8 @@ final class DCARemindersTests: XCTestCase {
     }
 
     func testDividendReminderCapLeavesRoomForDCA() {
-        XCTAssertEqual(DividendReminders.limit, 40)
-        XCTAssertLessThanOrEqual(DividendReminders.limit + 24, 64)
+        XCTAssertEqual(DividendReminders.limit, 39)
+        XCTAssertLessThanOrEqual(DividendReminders.limit + 24 + 1, 64, "With the debit-day reminders and 年繳續訂提醒")
     }
 
     func testResetClearsShowAmount() {

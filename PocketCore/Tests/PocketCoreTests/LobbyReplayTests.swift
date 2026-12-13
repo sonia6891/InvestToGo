@@ -115,4 +115,51 @@ final class LobbyReplayTests: XCTestCase {
     func testArrivalWithNoLevelDueIsJustTheDifference() {
         XCTAssertNil(LobbyReplay.arrival(shown: snap(xp: 300), now: snap(xp: 300), questOrder: [], levelUpDue: nil, celebratedLevel: 1))
     }
+
+    // MARK: training points (contract §A.19)
+
+    private func trained(_ points: Int?, xp: Int = 100) -> LobbySnapshot {
+        var s = snap(xp: xp)
+        s.training = points
+        return s
+    }
+
+    func testTrainingAloneReplays() throws {
+        let r = try XCTUnwrap(LobbyReplay.between(shown: trained(3), now: trained(5)))
+        XCTAssertEqual(r.trainingFrom, 3); XCTAssertEqual(r.trainingTo, 5)
+        XCTAssertEqual(r.trainingGained, 2)
+        XCTAssertEqual(r.xpFrom, r.xpTo)
+        XCTAssertEqual(r.newQuests, [])
+    }
+
+    func testTrainingCarriedWithOtherGrowth() throws {
+        let r = try XCTUnwrap(LobbyReplay.between(shown: trained(3, xp: 100), now: trained(3, xp: 140)))
+        XCTAssertEqual(r.trainingGained, 0)
+        XCTAssertEqual(r.trainingFrom, 3); XCTAssertEqual(r.trainingTo, 3)
+    }
+
+    func testFewerTrainingPointsIsARestoreAndNoReplay() {
+        XCTAssertNil(LobbyReplay.between(shown: trained(5), now: trained(3)))
+        XCTAssertNil(LobbyReplay.between(shown: trained(5, xp: 100), now: trained(3, xp: 200)))
+    }
+
+    func testSnapshotWithoutTrainingDoesNotCount() throws {
+        // Saved by an older build: no count, so this visit replays no points and nothing else grew.
+        XCTAssertNil(LobbyReplay.between(shown: trained(nil), now: trained(7)))
+        let r = try XCTUnwrap(LobbyReplay.between(shown: trained(nil, xp: 100), now: trained(7, xp: 120)))
+        XCTAssertEqual(r.trainingGained, 0)
+        XCTAssertEqual(r.trainingTo, 7)
+        XCTAssertNil(LobbyReplay.between(shown: trained(4), now: trained(nil)))
+    }
+
+    func testSnapshotCarriesTrainingAndOldSnapshotsDecode() throws {
+        let now = GameRules.taipei.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 12))!
+        var game = GameState()
+        game.checkIn(now: now)
+        XCTAssertEqual(LobbySnapshot.of(game, records: Portfolio(), now: now).training, 1)
+        let old = try JSONDecoder().decode(LobbySnapshot.self, from: Data(#"{"xp":10,"coins":10,"month":"2026-11","quests":[]}"#.utf8))
+        XCTAssertNil(old.training)
+        let arrival = LobbyReplay.arrival(shown: old, now: snap(xp: 10), questOrder: [], levelUpDue: nil, celebratedLevel: 1)
+        XCTAssertNil(arrival)
+    }
 }

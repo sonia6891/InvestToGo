@@ -14,7 +14,7 @@ final class QuickDCARouteTests: XCTestCase {
         XCTAssertFalse(free(onScreen: false), "Under a feature screen")
         XCTAssertFalse(free(covered: true), "Under LEVEL×UP")
         XCTAssertFalse(free(modalPending: true), "LEVEL×UP is about to come up")
-        XCTAssertFalse(free(note: true), "A 口袋會員全開 note is up or about to come up")
+        XCTAssertFalse(free(note: true), "A 怪獸會員全開 note is up or about to come up")
         XCTAssertFalse(free(locked: true), "Under the app lock screen or its privacy cover")
         XCTAssertFalse(free(replaying: true), "The replay is playing")
         XCTAssertFalse(free(closing: true), "The sheet is still closing")
@@ -34,7 +34,7 @@ final class QuickDCARouteTests: XCTestCase {
         XCTAssertEqual(QuickDCARoute.decide(locked: false, showing: true, free: false), .drop, "The sheet is already up")
     }
 
-    /// Never 記一筆 over a 口袋會員全開 note: the request waits (it is kept) and opens once the note has gone.
+    /// Never 記一筆 over a 怪獸會員全開 note: the request waits (it is kept) and opens once the note has gone.
     func testWaitsForAMemberOpenNoteThenOpens() {
         XCTAssertEqual(QuickDCARoute.decide(locked: false, showing: false, free: free(note: true)), .wait, "The note is up")
         XCTAssertEqual(QuickDCARoute.decide(locked: false, showing: false, free: free(note: false)), .open, "The note has gone")

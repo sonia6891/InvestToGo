@@ -11,8 +11,11 @@ Sources:
   sketch     design/3d/skins/sketch_doodle/*.svg  (node draw.mjs <dir>)
   harvest    design/3d/skins/harvest/*.svg        (node harvest.mjs <dir>; its badge is harvest/badge.svg)
   badge      design/3d/skins/badges/<skin>.svg    (node badges.mjs <dir>)
+  pocket, pocket_icon, import_doc  design/3d/chest-import/<skin>/ (the open chest and the import sheet, 2026-12-09:
+             build_chest_import.py for the 3D skins, skins/*/*_chest_import.mjs for the vector ones)
 
-PNGs go in the universal slot at their rendered size (no @2x/@3x re-render yet). SVGs keep their vector data.
+PNGs go in the universal slot at their rendered size (no @2x/@3x re-render yet); an icon render whose drawing is off the
+middle of its square is moved there (`centred`). SVGs keep their vector data (theirs are drawn in the middle already).
 Run from anywhere: python Scripts/export_skin_art.py
 """
 import json
@@ -33,6 +36,8 @@ OUT = ROOT / "App" / "Assets.xcassets" / "Skins"
 INFO = {"author": "xcode", "version": 1}
 
 # SkinArtName (PocketCore/Sources/PocketCore/Design/Skins.swift) → source file stem, per skin.
+CHEST = D3 / "chest-import"  # the open chest that replaced the pocket picture, and the import sheet (2026-12-09)
+
 ICONS = {"find": "icon_magnifier", "dividends": "icon_stack", "tools": "icon_calc", "calc": "icon_calc",
          "fees": "icon_bars", "reminder": "icon_bell", "achievements": "icon_target", "goal": "icon_target",
          "crown": "icon_crown"}
@@ -40,26 +45,29 @@ ICONS = {"find": "icon_magnifier", "dividends": "icon_stack", "tools": "icon_cal
 
 def mapping(skin):
     if skin == "blackgold":
-        m = {"hero_dollar": D3 / "blocks_dollar_cut.png", "pocket": D3 / "blocks_pocket_cut.png",
-             "pocket_icon": D3 / "blocks_pocket_icon.png"}
+        m = {"hero_dollar": D3 / "blocks_dollar_cut.png", "pocket": CHEST / "blackgold" / "chest.png",
+             "pocket_icon": CHEST / "blackgold" / "chest_icon.png", "import_doc": CHEST / "blackgold" / "import_doc.png"}
         m.update({k: D3 / f"{v}.png" for k, v in ICONS.items()})
         m["badge"] = SK / "badges" / "blackgold.svg"
         return m
     if skin == "voxel":
         src = SK / "voxel"
-        m = {"hero_dollar": src / "dollar.png", "pocket": src / "pocket_icon.png", "pocket_icon": src / "pocket_icon.png"}
+        m = {"hero_dollar": src / "dollar.png", "pocket": CHEST / "voxel" / "chest.png",
+             "pocket_icon": CHEST / "voxel" / "chest_icon.png", "import_doc": CHEST / "voxel" / "import_doc.png"}
         m.update({k: src / f"{v}.png" for k, v in ICONS.items()})
         m["badge"] = SK / "badges" / "pixel.svg"
         return m
     if skin == "harvest":
         src = SK / "harvest"
-        m = {"hero_dollar": src / "dollar.svg", "pocket": src / "pocket_icon.svg", "pocket_icon": src / "pocket_icon.svg"}
+        m = {"hero_dollar": src / "dollar.svg", "pocket": CHEST / "harvest" / "chest.svg",
+             "pocket_icon": CHEST / "harvest" / "chest.svg", "import_doc": CHEST / "harvest" / "import_doc.svg"}
         m.update({k: src / f"{v}.svg" for k, v in ICONS.items()})
         m["badge"] = src / "badge.svg"
         m.update({name: src / f"{name}.svg" for name in [f"digit_{n}" for n in range(10)] + ["patch"]})
         return m
     src = SK / ("stitch" if skin == "stitch" else "sketch_doodle")
-    m = {"hero_dollar": src / "dollar.svg", "pocket": src / "pocket_icon.svg", "pocket_icon": src / "pocket_icon.svg"}
+    m = {"hero_dollar": src / "dollar.svg", "pocket": CHEST / skin / "chest.svg", "pocket_icon": CHEST / skin / "chest.svg",
+         "import_doc": CHEST / skin / "import_doc.svg"}
     m.update({k: src / f"{v}.svg" for k, v in ICONS.items()})
     m["badge"] = SK / "badges" / f"{skin}.svg"
     extra = [f"digit_{n}" for n in range(10)]
@@ -85,6 +93,8 @@ PSNR_FLOOR = 36.0       # object pixels
 EDGE_FLOOR = 33.0       # semi-transparent edge pixels
 TOTAL_LIMIT = 4_000_000
 PAGE_COLOR = {"blackgold": (0x1A, 0x1A, 0x1D), "voxel": (0x1B, 0x1F, 0x4B)}  # colors.page in skins.json
+# How far (a share of the canvas) an icon's drawing may sit from the middle before `centred` moves it there.
+OFF_CENTRE = 0.03
 
 
 def budget(src):
@@ -127,13 +137,37 @@ def reduced(image, bits):
     return Image.merge("RGBA", [Image.composite(band, clear, seen) for band in bands] + [a])
 
 
-def optimize_png(src, dst, page):
+def centred(image):
+    """`image` with its drawing moved, whole and unscaled, so the box around it is in the middle of the canvas.
+
+    The 3D renders do not all sit in the middle of their square: the target (成就, 目標) leaned 9% left and 12% low,
+    and screens draw each icon in the middle of a round frame, where that showed (使用者 2026-12-07: 成就的圖案沒有放到
+    正中央). A drawing within OFF_CENTRE of the middle is left exactly as rendered.
+    """
+    image = image.convert("RGBA")
+    box = image.getchannel("A").getbbox()
+    if box is None:
+        return image
+    w, h = image.size
+    dx = round(w / 2 - (box[0] + box[2]) / 2)
+    dy = round(h / 2 - (box[1] + box[3]) / 2)
+    if abs(dx) <= OFF_CENTRE * w and abs(dy) <= OFF_CENTRE * h:
+        return image
+    moved = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    moved.paste(image.crop(box), (box[0] + dx, box[1] + dy))
+    return moved
+
+
+def optimize_png(src, dst, page, centre=False):
     """Write `src` to `dst` as a PNG and return (bytes written, object PSNR, edge PSNR) against the original on `page`.
 
-    Lossless when that fits budget(src); otherwise colour is rounded to COLOR_BITS bits per channel.
+    Lossless when that fits budget(src); otherwise colour is rounded to COLOR_BITS bits per channel. With `centre` the
+    drawing is first moved to the middle of the canvas (`centred`); the scores compare against that moved picture.
     """
     original = Image.open(src)
     original.load()
+    if centre:
+        original = centred(original)
     reduced(original, 8).save(dst, optimize=True)
     if dst.stat().st_size > budget(src):
         reduced(original, COLOR_BITS).save(dst, optimize=True)
@@ -187,7 +221,7 @@ def main():
                 (imageset / filename).write_text(asset_svg(src.read_text(encoding="utf-8")), encoding="utf-8")
                 contents["properties"] = {"preserves-vector-representation": True}
             else:
-                size, solid, edge = optimize_png(src, imageset / filename, PAGE_COLOR[skin])
+                size, solid, edge = optimize_png(src, imageset / filename, PAGE_COLOR[skin], centre=name in ICONS)
                 png_total += size
                 results.append((f"{skin}/{name}", size, solid, edge))
             write_json(imageset / "Contents.json", contents)

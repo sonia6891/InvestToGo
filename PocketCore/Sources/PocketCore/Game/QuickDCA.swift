@@ -24,7 +24,24 @@ enum QuickDCA {
         let held = Set(portfolio.holdings.map(\.symbol))
         let latestHeldBuy = (portfolio.trades ?? []).filter { $0.action == .buy && held.contains($0.symbol) }.max { $0.date < $1.date }?.symbol
         let amount: Int? = preset?.amount ?? ((onboardingMonthly ?? 0) > 0 ? onboardingMonthly : nil)
-        return QuickDCADefaults(symbol: preset?.symbol ?? onboardingSymbol ?? latestHeldBuy, amount: amount, broker: preset?.broker ?? "")
+        let symbol = preset?.symbol ?? onboardingSymbol ?? latestHeldBuy
+        // The last quick DCA's own broker first; otherwise where this code was bought, so an empty broker never opens a
+        // third holding of a code held at two brokers (QUICKDCA M9).
+        let presetBroker = preset.map { $0.broker.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+        let broker = presetBroker.isEmpty ? (symbol.flatMap { Self.broker(for: $0, portfolio: portfolio) } ?? "") : presetBroker
+        return QuickDCADefaults(symbol: symbol, amount: amount, broker: broker)
+    }
+
+    /// The broker a quick DCA of `symbol` should go to: the broker of that code's latest buy that named one, else the
+    /// only broker the code is held at; nil when neither says (no buys with a broker, and held nowhere or at several).
+    static func broker(for symbol: String, portfolio: Portfolio) -> String? {
+        let named = (portfolio.trades ?? []).filter {
+            $0.action == .buy && $0.symbol == symbol && !$0.broker.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        if let latest = named.max(by: { $0.date < $1.date }) { return latest.broker.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let held = Set(portfolio.holdings.filter { $0.symbol == symbol }.map { $0.broker.trimmingCharacters(in: .whitespacesAndNewlines) })
+        guard held.count == 1, let only = held.first, !only.isEmpty else { return nil }
+        return only
     }
 
     static func estimatedShares(amount: Int?, close: Double?) -> Int? {

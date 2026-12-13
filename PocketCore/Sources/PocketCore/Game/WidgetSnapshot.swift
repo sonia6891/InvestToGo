@@ -35,8 +35,9 @@ struct WidgetSnapshot: Codable, Equatable {
         let quests = Quests.forMonth(month, habit: habit, isNewbie: g.isNewbie).map {
             WidgetQuest(id: $0.id, title: $0.title, done: g.isDone($0, in: month, records: p))
         }
-        let keys = g.dcaMonths.sorted().map(\.key)
-        return WidgetSnapshot(version: version, writtenAt: now, month: month.key, streak: g.streak(now: now),
+        // The months as the records stand: this month's tick goes when its only buy is deleted (STREAK-RECORDS).
+        let keys = g.standingMonths(records: p, now: now).sorted().map(\.key)
+        return WidgetSnapshot(version: version, writtenAt: now, month: month.key, streak: g.streak(now: now, records: p),
                               longestStreak: g.longestStreak, isNewbie: g.isNewbie, habit: habit,
                               dcaMonths: Array(keys.suffix(monthWindow)), quests: quests, skinID: skinID)
     }
@@ -91,13 +92,13 @@ struct WidgetSnapshot: Codable, Equatable {
 }
 
 /// The big number on the widget and the words around it; never a bare 0. A newbie, or anyone whose run broke, sees
-/// the lobby's words (LobbyHero): 「今天開始」 over the 1 and 「第 1 個月」 under it, and after a break the medium
-/// tile, which has the room, also their best run.
+/// the lobby's words (LobbyHero): 「今天開始」 over the 1 and 「第 1 個月」 under it, and after a break both tiles also
+/// show their best run (spec §5: 「今天開始，最長紀錄 5 個月」).
 struct WidgetHero: Equatable {
     var top: String
     var value: Int
     var bottom: String
-    /// 「最長紀錄 5 個月」 after a break; drawn on the medium tile only.
+    /// 「最長紀錄 5 個月」 after a break; drawn on both tiles.
     var record: String? = nil
 
     static func of(_ s: WidgetSnapshot) -> WidgetHero {

@@ -23,22 +23,38 @@ enum DexReveal {
         let head = "收進圖鑑：\(fund.id) \(fund.name)"
         return visit.cardXP > 0 ? "\(head)，\(rewardText(visit))" : head
     }
+
+    /// The reward line for `item`: a card that grew says so (點亮, 閃卡); a first visit names the experience.
+    static func rewardText(_ item: DexRevealItem) -> String {
+        guard item.upgrade else { return rewardText(item.visit) }
+        return item.stage == .foil ? "升級成閃卡" : "點亮了"
+    }
+
+    /// What VoiceOver reads for `item`.
+    static func spoken(_ fund: Fund, item: DexRevealItem) -> String {
+        guard item.upgrade else { return spoken(fund, visit: item.visit) }
+        return "\(rewardText(item))：\(fund.id) \(fund.name)"
+    }
 }
 
-/// One card to reveal: the fund's code and what the visit paid.
+/// One card to reveal: the fund's code, what the visit paid, and the stage it shows (`DexCardStage`). `upgrade` is a
+/// card already in the book that has just been lit or turned foil; otherwise it is the first visit.
 struct DexRevealItem: Identifiable, Equatable {
     let symbol: String
     let visit: FundVisit
+    var stage: DexCardStage = .shadow
+    var upgrade = false
     var id: String { symbol }
 }
 
-/// The first 詳情 visit of a fund (spec 7): the card's back, a flip to its face, the reward, then 收下 / 看圖鑑.
-/// A tap anywhere while it plays jumps to the final state; the buttons are hidden until then, so that first tap only
-/// skips and 收下 / 看圖鑑 take taps once they show. The two-finger VoiceOver escape does what 收下 does.
+/// The first 詳情 visit of a fund (spec 7), and a card that has just been lit or turned foil (`DexCardStage`): the
+/// card's back, a flip to its face at its stage, the reward, then one button, 「收進圖鑑」, that sends the card down into
+/// the book (使用者 2026-12-09: 收下 and 看圖鑑 did the same thing). A tap anywhere while it plays jumps to the final
+/// state; the button is hidden until then, so that first tap only skips. The two-finger VoiceOver escape does what
+/// 「收進圖鑑」 does.
 struct DexRevealView: View {
     let item: DexRevealItem
     let onAccept: () -> Void
-    let onOpen: () -> Void
     @EnvironmentObject private var store: PortfolioStore
     @Environment(\.skin) private var skin
     @Environment(\.motionReduced) private var reduceMotion
@@ -51,18 +67,19 @@ struct DexRevealView: View {
     @State private var skipped = false
     /// The reward tag's own size before it is scaled up.
     @State private var tagSize = CGSize.zero
+    /// 「收進圖鑑」 was tapped: the card shrinks down towards the book before the cover closes.
+    @State private var stored = false
     /// Opened on a given phase by tests: the facts are then built at render time (ImageRenderer never runs `.task`).
     private let seeded: Bool
     @AccessibilityFocusState private var acceptFocused: Bool
 
-    init(item: DexRevealItem, onAccept: @escaping () -> Void, onOpen: @escaping () -> Void) {
-        self.init(item: item, startPhase: nil, onAccept: onAccept, onOpen: onOpen)
+    init(item: DexRevealItem, onAccept: @escaping () -> Void) {
+        self.init(item: item, startPhase: nil, onAccept: onAccept)
     }
 
-    init(item: DexRevealItem, startPhase: DexRevealPhase?, onAccept: @escaping () -> Void, onOpen: @escaping () -> Void) {
+    init(item: DexRevealItem, startPhase: DexRevealPhase?, onAccept: @escaping () -> Void) {
         self.item = item
         self.onAccept = onAccept
-        self.onOpen = onOpen
         seeded = startPhase != nil
         let start = DexReveal.start(reduceMotion: MotionPreference.forced || UIAccessibility.isReduceMotionEnabled,
                                     uiTesting: AmbientMotion.uiTesting)
@@ -77,7 +94,8 @@ struct DexRevealView: View {
         Group {
             if let shown {
                 DexCard(fund: fund, facts: shown.facts, among: shown.funds, art: art,
-                        held: store.data.holdings.contains { $0.symbol == fund.id })
+                        held: store.data.holdings.contains { $0.symbol == fund.id }, stage: item.stage,
+                        cosmeticFrame: CardFrameLook(store.data.game ?? GameState()))
             }
         }
         .opacity(faceOpacity)
@@ -104,9 +122,13 @@ struct DexRevealView: View {
             }
             .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // 「收進圖鑑」: the card drops small into the book below.
+            .scaleEffect(stored ? 0.12 : 1, anchor: .bottom)
+            .offset(y: stored ? 260 : 0)
+            .opacity(stored ? 0 : 1)
             // The skin's own tag, as LEVEL×UP draws its reason: ink, or a block or seam, never the bare accent on the page
             // (the sketch skin's pale yellow would not read on paper).
-            SkinTag(DexReveal.rewardText(item.visit))
+            SkinTag(DexReveal.rewardText(item))
                 .fixedSize()
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { tagSize = $0 }
                 .scaleEffect(1.5)
@@ -115,17 +137,13 @@ struct DexRevealView: View {
                 .padding(.vertical, 8)
                 .opacity(phase >= .reward ? 1 : 0)
                 .offset(y: phase >= .reward || reduceMotion ? 0 : 8)
-                .accessibilityLabel(DexReveal.spoken(fund, visit: item.visit))
+                .accessibilityLabel(DexReveal.spoken(fund, item: item))
                 .accessibilityIdentifier("dex-reveal-reward")
-            HStack(spacing: 12) {
-                Button("收下", action: onAccept)
-                    .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("收下")))
-                    .accessibilityFocused($acceptFocused)
-                    .accessibilityIdentifier("dex-reveal-accept")
-                Button("看圖鑑", action: onOpen)
-                    .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("看圖鑑")))
-                    .accessibilityIdentifier("dex-reveal-open")
-            }
+            Button("收進圖鑑", action: putAway)
+                .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("收進圖鑑")))
+                .accessibilityFocused($acceptFocused)
+                .accessibilityIdentifier("dex-reveal-accept")
+                .disabled(stored)
             .opacity(phase >= .buttons ? 1 : 0)
             .accessibilityHidden(phase < .buttons)
             .padding(.bottom, 12)
@@ -144,19 +162,17 @@ struct DexRevealView: View {
         .task { await play() }
     }
 
-    /// The back of the card: the skin's pattern, its badge and 「ETF 圖鑑」 in its title font.
+    /// 「收進圖鑑」: the card shrinks into the book, then the cover closes. Straight away under Reduce Motion.
+    private func putAway() {
+        guard !stored else { return }
+        if reduceMotion || AmbientMotion.uiTesting { onAccept(); return }
+        withAnimation(.easeIn(duration: 0.35)) { stored = true }
+        Task { try? await Task.sleep(for: .milliseconds(360)); onAccept() }
+    }
+
+    /// The back of the card: the skin's own, or the card back worn from 金幣商店 (`DexCardBack`).
     private var back: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 20).fill(skin.color(\.card))
-            SkinDecor(page: .other).clipShape(RoundedRectangle(cornerRadius: 20))
-            VStack(spacing: 14) {
-                SkinImage(.badge).frame(width: 120, height: 120)
-                Text("ETF 圖鑑").skinFont(.title(24)).foregroundStyle(skin.color(\.ink))
-            }
-            RoundedRectangle(cornerRadius: 20).strokeBorder(skin.color(\.accent), lineWidth: 3)
-        }
-        .frame(width: 260, height: 380)
-        .accessibilityHidden(true)
+        DexCardBack(look: CardBackLook(store.data.game ?? GameState()))
     }
 
     /// The final state at once: face shown and settled, reward and buttons visible. Stops the timer's later writes.
@@ -205,4 +221,42 @@ struct DexRevealView: View {
 
     /// The face landing: the skin's own sound and haptic, once.
     private func land() { ConfirmFeedback.confirm(skin) }
+}
+
+/// The back of a dex card, in the skin's own card shapes (`skinSlotFrame`, as the face's frame in `DexCard`): the skin's
+/// pattern, or a card back bought in 金幣商店 (`CardBackArt`), with the skin's badge and 「ETF 圖鑑」 in its title font.
+/// A bought back's pattern can be busy, so the badge and the title then sit on a plate in the card's colour. Nil draws
+/// the skin's own back exactly as before the shop.
+struct DexCardBack: View {
+    var look: CardBackLook? = nil
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        let seed = SkinSeed.of("dex-back")
+        ZStack {
+            pattern.clipShape(skin.cardShape(cornerRadius: 20, seed: seed))
+            emblem
+        }
+        .frame(width: 260, height: 380)
+        .skinSlotFrame(filled: true, fill: skin.color(\.card), cornerRadius: 20, lineWidth: 3, seed: seed)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var pattern: some View {
+        if let look { CardBackArt(look: look) } else { SkinDecor(page: .other) }
+    }
+
+    @ViewBuilder private var emblem: some View {
+        let mark = VStack(spacing: 14) {
+            SkinImage(.badge).frame(width: 120, height: 120)
+            Text("ETF 圖鑑").skinFont(.title(24)).foregroundStyle(skin.color(\.ink))
+        }
+        if look == nil {
+            mark
+        } else {
+            mark
+                .padding(.horizontal, 22).padding(.vertical, 18)
+                .background(skin.cardShape(cornerRadius: 18, seed: SkinSeed.of("dex-back-plate")).fill(skin.color(\.card).opacity(0.94)))
+        }
+    }
 }

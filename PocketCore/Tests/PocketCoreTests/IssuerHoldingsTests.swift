@@ -51,6 +51,19 @@ final class IssuerHoldingsTests: XCTestCase {
         XCTAssertNil(IssuerDirectory.issuer(forFundName: "統一主動元大"))
     }
 
+    /// The company is named for the six the app reads and for the others it knows, so 主動式追蹤 can say which one
+    /// is not supported yet.
+    func testCompanyNames() {
+        XCTAssertEqual(IssuerDirectory.companyName(forFundName: "主動群益台灣強棒"), "群益投信")
+        XCTAssertEqual(IssuerDirectory.companyName(forFundName: "主動統一台股增長"), "統一投信")
+        XCTAssertEqual(IssuerDirectory.companyName(forFundName: "主動野村臺灣優選"), "野村投信")
+        XCTAssertEqual(IssuerDirectory.companyName(forFundName: "主動第一金優股息"), "第一金投信")
+        XCTAssertEqual(IssuerDirectory.companyName(forFundName: "主動貝萊德優投等"), "貝萊德投信")
+        XCTAssertEqual(IssuerDirectory.companyName(forFundName: "主動兆豐台灣豐收"), "兆豐投信")
+        XCTAssertNil(IssuerDirectory.companyName(forFundName: "某某台灣"))
+        XCTAssertEqual(IssuerDirectory.companyName(forFundName: "統一台灣高息動能"), "統一投信", "a passive ETF too")
+    }
+
     /// A4. Bond ETFs are told before any page is asked: the catalogue's type when it names bonds, else a code
     /// ending in B.
     func testBondFunds() {

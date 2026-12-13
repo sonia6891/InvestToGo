@@ -44,7 +44,9 @@
 <!-- 帳號登入與雲端同步 (2026-12-04 design, App/Account): signing in with Apple or Google gives an account id and an
      e-mail address (Apple's private relay when the person hides theirs); the records (holdings, trades, dividends, price
      alerts, game progress, settings) are kept in the cloud under that account. Linked to the person, for the app's own
-     function only (backup and moving to a new phone): never for tracking, advertising or analytics. -->
+     function only (backup and moving to a new phone): never for tracking, advertising or analytics.
+     對戰 (2026-12-06 contract §D.11): the battle nickname is kept in the cloud under the account and shown to the other
+     player of a battle, so UserID covers it too. -->
 <dict>
 <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeUserID</string>
 <key>NSPrivacyCollectedDataTypeLinked</key><true/>
@@ -63,6 +65,46 @@
 <key>NSPrivacyCollectedDataTypeTracking</key><false/>
 <key>NSPrivacyCollectedDataTypePurposes</key><array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 </dict>
+<!-- The name: Sign in with Apple is asked for the full name, which becomes the suggested battle nickname, and Google's
+     sign-in page hands Supabase the account's name (kept in the shared login record). Linked, app function only. -->
+<dict>
+<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeName</string>
+<key>NSPrivacyCollectedDataTypeLinked</key><true/>
+<key>NSPrivacyCollectedDataTypeTracking</key><false/>
+<key>NSPrivacyCollectedDataTypePurposes</key><array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+<!-- 對戰 (contract §D.11): the five cards a player sends into a battle (with their training levels) and the battle
+     records are kept in the cloud and shown to the other player. Never holdings, amounts or the e-mail address. -->
+<dict>
+<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeGameplayContent</string>
+<key>NSPrivacyCollectedDataTypeLinked</key><true/>
+<key>NSPrivacyCollectedDataTypeTracking</key><false/>
+<key>NSPrivacyCollectedDataTypePurposes</key><array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+<!-- 會員＋AI (App/AI, Backend/supabase/functions/etftogo-ai): when the person presses 送出, what the screen lists under
+     「會送出的資料」 (a question, the pocket's codes, shares and shares of the whole, optionally amounts, a fund's
+     dividend notices, a month's report figures, text read from a prospectus, a statement or a screenshot, a spoken
+     sentence as text) goes through our server to the AI service (Anthropic) to write the answer. Neither keeps it for
+     the app: nothing is stored, logged or used for training, and no account id, e-mail or name goes to the AI service.
+     The holdings and amounts are the OtherFinancialInfo above; the words the person writes or brings are OtherUserContent,
+     not linked.
+     說明書重點 and 集保 PDF 匯入 (App/AI): the PDF the person picks is read on the phone and never uploaded or kept; only
+     its text is sent, and only on the screen's button (集保 PDF 匯入 reads by rules on the phone first and offers
+     the AI only when they find nothing). 語音記帳: the microphone streams to Apple's Speech framework while the person
+     speaks, on the phone whenever the phone supports it (otherwise Apple's speech service transcribes it, under
+     Apple's own terms); the audio is never recorded to a file, kept, or sent to our server. Only the resulting text is
+     sent, and only on 整理成一筆: OtherUserContent above, so no new entry. Audio is not collected by the app. -->
+<dict>
+<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeOtherUserContent</string>
+<key>NSPrivacyCollectedDataTypeLinked</key><false/>
+<key>NSPrivacyCollectedDataTypeTracking</key><false/>
+<key>NSPrivacyCollectedDataTypePurposes</key><array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+</dict>
+<!-- Two more things 會員＋AI keeps under the account, both for the app's function only: how many answers of each kind it
+     used this month (etftogo.ai_usage, for the monthly cap) and a one-way hash of the subscription with the accounts that
+     used it this month (etftogo.ai_subscribers, at most three per subscription). They are the linked 產品互動 and 購買記錄
+     rows of App Store Connect's label (PRODUCTION_CHECKLIST.md §6.3). This file keeps one entry per data type, and the
+     ProductInteraction and PurchaseHistory entries above are the anonymous analytics ones (Tests/UsageStatsTests.swift). -->
 </array>
 <!-- The app's own @AppStorage/UserDefaults, and Sentry's required-reason APIs: it is linked statically, so its own
      privacy manifest is not shipped and its reasons are declared here. -->

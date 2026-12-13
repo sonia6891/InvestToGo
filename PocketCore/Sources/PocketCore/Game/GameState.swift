@@ -41,13 +41,17 @@ struct GameState: Codable, Equatable {
     var questsDone: [String: Set<String>] = [:]
     /// The habit picked in onboarding; nil until then (callers use `habit ?? .dca`).
     var habit: Habit? = nil
+    /// The nickname shown to a face-to-face opponent; lives on this phone, nil until chosen.
+    var faceToFaceNickname: String? = nil
     /// Event counters for achievements whose data source has no record of its own (see `count(_:)`).
     var counts: [String: Int] = [:]
     /// The highest level whose LEVEL×UP has been shown (spec 5.12). Saved, so each level is celebrated once.
     var celebratedLevel = 1
     /// The experience event that came last; the LEVEL×UP screen names it as the reason.
     var lastAward: XPEvent? = nil
-    /// Coins held when the last LEVEL×UP was accepted; the next one lists the coins earned since.
+    /// Coins held when the last LEVEL×UP was accepted, less what the shop took since; the next one lists the coins
+    /// earned since (`coins - celebratedCoins`). A purchase lowers both by its price (`buyCosmetic`), so spending never
+    /// shrinks that list; this can therefore go below 0.
     var celebratedCoins = 0
     /// Achievements already shown, or held, at the last LEVEL×UP; the next one lists the others. Kept until 收下, so
     /// a celebration replayed after the app was closed still lists them.
@@ -56,12 +60,35 @@ struct GameState: Codable, Equatable {
     /// so deleting a record and adding it again, or repeating an action, earns nothing (ruling R34).
     var rewardKeys: Set<String> = []
     /// Experience earned in each Taipei month, "2026-11" -> points, from the day this was first recorded (`award`);
-    /// months before that have no entry, so 口袋月報 leaves the figure out rather than showing 0.
+    /// months before that have no entry, so 怪獸月報 leaves the figure out rather than showing 0.
     var xpByMonth: [String: Int] = [:]
     /// The one-time migrations already run on this progress (`GameMigration.current`); 0 in saves made before them.
     var migration = 0
     /// When the migrations first ran on this phone: dividends paid before it are history typed in, and earn nothing.
     var migratedAt: Date? = nil
+    /// Training points earned, ledger key -> points (contract §A.11). Kept apart from `rewardKeys` so that a check-in
+    /// on a new phone does not make it look used (`isFresh`): signing in can still take the cloud's progress whole.
+    var trainingLedger: [String: Int] = [:]
+    /// Each card's training, by its code.
+    var cardTraining: [String: CardTraining] = [:]
+    /// Finished battles, newest first, at most `Battle.historyLimit`.
+    var battleHistory: [BattleRecord] = []
+    /// The series (`DexSeries.key`) won with, for 「四個系列都贏過」.
+    var battleWonSeries: Set<String> = []
+    /// The last daily question answered.
+    var lastQuiz: QuizAnswer? = nil
+    /// 金幣商店: the looks bought, item id -> what it cost and when (`Cosmetics`). Looks only: the battle rules never
+    /// read this. What was spent is their prices added up (`coinsSpent`).
+    var cosmetics: [String: CosmeticPurchase] = [:]
+    /// The look worn in each slot, `CosmeticSlot.rawValue` -> item id; `Cosmetics.emptySlot` for a slot emptied on
+    /// purpose, no key for one never chosen. Read it through `equipped(_:)`.
+    var equippedCosmetics: [String: String] = [:]
+    /// The highest `DexCardStage` whose reveal each card has shown, code -> raw value; no key for a card collected
+    /// before stages existed (`DexStage.pendingReveal` takes its shadow as shown).
+    var dexShown: [String: Int] = [:]
+    /// The lobby's 試試 quest (`TryFeature`): each feature opened, raw value -> `YearMonth.key` of the month it was
+    /// first opened. Unknown names (from a later build) are kept and ignored.
+    var featuresTried: [String: String] = [:]
 
     mutating func count(_ key: CounterKey) { counts[key.rawValue, default: 0] += 1 }
     func counter(_ key: CounterKey) -> Int { counts[key.rawValue, default: 0] }
@@ -92,6 +119,22 @@ struct GameState: Codable, Equatable {
         game.coins = max(0, game.coins)
         let months = game.xpByMonth.values
         if months.contains(where: { $0 < 0 }) || months.reduce(0.0, { $0 + Double($1) }) > Double(game.xp) { game.xpByMonth = [:] }
+        // Training as it can be used: no ledger entry worth nothing or less, levels 1...10, stat points that fit the
+        // level (otherwise handed back to be spent again), a level-10 choice only at level 10.
+        game.trainingLedger = game.trainingLedger.filter { $0.value > 0 }
+        for code in Array(game.cardTraining.keys) {
+            guard var card = game.cardTraining[code] else { continue }
+            card.level = min(max(card.level, 1), Training.maxLevel)
+            if !card.alloc.fits(level: card.level) { card.alloc = StatAllocation() }
+            if card.level < Training.maxLevel { card.lv10 = nil }
+            game.cardTraining[code] = card
+        }
+        if game.battleHistory.count > Battle.historyLimit {
+            game.battleHistory.sort { $0.playedAt != $1.playedAt ? $0.playedAt > $1.playedAt : $0.id > $1.id }
+            game.battleHistory = Array(game.battleHistory.prefix(Battle.historyLimit))
+        }
+        // The shop: no negative price, and a slot only wears a look that is owned.
+        game.checkCosmetics()
         return game
     }
 }
@@ -110,6 +153,7 @@ extension GameState {
         unlocked = try c.decodeIfPresent([String: Date].self, forKey: .unlocked) ?? [:]
         questsDone = try c.decodeIfPresent([String: Set<String>].self, forKey: .questsDone) ?? [:]
         habit = try c.decodeIfPresent(Habit.self, forKey: .habit)
+        faceToFaceNickname = try c.decodeIfPresent(String.self, forKey: .faceToFaceNickname)
         counts = try c.decodeIfPresent([String: Int].self, forKey: .counts) ?? [:]
         // Progress saved before celebrations were recorded: the levels already held are not new.
         celebratedLevel = try c.decodeIfPresent(Int.self, forKey: .celebratedLevel) ?? GameRules.level(xp: xp)
@@ -121,5 +165,16 @@ extension GameState {
         xpByMonth = try c.decodeIfPresent([String: Int].self, forKey: .xpByMonth) ?? [:]
         migration = try c.decodeIfPresent(Int.self, forKey: .migration) ?? 0
         migratedAt = try c.decodeIfPresent(Date.self, forKey: .migratedAt)
+        trainingLedger = try c.decodeIfPresent([String: Int].self, forKey: .trainingLedger) ?? [:]
+        cardTraining = try c.decodeIfPresent([String: CardTraining].self, forKey: .cardTraining) ?? [:]
+        // One battle that can not be read should not make the whole progress unreadable.
+        battleHistory = (try? c.decodeIfPresent([BattleRecord].self, forKey: .battleHistory)) ?? []
+        battleWonSeries = try c.decodeIfPresent(Set<String>.self, forKey: .battleWonSeries) ?? []
+        lastQuiz = (try? c.decodeIfPresent(QuizAnswer.self, forKey: .lastQuiz)) ?? nil
+        // Saves from before the shop own nothing and wear the default looks; the coins they hold stay as they are.
+        cosmetics = (try? c.decodeIfPresent([String: CosmeticPurchase].self, forKey: .cosmetics)) ?? [:]
+        equippedCosmetics = (try? c.decodeIfPresent([String: String].self, forKey: .equippedCosmetics)) ?? [:]
+        dexShown = (try? c.decodeIfPresent([String: Int].self, forKey: .dexShown)) ?? [:]
+        featuresTried = (try? c.decodeIfPresent([String: String].self, forKey: .featuresTried)) ?? [:]
     }
 }

@@ -26,7 +26,7 @@ enum DividendHarvest {
     /// 所以不用問、不用設定；重點是永遠有下一階看得到，領多少都算數。
     static let milestoneStep = 1_000.0
 
-    /// 一檔 ETF 對累積收成的貢獻。
+    /// 一檔 ETF 在累積收成裡占的金額。
     struct Contribution: Equatable {
         var symbol: String
         var amount: Double
@@ -49,7 +49,7 @@ enum DividendHarvest {
         var milestoneFraction: Double
         /// 離下一個里程碑還差的金額。
         var milestoneShortfall: Double
-        /// 每檔的貢獻，金額大到小；同額按代號排序，結果固定。
+        /// 每檔的收成，金額大到小；同額按代號排序，結果固定。
         var contributions: [Contribution]
     }
 

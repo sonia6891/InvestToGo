@@ -60,12 +60,24 @@ enum Opening {
     /// is unchanged, and the first launch shows its final frame; `--opening` forces the animation even then. A launch
     /// that came from tapping a notification skips it, and so does a scene iOS builds again while the process lives
     /// (`alreadyPlayed`): the opening plays once per cold launch.
-    static func play(firstLaunch: Bool, arguments: [String], fromNotification: Bool, alreadyPlayed: Bool = false) -> OpeningPlay {
+    /// `playedToday`: the full opening already played on an earlier cold launch today (`lastDayKey`), so a later launch
+    /// goes straight to the lobby (UX review #10: once a day is enough). `--opening` still forces it.
+    static func play(firstLaunch: Bool, arguments: [String], fromNotification: Bool, alreadyPlayed: Bool = false,
+                     playedToday: Bool = false) -> OpeningPlay {
         if alreadyPlayed { return firstLaunch ? .still : .off }
         let testing = arguments.contains("--ui-testing")
         if testing && arguments.contains("--opening") { return .animated }
         if testing || fromNotification { return firstLaunch ? .still : .off }
+        if playedToday && !firstLaunch && !arguments.contains("--opening") { return .off }
         return .animated
+    }
+
+    /// UserDefaults key: the day (`day(_:)`) the full opening last played on a cold launch.
+    static let lastDayKey = "opening.lastDay"
+    /// A calendar day in the phone's own time zone, as "2026-12-11".
+    static func day(_ date: Date, calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
     /// `--ui-testing --opening`: a later launch's opening waits on its final frame for 略過 instead of going on by

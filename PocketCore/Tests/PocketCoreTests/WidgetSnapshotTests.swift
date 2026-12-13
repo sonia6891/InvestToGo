@@ -50,7 +50,7 @@ final class WidgetSnapshotTests: XCTestCase {
     }
 
     func testKeepsOnlyTheNewest24Months() {
-        let s = WidgetSnapshot.of(portfolio(game(months((2024, 6), count: 30))), skinID: "voxel", now: now)
+        let s = WidgetSnapshot.of(portfolio(game(months((2024, 6), count: 30)), buyOn: at(2026, 11, 5)), skinID: "voxel", now: now)
         XCTAssertEqual(s.dcaMonths.count, 24); XCTAssertEqual(s.dcaMonths.first, "2024-12"); XCTAssertEqual(s.dcaMonths.last, "2026-11")
     }
 
@@ -86,9 +86,41 @@ final class WidgetSnapshotTests: XCTestCase {
     }
 
     func testLongStreakBeyondTheWindow() {
-        let s = WidgetSnapshot.of(portfolio(game(months((2024, 6), count: 30))), skinID: "voxel", now: now)
+        let s = WidgetSnapshot.of(portfolio(game(months((2024, 6), count: 30)), buyOn: at(2026, 11, 5)), skinID: "voxel", now: now)
         XCTAssertEqual(s.streak, 30)
         XCTAssertEqual(s.display(at: at(2026, 12, 3)).streak, 30)
+    }
+
+    /// Ruling §10.4: the tick, the streak and the widget follow the records. This month's only buy deleted, the month
+    /// leaves the streak and the stored months; earlier months are history and stay; the best run is not taken back.
+    func testDeletedBuyTakesThisMonthOffTheStreak() {
+        let g = game(months((2025, 12), count: 12))
+        let kept = WidgetSnapshot.of(portfolio(g, buyOn: at(2026, 11, 5)), skinID: "voxel", now: now)
+        XCTAssertEqual(kept.streak, 12)
+        XCTAssertEqual(kept.dcaMonths.last, "2026-11")
+        let deleted = WidgetSnapshot.of(portfolio(g), skinID: "voxel", now: now)
+        XCTAssertEqual(deleted.streak, 11, "November's debit is not made yet, which is not a break")
+        XCTAssertEqual(deleted.dcaMonths.last, "2026-10")
+        XCTAssertEqual(deleted.dcaMonths.count, 11)
+        XCTAssertEqual(deleted.longestStreak, 12)
+        XCTAssertFalse(deleted.quests[0].done)
+        // The game itself keeps the month (so adding the buy again pays nothing twice).
+        XCTAssertTrue(g.dcaMonths.contains(YearMonth(year: 2026, month: 11)))
+        XCTAssertEqual(g.streak(now: now), 12)
+    }
+
+    func testStandingMonthsOnlyDropTheCurrentMonth() {
+        let g = game(months((2026, 9), count: 3))
+        let p = portfolio(g)
+        let standing = g.standingMonths(records: p, now: now)
+        XCTAssertEqual(standing, [YearMonth(year: 2026, month: 9), YearMonth(year: 2026, month: 10)], "Earlier months stand without a trade")
+        XCTAssertEqual(g.streak(now: now, records: p), 2)
+        XCTAssertEqual(g.streak(now: now, records: portfolio(g, buyOn: at(2026, 11, 20))), 3)
+        // A buy in another month does not keep this one.
+        XCTAssertEqual(g.streak(now: now, records: portfolio(g, buyOn: at(2026, 10, 20))), 2)
+        // Next month, November is history and stands as recorded.
+        XCTAssertEqual(g.standingMonths(records: p, now: at(2026, 12, 2)), g.dcaMonths)
+        XCTAssertEqual(GameState.streak(months: g.dcaMonths, now: now), 3)
     }
 
     func testSameMonthIsUnchanged() {
