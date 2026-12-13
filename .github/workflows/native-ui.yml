@@ -7,9 +7,9 @@ on:
         type: boolean
         default: false
       asc_intro:
-        description: 只設定蘋果後台的月繳首月半價（dry-run 只列出、apply 寫入），不建置 App
+        description: 只跑一件蘋果後台的事、不建置 App：月繳首月半價（dry-run 只列出、apply 寫入），或撤回 1.0 改成 2.0 重新送審（resubmit2-dry-run 只列出、resubmit2 寫入）
         type: choice
-        options: ["off", "dry-run", "apply"]
+        options: ["off", "dry-run", "apply", "resubmit2-dry-run", "resubmit2"]
         default: "off"
 permissions:
   contents: read
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   core:
-    if: ${{ inputs.asc_intro != 'dry-run' && inputs.asc_intro != 'apply' }}
+    if: ${{ inputs.asc_intro != 'dry-run' && inputs.asc_intro != 'apply' && !startsWith(inputs.asc_intro, 'resubmit2') }}
     # PocketCore's shared logic is tested on Linux first, so a failing change never takes Mac minutes.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -61,7 +61,7 @@ jobs:
           node design/3d/skins/harvest/harvest_chest_import.mjs "$RUNNER_TEMP/harvest-chest"
           diff -r "$RUNNER_TEMP/harvest-chest" design/3d/chest-import/harvest --exclude=compare.png
   skin-matrix:
-    if: ${{ inputs.asc_intro != 'dry-run' && inputs.asc_intro != 'apply' }}
+    if: ${{ inputs.asc_intro != 'dry-run' && inputs.asc_intro != 'apply' && !startsWith(inputs.asc_intro, 'resubmit2') }}
     # The five-skin screenshot matrix (Task 13): every skin × the screens on the design canvas, named
     # <skin>-<screen>.png, then one contact sheet laid out like the canvas. Its own job beside `simulator` so the
     # 65 launches never push that job past its limit.
@@ -164,7 +164,7 @@ jobs:
           retention-days: 14
   simulator:
     needs: core
-    if: ${{ inputs.asc_intro != 'dry-run' && inputs.asc_intro != 'apply' }}
+    if: ${{ inputs.asc_intro != 'dry-run' && inputs.asc_intro != 'apply' && !startsWith(inputs.asc_intro, 'resubmit2') }}
     runs-on: xcode-27
     # The UI tests and the per-skin launches (five skins, 收成 included; 100 is the old 90 plus its launches), then
     # the Release compile and the App Store screens below (up to about 15 more: two of them wait for real data, a
@@ -782,3 +782,73 @@ jobs:
       - name: Remove the key
         if: always()
         run: rm -rf "$RUNNER_TEMP/etf-signing"
+  # Version 1.0, waiting for review, withdrawn and resubmitted as 2.0 with the newest 2.0 TestFlight build (owner
+  # 2026-12-13, Scripts/asc_app.py resubmit2), alone: asc_intro set to resubmit2-dry-run (reads and prints what it
+  # would do) or resubmit2; the build jobs above are skipped then. The store text comes from docs/listing-2.0 (public
+  # text); the App Review notes hold the review challenge code, so they are never committed: the owner keeps them in the
+  # repository secret ETF_REVIEW_NOTES, written to a temporary file here and never printed. Without that secret the
+  # notes are left as they are, with a warning.
+  asc-resubmit2:
+    if: ${{ inputs.asc_intro == 'resubmit2-dry-run' || inputs.asc_intro == 'resubmit2' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ETF_BUNDLE_ID: ${{ vars.ETF_BUNDLE_ID }}
+      ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require the App Store Connect API key and Bundle ID
+        env:
+          APPLE_ASC_KEY_P8: ${{ secrets.APPLE_ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in ETF_BUNDLE_ID ASC_KEY_ID ASC_ISSUER_ID APPLE_ASC_KEY_P8; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing $name"; missing=1; fi
+          done
+          [[ "$missing" == 0 ]]
+          [[ "$ETF_BUNDLE_ID" != "tw.sonia.etftogo.uireview" ]] || { echo "::error::ETF_BUNDLE_ID is the UI-review id"; exit 1; }
+      - name: Prepare the API key
+        env:
+          ASC_KEY_P8: ${{ secrets.APPLE_ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/etf-signing"
+          python3 - <<'PY'
+          import os, pathlib, re
+          body = re.sub(r"-----[A-Z ]+-----|\s", "", os.environ["ASC_KEY_P8"].strip())
+          pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(body[i:i + 64] for i in range(0, len(body), 64)) + "\n-----END PRIVATE KEY-----\n"
+          (pathlib.Path(os.environ["RUNNER_TEMP"]) / "etf-signing" / "AuthKey.p8").write_text(pem)
+          PY
+          python3 -m venv "$RUNNER_TEMP/asc-venv"
+          "$RUNNER_TEMP/asc-venv/bin/pip" install --quiet cryptography pillow==12.3.0
+      - name: Test asc_app.py
+        # No network: App Store Connect is a fake in the test. A broken script never writes.
+        run: '"$RUNNER_TEMP/asc-venv/bin/python" -m unittest discover -s Scripts -p ''test_asc_app.py'''
+      - name: Gather the store text and the review notes
+        env:
+          ETF_REVIEW_NOTES: ${{ secrets.ETF_REVIEW_NOTES }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/listing-2.0"
+          cp docs/listing-2.0/description.txt docs/listing-2.0/keywords.txt docs/listing-2.0/promo.txt "$RUNNER_TEMP/listing-2.0/"
+          if [[ -n "${ETF_REVIEW_NOTES:-}" ]]; then
+            printf '%s' "$ETF_REVIEW_NOTES" > "$RUNNER_TEMP/listing-2.0/review-notes.txt"
+            echo "Review notes: from the ETF_REVIEW_NOTES secret, $(wc -c < "$RUNNER_TEMP/listing-2.0/review-notes.txt") bytes (not printed)."
+          else
+            echo "::warning::No ETF_REVIEW_NOTES secret: the App Review notes stay as they are in App Store Connect."
+          fi
+      - name: Withdraw 1.0 and resubmit it as 2.0
+        env:
+          DRY_RUN: ${{ inputs.asc_intro == 'resubmit2-dry-run' }}
+        run: |
+          set -euo pipefail
+          ARGS=(--texts "$RUNNER_TEMP/listing-2.0")
+          if [[ "$DRY_RUN" == "true" ]]; then ARGS+=(--dry-run); fi
+          "$RUNNER_TEMP/asc-venv/bin/python" Scripts/asc_app.py resubmit2 "${ARGS[@]}"
+      - name: Remove the key and the review notes
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/etf-signing" "$RUNNER_TEMP/listing-2.0"
