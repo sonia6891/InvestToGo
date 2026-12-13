@@ -181,6 +181,100 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(MemberPage.finePrint(plan: "怪獸會員", price: nil), MemberOpenCopy.renews, "No price yet: the renewal line alone")
     }
 
+    // MARK: 新訂戶第一個月 (App Store introductory offer, 使用者 2026-12-13)
+
+    private let pocketMonthly = MemberPage.Quote(display: "NT$150", price: 150, currency: "TWD", period: "月")
+    private let aiMonthly = MemberPage.Quote(display: "NT$390", price: 390, currency: "TWD", period: "月")
+    private let pocketYearly = MemberPage.Quote(display: "NT$1,290", price: 1290, currency: "TWD", period: "年")
+    private let half = MemberPage.IntroOffer(display: "NT$75", mode: .payAsYouGo, months: 1, periodCount: 1)
+
+    /// Eligible, with the offer: the offer as the largest figure, and the full renewal price right under it.
+    func testIntroCopyForAnEligibleNewSubscriber() {
+        let copy = MemberPage.introCopy(plan: "怪獸會員", regular: pocketMonthly, offer: half, eligible: true)
+        XCTAssertEqual(copy?.lead, "新訂戶第一個月")
+        XCTAssertEqual(copy?.price, "NT$75")
+        XCTAssertEqual(copy?.renewal, "之後每月 NT$150，可隨時取消")
+        XCTAssertEqual(copy?.button, "第一個月 NT$75・訂閱怪獸會員")
+        XCTAssertEqual(copy?.finePrint, "怪獸會員 新訂戶第一個月 NT$75，之後每月 NT$150。" + MemberOpenCopy.renews)
+
+        let ai = MemberPage.introCopy(plan: "會員＋AI", regular: aiMonthly,
+                                      offer: MemberPage.IntroOffer(display: "NT$195", mode: .payAsYouGo, months: 1, periodCount: 1),
+                                      eligible: true)
+        XCTAssertEqual(ai?.button, "第一個月 NT$195・訂閱會員＋AI")
+        XCTAssertEqual(ai?.renewal, "之後每月 NT$390，可隨時取消")
+    }
+
+    /// Not eligible, no offer, or a yearly plan: nothing, so the page is exactly as it was.
+    func testNoIntroCopyWithoutAnOfferThisPersonCanTake() {
+        XCTAssertNil(MemberPage.introCopy(plan: "怪獸會員", regular: pocketMonthly, offer: half, eligible: false), "Not eligible")
+        XCTAssertNil(MemberPage.introCopy(plan: "怪獸會員", regular: pocketMonthly, offer: nil, eligible: true), "No offer")
+        XCTAssertNil(MemberPage.introCopy(plan: "怪獸會員", regular: pocketMonthly, offer: nil, eligible: false))
+        XCTAssertNil(MemberPage.introCopy(plan: "怪獸會員", regular: pocketYearly, offer: half, eligible: true), "The yearly plans have none")
+    }
+
+    /// Only whole months paid as you go are described; anything else keeps the regular price on the page.
+    func testIntroCopyOnlyForMonthsPaidAsYouGo() {
+        for mode in [MemberPage.IntroOffer.Mode.freeTrial, .payUpFront, .other] {
+            var offer = half
+            offer.mode = mode
+            XCTAssertNil(MemberPage.introCopy(plan: "怪獸會員", regular: pocketMonthly, offer: offer, eligible: true), "\(mode)")
+        }
+        var weeks = half
+        weeks.months = nil
+        XCTAssertNil(MemberPage.introCopy(plan: "怪獸會員", regular: pocketMonthly, offer: weeks, eligible: true), "Weeks or days")
+        var twoMonthPeriod = half
+        twoMonthPeriod.months = 2
+        XCTAssertNil(MemberPage.introCopy(plan: "怪獸會員", regular: pocketMonthly, offer: twoMonthPeriod, eligible: true))
+        var none = half
+        none.periodCount = 0
+        XCTAssertNil(MemberPage.introCopy(plan: "怪獸會員", regular: pocketMonthly, offer: none, eligible: true))
+        var three = half
+        three.periodCount = 3
+        let copy = MemberPage.introCopy(plan: "怪獸會員", regular: pocketMonthly, offer: three, eligible: true)
+        XCTAssertEqual(copy?.lead, "新訂戶前 3 個月每月")
+        XCTAssertEqual(copy?.button, "前 3 個月每月 NT$75・訂閱怪獸會員")
+    }
+
+    /// The button says the offer only when it would buy it; a plan held or bought for the next renewal wins.
+    func testBuyTitleAndFinePrintWithAnOffer() {
+        let copy = MemberPage.introCopy(plan: "怪獸會員", regular: pocketMonthly, offer: half, eligible: true)
+        XCTAssertNotNil(copy)
+        XCTAssertEqual(MemberPage.buyTitle(plan: "怪獸會員", yearly: false, owned: false, intro: copy), "第一個月 NT$75・訂閱怪獸會員")
+        XCTAssertEqual(MemberPage.buyTitle(plan: "怪獸會員", yearly: false, owned: false, intro: nil), "訂閱怪獸會員・月繳",
+                       "Without an offer: exactly as before")
+        XCTAssertEqual(MemberPage.buyTitle(plan: "怪獸會員", yearly: false, owned: true, intro: copy), "目前方案")
+        XCTAssertEqual(MemberPage.buyTitle(plan: "怪獸會員", yearly: false, owned: false, pending: true, intro: copy), "下期起改為怪獸會員・月繳")
+        XCTAssertEqual(MemberPage.finePrint(plan: "怪獸會員", price: "NT$150 / 月", intro: copy),
+                       "怪獸會員 新訂戶第一個月 NT$75，之後每月 NT$150。" + MemberOpenCopy.renews)
+        XCTAssertEqual(MemberPage.finePrint(plan: "怪獸會員", price: "NT$150 / 月", intro: nil), "怪獸會員 NT$150 / 月。" + MemberOpenCopy.renews)
+        for text in [copy?.lead, copy?.renewal, copy?.button, copy?.finePrint].compactMap({ $0 }) {
+            XCTAssertFalse(text.contains("免費"), text)
+            XCTAssertFalse(text.contains("試用"), text)
+        }
+    }
+
+    /// The store pictures' offers are half the monthly screenshot prices; the yearly plans have none.
+    func testDemoIntros() {
+        let intros = MemberPage.demoIntros
+        XCTAssertEqual(Set(intros.keys), [MembershipProducts.pocketMonthly, MembershipProducts.aiMonthly])
+        XCTAssertEqual(intros[MembershipProducts.pocketMonthly]?.display, "NT$75")
+        XCTAssertEqual(intros[MembershipProducts.aiMonthly]?.display, "NT$195")
+        let quotes = MemberPage.demoQuotes
+        let copy = MemberPage.introCopy(plan: "怪獸會員", regular: quotes[MembershipProducts.pocketMonthly]!,
+                                        offer: intros[MembershipProducts.pocketMonthly], eligible: true)
+        XCTAssertEqual(copy?.renewal, "之後每月 NT$150，可隨時取消")
+        XCTAssertNil(MemberPage.introCopy(plan: "怪獸會員", regular: quotes[MembershipProducts.pocketYearly]!,
+                                          offer: intros[MembershipProducts.pocketYearly], eligible: true))
+    }
+
+    /// `--demo-intro` only with `--demo-store` and `--ui-testing`.
+    func testDemoIntroFlag() {
+        XCTAssertTrue(MembershipStore.demoIntro(from: ["--ui-testing", "--demo-store", "--demo-intro"]))
+        XCTAssertFalse(MembershipStore.demoIntro(from: ["--ui-testing", "--demo-intro"]), "Only with --demo-store")
+        XCTAssertFalse(MembershipStore.demoIntro(from: ["--demo-store", "--demo-intro"]), "Never without --ui-testing")
+        XCTAssertFalse(MembershipStore.demoIntro(from: ["--ui-testing", "--demo-store"]))
+    }
+
     // MARK: 前 3 天全開
 
     func testOpenBannerSaysTheRealDaysLeft() {

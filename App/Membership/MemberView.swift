@@ -101,6 +101,40 @@ enum PlanPrice {
     nonisolated static func demoAIPlan(from args: [String]) -> Bool {
         DemoArguments.has("--demo-ai-plan", in: args) && DemoArguments.has("--demo-store", in: args)
     }
+
+    // MARK: 新訂戶第一個月 (`MemberPage.introCopy`)
+
+    /// The products whose introductory offer this Apple ID can still take, as the App Store says
+    /// (`Product.SubscriptionInfo.isEligibleForIntroOffer`), among those that have one. Empty until it has answered,
+    /// so the page shows the regular price until it is sure; asked again after every change of membership.
+    @Published private(set) var introEligible: Set<String> = []
+    /// `--ui-testing --demo-store --demo-intro`: the monthly plan cards show the screenshot offers
+    /// (`MemberPage.demoIntros`) although StoreKit has no product in the CI simulator. Never on a real launch.
+    var demoIntro = MembershipStore.demoIntro(from: ProcessInfo.processInfo.arguments)
+    nonisolated static func demoIntro(from args: [String]) -> Bool {
+        DemoArguments.has("--demo-intro", in: args) && DemoArguments.has("--demo-store", in: args)
+    }
+    /// This person may be shown `id`'s introductory offer: the App Store says they can take it, and they hold no plan
+    /// (someone who already subscribes is never a new subscriber).
+    func canTakeIntro(_ id: String) -> Bool { !isMember && introEligible.contains(id) }
+    /// Counts `readIntroEligibility` runs, so one overtaken by a newer run drops its answer.
+    private var introReads = 0
+
+    /// Asks the App Store, product by product, whether this Apple ID can take each introductory offer there is.
+    private func readIntroEligibility() async {
+        let current = products
+        guard !current.isEmpty else { return }
+        introReads += 1
+        let read = introReads
+        var eligible: Set<String> = []
+        for (id, product) in current {
+            guard let info = product.subscription, info.introductoryOffer != nil else { continue }
+            if await info.isEligibleForIntroOffer { eligible.insert(id) }
+        }
+        guard read == introReads else { return }
+        introEligible = eligible
+    }
+
     /// The 會員＋AI plan card is on the 會員 page: on sale, or already held (to show 「目前方案」).
     var showsAIPlan: Bool { aiOnSale || isAIMember || demoAIPlan }
     /// The ways into the AI tools (工具箱, 會員, a fund's 配息 page, 怪獸月報) are shown: they lead to a tool or to a plan
@@ -213,8 +247,9 @@ enum PlanPrice {
         loadTask = task
         await task.value
         loadTask = nil
-        // The renewals are asked through a product, so only once there is one.
+        // The renewals and the offers' eligibility are asked through a product, so only once there is one.
         await readRenewals()
+        await readIntroEligibility()
     }
 
     private func fetchProducts() async {
@@ -267,6 +302,8 @@ enum PlanPrice {
         }
         apply(held)
         await readRenewals()
+        // A purchase, a refund or a lapse can change who is a new subscriber.
+        await readIntroEligibility()
     }
 
     /// StoreKit's answer about this Apple ID. Only now, never before the first answer (members would flash to black-gold
@@ -682,6 +719,40 @@ struct MemberView: View {
         return Self.demoStore ? MemberPage.demoQuotes[id] : nil
     }
 
+    /// What the page says about `id`'s introductory offer, nil unless this person can take one (`MemberPage.introCopy`):
+    /// the App Store's own offer and answer, or under `--demo-store --demo-intro` the screenshots'.
+    private func intro(_ id: String?, plan: String) -> MemberPage.IntroCopy? {
+        guard let id, let regular = quote(id) else { return nil }
+        if let product = membership.products[id] {
+            return MemberPage.introCopy(plan: plan, regular: regular, offer: Self.introOffer(product.subscription?.introductoryOffer),
+                                        eligible: membership.canTakeIntro(id))
+        }
+        guard Self.demoStore, membership.demoIntro else { return nil }
+        return MemberPage.introCopy(plan: plan, regular: regular, offer: MemberPage.demoIntros[id], eligible: true)
+    }
+
+    /// StoreKit's offer in the page's terms: its price text, how it is paid, its period in months and how many.
+    static func introOffer(_ offer: Product.SubscriptionOffer?) -> MemberPage.IntroOffer? {
+        guard let offer else { return nil }
+        let mode: MemberPage.IntroOffer.Mode
+        if offer.paymentMode == .payAsYouGo {
+            mode = .payAsYouGo
+        } else if offer.paymentMode == .payUpFront {
+            mode = .payUpFront
+        } else if offer.paymentMode == .freeTrial {
+            mode = .freeTrial
+        } else {
+            mode = .other
+        }
+        let months: Int?
+        switch offer.period.unit {
+        case .month: months = offer.period.value
+        case .year: months = offer.period.value * 12
+        default: months = nil
+        }
+        return MemberPage.IntroOffer(display: offer.displayPrice, mode: mode, months: months, periodCount: offer.periodCount)
+    }
+
     /// The product a plan's card and the main button sell now.
     private func offer(_ item: Plan) -> String? {
         guard let monthly = item.product(.monthly), let yearly = item.product(.yearly) else { return nil }
@@ -720,6 +791,7 @@ struct MemberView: View {
         let selected = chosen == item
         let id = offer(item)
         let held = item.products.contains { membership.owned.contains($0) }
+        let offerCopy = held ? nil : intro(id, plan: item.title)
         // 選中的反白: the chosen card is filled with the main colour, its text in whichever of page or ink reads on it.
         let text = selected ? skin.onFill(skin.colors.accent) : skin.color(\.ink)
         let detail = selected ? skin.onFill(skin.colors.accent) : skin.color(\.sub)
@@ -727,7 +799,11 @@ struct MemberView: View {
             VStack(alignment: .leading, spacing: 6) {
                 if held { SkinTag("目前方案") } else if item == .pocket && paired { SkinTag("最多人選") }
                 Text(item.title).skinFont(.title(15)).foregroundStyle(text)
-                price(id).foregroundStyle(text)
+                if let offerCopy {
+                    introPrice(offerCopy).foregroundStyle(text)
+                } else {
+                    price(id).foregroundStyle(text)
+                }
                 if let line = perMonthLine(id) {
                     Text(line).skinFont(.body(11)).foregroundStyle(detail).fixedSize(horizontal: false, vertical: true)
                 }
@@ -756,6 +832,18 @@ struct MemberView: View {
                 .skinFont(.big(24))
                 .accessibilityLabel(membership.loading ? "價格讀取中" : "價格暫時無法取得")
         }
+    }
+
+    /// An introductory offer on its plan card: 「新訂戶第一個月」, the amount billed now as the largest figure, and right
+    /// under it, in the card's own text colour and not the faded one, the full renewal price (App Store: the amount
+    /// billed is the most prominent price, and the renewal price is shown clearly and prominently).
+    private func introPrice(_ copy: MemberPage.IntroCopy) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(copy.lead).skinFont(.title(12)).fixedSize(horizontal: false, vertical: true)
+            Text(copy.price).skinFont(.big(24)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(copy.renewal).skinFont(.body(13)).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// 「一年，約每月 108 元」 under a yearly price.
@@ -860,9 +948,14 @@ struct MemberView: View {
     /// The product the button would buy is already bought and starts at the next renewal (`MembershipStore.renewsTo`).
     /// Only while a plan is held: in billing retry `renewsTo` still names the lapsed product, which must stay buyable.
     private var offerPending: Bool { membership.isMember && !ownsOffer && (offer(chosen).map { membership.renewsTo.contains($0) } ?? false) }
+    /// The chosen product's introductory offer, when this person can take it and the button would buy it.
+    private var chosenIntro: MemberPage.IntroCopy? {
+        guard !ownsOffer, !offerPending else { return nil }
+        return intro(offer(chosen), plan: chosen.title)
+    }
     private var buyTitle: String {
         let yearly = offer(chosen).map { MembershipProducts.yearly.contains($0) } ?? false
-        return MemberPage.buyTitle(plan: chosen.title, yearly: yearly, owned: ownsOffer, pending: offerPending)
+        return MemberPage.buyTitle(plan: chosen.title, yearly: yearly, owned: ownsOffer, pending: offerPending, intro: chosenIntro)
     }
     private var buyDisabled: Bool {
         guard let id = offer(chosen) else { return true }
@@ -870,7 +963,7 @@ struct MemberView: View {
         return ownsOffer || offerPending || (membership.products[id] == nil && !Self.demoStore)
     }
     private var finePrint: String {
-        MemberPage.finePrint(plan: chosen.title, price: offer(chosen).flatMap { quote($0) }?.slot)
+        MemberPage.finePrint(plan: chosen.title, price: offer(chosen).flatMap { quote($0) }?.slot, intro: chosenIntro)
     }
 
     /// Opens on the plan and period this Apple ID holds, until the person picks one themselves. Coming from an AI tool

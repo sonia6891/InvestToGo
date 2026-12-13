@@ -23,6 +23,8 @@ import Foundation
 ///   (`MembershipStore.demoAIPlan`); `--open memberAI` opens it with that plan chosen, for App Review's picture.
 /// - `--demo-monthly`: the 會員 page opens on 月繳 instead of 年繳 (`MemberPage.initialPeriod`), for App Review's
 ///   picture of the monthly 會員＋AI plan.
+/// - `--demo-intro`: with `--demo-store`, the monthly plans show the screenshots' 新訂戶第一個月 offer
+///   (`MembershipStore.demoIntro`, `MemberPage.demoIntros`), as a person the App Store says can take it sees it.
 ///
 /// Read elsewhere: `--skin <id>` (SkinStore), `--open <feature>` (the root view), `--open <screen>` (a screen with what
 /// is under it in the app, `AppRoute.launchStack`: e.g. `coinShop`, `comparison`, `valueAnalysis`, `fundValue`,

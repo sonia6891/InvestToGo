@@ -113,11 +113,13 @@ enum MemberPage {
 
     /// The main button: a purchase named by plan and period (there is no App Store trial: 前 3 天全開 is the app's own
     /// and needs no button), 「目前方案」 when the Apple ID already holds that very product, or 「下期起改為…」 when it
-    /// is already bought and starts at the next renewal (`pending`).
-    static func buyTitle(plan: String, yearly: Bool, owned: Bool, pending: Bool = false) -> String {
+    /// is already bought and starts at the next renewal (`pending`). With an introductory offer this person can take
+    /// (`intro`), the offer's own words: 「第一個月 NT$75・訂閱怪獸會員」.
+    static func buyTitle(plan: String, yearly: Bool, owned: Bool, pending: Bool = false, intro: IntroCopy? = nil) -> String {
         let period = yearly ? Period.yearly.title : Period.monthly.title
         if owned { return "目前方案" }
-        return pending ? "下期起改為\(plan)・\(period)" : "訂閱\(plan)・\(period)"
+        if pending { return "下期起改為\(plan)・\(period)" }
+        return intro?.button ?? "訂閱\(plan)・\(period)"
     }
 
     /// After a purchase the App Store accepted: what to say when the plan bought is not yet the one held. 月繳 ↔ 年繳 of
@@ -132,10 +134,67 @@ enum MemberPage {
     }
 
     /// Under the button (App Review 3.1.2: price, period and auto-renewal beside the purchase): the chosen plan's price
-    /// and the renewal line the 會員 page has always had.
-    static func finePrint(plan: String, price: String?) -> String {
+    /// and the renewal line the 會員 page has always had; with an introductory offer, the offer and the price after it.
+    static func finePrint(plan: String, price: String?, intro: IntroCopy? = nil) -> String {
+        if let intro { return intro.finePrint }
         guard let price else { return MemberOpenCopy.renews }
         return "\(plan) \(price)。\(MemberOpenCopy.renews)"
+    }
+
+    // MARK: 新訂戶第一個月 (App Store introductory offer)
+
+    // 使用者 2026-12-13: new subscribers pay half for the first month of either monthly plan (怪獸會員 NT$75, then
+    // NT$150; 會員＋AI NT$195, then NT$390), set up in App Store Connect as an introductory offer (pay as you go, one
+    // month). The yearly plans have none, and 前 3 天全開 stays the app's own. The page never writes the offer's price:
+    // it reads it from StoreKit (`Product.SubscriptionInfo.introductoryOffer`), and shows it only to someone the App
+    // Store says can take it (`isEligibleForIntroOffer`); anyone else sees the regular price exactly as before.
+
+    /// An App Store introductory offer, as the page reads it from `Product.SubscriptionOffer`.
+    struct IntroOffer: Equatable {
+        enum Mode: Equatable { case payAsYouGo, payUpFront, freeTrial, other }
+        /// 「NT$75」, `Product.SubscriptionOffer.displayPrice`: what each offer period costs.
+        var display: String
+        var mode: Mode
+        /// One offer period in months (`Product.SubscriptionOffer.period`); nil when it is not whole months.
+        var months: Int?
+        /// How many offer periods (`Product.SubscriptionOffer.periodCount`).
+        var periodCount: Int
+    }
+
+    /// What the page says about an offer this person can take.
+    struct IntroCopy: Equatable {
+        /// Over the price on the plan card: 「新訂戶第一個月」.
+        let lead: String
+        /// The amount billed now, the card's largest figure (App Store: the amount billed is the most prominent price).
+        let price: String
+        /// Right under it, as clear: the full renewal price (App Store: shown clearly and prominently).
+        let renewal: String
+        /// The main button.
+        let button: String
+        /// Under the button, with the renewal line.
+        let finePrint: String
+    }
+
+    /// The offer's words for a plan whose regular price is `regular`, or nil, so the page shows exactly what it shows
+    /// without one: no offer, a person the App Store says cannot take it, a yearly plan (none is offered), or an offer
+    /// this page does not describe (anything but whole months paid as you go: a free trial or a price paid up front
+    /// stays the App Store sheet's to explain, and the page keeps to the regular price).
+    static func introCopy(plan: String, regular: Quote, offer: IntroOffer?, eligible: Bool) -> IntroCopy? {
+        guard eligible, let offer, offer.mode == .payAsYouGo, offer.months == 1, offer.periodCount >= 1,
+              regular.period == "月", !offer.display.isEmpty else { return nil }
+        let span = offer.periodCount == 1 ? "第一個月" : "前 \(offer.periodCount) 個月每月"
+        return IntroCopy(lead: "新訂戶\(span)",
+                         price: offer.display,
+                         renewal: "之後每月 \(regular.display)，可隨時取消",
+                         button: "\(span) \(offer.display)・訂閱\(plan)",
+                         finePrint: "\(plan) 新訂戶\(span) \(offer.display)，之後每月 \(regular.display)。\(MemberOpenCopy.renews)")
+    }
+
+    /// The store pictures' offers (`--demo-store --demo-intro`): half the monthly screenshot prices, as set in App
+    /// Store Connect (使用者 2026-12-13). A real launch never shows them: StoreKit's products always win.
+    static var demoIntros: [String: IntroOffer] {
+        [MembershipProducts.pocketMonthly: IntroOffer(display: "NT$75", mode: .payAsYouGo, months: 1, periodCount: 1),
+         MembershipProducts.aiMonthly: IntroOffer(display: "NT$195", mode: .payAsYouGo, months: 1, periodCount: 1)]
     }
 
     // MARK: 前 3 天全開

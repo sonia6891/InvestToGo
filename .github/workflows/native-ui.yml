@@ -523,9 +523,12 @@ jobs:
           # store-member.png shows NT$1,290 / 年 and can not stand for the monthly plan; `--demo-monthly` puts it on NT$150 / 月.
           # Under --demo-store the 會員 page opens with 月繳／年繳 and the plan cards at the top (MemberPage.showsPlansFirst),
           # so these pictures show the plan being sold above the main button (UI test testStorePicturesShowThePlanCards).
+          # review-member-intro: the monthly plans with the 新訂戶第一個月 offer (`--demo-intro`, 使用者 2026-12-13), for
+          # checking how the offer and its renewal price look; no job uploads it.
           for REVIEW in "review-member-ai|--demo-ai-plan --demo-monthly --open memberAI" \
                         "review-member-ai-yearly|--demo-ai-plan --open memberAI" \
-                        "review-member-pocket|--demo-monthly --open member"; do
+                        "review-member-pocket|--demo-monthly --open member" \
+                        "review-member-intro|--demo-intro --demo-ai-plan --demo-monthly --open memberAI"; do
             NAME="${REVIEW%%|*}"
             EXTRA="${REVIEW#*|}"
             OUT="build/store/$NAME.png"

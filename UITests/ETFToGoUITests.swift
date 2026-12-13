@@ -1674,6 +1674,8 @@ final class ETFToGoUITests: XCTestCase {
             (["--demo-ai-plan", "--open", "memberAI"], ["member-plan-pocket", "member-plan-ai"]),
             (["--open", "member"], ["member-plan-pocket"]),
             (["--demo-monthly", "--open", "member"], ["member-plan-pocket"]),
+            // 新訂戶第一個月 (使用者 2026-12-13): the monthly cards with the screenshots' offer (`--demo-intro`).
+            (["--demo-intro", "--demo-ai-plan", "--demo-monthly", "--open", "memberAI"], ["member-plan-pocket", "member-plan-ai"]),
         ]
         for (arguments, cards) in launches {
             let app = launch(["--quiet-toasts", "--demo-store"] + arguments)
@@ -1688,7 +1690,15 @@ final class ETFToGoUITests: XCTestCase {
                 XCTAssertLessThanOrEqual(card.frame.maxY, buy.frame.minY, "\(arguments): \(id) is not under the main button's block")
                 XCTAssertTrue(card.isHittable, "\(arguments): \(id) can be tapped where it is")
             }
+            // The button says the offer only where one is shown; everywhere else exactly as before.
+            if arguments.contains("--demo-intro") {
+                XCTAssertTrue(buy.label.contains("第一個月 NT$195"), "\(arguments): the button names the first month (\(buy.label))")
+                XCTAssertTrue(app.staticTexts["member-renews"].label.contains("之後每月 NT$390"), "\(arguments): the renewal price is beside it")
+            } else {
+                XCTAssertFalse(buy.label.contains("第一個月"), "\(arguments): no offer without one (\(buy.label))")
+            }
             let name = (arguments.last ?? "") + (arguments.contains("--demo-monthly") ? "-monthly" : "")
+                + (arguments.contains("--demo-intro") ? "-intro" : "")
             capture(app, "member-plans-\(name)")
             app.terminate()
         }
