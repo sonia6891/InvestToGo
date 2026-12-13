@@ -1,4 +1,4 @@
-"""Unit tests for `asc_app.py subscription` and `asc_app.py yearly`: no network. `call` and `send_part` are replaced
+"""Unit tests for `asc_app.py subscription`, `yearly`, `pocket` and `intro`: no network. `call` and `send_part` are replaced
 by a small in-memory App Store Connect (FakeASC) that answers the paths the script uses the way the API does, pages
 included."""
 import base64
@@ -83,6 +83,9 @@ class FakeASC:
         self.group_locs = {"GL1": {"locale": "zh-Hant", "name": group_name}}
         self.subs, self.plans, self.old, self.prices, self.versions, self.locs, self.shots = {}, {}, {}, {}, {}, {}, {}
         self.next_id = 0
+        # intro: {offer id: {sub, territory, point, offerMode, duration, numberOfPeriods, endDate}}; territories whose
+        # POST is refused with {territory: HTTP code}.
+        self.intros, self.refuse_intro_in = {}, {}
         if pocket:
             self.subs["P1"] = {"group": "G1", "attributes": {"productId": asc_app.POCKET_PRODUCT, "name": "怪獸會員 月費",
                                "state": "READY_TO_SUBMIT", "groupLevel": 1, "subscriptionPeriod": "ONE_MONTH",
@@ -233,12 +236,17 @@ class FakeASC:
                                             "territories": [t["id"] for t in rel["availableTerritories"]["data"]]}
                 return {"data": {"type": "subscriptionAvailabilities", "id": "x"}}
             case ("GET", ["v1", "subscriptions", sid, "prices"]):
-                rows = [{"type": "subscriptionPrices", "id": p,
+                rows = [{"type": "subscriptionPrices", "id": p, "attributes": {"startDate": v.get("start")},
                          "relationships": {"territory": {"data": {"type": "territories", "id": v["territory"]}},
                                            "subscriptionPricePoint": {"data": {"type": "subscriptionPricePoints", "id": v["point"]}}}}
                         for p, v in self.prices.items() if v["sub"] == sid
                         and v["territory"] == query.get("filter[territory]", v["territory"])]
-                return self.page(rows, route, query)
+                answer = self.page(rows, route, query)
+                if "subscriptionPricePoint" in query.get("include", ""):
+                    # The price point of each row with its customer price (the fake keeps it in the id).
+                    answer["included"] = [{"type": "subscriptionPricePoints", "id": point, "attributes": {"customerPrice": decode(point)["p"]}}
+                                          for point in {r["relationships"]["subscriptionPricePoint"]["data"]["id"] for r in answer["data"]}]
+                return answer
             case ("GET", ["v1", "subscriptions", sid, "pricePoints"]):
                 assert query["filter[territory]"] == "TWN", "the territory filter on every price point request"
                 return {"data": [{"type": "subscriptionPricePoints", "id": point_id(sid, "TWN", price),
@@ -318,7 +326,41 @@ class FakeASC:
                 if shot["state"] == "UPLOAD_COMPLETE" and shot["polls"] > 1:
                     shot["state"] = "COMPLETE"
                 return {"data": self.shot_json(shot)}
+            case ("GET", ["v1", "apps", "A1", "appStoreVersions"]):
+                return self.page([{"type": "appStoreVersions", "id": "AV1", "attributes": {
+                    "versionString": "1.0", "platform": "IOS", "appVersionState": "WAITING_FOR_REVIEW",
+                    "appStoreState": "WAITING_FOR_REVIEW"}}], route, query)
+            case ("GET", ["v1", "reviewSubmissions"]):
+                assert query["filter[app]"] == "A1"
+                return self.page([{"type": "reviewSubmissions", "id": "RS1", "attributes": {
+                    "state": "WAITING_FOR_REVIEW", "platform": "IOS", "submittedDate": "2026-12-10T00:00:00Z"}},
+                    {"type": "reviewSubmissions", "id": "RS0", "attributes": {"state": "COMPLETE", "platform": "IOS"}}], route, query)
+            case ("GET", ["v1", "subscriptions", sid, "introductoryOffers"]):
+                return self.page([self.intro_json(o) for o, v in self.intros.items() if v["sub"] == sid], route, query)
+            case ("POST", ["v1", "subscriptionIntroductoryOffers"]):
+                # SubscriptionIntroductoryOfferCreateRequest: three required attributes, no dates (starts now, no end).
+                assert data["type"] == "subscriptionIntroductoryOffers"
+                assert attrs == {"offerMode": "PAY_AS_YOU_GO", "duration": "ONE_MONTH", "numberOfPeriods": 1}, attrs
+                assert {k: v["data"]["type"] for k, v in rel.items()} == {
+                    "subscription": "subscriptions", "territory": "territories", "subscriptionPricePoint": "subscriptionPricePoints"}
+                sid, territory, point = target("subscription"), target("territory"), target("subscriptionPricePoint")
+                assert decode(point)["t"] == territory and decode(point)["s"] == sid, "a point of this plan in this territory"
+                assert any(v["sub"] == sid and v["territory"] == territory for v in self.prices.values()), "only where it has a price"
+                if territory in self.refuse_intro_in:
+                    raise self.error(method, route, self.refuse_intro_in[territory])
+                if any(v["sub"] == sid and v["territory"] == territory for v in self.intros.values()):
+                    raise self.error(method, route, 409)
+                oid = self.new("IO")
+                self.intros[oid] = {"sub": sid, "territory": territory, "point": point, **attrs}
+                return {"data": self.intro_json(oid)}
         raise AssertionError(f"unexpected call: {method} {route}")
+
+    def intro_json(self, oid):
+        v = self.intros[oid]
+        return {"type": "subscriptionIntroductoryOffers", "id": oid,
+                "attributes": {k: v.get(k) for k in ("offerMode", "duration", "numberOfPeriods", "startDate", "endDate")},
+                "relationships": {"territory": {"data": {"type": "territories", "id": v["territory"]}},
+                                  "subscriptionPricePoint": {"data": {"type": "subscriptionPricePoints", "id": v["point"]}}}}
 
     def shot_json(self, shot):
         return {"type": "subscriptionAppStoreReviewScreenshots", "id": shot["id"],
@@ -1023,6 +1065,134 @@ class PocketTests(unittest.TestCase):
         self.assertIsNone(asc_app.without_old_name("description", "口袋方案"))
 
 
+class IntroTests(unittest.TestCase):
+    """`asc_app.py intro`: half price for the first month on the two monthly plans, never on the yearly ones."""
+    PRICED = ("TWN", "USA", "JPN", "HKG")  # SGP is available but has no price; FRA is equalized but not available
+    POINTS = ("70.0", "75.0", "80.0", "150.0", "190.0", "195.0", "390.0", "1290.0")
+
+    def setUp(self):
+        os.environ["ETF_BUNDLE_ID"] = "com.sonia.etftogo"
+        self.addCleanup(os.environ.pop, "ETF_BUNDLE_ID", None)
+
+    def fake(self, taiwan_prices=POINTS):
+        fake = FakeASC(taiwan_prices=taiwan_prices)
+        for sid, product, period, state, level in (("AI1", asc_app.AI_PRODUCT, "ONE_MONTH", "WAITING_FOR_REVIEW", 1),
+                                                   ("AY1", asc_app.AI_YEARLY_PRODUCT, "ONE_YEAR", "WAITING_FOR_REVIEW", 1)):
+            fake.subs[sid] = {"group": "G1", "attributes": {"productId": product, "name": product, "state": state,
+                                                            "groupLevel": level, "subscriptionPeriod": period}}
+            fake.plans[fake.new("PA")] = {"sub": sid, "planType": "UPFRONT", "new": True, "territories": list(fake.territories)}
+        prices = {"P1": "150.0", "AI1": "390.0", "AY1": "2990.0"}
+        for sid, taiwan in prices.items():
+            for territory in self.PRICED:
+                fake.prices[fake.new("PR")] = {"sub": sid, "territory": territory,
+                                               "point": point_id(sid, territory, taiwan if territory == "TWN" else "old")}
+        return fake
+
+    def run_intro(self, fake, dry_run=False):
+        output, ended = io.StringIO(), None
+        with mock.patch.object(asc_app, "call", fake), contextlib.redirect_stdout(output):
+            try:
+                asc_app.intro(dry_run)
+            except asc_app.ApiError as error:
+                ended = error
+        return output.getvalue(), ended
+
+    def offers(self, fake, sid):
+        return {v["territory"]: decode(v["point"])["p"] for v in fake.intros.values() if v["sub"] == sid}
+
+    def assert_untouched_yearly_and_nothing_deleted(self, fake):
+        for method, route, _, body in fake.calls:
+            self.assertNotIn(method, ("DELETE", "PATCH"), route)
+            self.assertFalse(any(s in route for s in SUBMISSIONS if s != "reviewSubmissions") or
+                             (method != "GET" and "reviewSubmissions" in route), route)
+            self.assertNotIn("AY1", route)
+            if method == "POST":
+                self.assertEqual(route, "v1/subscriptionIntroductoryOffers")
+                self.assertNotEqual(body["data"]["relationships"]["subscription"]["data"]["id"], "AY1")
+
+    def test_exact_half_in_taiwan_and_equalized_prices_only_where_each_plan_is_priced(self):
+        fake = self.fake()
+        out, ended = self.run_intro(fake)
+        self.assertIsNone(ended, out)
+        self.assertEqual(self.offers(fake, "P1"), {"TWN": "75.0", "USA": "eq", "JPN": "eq", "HKG": "eq"})
+        self.assertEqual(self.offers(fake, "AI1"), {"TWN": "195.0", "USA": "eq", "JPN": "eq", "HKG": "eq"})
+        self.assertEqual(self.offers(fake, "AY1"), {})
+        self.assert_untouched_yearly_and_nothing_deleted(fake)
+        # What is live, read only: each plan's state, the app's versions, the open review submission (not the done one).
+        self.assertIn("狀態 WAITING_FOR_REVIEW", out)
+        self.assertIn("appVersionState WAITING_FOR_REVIEW", out)
+        self.assertIn("RS1", out)
+        self.assertNotIn("RS0", out)
+        self.assertIn(asc_app.INTRO_REVIEW_NOTE, out)
+        self.assertNotIn("::warning::", out)
+
+    def test_without_an_exact_half_the_highest_point_below_it_is_taken_with_a_warning(self):
+        fake = self.fake(taiwan_prices=("70.0", "72.0", "80.0", "150.0", "195.0", "390.0"))
+        out, ended = self.run_intro(fake)
+        self.assertIsNone(ended, out)
+        self.assertEqual(self.offers(fake, "P1")["TWN"], "72.0")
+        self.assertEqual(self.offers(fake, "AI1")["TWN"], "195.0")
+        warning = next(line for line in out.splitlines() if line.startswith("::warning::"))
+        self.assertIn("NT$72", warning)
+        self.assertIn("NT$75", warning)
+
+    def test_without_any_point_below_half_nothing_is_created_and_the_run_is_unfinished(self):
+        fake = self.fake(taiwan_prices=("390.0", "1290.0"))
+        out, ended = self.run_intro(fake)
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        self.assertEqual(fake.writes(), [])
+
+    def test_an_equivalent_offer_is_kept_and_another_kind_is_left_for_the_owner(self):
+        fake = self.fake()
+        fake.intros["OLD1"] = {"sub": "P1", "territory": "USA", "point": point_id("P1", "USA", "mine"),
+                               "offerMode": "PAY_AS_YOU_GO", "duration": "ONE_MONTH", "numberOfPeriods": 1}
+        fake.intros["OLD2"] = {"sub": "P1", "territory": "JPN", "point": point_id("P1", "JPN", "free"),
+                               "offerMode": "FREE_TRIAL", "duration": "ONE_WEEK", "numberOfPeriods": 1}
+        # An offer that has ended does not count.
+        fake.intros["OLD3"] = {"sub": "P1", "territory": "HKG", "point": point_id("P1", "HKG", "gone"),
+                               "offerMode": "FREE_TRIAL", "duration": "ONE_WEEK", "numberOfPeriods": 1, "endDate": "2020-01-01"}
+        out, ended = self.run_intro(fake)
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        posted = [(b["data"]["relationships"]["subscription"]["data"]["id"], b["data"]["relationships"]["territory"]["data"]["id"])
+                  for m, r, _, b in fake.calls if m == "POST"]
+        self.assertNotIn(("P1", "USA"), posted)
+        self.assertNotIn(("P1", "JPN"), posted)
+        self.assertIn(("P1", "HKG"), posted)
+        self.assertEqual({o for o, v in fake.intros.items() if v["sub"] == "P1" and v["territory"] in ("USA", "JPN")}, {"OLD1", "OLD2"})
+        self.assertIn("FREE_TRIAL/ONE_WEEK", out)
+        self.assertEqual(set(self.offers(fake, "AI1")), set(self.PRICED))
+        self.assert_untouched_yearly_and_nothing_deleted(fake)
+
+    def test_a_refused_territory_is_reported_and_the_others_go_on(self):
+        fake = self.fake()
+        fake.refuse_intro_in = {"USA": 409}
+        out, ended = self.run_intro(fake)
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        self.assertEqual(set(self.offers(fake, "P1")), {"TWN", "JPN", "HKG"})
+        self.assertEqual(set(self.offers(fake, "AI1")), {"TWN", "JPN", "HKG"})
+        self.assertIn("USA", str(out.split("::warning::還沒完成")[1]))
+
+    def test_a_refused_key_stops_it(self):
+        fake = self.fake()
+        fake.refuse_intro_in = {"TWN": 403}
+        out, ended = self.run_intro(fake)
+        self.assertIsNotNone(ended, out)
+        self.assertNotIsInstance(ended, asc_app.Unfinished)
+
+    def test_a_dry_run_writes_nothing_and_a_second_run_changes_nothing(self):
+        fake = self.fake()
+        out, ended = self.run_intro(fake, dry_run=True)
+        self.assertIsNone(ended, out)
+        self.assertEqual(fake.writes(), [])
+        self.assertIn("會建立 4 個地區", out)
+        self.run_intro(fake)
+        since = len(fake.calls)
+        out, ended = self.run_intro(fake)
+        self.assertIsNone(ended, out)
+        self.assertEqual(fake.writes(since), [])
+        self.assertIn("原本就有 4", out)
+
+
 class MainTests(unittest.TestCase):
     def main(self, argv, effect=None):
         output = io.StringIO()
@@ -1053,6 +1223,17 @@ class MainTests(unittest.TestCase):
         self.assertIn("subscription [review.png]", str(caught.exception))
         self.assertIn("yearly [ai-yearly.png|-] [pocket-yearly.png|-]", str(caught.exception))
         self.assertIn("pocket [review-member-pocket.png]", str(caught.exception))
+        self.assertIn("intro [--dry-run]", str(caught.exception))
+
+    def test_intro_takes_only_dry_run(self):
+        for argv, expected in ((["asc_app.py", "intro"], False), (["asc_app.py", "intro", "--dry-run"], True)):
+            with self.subTest(argv=argv), mock.patch.object(asc_app, "intro") as run, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(asc_app.main(argv), 0)
+                run.assert_called_once_with(expected)
+        with mock.patch.object(asc_app, "intro") as run, self.assertRaises(SystemExit):
+            asc_app.main(["asc_app.py", "intro", "--force"])
+        run.assert_not_called()
 
     def test_yearly_pictures_are_optional_and_dash_is_none(self):
         for argv, expected in ((["asc_app.py", "yearly"], (None, None)),
