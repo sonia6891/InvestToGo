@@ -1,6 +1,10 @@
 """存股獸 v2: key a few gentle clips on the Meshy rig, render them (做法一) and export them as GLBs (做法二).
 
 blender -b -P animate_render.py -- <rigged.glb> <outdir> [render|export|both] [all|clip,clip,...]
+blender -b -P animate_render.py -- <rigged.glb> <outdir> combined [all|clip,...]
+    one GLB, <outdir>/mascot-all.glb, every clip a separately named animation, textures downscaled (MASCOT_TEX,
+    default 1024; the colour map MASCOT_TEX_BASE, default 2048), plain glTF (no Draco / meshopt) for the real-time
+    preview (realtime/lobby3d.html) and for Filament / iOS converters.
 
 Motions keep the limbs near their rest pose: the chibi's auto-rig deforms badly at large angles (2026-12-05),
 so the clips lean on the hips, spine and head, and turn the whole body to show it is solid.
@@ -205,7 +209,59 @@ def turn(arm):
     return 110
 
 
-CLIPS = {"idle": idle, "wave": wave, "hop": hop, "turn": turn}
+def lerp_pose(w, target):
+    """Blend from home() toward `target` ({bone: [(axis, deg), ...]} on top of home) by w in 0..1."""
+    return merge(home(), {b: [(ax, w * deg) for ax, deg in v] for b, v in target.items()})
+
+
+def think(arm):
+    # 2026-12-13 real-time preview: head tilts, the right paw comes up in front of the chin, a little sway.
+    # The arms are short: the paw reaches the chest-chin line, not the chin itself; a bigger reach folds the shoulder.
+    def pose(w, roll, tap, sway, look):
+        return lerp_pose(w, {
+            "RightArm": [("y", 30), ("z", 50)],                # up from the hanging rest, then swung forward
+            "RightForeArm": [("y", 38 + tap), ("z", 50)],      # bent up and in toward the middle of the body
+            "LeftArm": [("y", -6), ("z", -12)],                # the other paw comes a little up and forward too
+            "Head": [("y", roll), ("x", look)],
+            "Spine": [("y", sway)],
+        })
+    key(arm, 0, home())
+    key(arm, 14, pose(1, 9, 0, 1.5, -5), hips=(0, 0, -0.004))
+    for f in range(20, 77, 6):  # hold: the head drifts from one tilt to the other, the paw taps twice
+        t = (f - 14) / 62
+        roll = 9 * math.cos(t * math.pi * 1.0) + 2
+        tap = 5 * math.sin(t * math.pi * 4) if 0.15 < t < 0.75 else 0
+        key(arm, f, pose(1, roll, tap, 1.5 * math.cos(t * math.pi * 2), -5 - 2 * math.sin(t * math.pi)),
+            hips=(0, 0, -0.004 - 0.003 * math.sin(t * math.pi * 2) ** 2))
+    key(arm, 90, home())
+    return 90
+
+
+def lookaround(arm):
+    # glances left, then right, then back: the head turns, the chest follows a little, the body stays put
+    def pose(yaw, roll=0.0, nod=0.0):
+        return merge(home(), {"Head": [("z", yaw), ("y", roll), ("x", nod)], "Spine": [("z", 0.3 * yaw), ("y", 0.08 * yaw)]})
+    seq = [(0, 0, 0, 0), (10, 30, 4, -2), (20, 31, 5, -3), (28, 29, 4, -2), (42, -30, -4, -2), (52, -31, -5, -3),
+           (60, -29, -4, -2), (72, 0, 0, 1), (80, 0, 0, 0)]
+    for f, yaw, roll, nod in seq:
+        key(arm, f, pose(yaw, roll, nod) if f not in (0, 80) else home(), hips=(0, 0, -0.003 if 0 < f < 80 else 0))
+    return 80
+
+
+def cheer(arm):
+    # crouch, a little jump with both paws up, two happy pumps, settle. Arms stop near 40 degrees up, as in the wave.
+    seq = [(0, REST, 10, 0, 2), (8, REST - 6, 10, -0.02, 4), (16, 36, 22, 0.05, -8), (24, 30, 18, -0.015, -6),
+           (32, 42, 24, 0, -8), (40, 28, 18, -0.012, -6), (48, 42, 24, 0, -8), (60, 10, 14, -0.006, -2),
+           (72, REST, 10, 0, 2)]
+    for f, a, fa, z, nod in seq:
+        if f in (0, 72):
+            key(arm, f, home())
+            continue
+        key(arm, f, merge(arms(a, a, fa, fa), {"Head": [("x", nod)], "Spine": [("x", -2 if a > 0 else 1)]}), hips=(0, 0, z))
+    return 72
+
+
+CLIPS = {"idle": idle, "wave": wave, "hop": hop, "turn": turn, "think": think, "lookaround": lookaround, "cheer": cheer}
 
 
 def stage(arm):
@@ -304,7 +360,49 @@ def export(arm, name, end):
     print("EXPORTED", name)
 
 
-for name, fn in CLIPS.items():
+def combined():
+    """Every clip as its own named action on one armature, exported together with smaller textures."""
+    arm = load()
+    names = [n for n in CLIPS if not ONLY or n in ONLY]
+    for name in names:
+        act = bpy.data.actions.new(name)
+        act.use_fake_user = True
+        arm.animation_data.action = act
+        end = CLIPS[name](arm)
+        act.use_frame_range = True
+        act.frame_start, act.frame_end = 0, end
+        print("CLIP", name, end, "frames", round(end / FPS, 3), "s")
+    arm.animation_data.action = bpy.data.actions[names[0]]
+    bpy.context.scene.frame_set(0)
+    lim, lim_base = int(os.environ.get("MASCOT_TEX", 1024)), int(os.environ.get("MASCOT_TEX_BASE", 2048))
+    base = set()
+    for mat in bpy.data.materials:
+        if mat.use_nodes:
+            bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            for link in (bsdf.inputs["Base Color"].links if bsdf else []):
+                if link.from_node.type == "TEX_IMAGE" and link.from_node.image:
+                    base.add(link.from_node.image.name)
+    for im in bpy.data.images:
+        n = lim_base if im.name in base else lim
+        if im.size[0] > n or im.size[1] > n:
+            print("TEX", im.name, tuple(im.size), "->", n)
+            im.scale(n, n)
+    bpy.ops.object.select_all(action="SELECT")
+    path = os.path.join(OUT, "mascot-all.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_animations=True,
+                              export_animation_mode="ACTIONS", export_force_sampling=True, export_frame_range=False,
+                              export_image_format="JPEG", export_jpeg_quality=int(os.environ.get("MASCOT_JPEG", 88)),
+                              export_draco_mesh_compression_enable=False)
+    print("EXPORTED", path, os.path.getsize(path))
+
+
+if MODE == "combined":
+    combined()
+    CLIPS_TO_RUN = {}
+else:
+    CLIPS_TO_RUN = CLIPS
+
+for name, fn in CLIPS_TO_RUN.items():
     if ONLY and name not in ONLY:
         continue
     arm = load()

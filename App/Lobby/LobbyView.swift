@@ -479,9 +479,11 @@ struct LobbyView: View {
                         .foregroundStyle(skin.color(\.up))
                         .frame(width: 16, height: 20)
                         .accessibilityHidden(true)
+                    // Shrinks rather than cut off: with 通知 and 設定 beside it (2026-12-13) black-gold's wide
+                    // medal left it 「連續 1…」 (CI skin matrix).
                     Text(hero.plate).skinFont(.mono(12)).skinForeground(\.ink)
                         .contentTransition(.numericText(value: Double(hero.value)))
-                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .lineLimit(1).minimumScaleFactor(0.55)
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
@@ -559,12 +561,12 @@ struct LobbyView: View {
             LobbyPlate(seed: SkinSeed.of(id)) {
                 Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
                     .skinForeground(\.ink)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 26, height: 28)
             }
             .overlay(alignment: .topTrailing) {
                 if let text = LobbyShortcut.badgeText(badge) { LobbyBadge(text).offset(x: 5, y: -5).accessibilityHidden(true) }
             }
-            .frame(minWidth: 36, minHeight: 44)
+            .frame(minWidth: 32, minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
