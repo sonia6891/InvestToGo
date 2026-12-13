@@ -2,28 +2,21 @@ import SwiftUI
 import XCTest
 @testable import ETFToGo
 
-/// The lobby's small objects beside the mascot (`LobbyShortcut`) and its stage.
+/// The screens the lobby opens on their own (`LobbyShortcut`), the bottom bar and 「我的常用」 (`DockItem`), and the stage.
 final class LobbyShortcutTests: XCTestCase {
-    /// 使用者 2026-12-07 (the lobby redesign): two a side, and 對戰 on the 每日 card.
-    func testEveryShortcutStandsInExactlyOnePlace() {
-        let placed = LobbyShortcut.left + LobbyShortcut.right + LobbyShortcut.onDailyCard
-        XCTAssertEqual(placed.count, LobbyShortcut.allCases.count)
-        XCTAssertEqual(Set(placed), Set(LobbyShortcut.allCases))
-        XCTAssertEqual(LobbyShortcut.left.count + 1, LobbyShortcut.right.count, "成就 stands under 圖鑑: two objects on each side")
-        XCTAssertEqual(LobbyShortcut.left, [.dex])
-        XCTAssertEqual(LobbyShortcut.right, [.notices, .member])
-        XCTAssertEqual(LobbyShortcut.onDailyCard, [.battle], "對戰 sits beside the training points it spends")
+    /// 使用者 2026-12-13: both sides of the mascot are clear, so nothing stands beside it; it still fits its zone.
+    func testTheMascotStandsInsideItsZone() {
+        XCTAssertLessThan(LobbyStage.mascot + LobbyStage.footing, LobbyStage.height, "the mascot stands inside its zone")
+        XCTAssertLessThan(LobbyBubble.top + LobbyBubble.height, LobbyStage.height / 4, "the line over the head stays at the top")
     }
 
-    func testColumnsStandBesideTheMascotAboveThePedestal() {
-        // Each side holds two objects; they end above the pedestal's top face and start below the mascot's line.
-        XCTAssertEqual(LobbyShortcut.columnBottom, LobbyShortcut.top + 2 * LobbyShortcut.objectHeight + LobbyShortcut.spacing)
-        let pedestalTop = LobbyStage.height - (LobbyStage.pedestalLift + LobbyStage.pedestalDepth + LobbyStage.pedestalTop)
-        XCTAssertLessThanOrEqual(LobbyShortcut.columnBottom, pedestalTop, "the columns end above the pedestal")
-        XCTAssertGreaterThanOrEqual(LobbyShortcut.top, LobbyBubble.top + LobbyBubble.height, "the line over the head ends above the columns")
-        XCTAssertLessThanOrEqual(LobbyShortcut.ring, LobbyShortcut.column, "the ring fits its column")
-        XCTAssertLessThanOrEqual(LobbyShortcut.ring + 4 + 16, LobbyShortcut.objectHeight, "the ring and its name fit one object's height")
-        XCTAssertLessThan(LobbyStage.mascot + LobbyStage.footing, LobbyStage.height, "the mascot stands inside its zone")
+    /// The film's podium (black-gold) stands where the drum stood: the middle of its top face at the drum's, so the
+    /// mascot's soles land on it the same way; its foot stays inside the zone.
+    func testThePodiumsTopFaceMeetsTheMascotsSoles() {
+        let middle = LobbyStage.podiumLift + LobbyStage.podiumHeight * LobbyStage.podiumTopMiddle
+        XCTAssertEqual(middle, LobbyStage.topMiddle, accuracy: 0.01)
+        XCTAssertGreaterThanOrEqual(LobbyStage.podiumLift, 0)
+        XCTAssertEqual(LobbyStage.podiumHeight, LobbyStage.pedestalWidth * 166 / 810, accuracy: 0.01)
     }
 
     /// 使用者 2026-12-07: the mascot stood on the pedestal's front rim and looked about to fall off.
@@ -77,24 +70,6 @@ final class LobbyShortcutTests: XCTestCase {
         let titles = LobbyShortcut.allCases.map(\.title)
         XCTAssertEqual(Set(titles).count, titles.count)
         XCTAssertTrue(titles.allSatisfy { $0.count == 2 })
-        let icons = LobbyShortcut.allCases.map(\.icon)
-        XCTAssertEqual(Set(icons).count, icons.count, "each has its own picture")
-    }
-
-    /// Top to bottom, left column first: 圖鑑, then 成就 under it, then 通知 and 會員 (review: 成就 kept its old first slot
-    /// and popped in under 圖鑑 before it).
-    func testTheyPopInAfterTheBigObjectsOneByOne() {
-        let big = [Feature.find, .dividends, .pocket, .tools].map(LobbyOpening.delay).max() ?? 0
-        let left = LobbyShortcut.left.map(\.openingDelay) + [LobbyShortcut.achievementsDelay]
-        let delays = left + LobbyShortcut.right.map(\.openingDelay)
-        XCTAssertGreaterThan(LobbyShortcut.firstDelay, big)
-        XCTAssertEqual(delays.first ?? 0, LobbyShortcut.firstDelay, accuracy: 1e-9, "圖鑑, at the top of the left column, is the first")
-        XCTAssertGreaterThan(LobbyShortcut.achievementsDelay, LobbyShortcut.dex.openingDelay, "成就 pops in after 圖鑑 above it")
-        XCTAssertEqual(delays, delays.sorted())
-        XCTAssertEqual(Set(delays).count, delays.count)
-        for (earlier, later) in zip(delays, delays.dropFirst()) {
-            XCTAssertEqual(later - earlier, LobbyShortcut.popStep, accuracy: 1e-9)
-        }
     }
 
     func testSparklesStayInsideTheStage() {
@@ -129,15 +104,13 @@ final class LobbyShortcutTests: XCTestCase {
     }
 
     func testTheStageShrinksOnlyOnNarrowScreens() {
-        XCTAssertEqual(LobbyStage.fit(width: 362), 1)
+        XCTAssertEqual(LobbyStage.fit(width: 335), 1, "iPhone SE")
         XCTAssertEqual(LobbyStage.fit(width: 390), 1)
-        // (280 - 2 × 58 + 20) / 228 ≈ 0.807: a narrow phone shrinks the mascot just enough to clear the two columns.
-        XCTAssertEqual(LobbyStage.fit(width: 280), (280 - 2 * LobbyShortcut.column + 20) / LobbyStage.mascot, accuracy: 1e-6)
+        XCTAssertEqual(LobbyStage.fit(width: 280), 280 / (LobbyStage.pedestalWidth + 20), accuracy: 1e-6)
         XCTAssertLessThan(LobbyStage.fit(width: 280), 1)
-        XCTAssertLessThan(LobbyStage.fit(width: 270), 0.8)
-        XCTAssertGreaterThanOrEqual(LobbyStage.fit(width: 200), 0.7)
-        for width in stride(from: CGFloat(270), through: 400, by: 10) {
-            XCTAssertLessThanOrEqual(LobbyStage.mascot * LobbyStage.fit(width: width), width - 2 * LobbyShortcut.column + 20.001)
+        XCTAssertGreaterThanOrEqual(LobbyStage.fit(width: 150), 0.7)
+        for width in stride(from: CGFloat(220), through: 400, by: 10) {
+            XCTAssertLessThanOrEqual((LobbyStage.pedestalWidth + 20) * LobbyStage.fit(width: width), max(width, (LobbyStage.pedestalWidth + 20) * 0.7) + 0.001)
         }
     }
 
@@ -167,5 +140,88 @@ final class LobbyShortcutTests: XCTestCase {
         XCTAssertEqual(LevelTitle.of(20), "存股達人")
         XCTAssertEqual(LevelTitle.of(99), "存股大師")
         XCTAssertEqual(LevelTitle.steps.map(\.from), LevelTitle.steps.map(\.from).sorted())
+    }
+
+    // MARK: Bottom bar and 我的常用 (使用者 2026-12-13)
+
+    /// The tools come first and the game after them (「我們不是遊戲，只是看起來很像遊戲的存股」): the bar opens on the four
+    /// features, then the tools, and 對戰, 金幣商店 and 外觀主題 only further along.
+    func testTheBarPutsTheToolsFirst() {
+        let bar = DockItem.bar(showsAI: true)
+        XCTAssertEqual(Array(bar.prefix(4)), [.find, .dividends, .pocket, .tools])
+        XCTAssertEqual(Array(bar[4..<8]), [.compare, .reminders, .goal, .combo])
+        for game in [DockItem.battle, .shop, .skins] { XCTAssertGreaterThanOrEqual(bar.firstIndex(of: game) ?? 0, 12, "\(game)") }
+        XCTAssertEqual(Set(bar).count, bar.count)
+        XCTAssertEqual(bar.count, DockItem.allCases.count)
+    }
+
+    func testAIHelperShowsOnlyWhenTheAIToolsLeadSomewhere() {
+        XCTAssertFalse(DockItem.bar(showsAI: false).contains(.ai))
+        XCTAssertTrue(DockItem.bar(showsAI: true).contains(.ai))
+        XCTAssertEqual(DockItem.favorites("ai,dex", showsAI: false), [.dex])
+        XCTAssertEqual(DockItem.favorites("ai,dex", showsAI: true), [.ai, .dex])
+    }
+
+    func testFavoritesReadBackAsStored() {
+        XCTAssertEqual(DockItem.favorites(nil, showsAI: false), [.dex, .compare, .divcal, .achievements], "the approved mock's four")
+        XCTAssertEqual(DockItem.favorites("", showsAI: false), [], "an emptied list stays empty")
+        XCTAssertEqual(DockItem.favorites("battle,gone,battle,find", showsAI: false), [.battle, .find], "unknown ids and repeats dropped")
+        let nine = DockItem.allCases.prefix(9).map(\.rawValue).joined(separator: ",")
+        XCTAssertEqual(DockItem.favorites(nine, showsAI: true).count, DockItem.maxFavorites)
+        let list: [DockItem] = [.shop, .dex, .goal]
+        XCTAssertEqual(DockItem.favorites(DockItem.encode(list), showsAI: false), list)
+    }
+
+    func testDroppingAnItemPutsItWhereItWasLetGo() {
+        let list: [DockItem] = [.dex, .compare, .divcal]
+        XCTAssertEqual(DockItem.inserting(.battle, before: nil, in: list), [.dex, .compare, .divcal, .battle])
+        XCTAssertEqual(DockItem.inserting(.battle, before: .compare, in: list), [.dex, .battle, .compare, .divcal])
+        XCTAssertEqual(DockItem.inserting(.divcal, before: .dex, in: list), [.divcal, .dex, .compare], "moved, not doubled")
+        let full = Array(DockItem.allCases.prefix(DockItem.maxFavorites))
+        XCTAssertEqual(DockItem.inserting(.backup, before: nil, in: full), full, "no ninth")
+        XCTAssertEqual(DockItem.inserting(full[3], before: full[0], in: full).first, full[3], "a full list still reorders")
+    }
+
+    /// Every item opens a real screen: the features zoom in, the lobby's own screens name themselves on the bar, the
+    /// rest open inside their feature.
+    func testEveryItemOpensItsScreen() {
+        XCTAssertEqual(DockItem.find.target, .feature(.find))
+        XCTAssertEqual(DockItem.achievements.target, .feature(.achievements))
+        XCTAssertEqual(DockItem.dex.target, .lobby(.dexBook))
+        XCTAssertEqual(DockItem.battle.target, .lobby(.battleHome))
+        XCTAssertEqual(DockItem.member.target, .lobby(.member))
+        XCTAssertEqual(DockItem.skins.target, .lobby(.skins))
+        XCTAssertEqual(DockItem.divcal.target, .inside(.dividends, .dividendCalendar))
+        XCTAssertEqual(DockItem.compare.target, .inside(.tools, .comparison))
+        for item in DockItem.allCases {
+            if case .lobby(let route) = item.target { XCTAssertNotEqual(route.barTitle, "大廳", "\(item)") }
+        }
+        XCTAssertEqual(Set(DockItem.allCases.map(\.title)).count, DockItem.allCases.count, "distinct names")
+        XCTAssertTrue(DockItem.allCases.allSatisfy { $0.title.count <= 5 }, "short enough for the bar")
+    }
+
+    /// Every framed tile is in the asset catalogue, each item its own picture.
+    func testEveryItemHasItsOwnTile() {
+        let tiles = DockItem.allCases.map(\.tile)
+        XCTAssertEqual(Set(tiles).count, tiles.count)
+        for tile in tiles { XCTAssertNotNil(UIImage(named: tile), tile) }
+        XCTAssertNotNil(UIImage(named: "Dock/podium"))
+    }
+
+    func testFloatingIconsRiseAndSinkGently() {
+        for step in 0..<200 {
+            let t = Double(step) * 0.05, up = FloatingIcon<EmptyView>.rise(t, phase: 0)
+            XCTAssertGreaterThanOrEqual(up, -1e-9); XCTAssertLessThanOrEqual(up, 1 + 1e-9)
+            XCTAssertEqual(up, FloatingIcon<EmptyView>.rise(t + 0.02, phase: 0), accuracy: 0.05, "no jump")
+        }
+        XCTAssertEqual(FloatingIcon<EmptyView>.rise(0, phase: 0), FloatingIcon<EmptyView>.rise(FloatingIcon<EmptyView>.period, phase: 0), accuracy: 1e-9)
+        XCTAssertLessThanOrEqual(FloatingIcon<EmptyView>.lift, 6, "a hover, not a hop")
+    }
+
+    func testTheBarsPageFollowsTheScroll() {
+        XCTAssertEqual(LobbyDockBar.page(offset: 0, pageWidth: 300, pages: 5), 0)
+        XCTAssertEqual(LobbyDockBar.page(offset: 310, pageWidth: 300, pages: 5), 1)
+        XCTAssertEqual(LobbyDockBar.page(offset: 5000, pageWidth: 300, pages: 5), 4)
+        XCTAssertEqual(LobbyDockBar.page(offset: -40, pageWidth: 300, pages: 5), 0)
     }
 }

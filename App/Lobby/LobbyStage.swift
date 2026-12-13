@@ -65,10 +65,20 @@ struct LobbyStage: View {
         0.725 + 0.275 * sin(2 * .pi * (time / (1.9 + 0.35 * Double(index)) + 0.27 * Double(index)))
     }
 
-    /// How much the stage shrinks on a narrow screen, so the mascot stays clear of the side columns.
+    /// How much the stage shrinks on a screen too narrow for the pedestal (both sides of the mascot are clear since
+    /// 使用者 2026-12-13, so on a phone it is full size).
     static func fit(width: CGFloat) -> CGFloat {
-        min(1, max(0.7, (width - 2 * LobbyShortcut.column + 20) / mascot))
+        min(1, max(0.7, width / (pedestalWidth + 20)))
     }
+
+    /// The black-gold skin's podium (使用者 2026-12-13: the same podium as in the opening film): the opening film's
+    /// two-tier gold podium as a picture, `pedestalWidth` wide. The middle of its top face is `podiumTopMiddle` of the
+    /// picture's height above its foot (measured on Dock/podium: rows 0–292 of the crop, the top face's middle at row 86).
+    static let podiumAspect: CGFloat = 166.0 / 810.0
+    static let podiumTopMiddle: CGFloat = 206.0 / 292.0
+    static var podiumHeight: CGFloat { pedestalWidth * podiumAspect }
+    /// The picture's foot above the bottom of the zone, so the middle of its top face is where the drum's is.
+    static var podiumLift: CGFloat { topMiddle - podiumHeight * podiumTopMiddle }
 
     var body: some View {
         let motion = SkinMotion.of(skin)
@@ -98,9 +108,19 @@ struct LobbyStage: View {
                         .frame(width: 300, height: Self.height, alignment: .top)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                 }
-                LobbyPedestal(accent: skin.color(\.accent))
-                    .frame(width: Self.pedestalWidth, height: Self.pedestalTop + Self.pedestalDepth)
-                    .padding(.bottom, Self.pedestalLift)
+                if DockIcon.framed(skin) {
+                    // A soft shadow on the floor, then the film's podium.
+                    Ellipse().fill(Color.black.opacity(0.55))
+                        .frame(width: Self.pedestalWidth * 1.05, height: 26).blur(radius: 12)
+                        .padding(.bottom, max(0, Self.podiumLift - 10))
+                    Image("Dock/podium").resizable().interpolation(.high)
+                        .frame(width: Self.pedestalWidth, height: Self.podiumHeight)
+                        .padding(.bottom, Self.podiumLift)
+                } else {
+                    LobbyPedestal(accent: skin.color(\.accent))
+                        .frame(width: Self.pedestalWidth, height: Self.pedestalTop + Self.pedestalDepth)
+                        .padding(.bottom, Self.pedestalLift)
+                }
                 // The mascot's own shadow on the top face, under its feet.
                 Ellipse().fill(Color.black.opacity(0.42))
                     .frame(width: Self.shadowSize.width, height: Self.shadowSize.height).blur(radius: 5)

@@ -1,33 +1,11 @@
 import SwiftUI
 
-/// The round objects on both sides of the lobby's stage (使用者 2026-12-05: 圖鑑 and the tools were buried under 找 ETF and
-/// 工具; nobody found them). Each opens its screen straight from the lobby, on its own with the lobby one step back
-/// (`LobbyNavigation.openFromLobby`). 使用者 2026-12-07 (the lobby redesign, 「基本上都可以」): two a side, their names as
-/// plain text under the rings: 圖鑑 over 成就 on the left (成就 is the fifth feature, drawn by the lobby itself), 通知 over
-/// 會員 on the right. 提醒 and 月報 left the lobby: 提醒中心 is in 怪獸's list and in 工具, 怪獸月報 in 工具 (and the lobby's
-/// own 「月報出爐了」 card). 對戰 (spec 5.3「入口：大廳加一個「對戰」入口」) stays in the lobby, on the 每日 card, beside the
-/// training points it spends.
+/// The screens the lobby opens on their own, with the lobby one step back (`LobbyNavigation.openFromLobby`): their names,
+/// what VoiceOver hears and the red dot's words. 使用者 2026-12-13 (the nav redesign): the round objects beside the mascot
+/// are gone, so both its sides are clear; 圖鑑 and 會員 are in the bottom bar (`DockItem`) and can be dragged up to 「我的常用」,
+/// 通知 is a small button in the top bar's corner, and 對戰 stays on the 每日 card beside the training points it spends.
 enum LobbyShortcut: String, CaseIterable, Hashable {
     case dex, notices, member, battle
-
-    /// Top to bottom. 成就 stands under 圖鑑 in the left column, so each side shows two.
-    static let left: [LobbyShortcut] = [.dex]
-    static let right: [LobbyShortcut] = [.notices, .member]
-    /// On the 每日 card under the quests, not in a column.
-    static let onDailyCard: [LobbyShortcut] = [.battle]
-    /// The width each side column takes from the stage's zone.
-    static let column: CGFloat = 58
-    /// The ring's size.
-    static let ring: CGFloat = 54
-    /// One object: its ring and its name under it.
-    static let objectHeight: CGFloat = 76
-    /// The gap between the two objects of a column.
-    static let spacing: CGFloat = 16
-    /// How far below the top of the stage's zone the columns start: beside the mascot's body, below the line over its
-    /// head.
-    static let top: CGFloat = 40
-    /// How far down the stage's zone the columns reach.
-    static var columnBottom: CGFloat { top + 2 * objectHeight + spacing }
 
     var title: String {
         switch self {
@@ -46,22 +24,6 @@ enum LobbyShortcut: String, CaseIterable, Hashable {
         case .member: return "會員・外觀主題"
         case .battle: return "卡牌對戰"
         }
-    }
-
-    /// The picture inside its round frame: the skin's own object where the skin has one, or the app's plain artwork
-    /// (the bulb). 對戰 takes the skin's target (`goal`): the contract's 「tool-compare」 art now draws the skin's 找
-    /// picture, the same as 通知's bulb.
-    var icon: Icon {
-        switch self {
-        case .dex: return .skin(.badge)
-        case .notices: return .art("misc-bulb")
-        case .member: return .skin(.crown)
-        case .battle: return .skin(.goal)
-        }
-    }
-
-    enum Icon: Hashable {
-        case skin(SkinArtName), art(String)
     }
 
     var route: AppRoute {
@@ -90,21 +52,6 @@ enum LobbyShortcut: String, CaseIterable, Hashable {
 
     /// The feature it belongs to (圖鑑 and 對戰 to 找 ETF, the rest to 工具): where its screen is also reached by hand.
     var parent: Feature { self == .dex || self == .battle ? .find : .tools }
-
-    /// When the first of the round objects, 圖鑑 at the top of the left column, pops in during the opening: after the
-    /// four big ones.
-    static let firstDelay = 0.24
-    /// The gap between two round objects popping in.
-    static let popStep = 0.04
-    /// When 成就, under 圖鑑 in the left column (drawn by the lobby itself), pops in: right after the left column's own.
-    static var achievementsDelay: Double { firstDelay + Double(left.count) * popStep }
-    /// When this one pops in: top to bottom, 0.04 s apart, the left column (圖鑑, then 成就) before the right (通知, then
-    /// 會員). 對戰 is on the 每日 card and has no pop.
-    var openingDelay: Double {
-        if let index = Self.left.firstIndex(of: self) { return Self.firstDelay + Double(index) * Self.popStep }
-        let index = Self.right.firstIndex(of: self) ?? 0
-        return Self.achievementsDelay + Double(index + 1) * Self.popStep
-    }
 }
 
 /// The lobby's big 記一筆 button, the line under it and the line over the mascot's head (使用者 2026-12-07, the lobby

@@ -207,8 +207,8 @@ struct LobbyBubble: View {
 
     /// How far below the top of the stage's zone the bubble starts.
     static let top: CGFloat = 2
-    /// The bubble with its tail at the largest text size it grows to: it ends above the side columns
-    /// (`LobbyShortcut.top`) and well inside the stage's zone.
+    /// The bubble with its tail at the largest text size it grows to: it ends well inside the stage's zone, above the
+    /// mascot's horns.
     static let height: CGFloat = 36
     static let tail = CGSize(width: 14, height: 7)
 

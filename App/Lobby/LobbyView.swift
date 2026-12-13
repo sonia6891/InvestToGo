@@ -30,14 +30,14 @@ struct LobbyHero: Equatable {
     }
 }
 
-/// The navigation root (spec 4.2; laid out anew 2026-12-05, and again 2026-12-07 from the approved redesign mock,
-/// 「基本上都可以」): level, experience, coins and the streak on plates along the top; the mascot on its pedestal
-/// (`LobbyStage`), with a bubble over its head while this month's DCA is not on record and two small objects on each
-/// side (`LobbyShortcut`); one big 「記一筆本月定投」 under the stage, with what it earns, and a smaller 「打開我的券商」 under
-/// that (`OpenBrokerButton`, which only opens the person's own broker app); this month's quests as a compact
-/// card of chips; the 每日 card (with 對戰); 外觀主題 and 設定 at the foot; and the four feature objects in a row pinned to
-/// the bottom. The skin's decoration lives only in the stage's zone. On a short screen (iPhone SE) the page scrolls
-/// under the pinned row, as before.
+/// The navigation root (spec 4.2; laid out anew 2026-12-05, 2026-12-07 and, from the approved nav mock, 2026-12-13):
+/// level, experience, coins and the streak on plates along the top, with small 通知 and 設定 buttons in the right corner;
+/// the mascot alone on its pedestal (`LobbyStage`), both sides clear, with a bubble over its head while this month's DCA
+/// is not on record; one big 「記一筆本月定投」 under the stage, with what it earns, and a smaller 「打開我的券商」 under that
+/// (`OpenBrokerButton`, which only opens the person's own broker app); 「我的常用」, the items the person dragged up from the
+/// bar (`FavoritesCard`); this month's quests as a compact card of chips; the 每日 card (with 對戰); and, pinned to the
+/// bottom, every feature and tool in a row that scrolls sideways (`LobbyDockBar`). The skin's decoration lives only in the
+/// stage's zone. On a short screen (iPhone SE) the page scrolls under the pinned row.
 struct LobbyView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin
@@ -59,8 +59,6 @@ struct LobbyView: View {
     @State private var opensAgain = false
     /// When the app last went to the background: back within `LobbyReturn.replayAfter`, the lobby shows at once.
     @State private var backgroundAt: Date?
-    /// Taps on each object, to play its ring.
-    @State private var taps: [Feature: Int] = [:]
     /// The object the viewer just came back from, while it gives its one small bounce.
     @State private var bouncing: Feature?
     /// LEVEL×UP covers the lobby (a full-screen cover from the root view: no `onDisappear` here).
@@ -93,8 +91,10 @@ struct LobbyView: View {
     @State private var ticksAtOpen: Set<String> = []
     /// The notices already read (`NoticesView` keeps the same list): the 通知 object shows how many are not.
     @AppStorage("readNotices") private var readNotices = ""
+    /// 「我的常用」 (使用者 2026-12-13): ids joined by commas; nil until the person first changes it (`DockItem.favorites`).
+    @AppStorage("lobbyFavorites") private var favoritesStored: String?
     private let shownStore = LobbyShownStore()
-    private static let space = "lobby-replay"
+    static let space = "lobby-replay"
 
     /// UI tests and screenshots never see the notice: the lobby they check stays as it was.
     private static let testing = ProcessInfo.processInfo.arguments.contains("--ui-testing")
@@ -123,7 +123,7 @@ struct LobbyView: View {
         let unreadNotices = AppNotice.unreadCount(store, readNotices: readNotices)
         ScrollView {
             VStack(spacing: 10) {
-                topBar(game, hero: hero, ambient: ambient)
+                topBar(game, hero: hero, ambient: ambient, unreadNotices: unreadNotices)
                 // 怪獸會員前 7 天全開: on every day of the 7, at the top, so everyone knows (nothing outside them).
                 MemberOpenBanner()
                 LobbyStage(ambient: ambient, decoration: LobbyDecorLook(game), line: call.bubble(locked: store.recordsLocked))
@@ -140,26 +140,15 @@ struct LobbyView: View {
                         }
                         .frame(height: LobbyStage.height)
                     }
-                    .overlay(alignment: .top) {
-                        // Two a side (使用者 2026-12-07): 圖鑑 over 成就 on the left, 通知 over 會員 on the right.
-                        HStack(alignment: .top, spacing: 0) {
-                            VStack(spacing: LobbyShortcut.spacing) {
-                                ForEach(LobbyShortcut.left, id: \.self) { shortcut($0, badge: badge($0, unreadNotices: unreadNotices)) }
-                                achievementsObject(game)
-                            }
-                            Spacer(minLength: 0)
-                            VStack(spacing: LobbyShortcut.spacing) {
-                                ForEach(LobbyShortcut.right, id: \.self) { shortcut($0, badge: badge($0, unreadNotices: unreadNotices)) }
-                            }
-                        }
-                        .padding(.top, LobbyShortcut.top)
-                    }
+                    // Both sides of the mascot stay clear (使用者 2026-12-13): 通知 and 設定 are small in the top
+                    // bar, the rest in the bottom bar and 「我的常用」.
                 dcaCall(call)
+                FavoritesCard(items: favorites, badges: badges(game), floating: ambient, open: { go($0) },
+                              update: { favoritesStored = DockItem.encode($0) })
                 if reportNotice, membership.has(.report) { reportNoticeCard }
                 questCard(game, month: YearMonth(now), ambient: ambient)
                 // 每日簽到 and 每日一題 (contract §D.3), under the month's quests; 對戰 in its header.
                 DailyCard(onBattle: { openBattle() })
-                footer
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 16)
         }
@@ -403,7 +392,7 @@ struct LobbyView: View {
 
     /// Three resource plates, as a game's lobby has: the level on a round medal with its title and experience bar,
     /// the coins, and the streak (a tap opens the DCA history).
-    private func topBar(_ game: GameState, hero: LobbyHero, ambient: Bool) -> some View {
+    private func topBar(_ game: GameState, hero: LobbyHero, ambient: Bool, unreadNotices: Int) -> some View {
         // While a replay plays, the bar, the level and the coins show its numbers; VoiceOver always hears the saved ones.
         let level = GameRules.level(xp: game.xp), display = replayer.display
         let fraction = CGFloat(display?.fraction ?? LobbyReplayPlayer.fraction(xp: game.xp))
@@ -500,6 +489,11 @@ struct LobbyView: View {
             .buttonStyle(PressableStyle())
             .layoutPriority(1)
             .accessibilityLabel(hero.label)
+            // Small, in the top right corner (使用者 2026-12-13): 通知 with its count, and 設定.
+            cornerButton("bell.fill", badge: unreadNotices, label: LobbyShortcut.spoken(.notices, count: unreadNotices), id: "lobby-notices") {
+                navigation.openFromLobby(.notices)
+            }
+            cornerButton("gearshape.fill", badge: 0, label: "設定", id: "lobby-settings") { navigation.openFromLobby(.settings) }
         }
         // The bar is fixed furniture: very large text sizes stop growing here, or the plates would not fit.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -513,54 +507,36 @@ struct LobbyView: View {
         }
     }
 
-    // MARK: Entries
+    // MARK: Bottom bar and 我的常用
 
-    /// A lobby object: it bobs and does its signature move while `ambient` (spec 5.1); a tap squashes it, spreads a
-    /// ring and plays the skin's confirm, and opens the feature in the same tap (5.2).
-    private func entry(_ feature: Feature, ambient: Bool) -> some View {
-        Button {
-            taps[feature, default: 0] += 1
-            ConfirmFeedback.confirm(skin)
-            navigation.open(feature)
-        } label: {
-            VStack(spacing: 6) {
-                SkinImage(feature.art).frame(width: 64, height: 64)
-                    .signatureMove(feature, enabled: ambient)
-                    .ambientBob(phase: LobbySignature.phase(feature), enabled: ambient)
-                    .overlay { RingBurst(trigger: taps[feature] ?? 0, color: skin.color(\.accent)).frame(width: 130, height: 130) }
-                // Plain bold names, no tags (使用者 2026-12-07).
-                Text(feature.title).skinFont(.title(14)).skinForeground(\.ink).lineLimit(1)
-            }
-            .frame(minWidth: 80)
-            .contentShape(Rectangle())
-            // The opening: the objects pop in one after another.
-            .scaleEffect(opened ? 1 : 0.4)
-            .opacity(opened ? 1 : 0)
-            .animation(LobbyOpening.animation(skin, delay: LobbyOpening.delay(feature)), value: opened)
+    /// 「我的常用」 as stored, or the defaults before the person first changes it.
+    private var favorites: [DockItem] { DockItem.favorites(favoritesStored, showsAI: membership.showsAITools) }
+
+    /// The red dots: achievements reached since the wall was last seen (E2).
+    private func badges(_ game: GameState) -> [DockItem: Int] { [.achievements: seen.count(game)] }
+
+    /// A tap on an item, in the bar or in 「我的常用」: the skin's confirm, then its screen.
+    private func go(_ item: DockItem) {
+        replayer.cancel()
+        switch item.target {
+        case .feature(let feature): navigation.open(feature)
+        case .lobby(let route): navigation.openFromLobby(route)
+        case .inside(let feature, let route): navigation.openIn(feature, route)
         }
-        .buttonStyle(PressableStyle())
-        .scaleEffect(bouncing == feature ? 1.12 : 1)
-        .animation(SkinMotion.of(skin).spring, value: bouncing)
-        .modifier(ZoomSource(feature: feature, namespace: namespace))
-        .marksSpot(in: Self.space) { spots[.feature(feature)] = $0 }
-        .accessibilityLabel(feature.title)
-        .accessibilityIdentifier("lobby-\(feature.rawValue)")
     }
 
-    // MARK: Dock and side objects
-
-    /// 找 ETF, 配息, 怪獸 and 工具 in a row along the bottom, under a thin line in the skin's own divider (使用者
-    /// 2026-12-07), on the same page-coloured backing as `GameBottomBar`.
+    /// Every item in a row that scrolls sideways (使用者 2026-12-13), under a thin line in the skin's own divider, on the
+    /// same page-coloured backing as `GameBottomBar`.
     private func dock(ambient: Bool) -> some View {
-        VStack(spacing: 8) {
+        let game = store.data.game ?? GameState()
+        return VStack(spacing: 8) {
             SkinDivider(seed: 83).padding(.horizontal, 12)
-            HStack(alignment: .top, spacing: 0) {
-                ForEach([Feature.find, .dividends, .pocket, .tools], id: \.self) { feature in
-                    entry(feature, ambient: ambient).frame(maxWidth: .infinity)
-                }
-            }
+            LobbyDockBar(items: DockItem.bar(showsAI: membership.showsAITools), badges: badges(game), opened: opened,
+                         bouncing: bouncing, favorites: favorites, open: { go($0) },
+                         addFavorite: { item in favoritesStored = DockItem.encode(DockItem.inserting(item, before: nil, in: favorites)) },
+                         mark: { feature, rect in spots[.feature(feature)] = rect })
         }
-        .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 6)
+        .padding(.top, 6).padding(.bottom, 14)
         .background(alignment: .bottom) {
             VStack(spacing: 0) {
                 LinearGradient(colors: [skin.color(\.page).opacity(0), skin.color(\.page)], startPoint: .top, endPoint: .bottom)
@@ -574,113 +550,33 @@ struct LobbyView: View {
         }
     }
 
-    /// A round object beside the stage: its picture in a ring of the main colour, its name as plain text under the ring
-    /// (使用者 2026-12-07: no ribbon tags), and a red dot with a number when there is something new.
-    private func roundObject(_ icon: LobbyShortcut.Icon, title: String, badge: String?, delay: Double) -> some View {
-        VStack(spacing: 4) {
-            // The skin's own stage backdrop, small.
-            LobbyFrame(size: LobbyShortcut.ring, seed: SkinSeed.of(title)) {
-                switch icon {
-                case .skin(let art): SkinImage(art).frame(width: 36, height: 36)
-                case .art(let name): Artwork(name: name, size: 30)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                if let badge { LobbyBadge(badge).offset(x: 4, y: -3).accessibilityHidden(true) }
-            }
-            Text(title).skinFont(.title(12)).skinForeground(\.ink).lineLimit(1).fixedSize()
-        }
-        .frame(width: LobbyShortcut.column, height: LobbyShortcut.objectHeight, alignment: .top)
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .contentShape(Rectangle())
-        .scaleEffect(opened ? 1 : 0.4)
-        .opacity(opened ? 1 : 0)
-        .animation(LobbyOpening.animation(skin, delay: delay), value: opened)
-    }
-
-    /// What the red dot on a side object counts: unread notices on 通知. 對戰's (battles not looked at yet) is on the 每日
-    /// card.
-    private func badge(_ item: LobbyShortcut, unreadNotices: Int) -> Int {
-        switch item {
-        case .notices: return unreadNotices
-        case .dex, .member, .battle: return 0
-        }
-    }
-
-    /// A tap plays the skin's confirm and opens the object's screen straight from the lobby: the bar names it, and
-    /// 「大廳」 or a swipe back returns here (LOBBY-BAR-TITLE).
-    private func shortcut(_ item: LobbyShortcut, badge count: Int) -> some View {
+    /// A small round button in the top bar's right corner, with a red dot when something waits.
+    private func cornerButton(_ symbol: String, badge: Int, label: String, id: String, action: @escaping () -> Void) -> some View {
         Button {
             ConfirmFeedback.confirm(skin)
-            navigation.openFromLobby(item.route)
+            action()
         } label: {
-            roundObject(item.icon, title: item.title, badge: LobbyShortcut.badgeText(count), delay: item.openingDelay)
+            LobbyPlate(seed: SkinSeed.of(id)) {
+                Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+                    .skinForeground(\.ink)
+                    .frame(width: 30, height: 30)
+            }
+            .overlay(alignment: .topTrailing) {
+                if let text = LobbyShortcut.badgeText(badge) { LobbyBadge(text).offset(x: 5, y: -5).accessibilityHidden(true) }
+            }
+            .frame(minWidth: 36, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel(LobbyShortcut.spoken(item, count: count))
-        .accessibilityIdentifier("lobby-side-\(item.rawValue)")
+        .fixedSize()
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
-    /// 對戰 from the 每日 card, opened straight from the lobby like the side objects.
+    /// 對戰 from the 每日 card, opened straight from the lobby.
     private func openBattle() {
         ConfirmFeedback.confirm(skin)
         navigation.openFromLobby(LobbyShortcut.battle.route)
-    }
-
-    /// 成就, under 圖鑑 in the left column: the fifth feature, which zooms open like the big objects. Its red dot counts
-    /// the achievements reached since the wall was last seen.
-    private func achievementsObject(_ game: GameState) -> some View {
-        let fresh = seen.count(game)
-        return Button {
-            ConfirmFeedback.confirm(skin)
-            navigation.open(.achievements)
-        } label: {
-            roundObject(.skin(.achievements), title: Feature.achievements.title, badge: LobbyShortcut.badgeText(fresh), delay: LobbyShortcut.achievementsDelay)
-        }
-        .buttonStyle(PressableStyle())
-        .modifier(ZoomSource(feature: .achievements, namespace: namespace))
-        .marksSpot(in: Self.space) { spots[.feature(.achievements)] = $0 }
-        .accessibilityLabel(fresh > 0 ? "成就，\(fresh) 個新成就" : "成就")
-        .accessibilityIdentifier("lobby-achievements")
-    }
-
-    /// The worn skin's name, which opens 外觀主題, and a labelled 設定 plate beside it (SETTINGS-REACH): settings,
-    /// the account, the lock and 資料更新 in one tap from the lobby, not only behind 怪獸's unlabelled gear. At the foot of
-    /// the lobby since 使用者 2026-12-07 (the redesign took the code-like 「SKN 001 · 黑金」 line from under the level
-    /// badge), and in words rather than the skin's code.
-    private var footer: some View {
-        HStack(spacing: 8) {
-            Button { navigation.openFromLobby(.skins) } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "paintpalette.fill").font(.caption.weight(.semibold)).accessibilityHidden(true)
-                    Text("外觀主題・\(skin.name)").skinFont(.body(12)).lineLimit(1)
-                }
-                .skinForeground(\.sub)
-                .frame(minHeight: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("外觀主題：\(skin.name)")
-            .accessibilityIdentifier("lobby-skin-label")
-            Spacer(minLength: 8)
-            Button {
-                ConfirmFeedback.confirm(skin)
-                navigation.openFromLobby(.settings)
-            } label: {
-                LobbyPlate(seed: 29) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "gearshape.fill").font(.caption.weight(.semibold))
-                        Text("設定").skinFont(.title(12))
-                    }
-                    .skinForeground(\.ink)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                }
-                .frame(minHeight: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("設定")
-            .accessibilityIdentifier("lobby-settings")
-        }
-        .frame(maxWidth: .infinity)
     }
 
     // MARK: 記一筆本月定投
