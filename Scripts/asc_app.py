@@ -2043,6 +2043,203 @@ def resubmit2_args(args: list[str]) -> tuple[bool, str | None] | None:
     return dry_run, texts
 
 
+# custom-pages: the App Store custom product pages in docs/listing-2.0/custom-pages.json (owner 2026-12-14: once 2.0 is
+# approved, make these three pages, give each its own keywords, and send them to App Review on their own). Apple's
+# rules, as read on 2026-12-14:
+# - App Store Connect Help, "Configure multiple product page versions"
+#   (https://developer.apple.com/help/app-store-connect/create-custom-product-pages/configure-multiple-product-page-versions/):
+#   the app needs "Ready for Distribution" status in at least one country or region; keywords come from the latest
+#   approved version; a page shows in search only after it is approved and visible; up to 70 pages per app.
+# - API reference: POST /v1/appCustomProductPages (version and localization inline in `included`), screenshot sets
+#   with the appCustomProductPageLocalization relationship, POST
+#   /v1/appCustomProductPageLocalizations/{id}/relationships/searchKeywords with appKeywords linkages (no PATCH), and a
+#   reviewSubmissionItem with the appCustomProductPageVersion relationship.
+# Apple does not document what an appKeywords id looks like, so the ids are read from the app's own searchKeywords and
+# matched to the wanted words (two other tools found them to be the keyword text itself). A page that already exists is
+# filled in, never made twice; a page already in review or approved is left alone. Nothing is deleted except this
+# run's own screenshot sets being refilled and keywords on these pages that the file no longer lists.
+CUSTOM_PAGES_FILE = pathlib.Path(__file__).resolve().parent.parent / "docs" / "listing-2.0" / "custom-pages.json"
+RELEASED_STATES = {"READY_FOR_SALE", "READY_FOR_DISTRIBUTION"}
+CPP_EDITABLE = {"PREPARE_FOR_SUBMISSION", "REJECTED"}
+
+
+def custom_pages_plan(path: pathlib.Path = CUSTOM_PAGES_FILE) -> tuple[str, list[dict]]:
+    """(locale, pages) from the file, checked before anything is sent: a name, promotional text of at most 170
+    characters without 免費, at least one keyword, no keyword on two pages, and the screenshots named."""
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    pages, seen = plan["pages"], {}
+    for page in pages:
+        if not page.get("name") or not page.get("keywords") or not page.get("screenshots"):
+            raise ApiError(f"自訂產品頁設定缺東西：{page.get('name')!r}")
+        if len(page.get("promotionalText", "")) > 170 or "免費" in page.get("promotionalText", ""):
+            raise ApiError(f"「{page['name']}」的宣傳文字超過 170 字或寫了「免費」。")
+        for word in page["keywords"]:
+            if word in seen:
+                raise ApiError(f"關鍵字「{word}」同時在「{seen[word]}」和「{page['name']}」。")
+            seen[word] = page["name"]
+    return plan["locale"], pages
+
+
+def released_version(app: str) -> dict | None:
+    versions = call("GET", f"apps/{app}/appStoreVersions?filter[platform]=IOS&limit=20")["data"]
+    for version in versions:
+        attributes = version["attributes"]
+        print(f"版本 {attributes['versionString']}：{attributes.get('appStoreState')}／{attributes.get('appVersionState')}")
+    return next((v for v in versions if {v["attributes"].get("appStoreState"), v["attributes"].get("appVersionState")}
+                 & RELEASED_STATES), None)
+
+
+def app_keywords(app: str, locale: str) -> dict[str, str]:
+    """{keyword text: appKeywords id} the app's released version offers in this locale."""
+    rows, _ = listing(f"apps/{app}/searchKeywords?filter[platform]=IOS&filter[locale]={locale}&limit=200")
+    found = {}
+    for row in rows:
+        text = (row.get("attributes") or {}).get("keyword") or (row.get("attributes") or {}).get("value") or row["id"]
+        found[text] = row["id"]
+    return found
+
+
+def page_version(page_id: str) -> dict | None:
+    versions = call("GET", f"appCustomProductPages/{page_id}/appCustomProductPageVersions?limit=50")["data"]
+    return versions[-1] if versions else None
+
+
+def page_localization(version_id: str, locale: str, promo: str) -> dict:
+    locs = call("GET", f"appCustomProductPageVersions/{version_id}/appCustomProductPageLocalizations")["data"]
+    loc = next((l for l in locs if l["attributes"]["locale"] == locale), None)
+    if loc is None:
+        loc = call("POST", "appCustomProductPageLocalizations", {"data": {"type": "appCustomProductPageLocalizations",
+            "attributes": {"locale": locale, "promotionalText": promo},
+            "relationships": {"appCustomProductPageVersion": {"data": {"type": "appCustomProductPageVersions", "id": version_id}}}}})["data"]
+    elif (loc["attributes"].get("promotionalText") or "") != promo:
+        call("PATCH", f"appCustomProductPageLocalizations/{loc['id']}", {"data": {"type": "appCustomProductPageLocalizations",
+             "id": loc["id"], "attributes": {"promotionalText": promo}}})
+    return loc
+
+
+def fill_page_screenshots(loc_id: str, pictures: pathlib.Path, names: list[str]) -> None:
+    sets = call("GET", f"appCustomProductPageLocalizations/{loc_id}/appScreenshotSets?limit=50")["data"]
+    for sub, display in SHOT_SETS:
+        files = [pictures / sub / name for name in names]
+        missing = [str(f) for f in files if not f.exists()]
+        if missing:
+            raise ApiError("找不到截圖：" + ", ".join(missing))
+        found = next((s for s in sets if s["attributes"]["screenshotDisplayType"] == display), None)
+        if found is None:
+            found = call("POST", "appScreenshotSets", {"data": {"type": "appScreenshotSets",
+                "attributes": {"screenshotDisplayType": display},
+                "relationships": {"appCustomProductPageLocalization": {"data": {"type": "appCustomProductPageLocalizations", "id": loc_id}}}}})["data"]
+        old = call("GET", f"appScreenshotSets/{found['id']}/appScreenshots?limit=50")["data"]
+        for shot in old:
+            call("DELETE", f"appScreenshots/{shot['id']}")
+        print(f"  {display}（{sub}）：拿掉舊的 {len(old)} 張，上傳 {len(files)} 張")
+        ids = [upload_screenshot(found["id"], f) for f in files]
+        call("PATCH", f"appScreenshotSets/{found['id']}/relationships/appScreenshots",
+             {"data": [{"type": "appScreenshots", "id": i} for i in ids]})
+
+
+def set_page_keywords(loc_id: str, wanted: list[str], offered: dict[str, str]) -> None:
+    ids = [offered[w] for w in wanted]
+    have = {row["id"] for row in call("GET", f"appCustomProductPageLocalizations/{loc_id}/relationships/searchKeywords?limit=200")["data"]}
+    extra = sorted(have - set(ids))
+    if extra:
+        call("DELETE", f"appCustomProductPageLocalizations/{loc_id}/relationships/searchKeywords",
+             {"data": [{"type": "appKeywords", "id": i} for i in extra]})
+    add = [i for i in ids if i not in have]
+    if add:
+        call("POST", f"appCustomProductPageLocalizations/{loc_id}/relationships/searchKeywords",
+             {"data": [{"type": "appKeywords", "id": i} for i in add]})
+    print(f"  關鍵字：{'、'.join(wanted)}（新加 {len(add)} 個，拿掉 {len(extra)} 個）")
+
+
+def make_visible(page: dict) -> None:
+    """A page shows in search only once it is approved and visible. Whether App Store Connect takes `visible` before
+    approval is not documented, so a refusal is a warning: running again after approval sets it."""
+    if page["attributes"].get("visible"):
+        return
+    try:
+        call("PATCH", f"appCustomProductPages/{page['id']}", {"data": {"type": "appCustomProductPages",
+             "id": page["id"], "attributes": {"visible": True}}})
+        print("  設為可見")
+    except ApiError as error:
+        print(f"::warning::「{page['attributes'].get('name')}」還不能設為可見（{error}）；審核通過後再跑一次。")
+
+
+def open_submission(app: str) -> str:
+    rows = call("GET", f"reviewSubmissions?filter[app]={app}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW&limit=10")["data"]
+    if rows:
+        return rows[0]["id"]
+    return call("POST", "reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
+        "relationships": {"app": {"data": {"type": "apps", "id": app}}}}})["data"]["id"]
+
+
+def custom_pages(pictures: str | None, dry_run: bool = False) -> None:
+    locale, pages = custom_pages_plan()
+    app = app_id()
+    released = released_version(app)
+    offered = app_keywords(app, locale) if released else {}
+    for page in pages:
+        lacking = [w for w in page["keywords"] if w not in offered]
+        print(f"「{page['name']}」：關鍵字 {'、'.join(page['keywords'])}；截圖 {', '.join(page['screenshots'])}"
+              + (f"；已上架版本沒有的關鍵字：{'、'.join(lacking)}" if released and lacking else ""))
+    if released is None:
+        raise Unfinished("還沒有上架的版本（Ready for Distribution）：Apple 要等 App 上架後才能建自訂產品頁、指派關鍵字。")
+    lacking = sorted({w for p in pages for w in p["keywords"]} - set(offered))
+    if lacking:
+        raise ApiError("這些關鍵字不在已上架版本的關鍵字裡，不能指派：" + "、".join(lacking))
+    existing = {p["attributes"]["name"]: p for p in call("GET", f"apps/{app}/appCustomProductPages?limit=200")["data"]}
+    if dry_run:
+        for page in pages:
+            print(f"會{'補完' if page['name'] in existing else '建立'}「{page['name']}」並送審。")
+        print("（dry-run：什麼都沒改）")
+        return
+    if pictures is None:
+        raise ApiError("要給截圖資料夾（裡面有 6.9/ 和 6.3/）。")
+    to_submit = []
+    for page in pages:
+        print(f"「{page['name']}」")
+        made = existing.get(page["name"])
+        if made is None:
+            made = call("POST", "appCustomProductPages", {"data": {"type": "appCustomProductPages",
+                "attributes": {"name": page["name"]},
+                "relationships": {"app": {"data": {"type": "apps", "id": app}},
+                                  "appCustomProductPageVersions": {"data": [{"type": "appCustomProductPageVersions", "id": "${v}"}]}}},
+                "included": [
+                    {"type": "appCustomProductPageVersions", "id": "${v}", "relationships": {
+                        "appCustomProductPageLocalizations": {"data": [{"type": "appCustomProductPageLocalizations", "id": "${l}"}]}}},
+                    {"type": "appCustomProductPageLocalizations", "id": "${l}",
+                     "attributes": {"locale": locale, "promotionalText": page["promotionalText"]}}]})["data"]
+            print("  已建立")
+        version = page_version(made["id"])
+        if version is None:
+            version = call("POST", "appCustomProductPageVersions", {"data": {"type": "appCustomProductPageVersions",
+                "relationships": {"appCustomProductPage": {"data": {"type": "appCustomProductPages", "id": made["id"]}}}}})["data"]
+        make_visible(made)
+        state = version["attributes"].get("state") or "PREPARE_FOR_SUBMISSION"
+        if state not in CPP_EDITABLE:
+            print(f"  已經是 {state}，不動它。")
+            continue
+        loc = page_localization(version["id"], locale, page["promotionalText"])
+        fill_page_screenshots(loc["id"], pathlib.Path(pictures), page["screenshots"])
+        set_page_keywords(loc["id"], page["keywords"], offered)
+        to_submit.append(version["id"])
+    if not to_submit:
+        print("沒有要送審的頁面。")
+        return
+    submission = open_submission(app)
+    for version_id in to_submit:
+        try:
+            call("POST", "reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+                "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": submission}},
+                "appCustomProductPageVersion": {"data": {"type": "appCustomProductPageVersions", "id": version_id}}}}})
+        except ApiError as error:
+            if status(error) != 409:
+                raise
+    call("PATCH", f"reviewSubmissions/{submission}", {"data": {"type": "reviewSubmissions", "id": submission,
+         "attributes": {"submitted": True}}})
+    print(f"已送審：{len(to_submit)} 頁（{submission}）。")
+
+
 def main(argv: list[str]) -> int:
     command = argv[1] if len(argv) > 1 else ""
     try:
@@ -2066,6 +2263,13 @@ def main(argv: list[str]) -> int:
             intro("--dry-run" in argv[2:])
         elif command == "intro-end" and set(argv[2:]) <= {"--dry-run"}:
             intro_end(dry_run="--dry-run" in argv[2:])
+        elif command == "custom-pages":
+            rest = argv[2:]
+            dry = "--dry-run" in rest
+            folders = [a for a in rest if a != "--dry-run"]
+            if len(folders) > 1:
+                raise SystemExit("usage: asc_app.py custom-pages [--dry-run] [pictures-folder]")
+            custom_pages(folders[0] if folders else None, dry)
         elif command == "beta-status":
             beta_status()
         elif command == "finish2" and set(argv[2:]) <= {"--dry-run"}:

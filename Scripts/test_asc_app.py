@@ -1637,5 +1637,118 @@ class Finish2Tests(unittest.TestCase):
         self.assertIsNone(asc_app.filled_notes("no code"))
 
 
+class CustomPagesTests(unittest.TestCase):
+    """asc_app.py custom-pages: the three pages of docs/listing-2.0/custom-pages.json, only after a version is live."""
+
+    def run_pages(self, *, released=True, existing=(), offered=None, dry_run=False, visible_refused=False):
+        calls = []
+        locale, pages = asc_app.custom_pages_plan()
+        words = offered if offered is not None else [w for p in pages for w in p["keywords"]] + ["0050"]
+
+        def fake(method, path, body=None):
+            p = path.split("?")[0]
+            calls.append((method, p, body))
+            if p == "apps":
+                return {"data": [{"id": "A1", "attributes": {"bundleId": "tw.test", "name": "存股獸"}}]}
+            if p == "apps/A1/appStoreVersions":
+                state = "READY_FOR_SALE" if released else "WAITING_FOR_REVIEW"
+                return {"data": [{"id": "V1", "attributes": {"versionString": "2.0", "appStoreState": state}}]}
+            if p == "apps/A1/searchKeywords":
+                return {"data": [{"type": "appKeywords", "id": w} for w in words]}
+            if p == "apps/A1/appCustomProductPages":
+                return {"data": [{"id": f"P-{n}", "attributes": {"name": n, "visible": False}} for n in existing]}
+            if method == "POST" and p == "appCustomProductPages":
+                return {"data": {"id": "P-" + body["data"]["attributes"]["name"], "attributes": {"name": body["data"]["attributes"]["name"]}}}
+            if method == "PATCH" and p.startswith("appCustomProductPages/") and visible_refused:
+                raise asc_app.ApiError("App Store Connect PATCH x: HTTP 409. not yet")
+            if p.endswith("/appCustomProductPageVersions"):
+                return {"data": [{"id": "CV-" + p.split("/")[1], "attributes": {"state": "PREPARE_FOR_SUBMISSION"}}]}
+            if p.endswith("/appCustomProductPageLocalizations"):
+                return {"data": [{"id": "CL-" + p.split("/")[1], "attributes": {"locale": locale, "promotionalText": ""}}]}
+            if p.endswith("/appScreenshotSets") and method == "GET":
+                return {"data": []}
+            if method == "POST" and p == "appScreenshotSets":
+                return {"data": {"id": "S-" + str(len(calls)), "attributes": {}}}
+            if p.endswith("/appScreenshots") and method == "GET":
+                return {"data": []}
+            if method == "POST" and p == "appScreenshots":
+                return {"data": {"id": "N" + body["data"]["attributes"]["fileName"], "attributes": {"uploadOperations": []}}}
+            if method == "GET" and p.startswith("appScreenshots/"):
+                return {"data": {"attributes": {"assetDeliveryState": {"state": "COMPLETE"}}}}
+            if p.endswith("/relationships/searchKeywords") and method == "GET":
+                return {"data": [{"type": "appKeywords", "id": "舊字"}]}
+            if p == "reviewSubmissions" and method == "GET":
+                return {"data": []}
+            if p == "reviewSubmissions" and method == "POST":
+                return {"data": {"id": "R1"}}
+            return {}
+
+        with tempfile.TemporaryDirectory() as folder:
+            names = {n for page in pages for n in page["screenshots"]}
+            for sub, size in (("6.9", (1320, 2868)), ("6.3", (1206, 2622))):
+                (pathlib.Path(folder) / sub).mkdir()
+                for name in names:
+                    (pathlib.Path(folder) / sub / name).write_bytes(png(*size))
+            with mock.patch.dict(os.environ, {"ETF_BUNDLE_ID": "tw.test"}), \
+                    mock.patch.object(asc_app, "call", side_effect=fake), \
+                    mock.patch.object(asc_app, "send_part", lambda op, data: None), \
+                    mock.patch.object(asc_app.time, "sleep", lambda s: None), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                asc_app.custom_pages(folder, dry_run)
+        return calls, pages
+
+    def test_the_file_has_three_pages_with_unique_keywords(self):
+        _, pages = asc_app.custom_pages_plan()
+        self.assertEqual(len(pages), 3)
+        keywords = pathlib.Path(asc_app.CUSTOM_PAGES_FILE).with_name("keywords.txt").read_text(encoding="utf-8").strip().split(",")
+        for page in pages:
+            self.assertLessEqual(set(page["keywords"]), set(keywords), page["name"])
+
+    def test_nothing_before_a_version_is_live(self):
+        calls = []
+        with self.assertRaises(asc_app.Unfinished):
+            calls, _ = self.run_pages(released=False)
+        self.assertFalse([c for c in calls if c[0] != "GET"])
+
+    def test_dry_run_writes_nothing(self):
+        calls, _ = self.run_pages(dry_run=True)
+        self.assertFalse([c for c in calls if c[0] != "GET"])
+
+    def test_a_keyword_the_live_version_lacks_stops_before_writing(self):
+        with self.assertRaises(asc_app.ApiError):
+            self.run_pages(offered=["遊戲"])
+
+    def test_pages_are_made_filled_keyworded_and_submitted(self):
+        calls, pages = self.run_pages()
+        made = [c[2]["data"]["attributes"]["name"] for c in calls if c[0] == "POST" and c[1] == "appCustomProductPages"]
+        self.assertEqual(made, [p["name"] for p in pages])
+        first = pages[0]
+        shots = [c[2]["data"]["attributes"]["fileName"] for c in calls if c[0] == "POST" and c[1] == "appScreenshots"]
+        self.assertEqual(shots[:len(first["screenshots"])], first["screenshots"])
+        added = [c for c in calls if c[0] == "POST" and c[1] == f"appCustomProductPageLocalizations/CL-CV-P-{first['name']}/relationships/searchKeywords"]
+        self.assertEqual([d["id"] for d in added[0][2]["data"]], first["keywords"])
+        removed = [c for c in calls if c[0] == "DELETE" and c[1].endswith("/relationships/searchKeywords")]
+        self.assertEqual(removed[0][2]["data"], [{"type": "appKeywords", "id": "舊字"}])
+        items = [c for c in calls if c[0] == "POST" and c[1] == "reviewSubmissionItems"]
+        self.assertEqual(len(items), 3)
+        self.assertIn(("PATCH", "reviewSubmissions/R1", {"data": {"type": "reviewSubmissions", "id": "R1",
+                                                               "attributes": {"submitted": True}}}), calls)
+
+    def test_an_existing_page_is_not_made_twice_and_visibility_refusal_is_a_warning(self):
+        calls, pages = self.run_pages(existing=[pages_name for pages_name in ("領息",)], visible_refused=True)
+        made = [c[2]["data"]["attributes"]["name"] for c in calls if c[0] == "POST" and c[1] == "appCustomProductPages"]
+        self.assertNotIn("領息", made)
+        self.assertEqual(len(made), 2)
+
+    def test_two_pages_sharing_a_keyword_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "x.json"
+            path.write_text(json.dumps({"locale": "zh-Hant", "pages": [
+                {"name": "a", "keywords": ["遊戲"], "promotionalText": "", "screenshots": ["1.png"]},
+                {"name": "b", "keywords": ["遊戲"], "promotionalText": "", "screenshots": ["1.png"]}]}), encoding="utf-8")
+            with self.assertRaises(asc_app.ApiError):
+                asc_app.custom_pages_plan(path)
+
+
 if __name__ == "__main__":
     unittest.main()
