@@ -270,7 +270,7 @@ struct LobbyView: View {
                 router.quickDCARequested = false; router.quickDCAFromReminder = false
                 return
             }
-            ticksAtOpen = Set(Quests.forMonth(month, habit: game.habit ?? .dca, isNewbie: game.isNewbie)
+            ticksAtOpen = Set(Quests.lobby(month, game: game)
                 .filter { game.isDone($0, in: month, records: store.data) }.map(\.id))
             quickDCAAppeared = false
             quickDCA = true; sheetUp = true
@@ -300,7 +300,7 @@ struct LobbyView: View {
     private func arrive(lead: Double) {
         guard onScreen, !covered, !quickDCA, !sheetUp, !router.memberNoteShowing, info == nil, !pickingBroker, !replayer.playing, !store.recordsLocked else { return }
         let game = store.data.game ?? GameState(), date = Date()
-        let order = Quests.forMonth(YearMonth(date), habit: game.habit ?? .dca, isNewbie: game.isNewbie).map(\.id)
+        let order = Quests.lobby(YearMonth(date), game: game).map(\.id)
         let snapshot = LobbySnapshot.of(game, records: store.data, now: date)
         let shown = shownStore.load()
         let replay = LobbyReplay.arrival(shown: shown, now: snapshot, questOrder: order, levelUpDue: game.levelUpDue, celebratedLevel: game.celebratedLevel)
@@ -622,8 +622,17 @@ struct LobbyView: View {
     /// are locked), the others open where they are done. Nil when there is nothing to open.
     private func questAction(_ quest: Quest) -> (() -> Void)? {
         if quest.trigger == .dcaLogged { return store.recordsLocked ? nil : { openQuickDCA() } }
+        // 試試○○ opens its feature; opening it is what finishes the quest (`TriedFeatureNote`).
+        if let feature = quest.feature { return { go(QuestPlace.of(feature)) } }
         guard let place = QuestPlace.of(quest.trigger) else { return nil }
         return { go(place) }
+    }
+
+    /// What VoiceOver hears a quest's chip do.
+    private func questHint(_ quest: Quest) -> String {
+        if quest.trigger == .dcaLogged { return "記一筆本月定投" }
+        if let feature = quest.feature { return "打開\(feature.title)" }
+        return "前往完成"
     }
 
     /// One quest as a small chip: filled with a ✓ once done (as the replay shows it, `shown`), a button to where it is
@@ -639,7 +648,7 @@ struct LobbyView: View {
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel(quest.title)
                 .accessibilityValue("未完成")
-                .accessibilityHint(quest.trigger == .dcaLogged ? "記一筆本月定投" : "前往完成")
+                .accessibilityHint(questHint(quest))
                 .accessibilityIdentifier("lobby-quest-\(quest.id)")
         } else {
             face
@@ -655,11 +664,15 @@ struct LobbyView: View {
         switch place {
         case .feature(let feature): navigation.open(feature)
         case .screen(let feature, let route): navigation.openIn(feature, route)
+        case .lobbyScreen(let route): navigation.openFromLobby(route)
         }
     }
 
     private func questCard(_ game: GameState, month: YearMonth, ambient: Bool) -> some View {
         let quests = Quests.forMonth(month, habit: game.habit ?? .dca, isNewbie: game.isNewbie)
+        // The month's 試試○○ (nav redesign 2026-12-13): on a row of its own under the three, with its own reward beside
+        // it, so 「本月任務 x / 3」, the bar and the widget keep counting the same three quests.
+        let extra = Quests.tryQuest(month, game: game)
         // A quest done elsewhere ticks when the replay reaches it.
         let unticked = replayer.display?.unticked ?? []
         let holdsTicks = quickDCA || sheetUp
@@ -668,7 +681,8 @@ struct LobbyView: View {
         }
         let done = quests.filter(shownDone).count
         let finalDone = quests.filter { game.isDone($0, in: month, records: store.data) }.count
-        let reward = quests.count * (GameRules.xp[.questDone] ?? 0)
+        let questXP = GameRules.xp[.questDone] ?? 0
+        let reward = quests.count * questXP
         let confetti = skin.burst.map { Color(rgb: $0) }
         let progress = quests.isEmpty ? 0 : Double(done) / Double(quests.count)
         func chips() -> some View {
@@ -701,8 +715,32 @@ struct LobbyView: View {
                     HStack(spacing: 8) { chips() }
                     VStack(alignment: .leading, spacing: 0) { chips() }
                 }
+                if let extra {
+                    let extraDone = game.isDone(extra, in: month, records: store.data)
+                    tryRow(extra, shown: shownDone(extra), done: extraDone, confetti: confetti, reward: questXP, breathing: ambient && !extraDone)
+                }
             }
         }
+    }
+
+    /// The 試試○○ quest: its chip, and what it pays at the row's end (under the chip when the two do not fit side by
+    /// side). Very large text sizes stop growing here, so the feature's whole name stays on its one line.
+    private func tryRow(_ quest: Quest, shown: Bool, done: Bool, confetti: [Color], reward: Int, breathing: Bool) -> some View {
+        let pay = Text("+\(reward) XP").skinFont(.mono(11)).skinForeground(\.sub)
+            .breathes(breathing, anchor: .trailing)
+            .accessibilityHidden(true)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                questChip(quest, shown: shown, done: done, confetti: confetti)
+                Spacer(minLength: 8)
+                pay
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                questChip(quest, shown: shown, done: done, confetti: confetti)
+                pay
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
     }
 }
 
@@ -717,6 +755,8 @@ enum LobbyCover {
 enum QuestPlace: Equatable {
     case feature(Feature)
     case screen(Feature, AppRoute)
+    /// A screen the lobby opens on its own, with the lobby one step back (圖鑑, 對戰: `LobbyShortcut`).
+    case lobbyScreen(AppRoute)
 
     static func of(_ trigger: QuestTrigger) -> QuestPlace? {
         switch trigger {
@@ -726,6 +766,8 @@ enum QuestPlace: Equatable {
         // The debit-day reminder in 提醒中心 is the first plan (onboarding's reminder step completes it too).
         case .reminderSet, .firstPlanSet: return .screen(.tools, .reminders)
         case .reconciled: return .screen(.tools, .broker)
+        // 試試○○ opens its own feature (`QuestPlace.of(_: TryFeature)`).
+        case .featureTried: return nil
         }
     }
 }

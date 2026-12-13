@@ -137,7 +137,9 @@ private struct FundDetailBySymbol: View {
 }
 extension View {
     func appRoutes() -> some View {
-        navigationDestination(for: AppRoute.self) { RouteView(route: $0).modifier(GameBarRoom(form: $0.hidesGameBar)).silencesScrollTop() }
+        navigationDestination(for: AppRoute.self) {
+            RouteView(route: $0).modifier(GameBarRoom(form: $0.hidesGameBar)).silencesScrollTop().modifier(TriedFeatureNote(route: $0))
+        }
             .navigationDestination(for: Fund.self) { FundDetail(fund: $0).gameBarSpace().silencesScrollTop() }
     }
 }

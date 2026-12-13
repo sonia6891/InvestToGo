@@ -86,6 +86,9 @@ struct GameState: Codable, Equatable {
     /// The highest `DexCardStage` whose reveal each card has shown, code -> raw value; no key for a card collected
     /// before stages existed (`DexStage.pendingReveal` takes its shadow as shown).
     var dexShown: [String: Int] = [:]
+    /// The lobby's 試試 quest (`TryFeature`): each feature opened, raw value -> `YearMonth.key` of the month it was
+    /// first opened. Unknown names (from a later build) are kept and ignored.
+    var featuresTried: [String: String] = [:]
 
     mutating func count(_ key: CounterKey) { counts[key.rawValue, default: 0] += 1 }
     func counter(_ key: CounterKey) -> Int { counts[key.rawValue, default: 0] }
@@ -172,5 +175,6 @@ extension GameState {
         cosmetics = (try? c.decodeIfPresent([String: CosmeticPurchase].self, forKey: .cosmetics)) ?? [:]
         equippedCosmetics = (try? c.decodeIfPresent([String: String].self, forKey: .equippedCosmetics)) ?? [:]
         dexShown = (try? c.decodeIfPresent([String: Int].self, forKey: .dexShown)) ?? [:]
+        featuresTried = (try? c.decodeIfPresent([String: String].self, forKey: .featuresTried)) ?? [:]
     }
 }
