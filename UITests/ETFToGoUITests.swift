@@ -628,6 +628,17 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(dividends.staticTexts["dividends-total"].exists, "No total before anything was received")
         XCTAssertEqual(dividends.descendants(matching: .any).matching(zero).count, 0, "No NT$ 0 on the empty dividends page")
         sleep(1); capture(dividends, "dividends-newbie")
+        // 2026-12-13 redesign: the four sections are there for a newcomer too, in this order, each with a next step.
+        let ids = ["calendar", "recent", "month", "year"].map { "dividends-starter-\($0)" }
+        for id in ids {
+            XCTAssertTrue(dividends.staticTexts[id].exists, "Newcomer's 配息 shows \(id)")
+            XCTAssertTrue(dividends.descendants(matching: .any)["\(id)-step"].exists, "\(id) offers a next step")
+        }
+        let sections = ids.map { dividends.staticTexts[$0] }
+        XCTAssertEqual(sections.map { $0.label }, ["配息行事曆", "近期配息", "本月股息", "年度配息統計"])
+        let tops = sections.map { $0.frame.minY }
+        XCTAssertEqual(tops, tops.sorted(), "行事曆, 近期配息, 本月股息, 年度統計 from the top down")
+        dividends.swipeUp(); sleep(1); capture(dividends, "dividends-newbie-lower")
     }
 
     /// Logging a dividend earns the flat 記一筆配息 experience (+20), whatever its amount, and plays the coin drop.
