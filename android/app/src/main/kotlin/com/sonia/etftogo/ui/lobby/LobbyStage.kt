@@ -126,7 +126,7 @@ fun LobbyStage(ambient: Boolean, line: String?, modifier: Modifier = Modifier, d
                 val time = if (still) 0.0 else motion.clock(clock.toDouble())
                 drawLobbyDecoration(decoration, p, g.height, time, still)
             }
-            val podium = if (skin.framedTiles()) sharedImage("Dock/podium") else null
+            val podium = if (skin.dockArt()) sharedImage("Dock/podium") else null
             if (podium != null) {
                 // A soft shadow on the floor, then the film's podium.
                 Canvas(Modifier.padding(bottom = max(0f, g.podiumLift - 22f).dp).size((g.pedestalWidth * 1.12f).dp, 40.dp)) {

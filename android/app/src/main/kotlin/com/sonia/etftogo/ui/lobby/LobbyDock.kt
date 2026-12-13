@@ -104,7 +104,7 @@ enum class DockItem(val raw: String, val title: String) {
     BATTLE("battle", "對戰"), SHOP("shop", "金幣商店"), AI("ai", "AI 助手"), MEMBER("member", "會員"),
     SKINS("skins", "外觀主題"), BACKUP("backup", "備份");
 
-    /** The black-gold skin's 3D object in its gold-rimmed tile (使用者 2026-12-13: every icon 3D, in one framed style). */
+    /** The black-gold skin's 3D object, standing on its own with no tile behind it (使用者 2026-12-13: every icon 3D; later the same day: take the frames off). */
     val tile: String get() = when (this) {
         REMINDERS -> "Dock/tile_reminder"
         MEMBER -> "Dock/tile_crown"
@@ -207,14 +207,14 @@ enum class DockItem(val raw: String, val title: String) {
     }
 }
 
-/** The skins whose objects are drawn in the framed 3D tiles. */
-fun AppSkin.framedTiles(): Boolean = id == "blackgold"
+/** The skins whose items are drawn with the 3D dock pictures. */
+fun AppSkin.dockArt(): Boolean = id == "blackgold"
 
-/** An item's picture: the black-gold skin's framed 3D tile, or the worn skin's own object. */
+/** An item's picture: the black-gold skin's 3D object, or the worn skin's own object. */
 @Composable
 fun DockIcon(item: DockItem, modifier: Modifier = Modifier) {
     val skin = LocalSkin.current
-    val tile = if (skin.framedTiles()) sharedImage(item.tile) else null
+    val tile = if (skin.dockArt()) sharedImage(item.tile) else null
     if (tile != null) Image(painterResource(tile), null, modifier, contentScale = ContentScale.Fit)
     else SkinImage(item.art, modifier.padding(4.dp))
 }
