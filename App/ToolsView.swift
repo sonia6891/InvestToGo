@@ -5,70 +5,153 @@ import UserNotifications
 
 // MARK: - 工具箱
 
-/// One way into a tool: its name (the same as the title of the screen it opens), a line under it, where it goes, and
-/// its UI-test id. `member` marks a 怪獸會員 tool with the crown.
-private struct ToolLink {
+/// The plan a tool needs: none, 怪獸會員, or 會員＋AI. Both paid plans wear the crown at the icon's corner.
+enum ToolPlan: Equatable {
+    case open, member, ai
+}
+
+/// One way into a tool: its name (the same as the title of the screen it opens), a line VoiceOver reads after it,
+/// where it goes, its UI-test id, and its picture (the black-gold skin's 3D object, the other skins' own object).
+struct ToolEntry: Identifiable {
     let title: String
     let subtitle: String
     let route: AppRoute
     let id: String
-    var member = false
+    /// The black-gold skin's 3D object (Assets.xcassets/Dock), as the lobby's bottom bar draws it.
+    let tile: String
+    /// The other skins draw the nearest object of their own set.
+    let art: SkinArtName
+    var plan: ToolPlan = .open
+    /// 會員・外觀主題 in the main colour.
+    var highlight = false
+
+    var crowned: Bool { plan != .open }
+
+    /// What VoiceOver hears: the name, and the plan for a crowned tool (the crown itself is hidden from it).
+    var spoken: String {
+        switch plan {
+        case .open: return title
+        case .member: return "\(title)，怪獸會員"
+        case .ai: return "\(title)，會員＋AI"
+        }
+    }
 }
 
-/// A named group of tools under the tiles, so each tool is in one place only.
-private struct ToolGroup {
+/// A heading and the tools under it, three to a row.
+struct ToolSection: Identifiable {
     let code: String
     let title: String
-    let links: [ToolLink]
+    var subtitle: String? = nil
+    let entries: [ToolEntry]
+    var id: String { code }
 }
 
-/// 工具箱 (spec 5.9): two columns of cards, each with the skin's own object; the last, 會員・外觀主題, in the main colour.
-/// The other tools follow in groups (試算, 研究比較, 紀錄與通知, 會員工具, AI 助手, 資料與備份); 怪獸會員's wear the crown.
+/// Every tool on 工具箱, each in one place only (the 2026-12-13 redesign: icons three to a row under 試算, 研究比較,
+/// 提醒與紀錄, AI 助手 and 資料與設定; 怪獸會員's tools wear the crown).
+enum ToolCatalog {
+    /// Section codes in the order they are shown.
+    static let order = ["SIMULATE", "RESEARCH", "RECORDS", "AI", "DATA"]
+
+    /// Icons per row: three, or two at the accessibility text sizes so the names still fit.
+    static func columns(accessibility: Bool) -> Int { accessibility ? 2 : 3 }
+
+    /// The sections shown. AI 助手 only when its tools lead somewhere (`MembershipStore.showsAITools`): the plan is on
+    /// sale here, or the tools are open.
+    static func sections(showsAI: Bool, now: Date = Date()) -> [ToolSection] {
+        var list = [simulate, research, records]
+        if showsAI { list.append(ai(now: now)) }
+        list.append(data)
+        return list
+    }
+
+    static var simulate: ToolSection {
+        ToolSection(code: "SIMULATE", title: "試算", entries: [
+            ToolEntry(title: "定期定額試算", subtitle: "每月投多少，十年後多少", route: .calculator, id: "tool-dca", tile: "Dock/tile_calc", art: .calc),
+            ToolEntry(title: "領息目標試算", subtitle: "每月想領多少，要準備多少", route: .goal, id: "tool-goal", tile: "Dock/tile_goal", art: .goal),
+            ToolEntry(title: "ETF 組合試算", subtitle: "3、5、10 年資產預估", route: .combo, id: "tool-combo", tile: "Dock/tile_combo", art: .calc),
+            ToolEntry(title: "股息複利試算", subtitle: "配息再投入的長期試算", route: .plan, id: "tool-plan", tile: "Dock/tile_dividends", art: .dividends),
+            ToolEntry(title: MemberFeature.goalPlanner.title, subtitle: "目標金額換算每月投入", route: .goalPlanner, id: "tool-goal-planner",
+                      tile: "Dock/tile_pocket", art: .pocket, plan: .member),
+            ToolEntry(title: MemberFeature.backtest.title, subtitle: "幾年前開始每月投，現在是多少", route: .backtest, id: "tool-backtest",
+                      tile: "Dock/tile_compare", art: .fees, plan: .member),
+        ])
+    }
+
+    static var research: ToolSection {
+        ToolSection(code: "RESEARCH", title: "研究比較", entries: [
+            ToolEntry(title: "三檔比較", subtitle: "費用、殖利率、重疊一次看", route: .comparison, id: "tool-fees", tile: "Dock/tile_compare", art: .fees),
+            ToolEntry(title: MemberFeature.valueAnalysis.title, subtitle: MemberFeature.valueAnalysis.pitch, route: .valueAnalysis, id: "tool-value",
+                      tile: "Dock/tile_dex", art: .badge, plan: .member),
+            ToolEntry(title: "持股透視", subtitle: "成分與集中度", route: .exposure, id: "tool-exposure", tile: "Dock/tile_combo", art: .find),
+            ToolEntry(title: MemberFeature.industry.title, subtitle: MemberFeature.industry.pitch, route: .industry, id: "tool-industry",
+                      tile: "Dock/tile_achievements", art: .achievements, plan: .member),
+            ToolEntry(title: MemberFeature.reverseLookup.title, subtitle: MemberFeature.reverseLookup.pitch, route: .stockLookup, id: "tool-stock-lookup",
+                      tile: "Dock/tile_find", art: .find, plan: .member),
+            ToolEntry(title: MemberFeature.activeTracking.title, subtitle: "主動式 ETF 新增、剔除了哪些持股", route: .activeTracking, id: "tool-active-tracking",
+                      tile: "Dock/tile_import_doc", art: .importDoc, plan: .member),
+            ToolEntry(title: "我的自選", subtitle: "收藏的 ETF 一次看", route: .watchlist, id: "tool-watchlist", tile: "Dock/tile_pocket", art: .pocket),
+        ])
+    }
+
+    static var records: ToolSection {
+        ToolSection(code: "RECORDS", title: "提醒與紀錄", entries: [
+            ToolEntry(title: "提醒中心", subtitle: "除息、入帳、扣款日通知你", route: .reminders, id: "tool-reminders", tile: "Dock/tile_reminder", art: .reminder),
+            ToolEntry(title: MemberFeature.priceAlerts.title, subtitle: "價格到了你設定的數字就通知", route: .priceAlerts, id: "tool-price-alerts",
+                      tile: "Dock/tile_goal", art: .goal, plan: .member),
+            ToolEntry(title: MemberFeature.report.title, subtitle: "領息與習慣整理成一張可分享的卡", route: .report, id: "tool-report",
+                      tile: "Dock/tile_divcal", art: .achievements, plan: .member),
+            ToolEntry(title: "券商持有資料", subtitle: "匯入券商庫存 CSV", route: .broker, id: "tool-broker", tile: "Dock/tile_import_doc", art: .importDoc),
+            ToolEntry(title: "交易紀錄", subtitle: "買進、賣出的每一筆", route: .trades, id: "tool-trades", tile: "Dock/tile_dividends", art: .dividends),
+            ToolEntry(title: "通知中心", subtitle: "配息、除息與 App 消息", route: .notices, id: "tool-notices", tile: "Dock/tile_reminder", art: .reminder),
+            // The coin art the lobby's coin sheet uses (J, 金幣商店).
+            ToolEntry(title: "金幣商店", subtitle: "用遊戲金幣（不是錢）換卡框、卡背和大廳裝飾", route: .coinShop, id: "tool-coin-shop", tile: "Dock/tile_shop", art: .dividends),
+        ])
+    }
+
+    /// 會員＋AI's tools: `AITool`'s that have a screen, then 說明書重點 and 語音記帳 (`AIDocTool`). 配息白話解讀 opens from a
+    /// fund's 配息 page, so it has no icon here.
+    static func ai(now: Date = Date()) -> ToolSection {
+        let tools = AITool.allCases.compactMap { tool -> ToolEntry? in
+            guard let route = tool.route(now: now) else { return nil }
+            let picture = aiPicture(tool.rawValue)
+            return ToolEntry(title: tool.title, subtitle: tool.pitch, route: route, id: "tool-ai-\(tool.rawValue)", tile: picture.tile, art: picture.art, plan: .ai)
+        }
+        let docs = AIDocTool.allCases.map { tool -> ToolEntry in
+            let picture = aiPicture(tool.rawValue)
+            return ToolEntry(title: tool.title, subtitle: tool.pitch, route: tool.route, id: "tool-ai-\(tool.rawValue)", tile: picture.tile, art: picture.art, plan: .ai)
+        }
+        return ToolSection(code: "AI", title: "AI 助手", subtitle: "會員＋AI", entries: tools + docs)
+    }
+
+    /// The AI tools' pictures, so the five do not all look the same.
+    private static func aiPicture(_ id: String) -> (tile: String, art: SkinArtName) {
+        switch id {
+        case "checkup": return ("Dock/tile_combo", .find)
+        case "narrative": return ("Dock/tile_divcal", .achievements)
+        case "prospectus": return ("Dock/tile_find", .find)
+        case "voice": return ("Dock/tile_import_doc", .importDoc)
+        default: return ("Dock/tile_ai", .heroDollar)
+        }
+    }
+
+    static var data: ToolSection {
+        ToolSection(code: "DATA", title: "資料與設定", entries: [
+            ToolEntry(title: "備份與雲端", subtitle: "雲端同步、備份檔與復原副本", route: .backup, id: "tool-backup", tile: "Dock/tile_backup", art: .importDoc),
+            // The same screen as 備份與雲端's: 集保 statements cover every broker's account.
+            ToolEntry(title: "集保 PDF 匯入", subtitle: "從集保對帳單讀出 ETF 股數，逐筆確認後匯入持有", route: .holdingsPDF, id: "tool-holdings-pdf",
+                      tile: "Dock/tile_import_doc", art: .importDoc),
+            ToolEntry(title: "行情連線", subtitle: "富果金鑰與盤中報價", route: .connection, id: "tool-connection", tile: "Dock/tile_compare", art: .fees),
+            ToolEntry(title: "設定", subtitle: "帳號、App 上鎖與外觀", route: .settings, id: "tool-settings", tile: "Dock/tile_skin", art: .tools),
+            ToolEntry(title: "會員・外觀主題", subtitle: ThemeCount.phrase, route: .member, id: "tool-member", tile: "Dock/tile_crown", art: .crown, highlight: true),
+        ])
+    }
+}
+
+/// 工具箱 (2026-12-13 redesign): every tool as an icon, three to a row, under five headings; 怪獸會員's and 會員＋AI's
+/// tools wear a small crown at the icon's corner. The last, 會員・外觀主題, is in the main colour.
 struct ToolsView: View {
-    @Environment(\.skin) private var skin
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject private var membership = MembershipStore.shared
-    private let tiles: [(art: SkinArtName, title: String, subtitle: String, route: AppRoute, id: String)] = [
-        (.calc, "定期定額試算", "每月投多少，十年後多少", .calculator, "tool-dca"),
-        (.fees, "三檔比較", "費用、殖利率、重疊一次看", .comparison, "tool-fees"),
-        (.importDoc, "券商持有資料", "匯入券商庫存 CSV", .broker, "tool-broker"),
-        (.reminder, "提醒中心", "除息、入帳、扣款日通知你", .reminders, "tool-reminders"),
-        (.goal, "領息目標試算", "每月想領多少，要準備多少", .goal, "tool-goal"),
-        // The coin art the lobby's coin sheet uses (J, 金幣商店).
-        (.dividends, "金幣商店", "用遊戲金幣（不是錢）換卡框、卡背和大廳裝飾", .coinShop, "tool-coin-shop"),
-        (.crown, "會員・外觀主題", ThemeCount.phrase, .member, "tool-member"),
-    ]
-    private let groups: [ToolGroup] = [
-        ToolGroup(code: "SIMULATE", title: "試算", links: [
-            ToolLink(title: "ETF 組合試算", subtitle: "3、5、10 年資產預估", route: .combo, id: "tool-combo"),
-            ToolLink(title: "股息複利試算", subtitle: "配息再投入的長期試算", route: .plan, id: "tool-plan"),
-        ]),
-        ToolGroup(code: "RESEARCH", title: "研究比較", links: [
-            ToolLink(title: "持股透視", subtitle: "成分與集中度", route: .exposure, id: "tool-exposure"),
-            ToolLink(title: "我的自選", subtitle: "收藏的 ETF 一次看", route: .watchlist, id: "tool-watchlist"),
-            // 怪獸會員's research tools, two taps from the lobby like every other tool; 會員's list opens the same pages.
-            ToolLink(title: MemberFeature.valueAnalysis.title, subtitle: MemberFeature.valueAnalysis.pitch, route: .valueAnalysis, id: "tool-value", member: true),
-            ToolLink(title: MemberFeature.reverseLookup.title, subtitle: MemberFeature.reverseLookup.pitch, route: .stockLookup, id: "tool-stock-lookup", member: true),
-            ToolLink(title: MemberFeature.industry.title, subtitle: MemberFeature.industry.pitch, route: .industry, id: "tool-industry", member: true),
-        ]),
-        ToolGroup(code: "RECORDS", title: "紀錄與通知", links: [
-            ToolLink(title: "交易紀錄", subtitle: "買進、賣出的每一筆", route: .trades, id: "tool-trades"),
-            ToolLink(title: "通知中心", subtitle: "配息、除息與 App 消息", route: .notices, id: "tool-notices"),
-        ]),
-        ToolGroup(code: "MEMBER", title: "會員工具", links: [
-            ToolLink(title: "存錢目標反推", subtitle: "目標金額換算每月投入", route: .goalPlanner, id: "tool-goal-planner", member: true),
-            ToolLink(title: "回測", subtitle: "幾年前開始每月投，現在是多少", route: .backtest, id: "tool-backtest", member: true),
-            ToolLink(title: "主動式追蹤", subtitle: "主動式 ETF 新增、剔除了哪些持股", route: .activeTracking, id: "tool-active-tracking", member: true),
-            ToolLink(title: "到價提醒", subtitle: "價格到了你設定的數字就通知", route: .priceAlerts, id: "tool-price-alerts", member: true),
-            ToolLink(title: "怪獸月報／年報", subtitle: "領息與習慣整理成一張可分享的卡", route: .report, id: "tool-report", member: true),
-        ]),
-        ToolGroup(code: "DATA", title: "資料與備份", links: [
-            ToolLink(title: "備份與雲端", subtitle: "雲端同步、備份檔與復原副本", route: .backup, id: "tool-backup"),
-            // The same screen as 備份與雲端's row: 集保 statements cover every broker's account.
-            ToolLink(title: "集保 PDF 匯入", subtitle: "從集保對帳單讀出 ETF 股數，逐筆確認後匯入持有", route: .holdingsPDF, id: "tool-holdings-pdf"),
-            ToolLink(title: "行情連線", subtitle: "富果金鑰與盤中報價", route: .connection, id: "tool-connection"),
-            ToolLink(title: "設定", subtitle: "帳號、App 上鎖與外觀", route: .settings, id: "tool-settings"),
-        ]),
-    ]
 
     var body: some View {
         Page {
@@ -77,10 +160,9 @@ struct ToolsView: View {
                 Text("工具箱").skinFont(.title(34)).skinForeground(\.ink)
             }
             .enterStagger(0)
-            tileGrid.enterStagger(1)
-            let shown = visibleGroups
+            let shown = ToolCatalog.sections(showsAI: membership.showsAITools)
             ForEach(shown.indices, id: \.self) { i in
-                groupView(shown[i]).enterStagger(i + 2)
+                sectionView(shown[i]).enterStagger(i + 1)
             }
             Text("試算都是情境假設，不是預測或保證；比較與透視使用你取得的實際資料。").skinFont(.body(12)).skinForeground(\.sub)
                 .fixedSize(horizontal: false, vertical: true)
@@ -88,101 +170,89 @@ struct ToolsView: View {
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    /// 會員＋AI's tools, after 會員工具. Listed only when they lead somewhere: the plan is on sale here, or the tools
-    /// are open (`MembershipStore.showsAITools`). 配息白話解讀 opens from a fund's 配息 page, so it has no row.
-    /// 說明書重點 and 語音記帳 (`AIDocTool`) follow.
-    private var aiGroup: ToolGroup {
-        let links = AITool.allCases.compactMap { tool -> ToolLink? in
-            guard let route = tool.route() else { return nil }
-            return ToolLink(title: tool.title, subtitle: tool.pitch, route: route, id: "tool-ai-\(tool.rawValue)", member: true)
-        }
-        let docs = AIDocTool.allCases.map { tool in
-            ToolLink(title: tool.title, subtitle: tool.pitch, route: tool.route, id: "tool-ai-\(tool.rawValue)", member: true)
-        }
-        return ToolGroup(code: "AI", title: "AI 助手", links: links + docs)
-    }
-
-    private var visibleGroups: [ToolGroup] {
-        guard membership.showsAITools else { return groups }
-        var list = groups
-        let index = (list.firstIndex { $0.code == "MEMBER" } ?? list.count - 1) + 1
-        list.insert(aiGroup, at: min(index, list.count))
-        return list
-    }
-
-    /// The tiles two by two; the last (會員・外觀主題) spans the whole row when the count is odd, so no half-empty row
-    /// is left. Not lazy: with seven tiles the last row is below the first screen on a small iPhone, and every tile must
-    /// exist for VoiceOver and UI tests.
-    private var tileGrid: some View {
-        VStack(spacing: 12) {
-            ForEach(Array(stride(from: 0, to: tiles.count, by: 2)), id: \.self) { start in
-                HStack(alignment: .top, spacing: 12) {
-                    tile(tiles[start], highlight: start == tiles.count - 1)
-                    if start + 1 < tiles.count {
-                        tile(tiles[start + 1], highlight: start + 1 == tiles.count - 1)
-                    }
+    private func sectionView(_ section: ToolSection) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                SkinHeadingMark()
+                Text(section.title).skinFont(.title(16)).skinForeground(\.ink)
+                if let subtitle = section.subtitle {
+                    Text(subtitle).skinFont(.body(12)).skinForeground(\.sub)
                 }
             }
+            .padding(.top, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            iconGrid(section.entries)
         }
     }
 
-    /// The object, the name and the line under it, all centred on the tile (使用者 2026-12-07: they were pushed to the
-    /// left and the object sat off the text's line).
-    private func tile(_ item: (art: SkinArtName, title: String, subtitle: String, route: AppRoute, id: String), highlight: Bool) -> some View {
-        NavigationLink(value: item.route) {
-            VStack(alignment: .center, spacing: 4) {
-                SkinImage(item.art).frame(width: 88, height: 88).accessibilityHidden(true)
-                Text(item.title).skinFont(.title(15)).lineLimit(2).minimumScaleFactor(0.8)
-                Text(item.subtitle).skinFont(.body(11)).opacity(0.8).fixedSize(horizontal: false, vertical: true)
+    /// The icons in rows. Not lazy: the last sections are below the first screen, and every icon must exist for
+    /// VoiceOver and UI tests. Each row is as tall as its tallest name, so the cards in a row line up.
+    private func iconGrid(_ entries: [ToolEntry]) -> some View {
+        let perRow = ToolCatalog.columns(accessibility: typeSize.isAccessibilitySize)
+        return VStack(spacing: 10) {
+            ForEach(Array(stride(from: 0, to: entries.count, by: perRow)), id: \.self) { start in
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(start..<(start + perRow), id: \.self) { index in
+                        if index < entries.count {
+                            ToolIcon(entry: entries[index])
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity).accessibilityHidden(true)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// One tool: its picture over its name on a card, the crown at the corner for a paid plan's tool. Names wrap rather
+/// than shrink to 「…」.
+private struct ToolIcon: View {
+    @Environment(\.skin) private var skin
+    let entry: ToolEntry
+
+    static let picture: CGFloat = 52
+
+    var body: some View {
+        NavigationLink(value: entry.route) {
+            VStack(spacing: 6) {
+                ToolPicture(entry: entry).frame(width: Self.picture, height: Self.picture).accessibilityHidden(true)
+                Text(entry.title).skinFont(.title(13))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .multilineTextAlignment(.center)
-            .foregroundStyle(highlight ? skin.onFill(skin.colors.accent) : skin.color(\.ink))
-            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 14)
-            .frame(maxWidth: .infinity, minHeight: 172, alignment: .top)
-            .background(ToolTileBackground(highlight: highlight))
+            .foregroundStyle(entry.highlight ? skin.onFill(skin.colors.accent) : skin.color(\.ink))
+            .padding(.horizontal, 6).padding(.top, 12).padding(.bottom, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .frame(minHeight: 96)
+            .background(ToolTileBackground(highlight: entry.highlight))
+            .overlay(alignment: .topTrailing) {
+                if entry.crowned { MemberCrown().frame(width: 18, height: 18).padding(6) }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier(item.id)
+        .accessibilityLabel(entry.spoken)
+        .accessibilityHint(entry.subtitle)
+        .accessibilityIdentifier(entry.id)
     }
+}
 
-    private func groupView(_ group: ToolGroup) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                SkinHeadingMark()
-                Text(group.title).skinFont(.title(16)).skinForeground(\.ink)
-            }
-            .padding(.top, 6)
-            .accessibilityAddTraits(.isHeader)
-            SkinCard {
-                VStack(spacing: 0) {
-                    ForEach(group.links.indices, id: \.self) { i in
-                        linkRow(group.links[i])
-                        if i < group.links.count - 1 { SkinDivider(seed: UInt64(i + 1)) }
-                    }
-                }
-            }
-        }
-    }
+/// A tool's picture: the black-gold skin's 3D object standing on its own, or the worn skin's own object, as the
+/// lobby's bottom bar draws them (`DockIcon`).
+private struct ToolPicture: View {
+    @Environment(\.skin) private var skin
+    let entry: ToolEntry
 
-    private func linkRow(_ link: ToolLink) -> some View {
-        NavigationLink(value: link.route) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(link.title).skinFont(.title(15)).skinForeground(\.ink)
-                        if link.member { MemberCrown().frame(width: 18, height: 18) }
-                    }
-                    Text(link.subtitle).skinFont(.body(12)).skinForeground(\.sub)
-                }
-                Spacer(minLength: 0)
-                Text("›").skinFont(.title(18)).skinForeground(\.sub).accessibilityHidden(true)
-            }
-            .padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
+    var body: some View {
+        if DockIcon.dockArt(skin) {
+            Image(entry.tile).resizable().interpolation(.high).scaledToFit()
+        } else {
+            SkinImage(entry.art).padding(2)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(link.id)
     }
 }
 
@@ -194,12 +264,12 @@ private struct ToolTileBackground: View {
         let fill = highlight ? skin.color(\.accent) : skin.color(\.card)
         switch skin.style.button {
         case .hex:
-            RoundedRectangle(cornerRadius: 22).fill(fill)
+            RoundedRectangle(cornerRadius: 18).fill(fill)
         case .pixelBlock:
             Rectangle().fill(fill).hardShadow(skin.extra(2, or: \.line))
         case .paperStitch:
             RoundedRectangle(cornerRadius: 14).fill(fill).paperShadow()
-                .overlay(StitchSeam(color: highlight ? skin.color(\.card) : skin.color(\.dim), cornerRadius: 14, inset: 6, lineWidth: 1.5))
+                .overlay(StitchSeam(color: highlight ? skin.color(\.card) : skin.color(\.dim), cornerRadius: 14, inset: 5, lineWidth: 1.5))
         case .sketchBox:
             SketchBoxShape(seed: highlight ? 5 : 9, overshoot: false).fill(highlight ? skin.color(\.accent) : skin.color(\.page))
                 .overlay(SketchBoxShape(seed: highlight ? 5 : 9).stroke(skin.color(\.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)))
