@@ -694,7 +694,7 @@ struct MemberView: View {
 
     private var periodSwitch: some View {
         SkinSegmented(MemberPage.Period.allCases, selection: periodChoice, look: .filled,
-                      title: { MemberPage.periodTitle($0, save: savePercent) },
+                      title: { MemberPage.periodTitle($0, save: savePercent, introBadge: monthlyIntroBadge) },
                       identifier: { "member-period-\($0.rawValue)" })
     }
 
@@ -707,6 +707,14 @@ struct MemberView: View {
         guard let monthly = chosen.product(.monthly).flatMap({ quote($0) }),
               let yearly = chosen.product(.yearly).flatMap({ quote($0) }) else { return nil }
         return MemberPage.savePercent(monthly: monthly.price, yearly: yearly.price)
+    }
+
+    /// 「首月半價」 on the 月繳 segment: the chosen plan's monthly product has an introductory offer this person can take
+    /// (`MemberPage.introBadge`), nil otherwise and while that plan is held.
+    private var monthlyIntroBadge: String? {
+        guard let id = chosen.product(.monthly), !chosen.products.contains(where: { membership.owned.contains($0) }),
+              let inputs = introInputs(id) else { return nil }
+        return MemberPage.introBadge(regular: inputs.regular, offer: inputs.offer, eligible: inputs.eligible)
     }
 
     /// The App Store's price for a product (the screenshots' under `--demo-store`), nil until it has answered.
@@ -722,13 +730,19 @@ struct MemberView: View {
     /// What the page says about `id`'s introductory offer, nil unless this person can take one (`MemberPage.introCopy`):
     /// the App Store's own offer and answer, or under `--demo-store --demo-intro` the screenshots'.
     private func intro(_ id: String?, plan: String) -> MemberPage.IntroCopy? {
-        guard let id, let regular = quote(id) else { return nil }
+        guard let id, let inputs = introInputs(id) else { return nil }
+        return MemberPage.introCopy(plan: plan, regular: inputs.regular, offer: inputs.offer, eligible: inputs.eligible)
+    }
+
+    /// A product's regular price, its introductory offer and whether this person can take it: the App Store's own, or
+    /// under `--demo-store --demo-intro` the screenshots'. nil when there is nothing to judge.
+    private func introInputs(_ id: String) -> (regular: MemberPage.Quote, offer: MemberPage.IntroOffer?, eligible: Bool)? {
+        guard let regular = quote(id) else { return nil }
         if let product = membership.products[id] {
-            return MemberPage.introCopy(plan: plan, regular: regular, offer: Self.introOffer(product.subscription?.introductoryOffer),
-                                        eligible: membership.canTakeIntro(id))
+            return (regular, Self.introOffer(product.subscription?.introductoryOffer), membership.canTakeIntro(id))
         }
         guard Self.demoStore, membership.demoIntro else { return nil }
-        return MemberPage.introCopy(plan: plan, regular: regular, offer: MemberPage.demoIntros[id], eligible: true)
+        return (regular, MemberPage.demoIntros[id], true)
     }
 
     /// StoreKit's offer in the page's terms: its price text, how it is paid, its period in months and how many.
@@ -750,7 +764,8 @@ struct MemberView: View {
         case .year: months = offer.period.value * 12
         default: months = nil
         }
-        return MemberPage.IntroOffer(display: offer.displayPrice, mode: mode, months: months, periodCount: offer.periodCount)
+        return MemberPage.IntroOffer(display: offer.displayPrice, mode: mode, months: months, periodCount: offer.periodCount,
+                                     price: offer.price)
     }
 
     /// The product a plan's card and the main button sell now.

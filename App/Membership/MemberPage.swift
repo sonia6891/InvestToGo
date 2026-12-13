@@ -91,8 +91,11 @@ enum MemberPage {
         return percent > 0 ? percent : nil
     }
 
-    /// The switch's titles: 「月繳」, 「年繳 省 28%」 (or 「年繳」 when there is nothing to compare).
-    static func periodTitle(_ period: Period, save: Int?) -> String {
+    /// The switch's titles: 「月繳」, 「年繳 省 28%」 (or 「年繳」 when there is nothing to compare), and 「月繳 首月半價」
+    /// when the monthly plan has an introductory offer this person can take (`introBadge`), so someone the page opens
+    /// on 年繳 for still sees it.
+    static func periodTitle(_ period: Period, save: Int?, introBadge: String? = nil) -> String {
+        if period == .monthly, let introBadge { return "\(period.title) \(introBadge)" }
         guard period == .yearly, let save else { return period.title }
         return "\(period.title) 省 \(save)%"
     }
@@ -159,6 +162,8 @@ enum MemberPage {
         var months: Int?
         /// How many offer periods (`Product.SubscriptionOffer.periodCount`).
         var periodCount: Int
+        /// What each offer period costs, as a number (`Product.SubscriptionOffer.price`); nil when not known.
+        var price: Decimal? = nil
     }
 
     /// What the page says about an offer this person can take.
@@ -190,11 +195,21 @@ enum MemberPage {
                          finePrint: "\(plan) 新訂戶\(span) \(offer.display)，之後每月 \(regular.display)。\(MemberOpenCopy.renews)")
     }
 
+    /// The small hint on the 月繳 segment, under the same conditions as `introCopy` (nil whenever it is nil): 「首月半價」
+    /// when a single first month costs exactly half the regular month, 「首月優惠」 for any other single first month, and
+    /// 「新訂戶優惠」 for an offer over several months. Worked out from the App Store's own prices, never assumed.
+    static func introBadge(regular: Quote, offer: IntroOffer?, eligible: Bool) -> String? {
+        guard let offer, introCopy(plan: "", regular: regular, offer: offer, eligible: eligible) != nil else { return nil }
+        guard offer.periodCount == 1 else { return "新訂戶優惠" }
+        if let price = offer.price, price > 0, price * 2 == regular.price { return "首月半價" }
+        return "首月優惠"
+    }
+
     /// The store pictures' offers (`--demo-store --demo-intro`): half the monthly screenshot prices, as set in App
     /// Store Connect (使用者 2026-12-13). A real launch never shows them: StoreKit's products always win.
     static var demoIntros: [String: IntroOffer] {
-        [MembershipProducts.pocketMonthly: IntroOffer(display: "NT$75", mode: .payAsYouGo, months: 1, periodCount: 1),
-         MembershipProducts.aiMonthly: IntroOffer(display: "NT$195", mode: .payAsYouGo, months: 1, periodCount: 1)]
+        [MembershipProducts.pocketMonthly: IntroOffer(display: "NT$75", mode: .payAsYouGo, months: 1, periodCount: 1, price: 75),
+         MembershipProducts.aiMonthly: IntroOffer(display: "NT$195", mode: .payAsYouGo, months: 1, periodCount: 1, price: 195)]
     }
 
     // MARK: 前 3 天全開

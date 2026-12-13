@@ -1694,8 +1694,11 @@ final class ETFToGoUITests: XCTestCase {
             if arguments.contains("--demo-intro") {
                 XCTAssertTrue(buy.label.contains("第一個月 NT$195"), "\(arguments): the button names the first month (\(buy.label))")
                 XCTAssertTrue(app.staticTexts["member-renews"].label.contains("之後每月 NT$390"), "\(arguments): the renewal price is beside it")
+                XCTAssertTrue(app.buttons["member-period-monthly"].label.contains("首月半價"),
+                              "\(arguments): 月繳 carries the hint (\(app.buttons["member-period-monthly"].label))")
             } else {
                 XCTAssertFalse(buy.label.contains("第一個月"), "\(arguments): no offer without one (\(buy.label))")
+                XCTAssertFalse(app.buttons["member-period-monthly"].label.contains("首月"), "\(arguments): 月繳 has no hint without an offer")
             }
             let name = (arguments.last ?? "") + (arguments.contains("--demo-monthly") ? "-monthly" : "")
                 + (arguments.contains("--demo-intro") ? "-intro" : "")

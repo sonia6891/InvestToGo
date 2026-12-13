@@ -267,6 +267,36 @@ final class MemberPageTests: XCTestCase {
                                           offer: intros[MembershipProducts.pocketYearly], eligible: true))
     }
 
+    /// The hint on the 月繳 segment: only when the offer would be shown, and worked out from the App Store's prices.
+    func testIntroBadgeOnTheMonthlySegment() {
+        var priced = half
+        priced.price = 75
+        XCTAssertEqual(MemberPage.introBadge(regular: pocketMonthly, offer: priced, eligible: true), "首月半價")
+        XCTAssertEqual(MemberPage.periodTitle(.monthly, save: 28, introBadge: "首月半價"), "月繳 首月半價")
+        XCTAssertEqual(MemberPage.periodTitle(.yearly, save: 28, introBadge: "首月半價"), "年繳 省 28%", "Only on 月繳")
+        XCTAssertEqual(MemberPage.periodTitle(.monthly, save: 28, introBadge: nil), "月繳", "Without an offer: as before")
+
+        XCTAssertNil(MemberPage.introBadge(regular: pocketMonthly, offer: priced, eligible: false), "Not eligible")
+        XCTAssertNil(MemberPage.introBadge(regular: pocketMonthly, offer: nil, eligible: true), "No offer")
+        XCTAssertNil(MemberPage.introBadge(regular: pocketYearly, offer: priced, eligible: true), "Yearly")
+        var trial = priced
+        trial.mode = .freeTrial
+        XCTAssertNil(MemberPage.introBadge(regular: pocketMonthly, offer: trial, eligible: true), "An offer the page does not describe")
+
+        var other = priced
+        other.price = 99
+        XCTAssertEqual(MemberPage.introBadge(regular: pocketMonthly, offer: other, eligible: true), "首月優惠", "Not exactly half")
+        XCTAssertEqual(MemberPage.introBadge(regular: pocketMonthly, offer: half, eligible: true), "首月優惠", "No number to compare")
+        var three = priced
+        three.periodCount = 3
+        XCTAssertEqual(MemberPage.introBadge(regular: pocketMonthly, offer: three, eligible: true), "新訂戶優惠")
+
+        let quotes = MemberPage.demoQuotes, intros = MemberPage.demoIntros
+        for id in [MembershipProducts.pocketMonthly, MembershipProducts.aiMonthly] {
+            XCTAssertEqual(MemberPage.introBadge(regular: quotes[id]!, offer: intros[id], eligible: true), "首月半價", id)
+        }
+    }
+
     /// `--demo-intro` only with `--demo-store` and `--ui-testing`.
     func testDemoIntroFlag() {
         XCTAssertTrue(MembershipStore.demoIntro(from: ["--ui-testing", "--demo-store", "--demo-intro"]))
