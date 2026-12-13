@@ -51,12 +51,12 @@ class LobbyBadgeTest {
         assertEquals("1", LobbyShortcut.badgeText(LobbyShortcut.badge(LobbyShortcut.NOTICES, AppNotice.unreadCount(all, "", "2026-12-10"))))
     }
 
-    /** The lobby passes the count to its 通知 object as the iPhone does. */
+    /** The lobby passes the count to its 通知 corner button as the iPhone does. */
     @Test fun theLobbyShowsTheDot() {
         val lobby = File("src/main/kotlin/com/sonia/etftogo/ui/lobby/LobbyScreen.kt").readText()
-        assertTrue(lobby.contains("LobbyShortcut.badge(item, unreadNotices)"))
+        assertTrue(lobby.contains("LobbyShortcut.badge(notices, unreadNotices)"))
         assertTrue(lobby.contains("AppNotice.unreadCount("))
         val swift = File("../../App/Lobby/LobbyView.swift").readText()
-        assertTrue(swift.contains("case .notices: return unreadNotices"))
+        assertTrue(swift.contains("unreadNotices"))
     }
 }

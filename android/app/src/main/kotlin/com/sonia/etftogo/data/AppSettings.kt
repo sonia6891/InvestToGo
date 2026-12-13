@@ -48,6 +48,8 @@ class AppSettings(private val prefs: SharedPreferences) : KeyValueStore {
         const val openingLastDay = "opening.lastDay"
         const val hideAmounts = "hideAmounts"
         const val readNotices = "readNotices"
+        /** 「我的常用」 on the lobby (iPhone `lobbyFavorites`): item ids joined by commas; absent until first changed. */
+        const val lobbyFavorites = "lobbyFavorites"
         const val appLockOn = "appLock.on"
         const val usageStatsOn = "usageStats.on"
         /** `DCAReminders.showAmountKey`: the debit-day reminder names the amount. */

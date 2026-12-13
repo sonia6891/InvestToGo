@@ -43,6 +43,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.sonia.etftogo.ui.game.AchievementSeen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -163,6 +167,21 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
         AppNotice.unreadCount(AppNotice.all(portfolio, alerts, official, data.now()), readNotices, data.settings.getString(AppSettings.Keys.startedDay))
     }
     val free = !sheetUp && modal == null && levelUp == null && !notesUp
+    // 「我的常用」 (使用者 2026-12-13): ids joined by commas; nothing stored until the person first changes it.
+    var favoritesStored by remember { mutableStateOf(data.settings.getString(AppSettings.Keys.lobbyFavorites)) }
+    val showsAI = access.aiOnSale || access.hasAI
+    val favorites = DockItem.favorites(favoritesStored, showsAI)
+    fun saveFavorites(list: List<DockItem>) {
+        val text = DockItem.encode(list)
+        data.settings.putString(AppSettings.Keys.lobbyFavorites, text); favoritesStored = text
+    }
+    // The red dot on 成就: achievements reached since the wall was last seen (read again when the lobby is back in front).
+    var achievementsSeenAt by remember { mutableStateOf(AchievementSeen.seenAt(data.settings)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { achievementsSeenAt = AchievementSeen.seenAt(data.settings) }
+    val badges = mapOf(DockItem.ACHIEVEMENTS to AchievementSeen.unseen(game, achievementsSeenAt))
+    val drag = remember { DockDrag() }
+    var menu by remember { mutableStateOf<Pair<DockItem, DragFrom>?>(null) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
 
     fun celebrateIfDue() {
         if (levelUp != null || !free) return
@@ -216,24 +235,50 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
         }
     }
 
-    Box(Modifier.fillMaxSize().background(p.page).testTag("lobby")) {
+    fun go(item: DockItem) {
+        cancelReplay(); confirm(null)
+        when (val target = item.target) {
+            is DockItem.Target.OfFeature -> navigator.open(target.feature)
+            is DockItem.Target.Lobby -> navigator.openFromLobby(target.route)
+            is DockItem.Target.Inside -> navigator.openIn(target.feature, target.route)
+        }
+    }
+
+    /** The carried item is let go: over 「我的常用」 it lands before the slot under the finger (at the end elsewhere on the card). */
+    fun drop() {
+        val item = drag.item
+        if (item != null && drag.overCard) {
+            val before = drag.before()
+            if (before != item) {
+                val next = DockItem.inserting(item, before, favorites)
+                if (next != favorites) { saveFavorites(next); confirm(null) }
+            }
+        }
+        drag.clear()
+    }
+
+    Box(Modifier.fillMaxSize().background(p.page).onGloballyPositioned { origin = it.boundsInRoot().topLeft }.testTag("lobby")) {
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TopBar(game, hero, display, flashing, onLevel = { navigator.showSheet(AppSheet.LEVEL_INFO) },
                     onCoins = { navigator.showSheet(AppSheet.COIN_INFO) }, onStreak = { navigator.openFromLobby(AppRoute.DcaHistory) },
-                    float = float)
+                    float = float, unreadNotices = unreadNotices,
+                    onNotices = { confirm(null); navigator.openFromLobby(AppRoute.Notices) },
+                    onSettings = { confirm(null); navigator.openFromLobby(AppRoute.Settings) })
                 banner()
-                StageWithObjects(ambient, call.bubble(locked), unreadNotices) { route, feature ->
-                    cancelReplay(); confirm(null)
-                    if (feature != null) navigator.open(feature) else if (route != null) navigator.openFromLobby(route)
-                }
+                // Both sides of the mascot stay clear (使用者 2026-12-13): 通知 and 設定 are small in the top bar, the rest in
+                // the bottom bar and 「我的常用」.
+                Stage(ambient, call.bubble(locked))
                 DcaCall(call, locked, onLog = { cancelReplay(); navigator.showSheet(AppSheet.QUICK_DCA) },
                     onBroker = { pick ->
                         confirm(null)
                         val chosen = BrokerApps.chosen(data.settings)
                         if (pick || chosen == null) modal = LobbyModal.BROKER else openBroker(context, chosen)
                     })
+                FavoritesCard(favorites, badges, floating = ambient, still = reduce || testing, drag = drag,
+                    menu = menu?.takeIf { it.second == DragFrom.FAVORITES }?.first, onMenu = { menu = it?.let { i -> i to DragFrom.FAVORITES } },
+                    open = ::go, update = ::saveFavorites, onDragEnd = ::drop)
                 if (reportNotice && reportMember) ReportNotice { reportNotice = false; navigator.openFromLobby(AppRoute.Report) }
                 QuestCard(game, portfolio, month, display?.unticked ?: emptySet(), popping, locked,
                     onDca = { cancelReplay(); navigator.showSheet(AppSheet.QUICK_DCA) },
@@ -246,11 +291,14 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
                     })
                 DailyCard(game, now, locked, onCheckIn = { data.checkIn(); confirm(null) }, onQuiz = { modal = LobbyModal.QUIZ },
                     onBattle = { confirm(null); navigator.openFromLobby(LobbyShortcut.BATTLE.route) })
-                Footer(skin.name, onSkins = { navigator.openFromLobby(AppRoute.Skins) },
-                    onSettings = { confirm(null); navigator.openFromLobby(AppRoute.Settings) })
             }
-            Dock { feature -> cancelReplay(); confirm(null); navigator.open(feature) }
+            Dock {
+                LobbyDockBar(DockItem.bar(showsAI), badges, favorites, drag,
+                    menu = menu?.takeIf { it.second == DragFrom.BAR }?.first, onMenu = { menu = it?.let { i -> i to DragFrom.BAR } },
+                    open = ::go, addFavorite = { item -> saveFavorites(DockItem.inserting(item, null, favorites)); confirm(null) }, onDragEnd = ::drop)
+            }
         }
+        DockGhost(drag, origin)
         // A tap anywhere ends the replay at its final state (iPhone: the simultaneous tap while playing).
         if (replay != null) Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = null) { cancelReplay(); celebrateIfDue() }
             .clearAndSetSemantics { })
@@ -329,7 +377,8 @@ internal suspend fun playReplay(
 
 @Composable
 private fun TopBar(game: GameState, hero: LobbyHero, display: LobbyDisplay?, flashing: Boolean,
-                   onLevel: () -> Unit, onCoins: () -> Unit, onStreak: () -> Unit, float: String?) {
+                   onLevel: () -> Unit, onCoins: () -> Unit, onStreak: () -> Unit, float: String?,
+                   unreadNotices: Int, onNotices: () -> Unit, onSettings: () -> Unit) {
     val skin = LocalSkin.current
     val p = skin.palette
     val level = GameRules.level(game.xp)
@@ -371,46 +420,34 @@ private fun TopBar(game: GameState, hero: LobbyHero, display: LobbyDisplay?, fla
                 Text(hero.plate, style = skinText(SkinFont.Mono(12f), p.ink), maxLines = 1)
             }
         }
+        // Small, in the top right corner (使用者 2026-12-13): 通知 with its count, and 設定.
+        val notices = LobbyShortcut.NOTICES
+        CornerButton(bell = true, LobbyShortcut.badge(notices, unreadNotices), LobbyShortcut.spoken(notices, unreadNotices), "lobby-notices", onNotices)
+        CornerButton(bell = false, 0, "設定", "lobby-settings", onSettings)
     }
 }
 
-/** 存股獸's stage, with 圖鑑 and 成就 on the left and 通知, 會員 on the right (iPhone LobbyView's overlay). */
+/** A small round button in the top bar's right corner, with a red dot when something waits (iPhone `cornerButton`). */
 @Composable
-private fun StageWithObjects(ambient: Boolean, line: String?, unreadNotices: Int, open: (AppRoute?, Feature?) -> Unit) {
-    @Composable fun shortcut(item: LobbyShortcut) {
-        val count = LobbyShortcut.badge(item, unreadNotices)
-        RoundObject(item.title, item.art, LobbyShortcut.spoken(item, count), "lobby-side-${item.raw}", LobbyShortcut.badgeText(count)) { open(item.route, null) }
+private fun CornerButton(bell: Boolean, badge: Int, label: String, tag: String, onClick: () -> Unit) {
+    val p = LocalSkin.current.palette
+    Box(Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 44.dp).clickable(role = Role.Button, onClick = onClick)
+        .clearAndSetSemantics { contentDescription = label }.testTag(tag), contentAlignment = Alignment.Center) {
+        Box {
+            LobbyPlate(seed = SkinSeed.of(tag)) {
+                Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { CornerGlyph(bell, p.ink, Modifier.size(16.dp)) }
+            }
+            LobbyShortcut.badgeText(badge)?.let { LobbyBadge(it, Modifier.align(Alignment.TopEnd).offset(5.dp, (-5).dp)) }
+        }
     }
+}
+
+/** 存股獸's stage over the skin's decoration, both sides clear (iPhone LobbyView's stage since 2026-12-13). */
+@Composable
+private fun Stage(ambient: Boolean, line: String?) {
     Box(Modifier.fillMaxWidth()) {
         SkinDecor(DecorPage.LOBBY, Modifier.fillMaxWidth().height(LobbyStageGeometry.height.dp), soft = true)
         LobbyStage(ambient, line, Modifier.fillMaxWidth(), decoration = com.sonia.etftogo.ui.shop.LobbyDecorLook.of(LocalAppStore.current.data.portfolio.collectAsStateWithLifecycle().value.game))
-        Row(Modifier.fillMaxWidth().padding(top = LobbyShortcut.top.dp), verticalAlignment = Alignment.Top) {
-            Column(verticalArrangement = Arrangement.spacedBy(LobbyShortcut.spacing.dp)) {
-                LobbyShortcut.left.forEach { shortcut(it) }
-                RoundObject(Feature.ACHIEVEMENTS.title, SkinArtName.ACHIEVEMENTS, "成就", "lobby-achievements") { open(null, Feature.ACHIEVEMENTS) }
-            }
-            Spacer(Modifier.weight(1f))
-            Column(verticalArrangement = Arrangement.spacedBy(LobbyShortcut.spacing.dp)) {
-                LobbyShortcut.right.forEach { shortcut(it) }
-            }
-        }
-    }
-}
-
-/** A round object beside the stage (iPhone `roundObject`): a ring with the picture, its red dot, the title under it. */
-@Composable
-private fun RoundObject(title: String, art: SkinArtName, spoken: String, tag: String, badge: String? = null, onClick: () -> Unit) {
-    val p = LocalSkin.current.palette
-    Column(Modifier.width(LobbyShortcut.column.dp).height(LobbyShortcut.objectHeight.dp).clickable(role = Role.Button, onClick = onClick)
-        .clearAndSetSemantics { contentDescription = spoken }.testTag(tag),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box {
-            LobbyFrame(LobbyShortcut.ring.dp, SkinSeed.of(title)) {
-                SkinImage(art, Modifier.size(36.dp))
-            }
-            badge?.let { LobbyBadge(it, Modifier.align(Alignment.TopEnd).offset(4.dp, (-3).dp)) }
-        }
-        Text(title, style = skinText(SkinFont.Title(12f), p.ink), maxLines = 1)
     }
 }
 
@@ -499,39 +536,13 @@ private fun QuestCard(game: GameState, records: Portfolio, month: YearMonth, unt
     }
 }
 
-/** 「外觀主題・name」 and 設定 (iPhone `footer`). */
+/** The bar pinned to the bottom (iPhone `dock`), under a thin line in the skin's divider, on a page-coloured backing. */
 @Composable
-private fun Footer(skinName: String, onSkins: () -> Unit, onSettings: () -> Unit) {
-    val p = LocalSkin.current.palette
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("🎨 外觀主題・$skinName", style = skinText(SkinFont.Body(12f), p.sub), maxLines = 1,
-            modifier = Modifier.defaultMinSize(minHeight = 44.dp).clickable(role = Role.Button, onClick = onSkins).padding(vertical = 12.dp)
-                .semantics { contentDescription = "外觀主題：$skinName" }.testTag("lobby-skin-label"))
-        Spacer(Modifier.weight(1f))
-        LobbyPlate(seed = 29uL, modifier = Modifier.defaultMinSize(minHeight = 44.dp).clickable(role = Role.Button, onClick = onSettings)
-            .clearAndSetSemantics { contentDescription = "設定" }.testTag("lobby-settings")) {
-            Text("⚙ 設定", style = skinText(SkinFont.Title(12f), p.ink), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-        }
-    }
-}
-
-/** The four features at the bottom (iPhone `dock`): 找 ETF, 配息, 怪獸, 工具. */
-@Composable
-private fun Dock(onOpen: (Feature) -> Unit) {
+private fun Dock(content: @Composable () -> Unit) {
     val p = LocalSkin.current.palette
     Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.page.copy(alpha = 0f), p.page), endY = 40f))
-        .padding(horizontal = 8.dp).padding(top = 6.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SkinDivider(seed = 83uL, modifier = Modifier.padding(horizontal = 12.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            listOf(Feature.FIND, Feature.DIVIDENDS, Feature.POCKET, Feature.TOOLS).forEach { feature ->
-                Column(Modifier.weight(1f).widthIn(min = 80.dp).clickable(role = Role.Button) { onOpen(feature) }
-                    .clearAndSetSemantics { contentDescription = feature.title }.testTag("lobby-${feature.rawValue}"),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SkinImage(feature.art, Modifier.size(64.dp))
-                    Text(feature.title, style = skinText(SkinFont.Title(14f), p.ink), maxLines = 1)
-                }
-            }
-        }
+        .padding(top = 6.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SkinDivider(seed = 83uL, modifier = Modifier.padding(horizontal = 20.dp))
+        content()
     }
 }
-

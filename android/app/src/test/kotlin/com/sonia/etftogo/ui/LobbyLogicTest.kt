@@ -25,6 +25,9 @@ import com.sonia.etftogo.ui.lobby.LobbyDCACall
 import com.sonia.etftogo.ui.lobby.LobbyDisplay
 import com.sonia.etftogo.ui.lobby.LobbyReplayPlan
 import com.sonia.etftogo.ui.lobby.LobbyShortcut
+import com.sonia.etftogo.ui.lobby.DockItem
+import com.sonia.etftogo.ui.lobby.FloatingGeometry
+import com.sonia.etftogo.ui.lobby.LobbyStageGeometry
 import com.sonia.etftogo.ui.lobby.LobbyShownStore
 import com.sonia.etftogo.ui.lobby.QuestChip
 import com.sonia.etftogo.ui.lobby.QuestPlace
@@ -38,6 +41,7 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -55,13 +59,107 @@ class LobbyLogicTest {
         assertEquals("9", LobbyShortcut.badgeText(9))
         assertEquals("9+", LobbyShortcut.badgeText(10))
         assertEquals(AppRoute.BattleHome, LobbyShortcut.BATTLE.route)
-        assertEquals(listOf(LobbyShortcut.DEX), LobbyShortcut.left)
-        assertEquals(listOf(LobbyShortcut.NOTICES, LobbyShortcut.MEMBER), LobbyShortcut.right)
-        // Left first, then 成就, then the right column, 0.04 s apart.
-        assertEquals(0.24, LobbyShortcut.DEX.openingDelay, 1e-9)
-        assertEquals(0.28, LobbyShortcut.achievementsDelay, 1e-9)
-        assertEquals(0.32, LobbyShortcut.NOTICES.openingDelay, 1e-9)
-        assertEquals(0.36, LobbyShortcut.MEMBER.openingDelay, 1e-9)
+    }
+
+    // The bottom bar and 「我的常用」 (iPhone LobbyShortcutTests, 使用者 2026-12-13).
+
+    @Test
+    fun theBarPutsTheToolsFirst() {
+        val bar = DockItem.bar(showsAI = true)
+        assertEquals(listOf(DockItem.FIND, DockItem.DIVIDENDS, DockItem.POCKET, DockItem.TOOLS), bar.take(4))
+        assertEquals(listOf(DockItem.COMPARE, DockItem.REMINDERS, DockItem.GOAL, DockItem.COMBO), bar.subList(4, 8))
+        for (game in listOf(DockItem.BATTLE, DockItem.SHOP, DockItem.SKINS)) assertTrue(bar.indexOf(game) >= 12, "$game")
+        assertEquals(bar.size, bar.toSet().size)
+        assertEquals(DockItem.entries.size, bar.size)
+        assertEquals(listOf("找 ETF", "配息", "怪獸", "工具", "三檔比較", "提醒中心", "領息目標", "組合試算", "配息行事曆", "定期定額",
+            "圖鑑", "成就", "對戰", "金幣商店", "AI 助手", "會員", "外觀主題", "備份"), bar.map { it.title })
+    }
+
+    @Test
+    fun aiHelperShowsOnlyWhenTheAiToolsLeadSomewhere() {
+        assertFalse(DockItem.AI in DockItem.bar(showsAI = false))
+        assertTrue(DockItem.AI in DockItem.bar(showsAI = true))
+        assertEquals(listOf(DockItem.DEX), DockItem.favorites("ai,dex", showsAI = false))
+        assertEquals(listOf(DockItem.AI, DockItem.DEX), DockItem.favorites("ai,dex", showsAI = true))
+    }
+
+    @Test
+    fun favoritesReadBackAsStored() {
+        assertEquals(listOf(DockItem.DEX, DockItem.COMPARE, DockItem.DIVCAL, DockItem.ACHIEVEMENTS), DockItem.favorites(null, false))
+        assertEquals(emptyList<DockItem>(), DockItem.favorites("", false))
+        assertEquals(listOf(DockItem.BATTLE, DockItem.FIND), DockItem.favorites("battle,gone,battle,find", false))
+        val nine = DockItem.entries.take(9).joinToString(",") { it.raw }
+        assertEquals(DockItem.maxFavorites, DockItem.favorites(nine, true).size)
+        val list = listOf(DockItem.SHOP, DockItem.DEX, DockItem.GOAL)
+        assertEquals(list, DockItem.favorites(DockItem.encode(list), false))
+        assertEquals("shop,dex,goal", DockItem.encode(list))
+    }
+
+    @Test
+    fun droppingAnItemPutsItWhereItWasLetGo() {
+        val list = listOf(DockItem.DEX, DockItem.COMPARE, DockItem.DIVCAL)
+        assertEquals(list + DockItem.BATTLE, DockItem.inserting(DockItem.BATTLE, null, list))
+        assertEquals(listOf(DockItem.DEX, DockItem.BATTLE, DockItem.COMPARE, DockItem.DIVCAL), DockItem.inserting(DockItem.BATTLE, DockItem.COMPARE, list))
+        assertEquals(listOf(DockItem.DIVCAL, DockItem.DEX, DockItem.COMPARE), DockItem.inserting(DockItem.DIVCAL, DockItem.DEX, list))
+        val full = DockItem.entries.take(DockItem.maxFavorites)
+        assertEquals(full, DockItem.inserting(DockItem.BACKUP, null, full))
+        assertEquals(full[3], DockItem.inserting(full[3], full[0], full).first())
+    }
+
+    @Test
+    fun everyItemOpensItsScreen() {
+        assertEquals(DockItem.Target.OfFeature(Feature.FIND), DockItem.FIND.target)
+        assertEquals(DockItem.Target.OfFeature(Feature.ACHIEVEMENTS), DockItem.ACHIEVEMENTS.target)
+        assertEquals(DockItem.Target.Lobby(AppRoute.DexBook), DockItem.DEX.target)
+        assertEquals(DockItem.Target.Lobby(AppRoute.BattleHome), DockItem.BATTLE.target)
+        assertEquals(DockItem.Target.Lobby(AppRoute.Member), DockItem.MEMBER.target)
+        assertEquals(DockItem.Target.Lobby(AppRoute.Skins), DockItem.SKINS.target)
+        assertEquals(DockItem.Target.Lobby(AppRoute.Reminders), DockItem.REMINDERS.target)
+        assertEquals(DockItem.Target.Inside(Feature.DIVIDENDS, AppRoute.DividendCalendar), DockItem.DIVCAL.target)
+        assertEquals(DockItem.Target.Inside(Feature.TOOLS, AppRoute.Comparison), DockItem.COMPARE.target)
+        assertEquals(DockItem.Target.Inside(Feature.TOOLS, AppRoute.AskPocket), DockItem.AI.target)
+        assertEquals(DockItem.Target.Inside(Feature.TOOLS, AppRoute.Backup), DockItem.BACKUP.target)
+        assertEquals(DockItem.entries.size, DockItem.entries.map { it.title }.toSet().size)
+        assertTrue(DockItem.entries.all { it.title.length <= 5 })
+    }
+
+    @Test
+    fun everyItemHasItsOwnTile() {
+        val tiles = DockItem.entries.map { it.tile }
+        assertEquals(tiles.size, tiles.toSet().size)
+        assertEquals("Dock/tile_crown", DockItem.MEMBER.tile)
+        assertEquals("Dock/tile_reminder", DockItem.REMINDERS.tile)
+        assertEquals("Dock/tile_skin", DockItem.SKINS.tile)
+        assertEquals("Dock/tile_find", DockItem.FIND.tile)
+        for (tile in tiles + "Dock/podium") assertNotNull(com.sonia.etftogo.generated.SharedImages.byName[tile], tile)
+    }
+
+    @Test
+    fun thePageDotsFollowTheFirstItemInView() {
+        assertEquals(0, DockItem.page(0f, 5, atEnd = false))
+        assertEquals(1, DockItem.page(4f, 5, atEnd = false))
+        assertEquals(1, DockItem.page(5.2f, 5, atEnd = false))
+        assertEquals(4, DockItem.page(13.6f, 5, atEnd = true))
+    }
+
+    @Test
+    fun floatingIconsRiseAndSinkOnASlowBeat() {
+        assertEquals(0.0, FloatingGeometry.rise(0.0, 0.0), 1e-9)
+        assertEquals(1.0, FloatingGeometry.rise(1.3, 0.0), 1e-9)
+        assertEquals(0.0, FloatingGeometry.rise(2.6, 0.0), 1e-9)
+        assertEquals(4f, FloatingGeometry.lift)
+    }
+
+    /** The film's podium (black-gold) stands where the drum stood: the middle of its top face at the drum's. */
+    @Test
+    fun thePodiumsTopFaceMeetsTheMascotsSoles() {
+        val g = LobbyStageGeometry
+        assertEquals(g.topMiddle, g.podiumLift + g.podiumHeight * g.podiumTopMiddle, 0.01f)
+        assertTrue(g.podiumLift >= 0)
+        assertEquals(g.pedestalWidth * 166 / 810, g.podiumHeight, 0.01f)
+        assertEquals(1f, g.fit(335f))
+        assertEquals(280f / (g.pedestalWidth + 20), g.fit(280f), 1e-6f)
+        assertTrue(g.fit(150f) >= 0.7f)
     }
 
     @Test

@@ -6,6 +6,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.sonia.etftogo.ui.design.sharedImage
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,8 +74,18 @@ object LobbyStageGeometry {
 
     fun raysAngle(time: Double): Double = time % raysTurn / raysTurn * 360
     fun twinkle(index: Int, time: Double): Double = 0.725 + 0.275 * sin(2 * PI * (time / (1.9 + 0.35 * index) + 0.27 * index))
-    /** The stage shrinks on a narrow phone so the side objects keep their columns (never below 0.7). */
-    fun fit(width: Float): Float = min(1f, max(0.7f, (width - 2 * LobbyShortcut.column + 20) / mascot))
+    /** The stage shrinks only on a screen too narrow for the pedestal (both sides of the mascot are clear since 2026-12-13). */
+    fun fit(width: Float): Float = min(1f, max(0.7f, width / (pedestalWidth + 20)))
+
+    /**
+     * The black-gold skin's podium (使用者 2026-12-13: the opening film's two-tier gold podium, Dock/podium), [pedestalWidth]
+     * wide. The middle of its top face is [podiumTopMiddle] of the picture's height above its foot.
+     */
+    const val podiumAspect = 166f / 810f
+    const val podiumTopMiddle = 206f / 292f
+    val podiumHeight: Float get() = pedestalWidth * podiumAspect
+    /** The picture's foot above the bottom of the zone, so the middle of its top face is where the drum's is. */
+    val podiumLift: Float get() = topMiddle - podiumHeight * podiumTopMiddle
 }
 
 /**
@@ -112,7 +126,19 @@ fun LobbyStage(ambient: Boolean, line: String?, modifier: Modifier = Modifier, d
                 val time = if (still) 0.0 else motion.clock(clock.toDouble())
                 drawLobbyDecoration(decoration, p, g.height, time, still)
             }
-            Pedestal(p.accent, Modifier.padding(bottom = g.pedestalLift.dp).size(g.pedestalWidth.dp, (g.pedestalTop + g.pedestalDepth).dp))
+            val podium = if (skin.framedTiles()) sharedImage("Dock/podium") else null
+            if (podium != null) {
+                // A soft shadow on the floor, then the film's podium.
+                Canvas(Modifier.padding(bottom = max(0f, g.podiumLift - 22f).dp).size((g.pedestalWidth * 1.12f).dp, 40.dp)) {
+                    val c = Offset(size.width / 2, size.height / 2)
+                    drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0f)), c, size.width / 2),
+                        Offset.Zero, size)
+                }
+                Image(painterResource(podium), null, Modifier.padding(bottom = g.podiumLift.dp).size(g.pedestalWidth.dp, g.podiumHeight.dp),
+                    contentScale = ContentScale.FillBounds)
+            } else {
+                Pedestal(p.accent, Modifier.padding(bottom = g.pedestalLift.dp).size(g.pedestalWidth.dp, (g.pedestalTop + g.pedestalDepth).dp))
+            }
             Canvas(Modifier.offset(y = (-(g.topMiddle - 9f)).dp).size(118.dp, 18.dp)) {
                 drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.42f), Color.Black.copy(alpha = 0f)), Offset(size.width / 2, size.height / 2), size.width / 2))
             }

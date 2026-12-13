@@ -1,7 +1,6 @@
 package com.sonia.etftogo.ui.lobby
 
 import android.net.Uri
-import com.sonia.etftogo.core.design.SkinArtName
 import com.sonia.etftogo.core.design.SkinUnlock
 import com.sonia.etftogo.core.design.Skins
 import com.sonia.etftogo.core.game.Achievements
@@ -36,20 +35,16 @@ import java.util.Locale
 // The lobby's pure rules (iPhone App/Lobby/LobbyShortcuts.swift, LevelInfoSheet.swift, CoinInfoSheet.swift,
 // LobbyReplayPlayer.swift, BrokerLink.swift, Game/LevelUpView.swift), tested in LobbyLogicTest.
 
-/** The round objects beside the stage, and 對戰 on the 每日 card (iPhone `LobbyShortcut`). */
+/**
+ * The screens the lobby opens on their own (iPhone `LobbyShortcut`): their names, what TalkBack hears and the red dot's
+ * words. 使用者 2026-12-13 (the nav redesign): the round objects beside the mascot are gone; 圖鑑 and 會員 are in the bottom
+ * bar ([DockItem]), 通知 is a small button in the top bar's corner, 對戰 stays on the 每日 card.
+ */
 enum class LobbyShortcut(val raw: String, val title: String, val label: String) {
     DEX("dex", "圖鑑", "我的圖鑑"),
     NOTICES("notices", "通知", "通知中心"),
     MEMBER("member", "會員", "會員・外觀主題"),
     BATTLE("battle", "對戰", "卡牌對戰");
-
-    /** Its picture. 通知's 「misc-bulb」 is drawn by the skin's 找 ETF art (iPhone `Artwork.skinRole`, App/Theme.swift). */
-    val art: SkinArtName get() = when (this) {
-        DEX -> SkinArtName.BADGE
-        NOTICES -> SkinArtName.FIND
-        MEMBER -> SkinArtName.CROWN
-        BATTLE -> SkinArtName.GOAL
-    }
 
     val route: AppRoute get() = when (this) {
         DEX -> AppRoute.DexBook
@@ -58,25 +53,7 @@ enum class LobbyShortcut(val raw: String, val title: String, val label: String) 
         BATTLE -> AppRoute.BattleHome
     }
 
-    /** The opening's pop-in delay: left column first, then 成就, then the right column. */
-    val openingDelay: Double get() {
-        val l = left.indexOf(this)
-        if (l >= 0) return firstDelay + l * popStep
-        return achievementsDelay + (right.indexOf(this).coerceAtLeast(0) + 1) * popStep
-    }
-
     companion object {
-        val left = listOf(DEX)
-        val right = listOf(NOTICES, MEMBER)
-        const val column = 58f
-        const val ring = 54f
-        const val objectHeight = 76f
-        const val spacing = 16f
-        const val top = 40f
-        const val firstDelay = 0.24
-        const val popStep = 0.04
-        val achievementsDelay: Double get() = firstDelay + left.size * popStep
-
         /** What TalkBack hears: the label, and how many new things the red dot counts. */
         fun spoken(item: LobbyShortcut, count: Int): String = when {
             count <= 0 -> item.label
@@ -85,10 +62,7 @@ enum class LobbyShortcut(val raw: String, val title: String, val label: String) 
             else -> "${item.label}，$count 個新項目"
         }
 
-        /**
-         * What the red dot on a side object counts (iPhone LobbyView `badge(_:unreadNotices:)`): unread notices on 通知.
-         * 對戰's is on the 每日 card; 圖鑑 and 會員 have none.
-         */
+        /** What the red dot counts: unread notices on 通知 (the top bar's corner button); the others have none here. */
         fun badge(item: LobbyShortcut, unreadNotices: Int): Int = if (item == NOTICES) unreadNotices else 0
 
         /** The red dot's number: none at 0, 「9+」 above 9. */
