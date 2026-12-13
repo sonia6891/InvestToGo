@@ -1,6 +1,7 @@
 package com.sonia.etftogo.ui.member
 
 import com.sonia.etftogo.billing.MembershipProducts
+import com.sonia.etftogo.billing.IntroPrice
 import com.sonia.etftogo.billing.PlanQuote
 import com.sonia.etftogo.core.models.MemberFeature
 import com.sonia.etftogo.core.models.MemberOpenCopy
@@ -71,6 +72,15 @@ object MemberPage {
         MembershipProducts.aiYearly to PlanQuote("NT$2,990", 2_990_000_000, "TWD", "年"),
     )
 
+    /**
+     * The store pictures with `--demo-intro` (模擬器截圖): the monthly plans as Play would show them to a new subscriber
+     * with the first-month offer (使用者 2026-12-13: 第一個月半價). Never sold from, like [listPrice].
+     */
+    val introDemo: Map<String, PlanQuote> = listPrice + mapOf(
+        MembershipProducts.pocketMonthly to listPrice.getValue(MembershipProducts.pocketMonthly).copy(intro = IntroPrice("NT$75", 75_000_000, "P1M", 1)),
+        MembershipProducts.aiMonthly to listPrice.getValue(MembershipProducts.aiMonthly).copy(intro = IntroPrice("NT$195", 195_000_000, "P1M", 1)),
+    )
+
     /** The switch shows only when Play sells a yearly plan here or one is held (or the store pictures). */
     fun showsPeriods(yearlyOnSale: Boolean, demoStore: Boolean): Boolean = yearlyOnSale || demoStore
 
@@ -110,6 +120,10 @@ object MemberPage {
     }
 
     fun finePrint(plan: String, price: String?): String = if (price == null) renews else "$plan $price。$renews"
+
+    /** With Play's new-subscriber offer: the offer, then the full price after it, then the renewal terms. */
+    fun finePrint(plan: String, quote: PlanQuote?): String =
+        quote?.introLine?.let { "$plan $it。$renews" } ?: finePrint(plan, quote?.slot)
 
     // 前 3 天全開
 

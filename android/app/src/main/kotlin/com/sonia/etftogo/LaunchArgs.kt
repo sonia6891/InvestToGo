@@ -24,6 +24,8 @@ class LaunchArgs(val list: List<String>) {
     val demoMember: Boolean get() = has("--demo-member") || has("--demo-store")
 
     /** `--ui-testing --mascot-live` (iPhone `MascotLive.forcedByTest`): the lobby's real-time mascot moves although UI tests keep everything else still. */
+    /** `--demo-store --demo-intro`: the paywall shows the monthly plans' first-month offer as Play would (screenshots only). */
+    val demoIntro: Boolean get() = has("--demo-intro")
     val liveMascot: Boolean get() = has("--mascot-live")
 
     /** `--ui-testing --demo-ai` (iPhone `MembershipStore.demoAI`): the AI tools open and answer with fixed samples, no network. */

@@ -50,6 +50,8 @@ class BillingRepository(
 
     private val _products = MutableStateFlow<Map<String, ProductDetails>>(emptyMap())
     private val _quotes = MutableStateFlow<Map<String, PlanQuote>>(emptyMap())
+    /** The offer each plan is sold with: the one its quote shows ([OfferPick]). */
+    private var offerTokens: Map<String, String> = emptyMap()
     override val quotes: StateFlow<Map<String, PlanQuote>> = _quotes.asStateFlow()
     private val _loading = MutableStateFlow(false)
     override val loading: StateFlow<Boolean> = _loading.asStateFlow()
@@ -135,7 +137,9 @@ class BillingRepository(
             }
         }
         _products.value = list.associateBy { it.productId }
-        _quotes.value = list.mapNotNull { d -> quote(d)?.let { d.productId to it } }.toMap()
+        val picks = list.mapNotNull { d -> pick(d)?.let { d.productId to it } }.toMap()
+        offerTokens = picks.mapValues { it.value.token }
+        _quotes.value = picks.mapValues { it.value.quote }
         val ok = MembershipProducts.pocket.any { it in _quotes.value }
         _failed.value = !ok
         _loading.value = false
@@ -148,14 +152,15 @@ class BillingRepository(
     }
 
     /**
-     * Opens Play's purchase sheet for a plan (its only base plan's offer). While a plan is held, the purchase replaces
+     * Opens Play's purchase sheet for a plan, with the offer its price shows ([OfferPick]: the new-subscriber offer
+     * when Play gives this person one, the base plan otherwise). While a plan is held, the purchase replaces
      * it: `SubscriptionUpdateParams.setOldPurchaseToken` plus a per-product `SubscriptionProductReplacementParams`
      * (`SubscriptionUpdateParams`' own replacement mode is deprecated since Play Billing Library 8.1,
      * https://developer.android.com/google/play/billing/subscriptions#change).
      */
     override fun purchase(activity: Activity, productId: String): Boolean {
         val details = _products.value[productId] ?: return false
-        val offer = details.subscriptionOfferDetails?.firstOrNull()?.offerToken ?: return false
+        val offer = offerTokens[productId] ?: details.subscriptionOfferDetails?.firstOrNull()?.offerToken ?: return false
         val change = PlanChange.replacement(_entitlement.value, productId)
         val product = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details).setOfferToken(offer)
         if (change != null) {
@@ -196,9 +201,10 @@ class BillingRepository(
     private fun owned(p: Purchase) = OwnedPurchase(p.products, p.purchaseState == Purchase.PurchaseState.PURCHASED, p.isAcknowledged,
         p.purchaseToken, suspended = p.isSuspended, autoRenewing = p.isAutoRenewing)
 
-    /** The recurring price of the plan's base plan (its last pricing phase: after any intro phase). */
-    private fun quote(d: ProductDetails): PlanQuote? {
-        val phase = d.subscriptionOfferDetails?.firstOrNull()?.pricingPhases?.pricingPhaseList?.lastOrNull() ?: return null
-        return PlanQuote(phase.formattedPrice, phase.priceAmountMicros, phase.priceCurrencyCode, PlanQuote.periodText(phase.billingPeriod))
-    }
+    /** The offer to show and sell, and its price (the renewing price, plus Play's new-subscriber phase when offered). */
+    private fun pick(d: ProductDetails): OfferPick.Pick? = OfferPick.choose(d.subscriptionOfferDetails.orEmpty().map { o ->
+        OfferPick.Offer(o.offerToken, o.pricingPhases.pricingPhaseList.map {
+            OfferPick.Phase(it.formattedPrice, it.priceAmountMicros, it.priceCurrencyCode, it.billingPeriod, it.billingCycleCount, it.recurrenceMode)
+        })
+    })
 }

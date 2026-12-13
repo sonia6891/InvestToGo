@@ -117,7 +117,7 @@ fun MemberScreen(
     val owned = access.entitlement.owned
 
     // Prices from Play; the store pictures use the list prices. While Play has not answered the list price is a label only.
-    val quotes = if (demoStore) MemberPage.listPrice else playQuotes
+    val quotes = if (demoStore) (if (store.args.demoIntro) MemberPage.introDemo else MemberPage.listPrice) else playQuotes
     fun quote(id: String): PlanQuote? = quotes[id]
     fun labelQuote(id: String): PlanQuote? = quotes[id] ?: if (loading || (!failed && playQuotes.isEmpty())) MemberPage.listPrice[id] else null
 
@@ -148,7 +148,6 @@ fun MemberScreen(
     val buying = offer(chosen)
     val ownsOffer = buying in owned
     val buyDisabled = ownsOffer || (buying !in playQuotes && !demoStore)
-    val price = quote(buying)?.slot
 
     Column(Modifier.fillMaxSize()) {
         val barSpace = LocalGameBarSpace.current
@@ -196,7 +195,7 @@ fun MemberScreen(
             SkinButton(MemberPage.buyTitle(chosen.title, buying in MembershipProducts.yearly, ownsOffer),
                 onClick = { if (!demoStore) context.activity()?.let { billing.purchase(it, buying) } },
                 enabled = !buyDisabled, stretch = true, modifier = Modifier.testTag("member-buy"))
-            Text(MemberPage.finePrint(chosen.title, price), style = skinText(SkinFont.Body(11f), p.sub), textAlign = TextAlign.Center,
+            Text(MemberPage.finePrint(chosen.title, quote(buying)), style = skinText(SkinFont.Body(11f), p.sub), textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().testTag("member-renews"))
             if (access.isMember) {
                 SkinButton("管理訂閱", onClick = { uri.openUri(MemberPage.manageUrl(PlanChange.heldProduct(owned))) }, primary = false,
@@ -321,7 +320,16 @@ private fun PlanCard(
         Text(item.title, style = skinText(SkinFont.Title(15f), text))
         if (quote != null) {
             // The list price is a label while Play is asked; Play's own text replaces it.
-            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics(mergeDescendants = true) {
+            val intro = quote.intro.takeIf { live }
+            if (intro != null) {
+                // Play's new-subscriber offer: its price for the first period, and the full price after it, both plain.
+                Column(Modifier.semantics(mergeDescendants = true) { contentDescription = quote.introLine.orEmpty() }.testTag("member-intro-${item.rawValue}"),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("新訂戶${intro.length}", style = skinText(SkinFont.Body(12f), text))
+                    Text(intro.display, style = skinText(SkinFont.Big(24f), text), maxLines = 1)
+                    Text(quote.afterIntro.orEmpty(), style = skinText(SkinFont.Title(13f), text))
+                }
+            } else Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics(mergeDescendants = true) {
                 if (!live) contentDescription = "價格讀取中"
             }) {
                 Text(quote.display, style = skinText(SkinFont.Big(24f), if (live) text else text.copy(alpha = 0.5f)), maxLines = 1)
