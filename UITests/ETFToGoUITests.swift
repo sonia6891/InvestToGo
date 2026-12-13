@@ -364,7 +364,41 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["第 1 個月，今天開始"].waitForExistence(timeout: 10), "A newbie starts today")
         XCTAssertTrue(app.descendants(matching: .any)["lobby-quest-firstPlanSet"].exists, "The newbie quest is listed")
         XCTAssertFalse(app.descendants(matching: .any)["連續定投 0 個月"].exists, "Never a bare 0")
+        // 年底限定 (使用者 2026-12-13): never in a plain launch (no StoreKit products in the simulator, no `--demo-xmas`).
+        XCTAssertFalse(app.buttons["lobby-xmas"].exists, "No 年底限定 card without an offer this person can take")
         sleep(1); capture(app, "lobby-newbie")
+    }
+
+    /// 年底限定｜新訂戶首月半價 (使用者 2026-12-13): with the store pictures' offer (`--demo-store --demo-intro
+    /// --demo-xmas`) the card is in the lobby in every skin, over the quests, with the App Store's two prices in one
+    /// line; it opens 會員, and its ✕ hides it.
+    func testXmasIntroCardInLobby() {
+        for skin in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
+            let app = launch(["--quiet-toasts", "--demo-store", "--demo-intro", "--demo-xmas", "--skin", skin])
+            let card = app.buttons["lobby-xmas"]
+            XCTAssertTrue(card.waitForExistence(timeout: 10), "\(skin): the card is in the lobby")
+            XCTAssertTrue(card.label.hasPrefix("年底限定｜新訂戶首月半價"), "\(skin): \(card.label)")
+            XCTAssertTrue(card.label.contains("怪獸會員第一個月 NT$75，之後每月 NT$150"), "\(skin): \(card.label)")
+            // Below the stage: scrolled until it is clear of the bottom bar, for the picture.
+            let dock = app.buttons["lobby-find"]
+            for _ in 0..<4 where !card.isHittable || (dock.exists && dock.isHittable && card.frame.maxY > dock.frame.minY - 4) {
+                app.swipeUp()
+            }
+            sleep(1); capture(app, "lobby-xmas-\(skin)")
+            if skin == "blackgold" {
+                card.tap()
+                XCTAssertTrue(app.buttons["member-buy"].waitForExistence(timeout: 5), "The card opens 會員")
+                app.buttons["bar-lobby"].tap()
+                let close = app.buttons["lobby-xmas-close"]
+                XCTAssertTrue(close.waitForExistence(timeout: 5), "Back in the lobby, the card is still there")
+                for _ in 0..<4 where !close.isHittable || (dock.exists && dock.isHittable && close.frame.maxY > dock.frame.minY - 4) {
+                    app.swipeUp()
+                }
+                close.tap()
+                XCTAssertTrue(card.waitForNonExistence(timeout: 5), "The ✕ hides the card")
+            }
+            app.terminate()
+        }
     }
 
     /// The live 3D mascot (使用者 2026-12-13): --mascot-live lets it move although UI tests keep everything else still.

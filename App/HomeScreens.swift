@@ -257,6 +257,12 @@ struct AppNotice: Identifiable {
             guard let fired = alert.firedAt, fired >= past else { continue }
             items.append(AppNotice(id: "alert-\(alert.id.uuidString)-\(Int(fired.timeIntervalSince1970))", kind: "到價提醒", art: .goal, text: "\(alert.symbol) 已到你設定的價格（\(alert.condition)）", day: DataChecks.day(fired), route: .priceAlerts))
         }
+        // 年底限定｜新訂戶首月半價 (使用者 2026-12-13): to the end of 12/31, only for someone the App Store says can take
+        // the offer, with its own prices (`HolidayIntroNotice`). The lobby card's ✕ does not take it off this list.
+        if let holiday = HolidayIntroNotice.current(MembershipStore.shared, now: Date(), dismissed: "") {
+            items.append(AppNotice(id: HolidayIntroNotice.noticeID, kind: holiday.title, art: .crown, text: holiday.line,
+                                   day: HolidayIntroNotice.noticeDay, route: .member))
+        }
         items += appNews
         return items.sorted { $0.day > $1.day }
     }
