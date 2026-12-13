@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -87,6 +88,29 @@ fun retriesSignIn(failure: Throwable): Boolean = failure == AuthError.Offline
 @Composable
 private fun SignInScreen(store: AppStore) {
     val p = LocalSkin.current.palette
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp).testTag("login"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(22.dp),
+    ) {
+        Spacer(Modifier.height(40.dp))
+        SkinImage(SkinArtName.POCKET, Modifier.size(150.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("存股獸", style = skinText(SkinFont.Title(30f), p.ink))
+            Text("登入後，持股與紀錄會備份到雲端，換手機也不會不見。", style = skinText(SkinFont.Body(15f), p.sub), textAlign = TextAlign.Center)
+        }
+        SignInPanel(store)
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+/**
+ * The sign-in buttons and the privacy note (iPhone `SignInPanel`), shared by 登入 and the opening film's last frame
+ * (使用者 2026-12-13: the film ends on the sign-in for anyone signed out). [onFilm]: light text over the dark film.
+ */
+@Composable
+fun SignInPanel(store: AppStore, onFilm: Boolean = false, modifier: Modifier = Modifier) {
+    val p = LocalSkin.current.palette
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
@@ -94,6 +118,8 @@ private fun SignInScreen(store: AppStore) {
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
+    val sub = if (onFilm) Color.White.copy(alpha = 0.85f) else p.sub
+    val errorColor = if (onFilm) Color(0xFFFFB4A8) else p.down
 
     fun google() {
         error = null
@@ -111,31 +137,20 @@ private fun SignInScreen(store: AppStore) {
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp).testTag("login"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(22.dp),
-    ) {
-        Spacer(Modifier.height(40.dp))
-        SkinImage(SkinArtName.POCKET, Modifier.size(150.dp))
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("存股獸", style = skinText(SkinFont.Title(30f), p.ink))
-            Text("登入後，持股與紀錄會備份到雲端，換手機也不會不見。", style = skinText(SkinFont.Body(15f), p.sub), textAlign = TextAlign.Center)
-        }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (onFilm) 14.dp else 22.dp)) {
         (error ?: notice)?.let {
-            Text(it, style = skinText(SkinFont.Body(13f), p.down), textAlign = TextAlign.Center, modifier = Modifier.testTag("login-error"))
+            Text(it, style = skinText(SkinFont.Body(13f), errorColor), textAlign = TextAlign.Center, modifier = Modifier.testTag("login-error"))
         }
         if (failed) SkinButton("重試", onClick = ::google, enabled = !working, modifier = Modifier.testTag("login-retry"))
         SkinButton("G  使用 Google 帳號登入", onClick = ::google, primary = false, stretch = true, enabled = !working,
             modifier = Modifier.testTag("login-google"))
-        if (working) CircularProgressIndicator(color = p.ink)
+        if (working) CircularProgressIndicator(color = if (onFilm) Color.White else p.ink)
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("我們只用登入取得一組帳號代號與信箱，用來把你的資料備份到你自己的雲端空間；不會取得你的密碼，也不會發文或寄信。",
-                style = skinText(SkinFont.Body(12f), p.sub), textAlign = TextAlign.Center)
-            Text("隱私權政策", style = skinText(SkinFont.Title(12f), p.sub).copy(textDecoration = TextDecoration.Underline),
+                style = skinText(SkinFont.Body(12f), sub), textAlign = TextAlign.Center)
+            Text("隱私權政策", style = skinText(SkinFont.Title(12f), sub).copy(textDecoration = TextDecoration.Underline),
                 modifier = Modifier.clickable(role = Role.Button) { uri.openUri(BuildConfig.PRIVACY_URL) }.padding(8.dp))
         }
-        Spacer(Modifier.height(20.dp))
     }
 }
 
