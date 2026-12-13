@@ -1553,6 +1553,20 @@ def finish2(dry_run: bool = False) -> None:
     print(f"已送出：送審狀態 {((answer.get('data') or {}).get('attributes') or {}).get('state')}")
 
 
+def beta_status() -> None:
+    """Read only: the newest builds' TestFlight state (buildBetaDetails.internalBuildState) and the internal groups."""
+    app = app_id()
+    for build in call("GET", f"builds?filter[app]={app}&sort=-uploadedDate&limit=4&include=buildBetaDetail")["data"]:
+        a = build["attributes"]
+        detail = call("GET", f"builds/{build['id']}/buildBetaDetail").get("data") or {}
+        d = detail.get("attributes") or {}
+        print(f"組建 {a.get('version')}：{a.get('processingState')}，過期 {a.get('expired')}，到期 {a.get('expirationDate')}，"
+              f"內部測試 {d.get('internalBuildState')}，外部測試 {d.get('externalBuildState')}")
+    for group in call("GET", f"betaGroups?filter[app]={app}&limit=50")["data"]:
+        g = group["attributes"]
+        print(f"測試群組 {g.get('name')}：內部 {g.get('isInternalGroup')}，自動拿到所有組建 {g.get('hasAccessToAllBuilds')}")
+
+
 def picture_argument(argv: list[str], index: int) -> str | None:
     """A picture given on the command line; "-" (or nothing) for none."""
     value = argv[index] if len(argv) > index else ""
@@ -2052,6 +2066,8 @@ def main(argv: list[str]) -> int:
             intro("--dry-run" in argv[2:])
         elif command == "intro-end" and set(argv[2:]) <= {"--dry-run"}:
             intro_end(dry_run="--dry-run" in argv[2:])
+        elif command == "beta-status":
+            beta_status()
         elif command == "finish2" and set(argv[2:]) <= {"--dry-run"}:
             finish2("--dry-run" in argv[2:])
         elif command == "resubmit2" and resubmit2_args(argv[2:]) is not None:
