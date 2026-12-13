@@ -11,11 +11,11 @@ struct LobbySnapshot: Codable, Equatable {
     /// `GameState.trainingEarned`. Nil in snapshots saved before training existed: that visit replays no points.
     var training: Int? = nil
 
-    /// The lobby's quests that are done this Taipei month, by the same list the quest card shows. A DCA whose buy was
-    /// deleted does not count (`records`).
+    /// The lobby's quests that are done this Taipei month, by the same list the quest card shows (the 試試 one too,
+    /// `Quests.lobby`). A DCA whose buy was deleted does not count (`records`).
     static func of(_ game: GameState, records: Portfolio, now: Date) -> LobbySnapshot {
         let month = YearMonth(now)
-        let done = Quests.forMonth(month, habit: game.habit ?? .dca, isNewbie: game.isNewbie)
+        let done = Quests.lobby(month, game: game)
             .filter { game.isDone($0, in: month, records: records) }
             .map(\.id)
         return LobbySnapshot(xp: game.xp, coins: game.coins, month: month.key, quests: Set(done), training: game.trainingEarned)

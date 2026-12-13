@@ -121,6 +121,8 @@ enum QuestChip {
         case .reconciled: return "對帳"
         case .firstPlanSet: return "第一筆定投"
         case .firstDexCard: return "第 1 張卡"
+        // 「試試對戰」: the feature's own name, so the chip says where it goes (on a row of its own, `questCard`).
+        case .featureTried: return quest.title
         }
     }
 }

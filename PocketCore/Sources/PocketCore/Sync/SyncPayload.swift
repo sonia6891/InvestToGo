@@ -265,6 +265,8 @@ enum SyncMerge {
         g.battleHistory = battles(a.battleHistory, b.battleHistory)
         g.battleWonSeries = a.battleWonSeries.union(b.battleWonSeries)
         g.lastQuiz = later(a.lastQuiz, b.lastQuiz)
+        // The earlier month a feature was first opened, on either phone (the lobby's 試試 quest).
+        g.featuresTried = a.featuresTried.merging(b.featuresTried) { min($0, $1) }
         return g
     }
 
