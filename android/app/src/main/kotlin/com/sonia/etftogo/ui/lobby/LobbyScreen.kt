@@ -100,6 +100,8 @@ import com.sonia.etftogo.ui.design.SkinDecor
 import com.sonia.etftogo.ui.design.SkinDivider
 import com.sonia.etftogo.ui.design.SkinFont
 import com.sonia.etftogo.ui.design.SkinImage
+import com.sonia.etftogo.ui.member.HolidayIntroNotice
+import com.sonia.etftogo.ui.member.rememberHolidayNotice
 import com.sonia.etftogo.ui.design.SkinSeed
 import com.sonia.etftogo.ui.design.ambientAllowed
 import com.sonia.etftogo.ui.design.palette
@@ -162,8 +164,13 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
     val official by store.market.official.collectAsStateWithLifecycle()
     var readNotices by remember { mutableStateOf(data.settings.getString(AppSettings.Keys.readNotices)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { readNotices = data.settings.getString(AppSettings.Keys.readNotices) }
-    val unreadNotices = remember(portfolio, alerts, official, readNotices) {
-        AppNotice.unreadCount(AppNotice.all(portfolio, alerts, official, data.now()), readNotices, data.settings.getString(AppSettings.Keys.startedDay))
+    // 年底限定｜新訂戶首月半價 (iPhone `HolidayIntroNotice`): the ✕ hides the card for the campaign, never the 通知中心 line.
+    var holidayDismissed by remember { mutableStateOf(data.settings.getString(HolidayIntroNotice.dismissedKey)) }
+    val holiday = rememberHolidayNotice(holidayDismissed)
+    val holidayLine = rememberHolidayNotice(dismissed = "")
+    val unreadNotices = remember(portfolio, alerts, official, readNotices, holidayLine) {
+        AppNotice.unreadCount(AppNotice.all(portfolio, alerts, official, data.now(), holiday = holidayLine), readNotices,
+            data.settings.getString(AppSettings.Keys.startedDay))
     }
     val free = !sheetUp && modal == null && levelUp == null && !notesUp
     // 「我的常用」 (使用者 2026-12-13): ids joined by commas; nothing stored until the person first changes it.
@@ -280,6 +287,13 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
                     menu = menu?.takeIf { it.second == DragFrom.FAVORITES }?.first, onMenu = { menu = it?.let { i -> i to DragFrom.FAVORITES } },
                     open = ::go, update = ::saveFavorites, onDragEnd = ::drop)
                 if (reportNotice && reportMember) ReportNotice { reportNotice = false; navigator.openFromLobby(AppRoute.Report) }
+                // Under the stage and the buttons, over the quests, so the mascot never moves for it (iPhone).
+                holiday?.let { h ->
+                    HolidayCard(h, onOpen = { cancelReplay(); confirm(null); navigator.openFromLobby(AppRoute.Member) }, onClose = {
+                        data.settings.putString(HolidayIntroNotice.dismissedKey, HolidayIntroNotice.campaign)
+                        holidayDismissed = HolidayIntroNotice.campaign
+                    })
+                }
                 QuestCard(game, portfolio, month, display?.unticked ?: emptySet(), popping, locked,
                     onDca = { cancelReplay(); navigator.showSheet(AppSheet.QUICK_DCA) },
                     onPlace = { place ->
@@ -480,6 +494,33 @@ private fun ReportNotice(onOpen: () -> Unit) {
             SkinImage(SkinArtName.CROWN, Modifier.size(22.dp))
             Text("上個月的怪獸月報出爐了", style = skinText(SkinFont.Title(14f), p.ink), modifier = Modifier.weight(1f))
             Text("看看 ›", style = skinText(SkinFont.Mono(12f), p.sub))
+        }
+    }
+}
+
+/**
+ * 年底限定｜新訂戶首月半價 (iPhone `holidayCard`): the crown, the title and Play's prices; a tap opens 會員, the small ✕
+ * hides it for the campaign.
+ */
+@Composable
+private fun HolidayCard(notice: HolidayIntroNotice, onOpen: () -> Unit, onClose: () -> Unit) {
+    val p = LocalSkin.current.palette
+    SkinCard(Modifier.fillMaxWidth().testTag("lobby-xmas-card")) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.weight(1f).defaultMinSize(minHeight = 32.dp).clickable(role = Role.Button, onClick = onOpen)
+                .clearAndSetSemantics { contentDescription = "${notice.title}，${notice.line}，打開怪獸會員" }.testTag("lobby-xmas"),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SkinImage(SkinArtName.CROWN, Modifier.size(22.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(notice.title, style = skinText(SkinFont.Title(14f), p.ink))
+                    Text(notice.line, style = skinText(SkinFont.Body(12f), p.sub))
+                }
+                Text("›", style = skinText(SkinFont.Title(18f), p.sub))
+            }
+            Box(Modifier.size(32.dp).clickable(role = Role.Button, onClick = onClose)
+                .clearAndSetSemantics { contentDescription = "關閉這則優惠" }.testTag("lobby-xmas-close"), contentAlignment = Alignment.Center) {
+                Text("✕", style = skinText(SkinFont.Title(11f), p.sub))
+            }
         }
     }
 }
