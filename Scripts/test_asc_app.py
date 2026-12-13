@@ -1,4 +1,4 @@
-"""Unit tests for `asc_app.py subscription`, `yearly`, `pocket` and `intro`: no network. `call` and `send_part` are replaced
+"""Unit tests for `asc_app.py subscription`, `yearly`, `pocket`, `intro`, `listing` and `resubmit2`: no network. `call` and `send_part` are replaced
 by a small in-memory App Store Connect (FakeASC) that answers the paths the script uses the way the API does, pages
 included."""
 import base64
@@ -1241,6 +1241,21 @@ class MainTests(unittest.TestCase):
             asc_app.main(["asc_app.py", "intro", "--force"])
         run.assert_not_called()
 
+    def test_resubmit2_takes_dry_run_and_a_texts_folder(self):
+        for argv, expected in ((["asc_app.py", "resubmit2"], (False, None)),
+                               (["asc_app.py", "resubmit2", "--dry-run"], (True, None)),
+                               (["asc_app.py", "resubmit2", "--texts", "d"], (False, "d")),
+                               (["asc_app.py", "resubmit2", "--texts", "d", "--dry-run"], (True, "d"))):
+            with self.subTest(argv=argv), mock.patch.object(asc_app, "resubmit2") as run, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(asc_app.main(argv), 0)
+                run.assert_called_once_with(*expected)
+        for argv in (["asc_app.py", "resubmit2", "--texts"], ["asc_app.py", "resubmit2", "--force"],
+                     ["asc_app.py", "resubmit2", "--dry-run", "--dry-run"]):
+            with self.subTest(argv=argv), mock.patch.object(asc_app, "resubmit2") as run, self.assertRaises(SystemExit):
+                asc_app.main(argv)
+            run.assert_not_called()
+
     def test_yearly_pictures_are_optional_and_dash_is_none(self):
         for argv, expected in ((["asc_app.py", "yearly"], (None, None)),
                                (["asc_app.py", "yearly", "a.png"], ("a.png", None)),
@@ -1285,9 +1300,6 @@ class IntroEndTests(unittest.TestCase):
         fake = self.made()
         self.assertFalse(any(m in ("PATCH", "POST", "DELETE") for m, *_ in self.end(fake, dry_run=True)))
         self.assertTrue(all(v["endDate"] is None for v in fake.intros.values()))
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class ProductPageTests(unittest.TestCase):
@@ -1350,3 +1362,255 @@ class ProductPageTests(unittest.TestCase):
     def test_a_version_in_review_is_never_touched(self):
         with self.assertRaises(asc_app.ApiError):
             self.run_page(state="WAITING_FOR_REVIEW")
+
+
+class FakeReview:
+    """存股獸's App Store Connect for `resubmit2`: version 1.0 (V1, build 3.32) waiting for review in OLD_SUBMISSION
+    with four subscriptions and their group, the never-sent draft, and TestFlight builds of 2.0."""
+    OLD, DRAFT = asc_app.OLD_SUBMISSION, asc_app.DRAFT_SUBMISSION
+
+    def __init__(self, *, builds=(("2.0", "4.10", "VALID"), ("2.0", "4.11", "VALID")), extra_version=None,
+                 refuse_subscriptions=False, draft_items=(), old_state="WAITING_FOR_REVIEW", polls_until_editable=1):
+        self.calls = []
+        self.builds = [{"type": "builds", "id": f"B{number}", "attributes": {"version": number, "processingState": state,
+                        "expired": False, "uploadedDate": f"2026-12-13T0{i}:00:00Z", "marketing": marketing}}
+                       for i, (marketing, number, state) in enumerate(builds)]
+        self.versions = {"V1": {"versionString": "1.0", "appStoreState": "WAITING_FOR_REVIEW", "build": "B332"}}
+        if extra_version:
+            self.versions["V2"] = {"versionString": extra_version, "appStoreState": "PREPARE_FOR_SUBMISSION", "build": None}
+        old_items = [("appStoreVersion", "appStoreVersions", "V1")]
+        old_items += [("subscriptionVersion", "subscriptionVersions", f"SV{n}") for n in range(1, 5)]
+        old_items += [("subscriptionGroupVersion", "subscriptionGroupVersions", "GV1")]
+        self.submissions = {self.OLD: {"state": old_state, "items": old_items},
+                            self.DRAFT: {"state": "READY_FOR_REVIEW", "items": list(draft_items)}}
+        self.refuse_subscriptions, self.polls_until_editable = refuse_subscriptions, polls_until_editable
+        self.loc = {"description": "舊描述", "keywords": "舊", "promotionalText": "舊宣傳"}
+        self.notes = "舊備註"
+
+    def error(self, method, path, code):
+        return asc_app.ApiError(f"App Store Connect {method} {path}: HTTP {code}. ")
+
+    def writes(self):
+        return [(m, p) for m, p, _ in self.calls if m != "GET"]
+
+    def items_json(self, sid):
+        return [{"type": "reviewSubmissionItems", "id": f"{sid}-{i}", "attributes": {"state": "READY_FOR_REVIEW"},
+                 "relationships": {key: {"data": {"type": kind, "id": rid}}}}
+                for i, (key, kind, rid) in enumerate(self.submissions[sid]["items"])]
+
+    def version_json(self, vid):
+        v = self.versions[vid]
+        return {"type": "appStoreVersions", "id": vid,
+                "attributes": {"versionString": v["versionString"], "appStoreState": v["appStoreState"], "platform": "IOS"}}
+
+    def __call__(self, method, path, body=None):
+        route, _, query = path.partition("?")
+        self.calls.append((method, route, body))
+        parts = route.split("/")
+        q = urllib.parse.parse_qs(query)
+        match (method, parts):
+            case ("GET", ["apps"]):
+                return {"data": [{"id": "A1", "attributes": {"bundleId": "tw.test", "name": "存股獸"}}]}
+            case ("GET", ["builds"]):
+                wanted = q["filter[preReleaseVersion.version]"][0]
+                found = [b for b in self.builds if b["attributes"]["marketing"] == wanted
+                         and b["attributes"]["processingState"] == q["filter[processingState]"][0]]
+                return {"data": sorted(found, key=lambda b: b["attributes"]["uploadedDate"], reverse=True)}
+            case ("GET", ["apps", "A1", "appStoreVersions"]):
+                return {"data": [self.version_json(v) for v in self.versions]}
+            case ("GET", ["reviewSubmissions"]):
+                return {"data": [{"type": "reviewSubmissions", "id": s, "attributes": {"state": d["state"], "platform": "IOS"}}
+                                 for s, d in self.submissions.items()]}
+            case ("GET", ["reviewSubmissions", sid]):
+                if sid not in self.submissions:
+                    raise self.error(method, route, 404)
+                return {"data": {"type": "reviewSubmissions", "id": sid,
+                                 "attributes": {"state": self.submissions[sid]["state"], "platform": "IOS"}}}
+            case ("GET", ["reviewSubmissions", sid, "items"]):
+                return {"data": self.items_json(sid)}
+            case ("PATCH", ["reviewSubmissions", sid]):
+                attributes = body["data"]["attributes"]
+                if attributes.get("canceled"):
+                    self.submissions[sid]["state"] = "CANCELING"
+                if attributes.get("submitted"):
+                    self.submissions[sid]["state"] = "WAITING_FOR_REVIEW"
+                    for key, _, rid in self.submissions[sid]["items"]:
+                        if key == "appStoreVersion":
+                            self.versions[rid]["appStoreState"] = "WAITING_FOR_REVIEW"
+                return {"data": {"type": "reviewSubmissions", "id": sid, "attributes": {"state": self.submissions[sid]["state"]}}}
+            case ("POST", ["reviewSubmissions"]):
+                self.submissions["NEW"] = {"state": "READY_FOR_REVIEW", "items": []}
+                return {"data": {"type": "reviewSubmissions", "id": "NEW", "attributes": {"state": "READY_FOR_REVIEW"}}}
+            case ("POST", ["reviewSubmissionItems"]):
+                rel = body["data"]["relationships"]
+                sid = rel["reviewSubmission"]["data"]["id"]
+                (key, ref), = [(k, v["data"]) for k, v in rel.items() if k != "reviewSubmission"]
+                if key != "appStoreVersion" and self.refuse_subscriptions:
+                    raise self.error(method, route, 409)
+                self.submissions[sid]["items"].append((key, ref["type"], ref["id"]))
+                if key == "appStoreVersion":
+                    self.versions[ref["id"]]["appStoreState"] = "READY_FOR_REVIEW"
+                return {"data": {"type": "reviewSubmissionItems", "id": "I1"}}
+            case ("GET", ["appStoreVersions", vid]):
+                v = self.versions[vid]
+                if self.submissions[self.OLD]["state"] == "CANCELING":
+                    self.polls_until_editable -= 1
+                    if self.polls_until_editable <= 0:
+                        self.submissions[self.OLD]["state"] = "COMPLETE"
+                        v["appStoreState"] = "DEVELOPER_REJECTED"
+                return {"data": self.version_json(vid)}
+            case ("PATCH", ["appStoreVersions", vid]):
+                if self.versions[vid]["appStoreState"] not in asc_app.EDITABLE:
+                    raise self.error(method, route, 409)
+                self.versions[vid]["versionString"] = body["data"]["attributes"]["versionString"]
+                return {"data": self.version_json(vid)}
+            case ("GET", ["appStoreVersions", vid, "build"]):
+                build = self.versions[vid]["build"]
+                return {"data": {"type": "builds", "id": build, "attributes": {"version": build[1:]}} if build else None}
+            case ("PATCH", ["appStoreVersions", vid, "relationships", "build"]):
+                if self.versions[vid]["versionString"] != "2.0":
+                    raise self.error(method, route, 409)
+                self.versions[vid]["build"] = body["data"]["id"]
+                return {}
+            case ("GET", ["appStoreVersions", vid, "appStoreVersionLocalizations"]):
+                return {"data": [{"type": "appStoreVersionLocalizations", "id": "L1", "attributes": {"locale": "zh-Hant", **self.loc}}]}
+            case ("PATCH", ["appStoreVersionLocalizations", "L1"]):
+                self.loc.update(body["data"]["attributes"])
+                return {}
+            case ("GET", ["appStoreVersions", vid, "appStoreReviewDetail"]):
+                return {"data": {"type": "appStoreReviewDetails", "id": "RD1", "attributes": {"notes": self.notes}}}
+            case ("PATCH", ["appStoreReviewDetails", "RD1"]):
+                self.notes = body["data"]["attributes"]["notes"]
+                return {}
+        raise AssertionError(f"unexpected {method} {path}")
+
+
+class Resubmit2Tests(unittest.TestCase):
+    def setUp(self):
+        for patcher in (mock.patch.object(asc_app.time, "sleep", lambda seconds: None),
+                        mock.patch.dict(os.environ, {"ETF_BUNDLE_ID": "tw.test"})):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def run_resubmit(self, fake, dry_run=False, texts=None):
+        output, ended = io.StringIO(), None
+        with mock.patch.object(asc_app, "call", fake), contextlib.redirect_stdout(output):
+            try:
+                asc_app.resubmit2(dry_run, texts)
+            except asc_app.ApiError as error:
+                ended = error
+        return output.getvalue(), ended
+
+    def texts(self, notes="審查備註 CHALLENGE-123456"):
+        folder = tempfile.mkdtemp()
+        root = pathlib.Path(folder)
+        (root / "description.txt").write_text("新描述\n", encoding="utf-8")
+        (root / "keywords.txt").write_text("高股息,ETF", encoding="utf-8")
+        (root / "promo.txt").write_text("新宣傳", encoding="utf-8")
+        if notes is not None:
+            (root / "review-notes.txt").write_text(notes, encoding="utf-8")
+        return folder
+
+    def test_a_dry_run_reads_everything_and_writes_nothing(self):
+        fake = FakeReview()
+        out, ended = self.run_resubmit(fake, dry_run=True, texts=self.texts())
+        self.assertIsNone(ended, out)
+        self.assertEqual(fake.writes(), [])
+        self.assertIn("會撤回", out)
+        self.assertIn("會把 versionString 改成 2.0", out)
+        self.assertIn("會換成組建 4.11（B4.11）", out)
+        self.assertIn("試跑完成，沒有寫入", out)
+        self.assertNotIn("CHALLENGE-123456", out)
+
+    def test_no_valid_2_0_build_stops_before_anything_changes(self):
+        for builds in ((), (("2.0", "4.12", "PROCESSING"),), (("1.0", "3.33", "VALID"),)):
+            with self.subTest(builds=builds):
+                fake = FakeReview(builds=builds)
+                out, ended = self.run_resubmit(fake)
+                self.assertIsInstance(ended, asc_app.ApiError, out)
+                self.assertIn("沒有版本 2.0", str(ended))
+                self.assertEqual(fake.writes(), [])
+
+    def test_cancel_then_rename_then_attach_then_submit_with_the_subscriptions(self):
+        fake = FakeReview(polls_until_editable=3)
+        out, ended = self.run_resubmit(fake, texts=self.texts())
+        self.assertIsNone(ended, out)
+        writes = [(m, p) for m, p in fake.writes()]
+        order = [writes.index(w) for w in (("PATCH", f"reviewSubmissions/{FakeReview.OLD}"), ("PATCH", "appStoreVersions/V1"),
+                                           ("PATCH", "appStoreVersions/V1/relationships/build"))]
+        self.assertEqual(order, sorted(order))
+        cancel = next(b for m, p, b in fake.calls if m == "PATCH" and p == f"reviewSubmissions/{FakeReview.OLD}")
+        self.assertEqual(cancel["data"]["attributes"], {"canceled": True})
+        self.assertEqual(fake.versions["V1"]["versionString"], "2.0")
+        self.assertEqual(fake.versions["V1"]["build"], "B4.11")
+        self.assertEqual(fake.loc, {"description": "新描述", "keywords": "高股息,ETF", "promotionalText": "新宣傳"})
+        self.assertEqual(fake.notes, "審查備註 CHALLENGE-123456")
+        self.assertNotIn("CHALLENGE-123456", out)
+        # The draft is used (no second submission), it gets the version and all five subscription items, then goes.
+        self.assertNotIn(("POST", "reviewSubmissions"), writes)
+        self.assertEqual(sorted(i[2] for i in fake.submissions[FakeReview.DRAFT]["items"]),
+                         ["GV1", "SV1", "SV2", "SV3", "SV4", "V1"])
+        self.assertEqual(fake.submissions[FakeReview.DRAFT]["state"], "WAITING_FOR_REVIEW")
+        self.assertEqual(writes[-1], ("PATCH", f"reviewSubmissions/{FakeReview.DRAFT}"))
+        self.assertNotIn("DELETE", [m for m, _ in writes])
+        # A second run changes nothing.
+        since = len(fake.calls)
+        out, ended = self.run_resubmit(fake, texts=self.texts())
+        self.assertIsNone(ended, out)
+        self.assertEqual([c for c in fake.calls[since:] if c[0] != "GET"], [])
+        self.assertIn("已經重新送審過了", out)
+
+    def test_refused_subscriptions_stop_before_the_version_is_submitted_alone(self):
+        fake = FakeReview(refuse_subscriptions=True)
+        out, ended = self.run_resubmit(fake)
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        submitted = [b for m, p, b in fake.calls if m == "PATCH" and p.startswith("reviewSubmissions/")
+                     and b["data"]["attributes"].get("submitted")]
+        self.assertEqual(submitted, [])
+        self.assertEqual(fake.submissions[FakeReview.DRAFT]["items"], [("appStoreVersion", "appStoreVersions", "V1")])
+        self.assertEqual(fake.versions["V1"]["versionString"], "2.0")
+        self.assertIn("新增以供審查", out)
+        self.assertIn("subscription-groups/22575783", out)
+        self.assertNotIn("DELETE", [m for m, _ in fake.writes()])
+        # Run again: it says the version waits for the web step and changes nothing.
+        since = len(fake.calls)
+        out, ended = self.run_resubmit(fake)
+        self.assertIsInstance(ended, asc_app.Unfinished, out)
+        self.assertEqual([c for c in fake.calls[since:] if c[0] != "GET"], [])
+
+    def test_a_separate_2_0_version_stops_before_anything_changes(self):
+        fake = FakeReview(extra_version="2.0")
+        out, ended = self.run_resubmit(fake)
+        self.assertIsInstance(ended, asc_app.ApiError, out)
+        self.assertIn("已經另外有一個 2.0 版本", str(ended))
+        self.assertEqual(fake.writes(), [])
+
+    def test_a_draft_holding_something_else_is_not_touched(self):
+        fake = FakeReview(draft_items=[("appEvent", "appEvents", "E1")])
+        out, ended = self.run_resubmit(fake)
+        self.assertIsInstance(ended, asc_app.ApiError, out)
+        self.assertIn("草稿", str(ended))
+        self.assertEqual(fake.writes(), [])
+
+    def test_a_submission_in_an_unexpected_state_is_not_canceled(self):
+        fake = FakeReview(old_state="UNRESOLVED_ISSUES")
+        out, ended = self.run_resubmit(fake)
+        self.assertIsInstance(ended, asc_app.ApiError, out)
+        self.assertEqual(fake.writes(), [])
+
+    def test_review_notes_over_4000_bytes_stop_before_app_store_connect_is_asked(self):
+        fake = FakeReview()
+        out, ended = self.run_resubmit(fake, texts=self.texts(notes="字" * 1400))
+        self.assertIsInstance(ended, asc_app.ApiError, out)
+        self.assertIn("4000 bytes", str(ended))
+        self.assertEqual(fake.calls, [])
+
+    def test_without_review_notes_the_notes_stay_and_a_warning_says_so(self):
+        fake = FakeReview()
+        out, ended = self.run_resubmit(fake, texts=self.texts(notes=None))
+        self.assertIsNone(ended, out)
+        self.assertEqual(fake.notes, "舊備註")
+        self.assertIn("::warning::沒有審查備註", out)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -45,6 +45,31 @@ So the offer needs neither review nor a new app version, and since it is part of
 subscription is WAITING_FOR_REVIEW (an inference from those pages, not a sentence of Apple's); customers see it once
 the subscription itself is approved and on sale. If App Store Connect refuses one, the run reports it per territory.
 
+resubmit2 [--dry-run] [--texts DIR]: the owner's decision of 2026-12-13: version 1.0 (build 3.32), waiting for review in
+submission 6cdc7cad-… together with the 4 subscriptions and their group, is withdrawn and goes back as version 2.0 with
+the newest TestFlight build of 2.0. Step by step, printing everything, stopping at the first surprise: (0) local texts
+are checked and the builds, iOS versions and both submissions (that one and the never-sent draft 4874c465-…) read;
+(1) the newest VALID, unexpired build of 2.0, or stop; (2) the submission is canceled (only from WAITING_FOR_REVIEW or
+IN_REVIEW; CANCELING/COMPLETE count as done) and the run waits up to 5 minutes for the version to be editable again;
+(3) the version's versionString 1.0 → 2.0 (stop if a separate 2.0 version exists); (4) the build attached; (5) with
+--texts, the zh-Hant description.txt/keywords.txt/promo.txt and review-notes.txt (App Review notes, never printed, at
+most 4000 bytes) where they differ; (6) the version and the old submission's subscription items go into the draft
+(when it holds nothing else) or a new iOS submission, and only when every one of them is in it is it submitted. If App
+Store Connect refuses a subscription item the run stops before submitting and says what is left for the web page:
+submitting the version without its first subscriptions would be wrong. Nothing is ever deleted. --dry-run only reads.
+Apple's documentation as read on 2026-12-13 (JSON form of each page under developer.apple.com/tutorials/data/…):
+cancel = PATCH /v1/reviewSubmissions/{id} attributes.canceled (ReviewSubmissionUpdateRequest has canceled, submitted,
+platform; https://developer.apple.com/documentation/appstoreconnectapi/patch-v1-reviewsubmissions-_id_); versionString
+is a writable AppStoreVersionUpdateRequest attribute
+(https://developer.apple.com/documentation/appstoreconnectapi/appstoreversionupdaterequest/data-data.dictionary); the
+build is PATCH /v1/appStoreVersions/{id}/relationships/build {data: {type: builds, id}} → 204
+(https://developer.apple.com/documentation/appstoreconnectapi/patch-v1-appstoreversions-_id_-relationships-build); a
+review submission item may point to subscriptionVersion, subscriptionGroupVersion or inAppPurchaseVersion
+(https://developer.apple.com/documentation/appstoreconnectapi/reviewsubmissionitemcreaterequest/data-data.dictionary),
+POST /v1/subscriptionSubmissions and subscriptionGroupSubmissions are deprecated for that workflow, and Apple's article
+"Submitting subscriptions and subscription groups for App Review" says to submit the first subscription together with
+an app binary through appstoreconnect.apple.com. Hence: try the API, stop safely before submitting if it refuses.
+
 Environment: ASC_KEY_ID, ASC_ISSUER_ID, ETF_BUNDLE_ID, RUNNER_TEMP (the key in $RUNNER_TEMP/etf-signing/AuthKey.p8).
 `subscription` also uses Pillow when the screenshot has an alpha channel.
 """
@@ -1486,22 +1511,42 @@ def upload_screenshot(set_id: str, path: pathlib.Path) -> str:
     return made["id"]
 
 
-def product_page(folder: str) -> None:
-    root = pathlib.Path(folder)
+# The store text files of a listing folder and the version field each one fills.
+LISTING_FILES = (("description", "description.txt"), ("keywords", "keywords.txt"), ("promotionalText", "promo.txt"))
+
+
+def listing_texts(root: pathlib.Path) -> dict[str, str]:
+    """{field: text} of the listing files the folder has, checked before anything is sent. Apple's Platform version
+    information page (https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information):
+    a description of at most 4000 characters, promotional text of at most 170; keywords "up to 100 bytes", which is
+    only checked here in characters (App Store Connect has the last word on a Chinese list)."""
     texts = {}
-    for field, name in (("description", "description.txt"), ("keywords", "keywords.txt"), ("promotionalText", "promo.txt")):
+    for field, name in LISTING_FILES:
         path = root / name
         if path.exists():
             texts[field] = path.read_text(encoding="utf-8").strip()
     if len(texts.get("description", "")) > 4000 or len(texts.get("promotionalText", "")) > 170:
         raise ApiError("描述最多 4000 字、宣傳文字最多 170 字。")
-    app = app_id()
-    version = editable_version(app)
-    locs = call("GET", f"appStoreVersions/{version['id']}/appStoreVersionLocalizations")["data"]
+    if len(texts.get("keywords", "")) > 100:
+        raise ApiError("關鍵字最多 100 字。")
+    return texts
+
+
+def zh_hant_localization(version_id: str) -> dict:
+    locs = call("GET", f"appStoreVersions/{version_id}/appStoreVersionLocalizations")["data"]
     print("語言：" + ", ".join(l["attributes"]["locale"] for l in locs))
     loc = next((l for l in locs if l["attributes"]["locale"] == "zh-Hant"), None)
     if loc is None:
         raise ApiError("這個版本沒有繁體中文（zh-Hant）的商店資料。")
+    return loc
+
+
+def product_page(folder: str) -> None:
+    root = pathlib.Path(folder)
+    texts = listing_texts(root)
+    app = app_id()
+    version = editable_version(app)
+    loc = zh_hant_localization(version["id"])
     if texts:
         call("PATCH", f"appStoreVersionLocalizations/{loc['id']}",
              {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": texts}})
@@ -1527,6 +1572,357 @@ def product_page(folder: str) -> None:
     print("商店頁完成。")
 
 
+# resubmit2: 1.0 (build 3.32), waiting for review, is withdrawn and goes back as version 2.0 with the newest 2.0 build
+# (owner 2026-12-13). See the module docstring for what Apple's documentation says about each step.
+OLD_SUBMISSION = "6cdc7cad-93cc-47ce-9c9f-f1d25ac35917"
+DRAFT_SUBMISSION = "4874c465-d613-4cdd-a9c8-b855b05be339"
+OLD_VERSION, NEW_VERSION = "1.0", "2.0"
+# A submission in these states can still be canceled; CANCELING or COMPLETE means an earlier run (or the owner) already
+# did. Anything else (READY_FOR_REVIEW, UNRESOLVED_ISSUES, COMPLETING) is a surprise and nothing is changed.
+CANCELLABLE = {"WAITING_FOR_REVIEW", "IN_REVIEW"}
+ALREADY_CANCELED = {"CANCELING", "COMPLETE"}
+IN_REVIEW_STATES = {"WAITING_FOR_REVIEW", "IN_REVIEW"}
+# Version states (AppStoreVersionState) after which waiting is pointless: the version was approved or is live.
+APPROVED_STATES = {"PENDING_DEVELOPER_RELEASE", "PENDING_APPLE_RELEASE", "PROCESSING_FOR_APP_STORE", "READY_FOR_SALE",
+                   "PREORDER_READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE",
+                   "DEVELOPER_REMOVED_FROM_SALE", "ACCEPTED"}
+# Review submission item relationships (ReviewSubmissionItem.Relationships): the app version, the subscriptions and the
+# group (as their version objects), and the kinds this app does not use, read only to recognise them.
+SUBSCRIPTION_KEYS = ("subscriptionVersion", "subscriptionGroupVersion", "inAppPurchaseVersion")
+ITEM_KEYS = ("appStoreVersion", *SUBSCRIPTION_KEYS, "appEvent", "appCustomProductPageVersion",
+             "appStoreVersionExperiment", "appStoreVersionExperimentV2")
+WAIT_SECONDS, POLL_SECONDS = 300, 15
+# App Store Connect Help: "The Notes field can contain up to 4000 bytes."
+REVIEW_NOTES_BYTES = 4000
+GROUP_PAGE = "https://appstoreconnect.apple.com/apps/6822974128/distribution/subscription-groups/22575783"
+
+
+def version_state(version: dict) -> str | None:
+    return version["attributes"].get("appVersionState") or version["attributes"].get("appStoreState")
+
+
+def newest_build(app: str, marketing: str) -> dict:
+    """The newest processed, unexpired build of that marketing version (GET /v1/builds filters)."""
+    builds = call("GET", f"builds?filter[app]={app}&filter[preReleaseVersion.version]={urllib.parse.quote(marketing)}"
+                         f"&filter[processingState]=VALID&filter[expired]=false&sort=-uploadedDate&limit=5")["data"]
+    for build in builds:
+        a = build["attributes"]
+        print(f"  組建 {a.get('version')}（{build['id']}）：{a.get('processingState')}，上傳 {a.get('uploadedDate')}，"
+              f"過期 {a.get('expired')}，usesNonExemptEncryption {a.get('usesNonExemptEncryption')}")
+    if not builds:
+        raise ApiError(f"TestFlight 沒有版本 {marketing} 處理完成（VALID）的組建；什麼都沒改。")
+    return builds[0]
+
+
+def items_of(submission_id: str) -> list:
+    """A submission's items with what each one points to (the relationships only carry their ids when included)."""
+    try:
+        return listing(f"reviewSubmissions/{submission_id}/items?include={','.join(ITEM_KEYS)}&limit=200")[0]
+    except ApiError as error:
+        if status(error) != 400:
+            raise
+        print(f"::warning::送審項目讀不到指向什麼（{error}），改讀不含關聯的清單。")
+        return listing(f"reviewSubmissions/{submission_id}/items?limit=200")[0]
+
+
+def item_target(item: dict) -> tuple[str, dict] | None:
+    """(relationship, {type, id}) of what a review submission item is, or None when the answer does not say."""
+    for key in ITEM_KEYS:
+        data = ((item.get("relationships") or {}).get(key) or {}).get("data")
+        if isinstance(data, dict) and data.get("id"):
+            return key, {"type": data.get("type"), "id": data["id"]}
+    return None
+
+
+def target_key(item: dict) -> tuple[str, str] | None:
+    """(relationship, id) of an item, for comparing items of two submissions."""
+    target = item_target(item)
+    return (target[0], target[1]["id"]) if target else None
+
+
+def read_submission(label: str, submission_id: str) -> tuple[dict | None, list]:
+    try:
+        submission = call("GET", f"reviewSubmissions/{submission_id}")["data"]
+    except ApiError as error:
+        if status(error) != 404:
+            raise
+        print(f"{label} {submission_id}：找不到。")
+        return None, []
+    a = submission["attributes"]
+    print(f"{label} {submission_id}：{a.get('state')}（{a.get('platform')}，送出 {a.get('submittedDate') or '還沒送出'}）")
+    items = items_of(submission_id)
+    for item in items:
+        target = item_target(item)
+        what = f"{target[0]} {target[1]['id']}" if target else "（回覆沒說是什麼）"
+        print(f"  項目 {item['id']}：{item['attributes'].get('state')}，{what}")
+    if not items:
+        print("  沒有項目。")
+    return submission, items
+
+
+def read_version(version_id: str) -> dict:
+    return call("GET", f"appStoreVersions/{version_id}")["data"]
+
+
+def wait_until_editable(version_id: str) -> dict:
+    """The version once App Store Connect lets it change again after the cancel (about five minutes at most)."""
+    deadline = time.time() + WAIT_SECONDS
+    while True:
+        version = read_version(version_id)
+        state = version_state(version)
+        print(f"  版本 {version['attributes'].get('versionString')}：{state}")
+        if state in EDITABLE:
+            return version
+        if state in APPROVED_STATES:
+            raise ApiError(f"版本狀態是 {state}（已經核准或上架），不能改成 2.0；停下來，請看 App Store Connect。")
+        if time.time() > deadline:
+            raise ApiError(f"撤回後等了 {WAIT_SECONDS // 60} 分鐘，版本還是 {state}，還不能改；可以稍後再跑一次，已經做好的不會重做。")
+        time.sleep(POLL_SECONDS)
+
+
+def review_detail(version_id: str) -> dict | None:
+    try:
+        return call("GET", f"appStoreVersions/{version_id}/appStoreReviewDetail").get("data")
+    except ApiError as error:
+        if status(error) != 404:
+            raise
+        return None
+
+
+def update_texts(version_id: str, texts: dict, notes: str | None, dry_run: bool) -> None:
+    """Step 5: the zh-Hant description/keywords/promotional text and the App Review notes, only what differs. The
+    notes are never printed (they hold the review challenge code), only their size."""
+    if texts:
+        loc = zh_hant_localization(version_id)
+        changes = {}
+        for field, text in texts.items():
+            old = loc["attributes"].get(field) or ""
+            if old == text:
+                print(f"  {field}：不變（{len(text)} 字）")
+            else:
+                print(f"  {field}：{'會改' if dry_run else '改'}成新的（{len(old)} 字 → {len(text)} 字）")
+                changes[field] = text
+        if changes and not dry_run:
+            call("PATCH", f"appStoreVersionLocalizations/{loc['id']}",
+                 {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": changes}})
+            print("  商店文字已更新。")
+    if notes is None:
+        return
+    detail = review_detail(version_id)
+    old = ((detail or {}).get("attributes") or {}).get("notes") or ""
+    size = f"{len(old.encode('utf-8'))} → {len(notes.encode('utf-8'))} bytes，內容不印出"
+    if old == notes:
+        print(f"  審查備註：不變（{len(notes.encode('utf-8'))} bytes）")
+    elif dry_run:
+        print(f"  審查備註：會更新（{size}）")
+    elif detail is None:
+        call("POST", "appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": {"notes": notes},
+             "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": version_id}}}}})
+        print(f"  審查備註：建立（{size}）")
+    else:
+        call("PATCH", f"appStoreReviewDetails/{detail['id']}",
+             {"data": {"type": "appStoreReviewDetails", "id": detail["id"], "attributes": {"notes": notes}}})
+        print(f"  審查備註：已更新（{size}）")
+
+
+def add_item(submission_id: str, key: str, ref: dict) -> None:
+    call("POST", "reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+        "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": submission_id}}, key: {"data": ref}}}})
+
+
+def web_step(submission_id: str | None) -> str:
+    where = f"「iOS 提交項目草稿」（{submission_id}）" if submission_id else "iOS 的提交項目草稿"
+    return (f"最後一步請在 App Store Connect 網頁做：打開 App 審查裡的{where}，確認裡面有 {NEW_VERSION} 版本；到訂閱群組"
+            f"「會員方案」（{GROUP_PAGE}）按「新增以供審查」，把群組和 4 個訂閱加進同一份草稿，再按「提交以供審查」。"
+            f"蘋果文件寫第一次的訂閱要跟 App 版本一起、在 App Store Connect 網頁送審；只送版本不送訂閱是錯的，所以這裡沒有送出。")
+
+
+def resubmit2(dry_run: bool = False, texts_dir: str | None = None) -> None:
+    print("試跑：只讀取、列出會做什麼，不寫入。" if dry_run else f"撤回 {OLD_VERSION} 的送審，改成 {NEW_VERSION} 重新送審。")
+    # Local files first: a text that is too long stops the run before App Store Connect is even asked.
+    texts, notes = {}, None
+    if texts_dir:
+        root = pathlib.Path(texts_dir)
+        if not root.is_dir():
+            raise ApiError(f"找不到文字資料夾 {texts_dir}。")
+        texts = listing_texts(root)
+        path = root / "review-notes.txt"
+        if path.exists() and path.read_text(encoding="utf-8").strip():
+            notes = path.read_text(encoding="utf-8").strip()
+            if len(notes.encode("utf-8")) > REVIEW_NOTES_BYTES:
+                raise ApiError(f"審查備註最多 {REVIEW_NOTES_BYTES} bytes（現在 {len(notes.encode('utf-8'))}）；什麼都沒改。")
+        else:
+            print("::warning::沒有審查備註（review-notes.txt），審查備註維持原樣。")
+        print("要寫的文字：" + (", ".join(f"{k} {len(v)} 字" for k, v in texts.items()) or "沒有") +
+              (f"；審查備註 {len(notes.encode('utf-8'))} bytes" if notes else ""))
+    app = app_id()
+
+    print(f"步驟 1：TestFlight 上最新的 {NEW_VERSION} 組建")
+    build = newest_build(app, NEW_VERSION)
+    print(f"  要用：組建 {build['attributes'].get('version')}（{build['id']}）")
+
+    print("目前的 iOS 版本")
+    versions = listing(f"apps/{app}/appStoreVersions?filter[platform]=IOS&limit=200")[0]
+    for v in versions:
+        print(f"  版本 {v['attributes'].get('versionString')}（{v['id']}）：{version_state(v)}")
+    old = [v for v in versions if v["attributes"].get("versionString") == OLD_VERSION]
+    new = [v for v in versions if v["attributes"].get("versionString") == NEW_VERSION]
+    if old and new:
+        raise ApiError(f"已經另外有一個 {NEW_VERSION} 版本（{new[0]['id']}），不知道要用哪一個；什麼都沒改，請看 App Store Connect。")
+    if len(old) + len(new) != 1:
+        raise ApiError(f"找不到唯一的 {OLD_VERSION}（或已改名的 {NEW_VERSION}）版本；什麼都沒改。")
+    version = (old or new)[0]
+    vid = version["id"]
+
+    print("送審狀態")
+    old_sub, old_items = read_submission("要撤回的送審", OLD_SUBMISSION)
+    draft, draft_items = read_submission("草稿送審", DRAFT_SUBMISSION)
+    if old_sub is None:
+        raise ApiError(f"找不到送審 {OLD_SUBMISSION}；什麼都沒改。")
+    others = [s for s in listing(f"reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=200")[0]
+              if s["id"] not in (OLD_SUBMISSION, DRAFT_SUBMISSION) and s["attributes"].get("state") in OPEN_SUBMISSIONS]
+    for s in others:
+        print(f"  另一個進行中的送審 {s['id']}：{s['attributes'].get('state')}")
+    if others:
+        raise ApiError("還有別的進行中的 iOS 送審，不知道該放哪裡；什麼都沒改，請看 App Store Connect。")
+    old_state = old_sub["attributes"].get("state")
+    if old_state not in OPEN_SUBMISSIONS and version_state(version) in IN_REVIEW_STATES:
+        print(f"版本 {version['attributes'].get('versionString')} 已經是 {version_state(version)}，舊的送審已結束：已經重新送審過了，什麼都沒改。")
+        return
+    if old_state not in OPEN_SUBMISSIONS and version_state(version) == "READY_FOR_REVIEW":
+        print(f"::warning::版本已經放進送審草稿（上一次停在最後一步）。{web_step(None)}")
+        raise Unfinished("版本已經在送審草稿裡，等網頁上的最後一步；什麼都沒改。")
+
+    # What the old submission held besides the version: brought into the new one.
+    carried, left_behind = [], []
+    for item in old_items:
+        target = item_target(item)
+        if target and target[0] == "appStoreVersion":
+            if target[1]["id"] != vid:
+                raise ApiError(f"舊送審裡的版本是 {target[1]['id']}，不是 {vid}；什麼都沒改。")
+        elif target and target[0] in SUBSCRIPTION_KEYS:
+            carried.append(target)
+        else:
+            left_behind.append(item["id"])
+    print(f"舊送審裡要一起帶過去的訂閱項目：{len(carried)} 個" + (f"；認不出來、帶不過去的：{', '.join(left_behind)}" if left_behind else ""))
+    if left_behind or not carried:
+        print("::warning::舊送審裡的訂閱項目沒辦法全部認出來；版本會放進草稿，但不會自動送出。")
+
+    # The draft (never sent) is used instead of a second one when it holds nothing but what goes in anyway.
+    use_draft = None
+    if draft is not None and draft["attributes"].get("state") == "READY_FOR_REVIEW":
+        wanted = {("appStoreVersion", vid)} | {(k, r["id"]) for k, r in carried}
+        foreign = [i["id"] for i in draft_items if target_key(i) not in wanted]
+        if foreign:
+            raise ApiError(f"草稿 {DRAFT_SUBMISSION} 裡有別的項目（{', '.join(foreign)}），不動它；什麼都沒改，請看 App Store Connect。")
+        use_draft = DRAFT_SUBMISSION
+        print(f"草稿 {DRAFT_SUBMISSION} 沒送出過、裡面只有要送的東西（或是空的）：會把項目放進這份草稿，不另外建一份。")
+
+    print(f"步驟 2：撤回送審 {OLD_SUBMISSION}（{old_state}）")
+    if old_state in CANCELLABLE:
+        if dry_run:
+            print("  會撤回（canceled = true）。")
+        else:
+            answer = call("PATCH", f"reviewSubmissions/{OLD_SUBMISSION}", {"data": {"type": "reviewSubmissions",
+                          "id": OLD_SUBMISSION, "attributes": {"canceled": True}}})
+            print(f"  已撤回，送審狀態 {((answer.get('data') or {}).get('attributes') or {}).get('state')}")
+    elif old_state in ALREADY_CANCELED:
+        print("  已經撤回過了。")
+    else:
+        raise ApiError(f"送審 {OLD_SUBMISSION} 是 {old_state}，不是可以撤回的狀態；什麼都沒改。")
+    if dry_run:
+        print(f"  （試跑不等；實際會等版本變成可以修改的狀態，最多 {WAIT_SECONDS // 60} 分鐘）")
+    else:
+        version = wait_until_editable(vid)
+
+    print(f"步驟 3：版本號 {version['attributes'].get('versionString')} → {NEW_VERSION}")
+    if version["attributes"].get("versionString") == OLD_VERSION:
+        if dry_run:
+            print(f"  會把 versionString 改成 {NEW_VERSION}。")
+        else:
+            call("PATCH", f"appStoreVersions/{vid}", {"data": {"type": "appStoreVersions", "id": vid,
+                 "attributes": {"versionString": NEW_VERSION}}})
+            version = read_version(vid)
+            if version["attributes"].get("versionString") != NEW_VERSION:
+                raise ApiError(f"改了版本號，讀回來還是 {version['attributes'].get('versionString')}；停下來。")
+            print(f"  已改成 {NEW_VERSION}。")
+    else:
+        print(f"  已經是 {NEW_VERSION}。")
+
+    print(f"步驟 4：版本換成組建 {build['attributes'].get('version')}")
+    current = (call("GET", f"appStoreVersions/{vid}/build").get("data") or {})
+    if current.get("id") == build["id"]:
+        print("  已經是這個組建。")
+    else:
+        print(f"  現在的組建：{(current.get('attributes') or {}).get('version') or current.get('id') or '沒有'}")
+        if dry_run:
+            print(f"  會換成組建 {build['attributes'].get('version')}（{build['id']}）。")
+        else:
+            call("PATCH", f"appStoreVersions/{vid}/relationships/build", {"data": {"type": "builds", "id": build["id"]}})
+            print(f"  已換成組建 {build['attributes'].get('version')}。")
+
+    if texts or notes is not None:
+        print("步驟 5：商店文字和審查備註")
+        update_texts(vid, texts, notes, dry_run)
+    else:
+        print("步驟 5：沒有給 --texts，商店文字和審查備註不動。")
+
+    print("步驟 6：送審")
+    have = {target_key(i) for i in (draft_items if use_draft else [])} - {None}
+    version_ref = {"type": "appStoreVersions", "id": vid}
+    to_add = [("appStoreVersion", version_ref)] if ("appStoreVersion", vid) not in have else []
+    to_add += [(k, r) for k, r in carried if (k, r["id"]) not in have]
+    if dry_run:
+        print(f"  會{'用草稿 ' + use_draft if use_draft else '建立一份新的 iOS 送審'}，加入：" +
+              (", ".join(f"{k} {r['id']}" for k, r in to_add) or "（都已經在裡面）"))
+        print("  訂閱項目都加得進去、讀回來也都在，才會送出；蘋果拒絕訂閱項目就停在送出前，最後一步改在網頁做。")
+        print("試跑完成，沒有寫入。")
+        return
+    submission_id = use_draft
+    if submission_id is None:
+        made = call("POST", "reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
+                    "relationships": {"app": {"data": {"type": "apps", "id": app}}}}})["data"]
+        submission_id = made["id"]
+        print(f"  建立了新的 iOS 送審 {submission_id}。")
+    refused = []
+    for key, ref in to_add:
+        try:
+            add_item(submission_id, key, ref)
+            print(f"  加入 {key} {ref['id']}")
+        except ApiError as error:
+            if key == "appStoreVersion":
+                raise ApiError(f"版本 {NEW_VERSION} 加不進送審 {submission_id}：{error}") from None
+            refused.append(key)
+            print(f"::warning::{key} {ref['id']} 加不進去：{error}")
+    _, now_items = read_submission("送審（加完項目）", submission_id)
+    present = {target_key(i) for i in now_items} - {None}
+    expected = {("appStoreVersion", vid)} | {(k, r["id"]) for k, r in carried}
+    if refused or left_behind or not carried or not expected <= present:
+        print(f"準備好的：版本 {NEW_VERSION}、組建 {build['attributes'].get('version')}"
+              f"{'、商店文字' if texts else ''}{'、審查備註' if notes else ''}，版本已放進送審草稿 {submission_id}。")
+        print(f"::warning::{web_step(submission_id)}")
+        raise Unfinished("訂閱沒辦法用 API 跟版本放在一起，沒有送出；最後一步請在 App Store Connect 網頁做（見上面的警告）。")
+    call("PATCH", f"reviewSubmissions/{submission_id}", {"data": {"type": "reviewSubmissions", "id": submission_id,
+         "attributes": {"submitted": True}}})
+    print(f"  已送出送審 {submission_id}。")
+    read_submission("送出後", submission_id)
+    print(f"送出後 版本 {NEW_VERSION}：{version_state(read_version(vid))}")
+
+
+def resubmit2_args(args: list[str]) -> tuple[bool, str | None] | None:
+    """(dry run, texts folder) from `[--dry-run] [--texts DIR]`, or None when the arguments are anything else."""
+    dry_run, texts, rest = False, None, list(args)
+    while rest:
+        arg = rest.pop(0)
+        if arg == "--dry-run" and not dry_run:
+            dry_run = True
+        elif arg == "--texts" and rest and texts is None:
+            texts = rest.pop(0)
+        else:
+            return None
+    return dry_run, texts
+
+
 def main(argv: list[str]) -> int:
     command = argv[1] if len(argv) > 1 else ""
     try:
@@ -1550,10 +1946,12 @@ def main(argv: list[str]) -> int:
             intro("--dry-run" in argv[2:])
         elif command == "intro-end" and set(argv[2:]) <= {"--dry-run"}:
             intro_end(dry_run="--dry-run" in argv[2:])
+        elif command == "resubmit2" and resubmit2_args(argv[2:]) is not None:
+            resubmit2(*resubmit2_args(argv[2:]))
         else:
             raise SystemExit("usage: asc_app.py rename <name> | subtitle <text> | testflight [build] | certificates"
                              " | listing <folder> | pocket [review-member-pocket.png] | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]"
-                             " | intro [--dry-run] | intro-end [--dry-run]")
+                             " | intro [--dry-run] | intro-end [--dry-run] | resubmit2 [--dry-run] [--texts DIR]")
     except ApiError as error:
         print(f"::error::{error}")
         return 1
