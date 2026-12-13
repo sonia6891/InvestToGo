@@ -4,6 +4,9 @@ import SwiftUI
 /// the mascot (存股獸) drops in and lands, the skin's rays sweep out, then 「存股獸」, the skin's tag and 「存 ETF，也存下好習慣。」.
 /// `ending` says what follows: on the first launch 「→ 輕點開始 ←」 and a tap anywhere starts; on later launches it goes
 /// on by itself. 略過 (or a tap anywhere) skips: to the final frame on the first launch, to the lobby on later ones.
+/// Since 2026-12-13 the animated opening is the owner's film (`OpeningFilm`): the whole film on the first launch, the
+/// 7-second cut on later ones, with 「存股獸」 and the line laid on its last seconds. The drawn opening stays for Reduce
+/// Motion, the still final frame (UI tests, a launch from a notification) and a film that cannot play.
 struct SplashView: View {
     enum Ending { case tapToStart, continues }
 
@@ -16,6 +19,8 @@ struct SplashView: View {
     @Environment(\.scenePhase) private var phase
     @ObservedObject private var power = PowerState.shared
     @ObservedObject private var launch = OpeningLaunch.shared
+    /// The film for this launch (none unless the opening is animated).
+    @StateObject private var film: OpeningFilm
     /// When the timeline started: the first time the app is in front, so a launch in the background does not use it up.
     @State private var began: Date?
     /// The timeline is over: the final frame stays (and, on the first launch, 輕點開始 shows).
@@ -32,18 +37,27 @@ struct SplashView: View {
         let animated = play == .animated
         _ended = State(initialValue: !animated)
         _shown = State(initialValue: animated ? 0 : 1)
+        _film = StateObject(wrappedValue: OpeningFilm(animated ? (ending == .tapToStart ? .full : .short) : nil))
     }
 
     private var animated: Bool { play == .animated }
     private var motion: SkinMotion { SkinMotion.of(skin) }
-    private var running: Bool { animated && began != nil && !ended && !reduceMotion }
+    private var running: Bool { animated && began != nil && !ended && !reduceMotion && !usesFilm }
+    /// The film plays (and, once over, its last frame stays) instead of the drawn opening.
+    private var usesFilm: Bool { animated && !reduceMotion && !film.failed }
 
     var body: some View {
-        // At the display's rate; the stepped (pixel) skin redraws once a step.
-        TimelineView(.animation(minimumInterval: motion.stepped ? motion.frameInterval : nil, paused: !running)) { timeline in
-            content(pose(at: timeline.date))
+        Group {
+            if usesFilm {
+                filmScreen
+            } else {
+                // At the display's rate; the stepped (pixel) skin redraws once a step.
+                TimelineView(.animation(minimumInterval: motion.stepped ? motion.frameInterval : nil, paused: !running)) { timeline in
+                    content(pose(at: timeline.date))
+                }
+                .padding(.horizontal, 20).padding(.bottom, 12)
+            }
         }
-        .padding(.horizontal, 20).padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) { if showsSkip { skipButton } }
         .opacity(shown)
@@ -65,6 +79,59 @@ struct SplashView: View {
         .task(id: began) { if began != nil { await run() } }
         // A cold launch from a notification: iOS may say so only after the first frame.
         .onChange(of: launch.fromNotification) { _, value in if value { finishNow() } }
+        .onChange(of: film.finished) { _, value in if value { filmFinished() } }
+        .onChange(of: film.failed) { _, value in if value { filmFailed() } }
+    }
+
+    // MARK: Film
+
+    /// The film filling the screen, 「存股獸」 and the line at the top over its last seconds (above the cards, in the dark of
+    /// the spotlight), and on the first launch 「→ 輕點開始 ←」 below the podium once it is over.
+    private var filmScreen: some View {
+        ZStack {
+            if let player = film.player {
+                OpeningFilmLayer(player: player).ignoresSafeArea().accessibilityHidden(true)
+            }
+            VStack(spacing: 0) {
+                VStack(spacing: 6) {
+                    Text("存股獸").skinFont(.title(34)).foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("存 ETF，也存下好習慣。").skinFont(.body(15)).foregroundStyle(Color.white.opacity(0.85))
+                }
+                .shadow(color: .black.opacity(0.7), radius: 6, y: 2)
+                .opacity(film.titled ? 1 : 0)
+                .offset(y: film.titled ? 0 : 12)
+                .padding(.top, 20)
+                Spacer(minLength: 16)
+                if ending == .tapToStart && ended {
+                    startButton.transition(.opacity)
+                } else {
+                    Color.clear.frame(width: 200, height: 44).accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 12)
+        }
+        .background(Color.black.ignoresSafeArea())
+    }
+
+    /// The film is over: on the first launch its last frame stays with 輕點開始; a later launch goes on to the lobby.
+    private func filmFinished() {
+        guard !left else { return }
+        switch ending {
+        case .tapToStart:
+            if !ended { withAnimation(.easeOut(duration: 0.4)) { ended = true } }
+        case .continues:
+            if Opening.holds(ProcessInfo.processInfo.arguments) { ended = true } else { leave() }
+        }
+    }
+
+    /// The film could not play: the first launch shows the drawn final frame; a later launch goes on to the lobby.
+    private func filmFailed() {
+        guard animated, !left else { return }
+        switch ending {
+        case .tapToStart: withAnimation(.easeOut(duration: 0.25)) { ended = true }
+        case .continues: leave()
+        }
     }
 
     // MARK: Layout
@@ -121,7 +188,7 @@ struct SplashView: View {
 
     private var startButton: some View {
         Button(action: onStart) {
-            StartLabel(breathing: AmbientMotion.allowed(reduceMotion: reduceMotion, lowPower: power.lowPower,
+            StartLabel(tint: usesFilm ? Color.white.opacity(0.85) : nil, breathing: AmbientMotion.allowed(reduceMotion: reduceMotion, lowPower: power.lowPower,
                                                         uiTesting: AmbientMotion.uiTesting, onScreen: true, active: phase == .active))
                 .frame(minWidth: 200, minHeight: 44)
                 .contentShape(Rectangle())
@@ -136,7 +203,7 @@ struct SplashView: View {
 
     private var skipButton: some View {
         Button(action: skip) {
-            Text("略過").skinFont(.title(15)).foregroundStyle(skin.color(\.sub))
+            Text("略過").skinFont(.title(15)).foregroundStyle(usesFilm ? Color.white.opacity(0.8) : skin.color(\.sub))
                 .padding(.horizontal, 12)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
@@ -169,11 +236,14 @@ struct SplashView: View {
             }
         } else {
             shown = 1
+            if usesFilm { film.play() }
         }
     }
 
     /// The landing haptic, then the end of the timeline: 輕點開始 on the first launch, the lobby on later ones.
     private func run() async {
+        // The film says itself when it is over (`filmFinished`).
+        if usesFilm { return }
         if reduceMotion {
             guard ending == .continues else { return }
             try? await Task.sleep(for: .seconds(Opening.reducedLength))
@@ -198,6 +268,7 @@ struct SplashView: View {
         switch ending {
         case .tapToStart:
             guard !ended else { return }
+            if usesFilm { film.skipToEnd() }
             withAnimation(.easeOut(duration: 0.25)) { ended = true }
         case .continues:
             leave()
@@ -214,7 +285,9 @@ struct SplashView: View {
         guard animated else { return }
         shown = 1
         switch ending {
-        case .tapToStart: ended = true
+        case .tapToStart:
+            if usesFilm { film.skipToEnd() }
+            ended = true
         case .continues:
             leave()
             // The lobby is built already in the background and never hears it go there: the 到價提醒 background check
@@ -227,12 +300,15 @@ struct SplashView: View {
         guard !left else { return }
         left = true
         ended = true
+        film.stop()
         onStart()
     }
 }
 
 /// 「→ 輕點開始 ←」, its arrows breathing toward the centre while ambient motion is allowed (in the skin's steps).
 private struct StartLabel: View {
+    /// Over the film: a light colour of its own instead of the skin's.
+    var tint: Color? = nil
     var breathing: Bool
     @Environment(\.skin) private var skin
 
@@ -246,7 +322,7 @@ private struct StartLabel: View {
                 Text("輕點開始")
                 Text(" ←").offset(x: -inward)
             }
-            .skinFont(.mono(13)).foregroundStyle(skin.color(\.dim))
+            .skinFont(.mono(13)).foregroundStyle(tint ?? skin.color(\.dim))
         }
     }
 }
