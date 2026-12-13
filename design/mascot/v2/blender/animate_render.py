@@ -2,6 +2,8 @@
 
 blender -b -P animate_render.py -- <rigged.glb> <outdir> [render|export|both] [all|clip,clip,...]
 blender -b -P animate_render.py -- <rigged.glb> <outdir> combined [all|clip,...]
+blender -b -P animate_render.py -- <rigged.glb> <outdir> usdz [all|clip,...]
+    the iPhone's file: <outdir>/mascot.usdz, every clip end to end on one timeline, plus mascot-clips.json
     one GLB, <outdir>/mascot-all.glb, every clip a separately named animation, textures downscaled (MASCOT_TEX,
     default 1024; the colour map MASCOT_TEX_BASE, default 2048), plain glTF (no Draco / meshopt) for the real-time
     preview (realtime/lobby3d.html) and for Filament / iOS converters.
@@ -396,8 +398,70 @@ def combined():
     print("EXPORTED", path, os.path.getsize(path))
 
 
+def usdz():
+    """For the iPhone (RealityKit): a USD file holds one animation, so every clip is baked onto one timeline, end to
+    end, and the app trims it back into clips by time (AnimationView trimStart / trimEnd, in seconds). The whole-body
+    turn is keyed on the armature object, which a USD skeleton does not carry, so it is folded into the root bones.
+    Writes <outdir>/mascot.usdz and <outdir>/mascot-clips.json ({clip: [first frame, last frame]}, 30 fps)."""
+    import json
+    arm = load()
+    sc = bpy.context.scene
+    names = [n for n in CLIPS if not ONLY or n in ONLY]
+    clips = {}
+    for name in names:
+        act = bpy.data.actions.new(name)
+        act.use_fake_user = True
+        arm.animation_data.action = act
+        clips[name] = (act, CLIPS[name](arm))
+    up = to_arm(AX["z"])
+    roots = [pb for pb in arm.pose.bones if pb.parent is None]
+    samples, ranges, offset = [], {}, 0
+    for name in names:
+        act, end = clips[name]
+        arm.animation_data.action = act
+        for f in range(end + 1):
+            sc.frame_set(f)
+            pose = {pb.name: (pb.location.copy(), pb.rotation_quaternion.copy(), pb.scale.copy()) for pb in arm.pose.bones}
+            samples.append((offset + f, pose, arm.rotation_euler.z))
+        ranges[name] = [offset, offset + end]
+        offset += end + 1
+    master = bpy.data.actions.new("all")
+    arm.animation_data.action = master
+    arm.rotation_euler = (0, 0, 0)
+    for f, pose, turn in samples:
+        for pb in arm.pose.bones:
+            pb.location, pb.rotation_quaternion, pb.scale = pose[pb.name]
+        if abs(turn) > 1e-6:
+            bpy.context.view_layer.update()
+            for pb in roots:
+                pb.matrix = Matrix.Rotation(turn, 4, up) @ pb.matrix
+        for pb in arm.pose.bones:
+            for path in ("location", "rotation_quaternion", "scale"):
+                pb.keyframe_insert(path, frame=f)
+    for name in names:
+        bpy.data.actions.remove(clips[name][0])
+    sc.frame_start, sc.frame_end = 0, offset - 1
+    sc.frame_set(0)
+    path = os.path.join(OUT, "mascot.usdz")
+    bpy.ops.wm.usd_export(filepath=path, **USD_ARGS)
+    with open(os.path.join(OUT, "mascot-clips.json"), "w") as fh:
+        json.dump({"fps": FPS, "clips": ranges}, fh, indent=1)
+    print("EXPORTED", path, os.path.getsize(path), ranges)
+
+
+# Blender 5.2's wm.usd_export options (read off the operator): RealityKit wants Y up and UsdPreviewSurface materials.
+USD_ARGS = dict(export_animation=True, export_armatures=True, only_deform_bones=True, export_shapekeys=False,
+                export_lights=False, export_cameras=False, export_curves=False, export_points=False,
+                export_volumes=False, export_hair=False, generate_preview_surface=True,
+                generate_materialx_network=False, convert_orientation=True, export_global_forward_selection="NEGATIVE_Z",
+                export_global_up_selection="Y", triangulate_meshes=True, export_custom_properties=False,
+                usdz_downscale_size=os.environ.get("MASCOT_USDZ_TEX", "2048"), convert_world_material=False)
+
 if MODE == "combined":
     combined()
+    CLIPS_TO_RUN = {}
+elif MODE == "usdz":
+    usdz()
     CLIPS_TO_RUN = {}
 else:
     CLIPS_TO_RUN = CLIPS

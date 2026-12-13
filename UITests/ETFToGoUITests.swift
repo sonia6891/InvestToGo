@@ -358,6 +358,21 @@ final class ETFToGoUITests: XCTestCase {
         sleep(1); capture(app, "lobby-newbie")
     }
 
+    /// The live 3D mascot (使用者 2026-12-13): --mascot-live lets it move although UI tests keep everything else still.
+    /// Pictures of it facing the front, mid-action after a tap, and turned by a drag, in the black-gold skin.
+    func testLiveMascotTurnsAndActs() {
+        let app = launch(["--mascot-live", "--skin", "blackgold"])
+        let mascot = app.descendants(matching: .any)["mascot-live"]
+        XCTAssertTrue(mascot.waitForExistence(timeout: 20), "The live mascot is on the stage")
+        sleep(4); capture(app, "mascot-live-front")
+        mascot.tap()
+        sleep(1); capture(app, "mascot-live-tapped")
+        let middle = mascot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 130, dy: 0)))
+        capture(app, "mascot-live-turned")
+        sleep(7); capture(app, "mascot-live-back")
+    }
+
     func testHugeStreakFits() {
         for skin in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
             // --demo-unlogged: the run ends at last month, as in testLobbyEntriesAndBack (no buy on record this month).

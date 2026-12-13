@@ -137,9 +137,10 @@ struct LobbyStage: View {
                 }
                 .frame(width: 300, height: Self.height)
                 if MascotClipStore.shared.available {
-                    Mascot3D(active: ambient)
-                        .frame(width: MascotClipGeometry.size.width, height: MascotClipGeometry.size.height)
-                        .offset(x: Self.shift3D).padding(.bottom, Self.footing3D)
+                    // The live model when it can move (使用者 2026-12-13), the pre-rendered home pose otherwise;
+                    // either way its soles on the middle of the top face.
+                    MascotLive(active: ambient)
+                        .padding(.bottom, Self.topMiddle - MascotLive.soles)
                 } else {
                     MascotMotion(active: ambient).frame(width: Self.mascot, height: Self.mascot)
                         .offset(x: Self.mascotShift).padding(.bottom, Self.footing)
@@ -155,9 +156,9 @@ struct LobbyStage: View {
         }
         // Decorative, but for what the mascot says: VoiceOver reads the bubble's line as the stage's one element, and
         // skips the stage when there is none (the stage's pieces themselves are never read).
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: MascotLive.forcedByTest ? .contain : .ignore)
         .accessibilityLabel(spoken)
-        .accessibilityHidden(line == nil)
+        .accessibilityHidden(line == nil && !MascotLive.forcedByTest)
     }
 }
 
