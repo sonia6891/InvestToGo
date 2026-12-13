@@ -30,7 +30,7 @@ jobs:
           PY
           python3 -m pip install --quiet cryptography
       - name: Read the TestFlight state
-        run: python3 Scripts/asc_diag.py
+        run: python3 Scripts/asc_all_builds.py
       - name: Remove the key
         if: always()
         run: rm -rf "$RUNNER_TEMP/etf-signing"
