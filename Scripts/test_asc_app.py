@@ -1622,5 +1622,20 @@ class Resubmit2Tests(unittest.TestCase):
         self.assertEqual(fake.notes, "舊備註")
         self.assertIn("::warning::沒有審查備註", out)
 
+class Finish2Tests(unittest.TestCase):
+    def test_item_ids_decode_to_kind_and_id(self):
+        self.assertEqual(asc_app.decoded_item("NmNkYzdjYWQtOTNjYy00N2NlLTljOWYtZjFkMjVhYzM1OTE3fDE5fDc2NWY0OWJiLTVlMjctNDNkMi1hMzQ2LTA4ZWU1YzZiMDRlMA"),
+                         ("19", "765f49bb-5e27-43d2-a346-08ee5c6b04e0"))
+        self.assertIsNone(asc_app.decoded_item("@@@"))
+
+    def test_notes_take_the_one_code_from_the_old_notes(self):
+        notes = asc_app.filled_notes("Challenge waiting for you: 123456 (valid until 2026-12-16) ... type 123456")
+        self.assertIn("123456", notes)
+        self.assertNotIn("{CHALLENGE_CODE}", notes)
+        self.assertLessEqual(len(notes.encode("utf-8")), 4000)
+        self.assertIsNone(asc_app.filled_notes("two codes 123456 and 654321"))
+        self.assertIsNone(asc_app.filled_notes("no code"))
+
+
 if __name__ == "__main__":
     unittest.main()

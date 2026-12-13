@@ -1463,6 +1463,96 @@ def intro_end(end: str = INTRO_END, dry_run: bool = False) -> None:
     print("首月半價結束日：試跑完成，沒有寫入。" if dry_run else "首月半價結束日：都設好了。")
 
 
+# finish2: the last step of resubmit2 without the web page. The App Review notes come from a template in the repo with
+# the challenge code left out ({CHALLENGE_CODE}); the code is read from the notes already in App Store Connect, so it
+# never sits in the public repo or a log. Items: the 2.0 version plus the subscription items the canceled submission
+# held, whose ids are only in the item ids ("<submission>|<kind>|<id>", base64): kind 18 = subscription versions,
+# 19 = the group's version (what App Store Connect showed for the 4 subscriptions and the group). It sends only when
+# the version and all those items went in; otherwise nothing is sent.
+NOTES_TEMPLATE = pathlib.Path(__file__).resolve().parent.parent / "docs" / "listing-2.0" / "review-notes.template.txt"
+ITEM_KINDS = {"18": ("subscriptionVersion", "subscriptionVersions"), "19": ("subscriptionGroupVersion", "subscriptionGroupVersions")}
+
+
+def decoded_item(item_id: str) -> tuple[str, str] | None:
+    try:
+        raw = base64.b64decode(item_id + "=" * (-len(item_id) % 4)).decode()
+    except (ValueError, UnicodeDecodeError):
+        return None
+    parts = raw.split("|")
+    return (parts[1], parts[2]) if len(parts) == 3 else None
+
+
+def filled_notes(old: str) -> str | None:
+    codes = set(re.findall(r"(?<!\d)(\d{6})(?!\d)", old))
+    if len(codes) != 1 or not NOTES_TEMPLATE.exists():
+        return None
+    notes = NOTES_TEMPLATE.read_text(encoding="utf-8").strip().replace("{CHALLENGE_CODE}", codes.pop())
+    return notes if len(notes.encode("utf-8")) <= REVIEW_NOTES_BYTES else None
+
+
+def finish2(dry_run: bool = False) -> None:
+    app = app_id()
+    versions = call("GET", f"apps/{app}/appStoreVersions?filter[platform]=IOS&filter[versionString]={NEW_VERSION}")["data"]
+    if len(versions) != 1:
+        raise ApiError(f"找不到唯一的 iOS {NEW_VERSION} 版本（{len(versions)} 個）；什麼都沒改。")
+    vid = versions[0]["id"]
+    print(f"版本 {NEW_VERSION}（{vid}）：{version_state(versions[0])}")
+    build = call("GET", f"appStoreVersions/{vid}/build").get("data") or {}
+    print(f"組建：{(build.get('attributes') or {}).get('version') or '沒有'}")
+    if not build:
+        raise ApiError("版本沒有組建；什麼都沒改。")
+
+    detail = review_detail(vid)
+    old_notes = ((detail or {}).get("attributes") or {}).get("notes") or ""
+    notes = filled_notes(old_notes)
+    if notes is None:
+        print("::warning::審查備註裡找不到唯一的挑戰碼（或範本不在），審查備註不動。")
+    elif notes == old_notes:
+        print("審查備註：已經是新的。")
+    elif dry_run:
+        print(f"審查備註：會換成新的（{len(notes.encode('utf-8'))} bytes，內容不印出）。")
+    else:
+        call("PATCH", f"appStoreReviewDetails/{detail['id']}",
+             {"data": {"type": "appStoreReviewDetails", "id": detail["id"], "attributes": {"notes": notes}}})
+        print(f"審查備註：已換成新的（{len(notes.encode('utf-8'))} bytes，內容不印出）。")
+
+    draft = call("GET", f"reviewSubmissions/{DRAFT_SUBMISSION}")["data"]
+    state = draft["attributes"].get("state")
+    print(f"草稿 {DRAFT_SUBMISSION}：{state}")
+    if state != "READY_FOR_REVIEW":
+        raise ApiError(f"草稿是 {state}，不是還沒送出的草稿；不送。")
+    for item in listing(f"reviewSubmissions/{DRAFT_SUBMISSION}/items?limit=200")[0]:
+        print(f"  已在草稿裡：種類 {(decoded_item(item['id']) or ('?', '?'))[0]}，{item['attributes'].get('state')}")
+    wanted = [("appStoreVersion", {"type": "appStoreVersions", "id": vid})]
+    for item in listing(f"reviewSubmissions/{OLD_SUBMISSION}/items?limit=200")[0]:
+        kind = decoded_item(item["id"])
+        if kind and kind[0] in ITEM_KINDS:
+            key, kind_type = ITEM_KINDS[kind[0]]
+            wanted.append((key, {"type": kind_type, "id": kind[1]}))
+    print(f"要放進草稿：版本 1 個、訂閱項目 {len(wanted) - 1} 個")
+    if len(wanted) != 6:
+        raise ApiError(f"舊送審裡讀到的訂閱項目是 {len(wanted) - 1} 個，不是 5 個（4 個訂閱＋群組）；不送。")
+    if dry_run:
+        print("試跑完成，沒有寫入。")
+        return
+    failed = []
+    for key, ref in wanted:
+        try:
+            add_item(DRAFT_SUBMISSION, key, ref)
+            print(f"  加入 {key}")
+        except ApiError as error:
+            if status(error) == 409:
+                print(f"  {key} 已經在裡面（{error}）")
+                continue
+            failed.append(key)
+            print(f"::warning::{key} 加不進去：{error}")
+    if failed:
+        raise Unfinished(f"{len(failed)} 個項目加不進草稿（{', '.join(failed)}），沒有送出；最後一步要在網頁做。")
+    answer = call("PATCH", f"reviewSubmissions/{DRAFT_SUBMISSION}", {"data": {"type": "reviewSubmissions",
+                  "id": DRAFT_SUBMISSION, "attributes": {"submitted": True}}})
+    print(f"已送出：送審狀態 {((answer.get('data') or {}).get('attributes') or {}).get('state')}")
+
+
 def picture_argument(argv: list[str], index: int) -> str | None:
     """A picture given on the command line; "-" (or nothing) for none."""
     value = argv[index] if len(argv) > index else ""
@@ -1962,6 +2052,8 @@ def main(argv: list[str]) -> int:
             intro("--dry-run" in argv[2:])
         elif command == "intro-end" and set(argv[2:]) <= {"--dry-run"}:
             intro_end(dry_run="--dry-run" in argv[2:])
+        elif command == "finish2" and set(argv[2:]) <= {"--dry-run"}:
+            finish2("--dry-run" in argv[2:])
         elif command == "resubmit2" and resubmit2_args(argv[2:]) is not None:
             resubmit2(*resubmit2_args(argv[2:]))
         else:
