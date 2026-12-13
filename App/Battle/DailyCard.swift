@@ -1,17 +1,16 @@
 import SwiftUI
 
-/// The lobby's 每日 card (contract 2026-12-06 §C.6, §D.3): today's check-in with the week's seven dots, and 每日一題.
-/// Opening the app is the check-in (RootView does it, §D.7), so the card normally only shows it done; the button is for
-/// a day that began while the app stayed open. With `onBattle` (the lobby's, 使用者 2026-12-07 lobby redesign: two
-/// objects a side, so 對戰 left the left column) its header also holds 「對戰」, beside the training points it spends,
-/// with a red dot for battles not looked at yet.
+/// The 每日 card (contract 2026-12-06 §C.6, §D.3): today's check-in with the week's seven dots, and 每日一題. It stands
+/// at the top of 對戰's page (使用者 2026-12-13, the nav redesign; it was on the lobby until then), where the training
+/// points it earns are spent; the page's own card right under it shows the balance. Opening the app is the check-in
+/// (RootView does it, §D.7), so the card normally only shows it done; the button is for a day that began while the app
+/// stayed open, and then 對戰 in the lobby's bottom bar carries a red dot (`DockItem.badges`).
 struct DailyCard: View {
     @EnvironmentObject private var store: PortfolioStore
     @Environment(\.skin) private var skin
     @State private var quiz = false
-    private let onBattle: (() -> Void)?
 
-    init(onBattle: (() -> Void)? = nil) { self.onBattle = onBattle }
+    init() {}
 
     private var game: GameState { store.data.game ?? GameState() }
 
@@ -20,7 +19,7 @@ struct DailyCard: View {
         let current = game
         SkinCard {
             VStack(alignment: .leading, spacing: 10) {
-                header(current)
+                Text("每日").skinFont(.title(17)).accessibilityAddTraits(.isHeader)
                 checkInRow(current.checkedIn(on: GameState.day(now)))
                 streakRow(current.checkInStreak(now: now))
                 SkinDivider(seed: 11)
@@ -30,32 +29,6 @@ struct DailyCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("daily-card")
         .sheet(isPresented: $quiz) { DailyQuizSheet() }
-    }
-
-    private func header(_ current: GameState) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Text("每日").skinFont(.title(17))
-            Spacer(minLength: 8)
-            Text("訓練點 \(current.trainingBalance)")
-                .skinFont(.mono(13)).foregroundStyle(skin.color(\.accent))
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .accessibilityIdentifier("daily-training")
-            if let onBattle { battleButton(current.unseenBattles, action: onBattle) }
-        }
-    }
-
-    /// 對戰, opened straight from the lobby (`LobbyShortcut.battle`); the red dot counts battles not looked at yet.
-    private func battleButton(_ unseen: Int, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(LobbyShortcut.battle.title) }
-            .buttonStyle(SkinButtonStyle(primary: false, horizontal: 16, seed: SkinSeed.of("對戰")))
-            .overlay(alignment: .topTrailing) {
-                if let badge = LobbyShortcut.badgeText(unseen) {
-                    LobbyBadge(badge).offset(x: 6, y: -2).accessibilityHidden(true)
-                }
-            }
-            .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .accessibilityLabel(LobbyShortcut.spoken(.battle, count: unseen))
-            .accessibilityIdentifier("lobby-battle")
     }
 
     @ViewBuilder private func checkInRow(_ checked: Bool) -> some View {

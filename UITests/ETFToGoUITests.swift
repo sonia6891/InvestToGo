@@ -46,6 +46,13 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(element.exists && element.isHittable, "\(element) can be reached", file: file, line: line)
         element.tap()
     }
+    /// A lobby bottom-bar item there and hittable, its middle (where a tap lands) clear of the ‹ › arrows over the bar's
+    /// edges (26 points wide, `LobbyDockBar.arrow`): an item at the edge can sit half under one.
+    private func barItemInView(_ app: XCUIApplication, _ item: XCUIElement) -> Bool {
+        guard item.exists, item.isHittable else { return false }
+        let window = app.windows.firstMatch.frame
+        return item.frame.midX >= window.minX + 28 && item.frame.midX <= window.maxX - 28
+    }
     private func waitForLabel(_ element: XCUIElement, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let found = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
         XCTAssertEqual(XCTWaiter().wait(for: [found], timeout: 5), .completed, "Expected \(label), got \(element.exists ? element.label : "nothing")", file: file, line: line)
@@ -190,29 +197,36 @@ final class ETFToGoUITests: XCTestCase {
         }
     }
 
-    /// LOBBY-BAR-TITLE in every skin: each round object beside the mascot, 對戰 on the 每日 card and the 設定 plate at the
-    /// foot (使用者 2026-12-07 lobby redesign) open their own screen on their own; the bar names that screen (never
-    /// 「找 ETF」 or 「工具」), and 大廳 comes straight back. Top to bottom, so the page only ever scrolls further down.
+    /// LOBBY-BAR-TITLE in every skin: 通知 and 設定 in the top bar's corner, 圖鑑 in 「我的常用」, 會員 and 對戰 further
+    /// along the bottom bar (使用者 2026-12-13 nav redesign; the 每日 card and its 對戰 button left the lobby) open their
+    /// own screen on their own; the bar names that screen (never 「找 ETF」 or 「工具」), and 大廳 comes straight back.
+    /// Top to bottom, so the page only ever scrolls further down; the bottom bar is paged with its › arrow.
     func testLobbyObjectsNameTheirScreensInEverySkin() {
-        let objects: [(String, String)] = [("lobby-side-dex", "圖鑑"), ("lobby-side-notices", "通知中心"), ("lobby-side-member", "會員"),
-                       ("lobby-battle", "對戰"), ("lobby-settings", "設定")]
+        let objects: [(String, String)] = [("lobby-notices", "通知中心"), ("lobby-settings", "設定"), ("favorite-dex", "圖鑑"),
+                       ("lobby-member", "會員"), ("dock-battle", "對戰")]
         for id in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
             let app = launch(["--demo-streak", "3", "--quiet-toasts", "--skin", id])
             XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "\(id): the lobby is up")
             for (entry, title) in objects {
                 let button = app.buttons[entry]
-                // 對戰 and 設定 sit further down the page, under the quests. The dock (找 ETF … 工具) is a bottom inset the
-                // page scrolls under, so a button half behind it still counts as hittable while its middle is on the
-                // dock: run 48010288611 tapped 對戰 there and opened 工具. Scrolled until it clears the dock.
+                // A button further down the page: the dock (找 ETF … 工具) is a bottom inset the page scrolls under, so a
+                // button half behind it still counts as hittable while its middle is on the dock (run 48010288611
+                // tapped the old 對戰 button there and opened 工具). Scrolled until it clears the dock.
+                // 會員 and 對戰 are on a later page of the bottom bar: › until the item's middle is clear of the ‹ ›
+                // arrows over the bar's edges (the page itself does not scroll for them).
+                let inBar = entry == "lobby-member" || entry == "dock-battle"
+                for _ in 0..<5 where inBar && !barItemInView(app, button) {
+                    app.buttons["dock-next"].tap(); sleep(1)
+                }
                 _ = button.waitForExistence(timeout: 10)
                 let dock = app.buttons["lobby-find"]
-                for _ in 0..<4 where !(button.exists && button.isHittable)
-                    || (dock.exists && dock.isHittable && button.frame.maxY > dock.frame.minY - 4) { app.swipeUp() }
+                for _ in 0..<4 where !inBar && (!(button.exists && button.isHittable)
+                    || (dock.exists && dock.isHittable && button.frame.maxY > dock.frame.minY - 4)) { app.swipeUp() }
                 let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)
                 XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "\(id): \(entry) can be tapped")
                 button.tap()
                 waitForLabel(app.buttons["bar-title"], title)
-                if entry == "lobby-side-dex" { capture(app, "lobby-dex-\(id)") }
+                if entry == "favorite-dex" { capture(app, "lobby-dex-\(id)") }
                 app.buttons["bar-lobby"].tap()
                 XCTAssertTrue(app.buttons["bar-lobby"].waitForNonExistence(timeout: 5), "\(id) \(entry): 大廳 returns to the lobby")
             }
@@ -288,7 +302,8 @@ final class ETFToGoUITests: XCTestCase {
             ("lobby-dividends", app.buttons["dividends-log"], "配息"),
             ("lobby-pocket", app.buttons["pocket-add"], "怪獸"),
             ("lobby-tools", app.buttons["tool-backup"], "工具"),
-            ("lobby-achievements", app.buttons["bar-title"], "成就"),
+            // 成就 is in 「我的常用」 from the start (and on the bottom bar's third page).
+            ("favorite-achievements", app.buttons["bar-title"], "成就"),
         ]
         for (entry, marker, title) in pages {
             let button = app.buttons[entry]
@@ -350,6 +365,21 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["lobby-quest-firstPlanSet"].exists, "The newbie quest is listed")
         XCTAssertFalse(app.descendants(matching: .any)["連續定投 0 個月"].exists, "Never a bare 0")
         sleep(1); capture(app, "lobby-newbie")
+    }
+
+    /// The live 3D mascot (使用者 2026-12-13): --mascot-live lets it move although UI tests keep everything else still.
+    /// Pictures of it facing the front, mid-action after a tap, and turned by a drag, in the black-gold skin.
+    func testLiveMascotTurnsAndActs() {
+        let app = launch(["--mascot-live", "--skin", "blackgold"])
+        let mascot = app.descendants(matching: .any)["mascot-live"]
+        XCTAssertTrue(mascot.waitForExistence(timeout: 20), "The live mascot is on the stage")
+        sleep(4); capture(app, "mascot-live-front")
+        mascot.tap()
+        sleep(1); capture(app, "mascot-live-tapped")
+        let middle = mascot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 130, dy: 0)))
+        capture(app, "mascot-live-turned")
+        sleep(7); capture(app, "mascot-live-back")
     }
 
     func testHugeStreakFits() {
@@ -607,6 +637,17 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(dividends.staticTexts["dividends-total"].exists, "No total before anything was received")
         XCTAssertEqual(dividends.descendants(matching: .any).matching(zero).count, 0, "No NT$ 0 on the empty dividends page")
         sleep(1); capture(dividends, "dividends-newbie")
+        // 2026-12-13 redesign: the four sections are there for a newcomer too, in this order, each with a next step.
+        let ids = ["calendar", "recent", "month", "year"].map { "dividends-starter-\($0)" }
+        for id in ids {
+            XCTAssertTrue(dividends.staticTexts[id].exists, "Newcomer's 配息 shows \(id)")
+            XCTAssertTrue(dividends.descendants(matching: .any)["\(id)-step"].exists, "\(id) offers a next step")
+        }
+        let sections = ids.map { dividends.staticTexts[$0] }
+        XCTAssertEqual(sections.map { $0.label }, ["配息行事曆", "近期配息", "本月股息", "年度配息統計"])
+        let tops = sections.map { $0.frame.minY }
+        XCTAssertEqual(tops, tops.sorted(), "行事曆, 近期配息, 本月股息, 年度統計 from the top down")
+        dividends.swipeUp(); sleep(1); capture(dividends, "dividends-newbie-lower")
     }
 
     /// Logging a dividend earns the flat 記一筆配息 experience (+20), whatever its amount, and plays the coin drop.
@@ -1049,6 +1090,19 @@ final class ETFToGoUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(2)
         while Date() < deadline, !(find.exists && find.isHittable) { usleep(100_000) }
         XCTAssertTrue(find.exists && find.isHittable, "略過 goes straight to the lobby")
+    }
+
+    /// 開場動畫片, signed out (使用者 2026-12-13): 略過 lands on the film's last frame with Apple and Google sign-in, and a
+    /// stray tap there does not go on.
+    func testOpeningSkipSignedOutOffersSignIn() {
+        let app = launch(["--opening", "--signed-out"])
+        let skip = app.buttons["opening-skip"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 10), "The opening offers 略過")
+        skip.tap()
+        XCTAssertTrue(app.buttons["login-apple"].waitForExistence(timeout: 5), "Apple sign-in is offered")
+        XCTAssertTrue(app.buttons["login-google"].exists, "Google sign-in is offered")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+        XCTAssertTrue(app.buttons["login-apple"].exists, "A tap on the picture does not go on without signing in")
     }
 
     /// 工具 › 提醒 has the debit-day reminder chosen in onboarding: on or off, the day and the time (final review I5).

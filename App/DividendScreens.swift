@@ -82,6 +82,57 @@ struct DividendYear: Equatable {
     }
 }
 
+/// What a newcomer's 配息 (no records, nothing held) shows below 「記一筆配息」 (2026-12-13 redesign): the four sections a
+/// filled page links to, always in this order, each saying what will appear there and offering one next step. No
+/// figures at all, so never an NT$ 0 (ruling R15).
+struct DividendStarter: Identifiable, Equatable {
+    enum Kind: String, CaseIterable {
+        case calendar, recent, month, year
+    }
+    enum Step: Equatable {
+        /// 配息行事曆, which already marks the announced days of 自選 codes.
+        case openCalendar
+        /// 找 ETF, to pick something to watch or hold.
+        case findETF
+        /// 新增持有 (「＋ 加一檔」).
+        case addHolding
+        /// 記一筆配息's form.
+        case logDividend
+    }
+    let kind: Kind
+    let title: String
+    let detail: String
+    let step: Step
+    let stepTitle: String
+    var id: String { kind.rawValue }
+
+    /// `watching`: whether 自選 has any code, whose ex-dividend and payment days the calendar can show before anything
+    /// is held or logged; without one the calendar would be empty, so its step is 找 ETF instead.
+    static func sections(watching: Bool) -> [DividendStarter] {
+        Kind.allCases.map { (kind: Kind) -> DividendStarter in
+            switch kind {
+            case .calendar:
+                return watching
+                    ? DividendStarter(kind: kind, title: "配息行事曆", detail: "你自選的 ETF，除息日與發放日會標在月曆上，一個月一頁。",
+                                      step: .openCalendar, stepTitle: "打開行事曆")
+                    : DividendStarter(kind: kind, title: "配息行事曆", detail: "自選或放進怪獸的 ETF，除息日與發放日會標在月曆上，一個月一頁。",
+                                      step: .findETF, stepTitle: "去找 ETF")
+            case .recent:
+                return DividendStarter(kind: kind, title: "近期配息",
+                                       detail: "記下的配息會依已入帳、已公告、預估分好；怪獸裡的 ETF 有新的官方公告，也會列在這裡一鍵加入。",
+                                       step: .addHolding, stepTitle: "＋ 加一檔")
+            case .month:
+                return DividendStarter(kind: kind, title: "本月股息", detail: "這個月已領與待領的配息，會分開加總。",
+                                       step: .logDividend, stepTitle: "記這個月的配息")
+            case .year:
+                return DividendStarter(kind: kind, title: "年度配息統計",
+                                       detail: "每個月領到的配息會畫成長條圖，也能匯出 CSV；以前領過的配息也可以補記。",
+                                       step: .logDividend, stepTitle: "補記以前的配息")
+            }
+        }
+    }
+}
+
 /// A coming ex-dividend of a held ETF from the official announcements: the day, the amount per unit and an estimate
 /// for the shares held. One per code and ex-date, whatever the number of brokers holding it.
 struct UpcomingDividend: Identifiable, Equatable {
@@ -120,11 +171,14 @@ struct UpcomingDividend: Identifiable, Equatable {
 /// 配息 (spec 5.8): the skin's coin pile, this year's received total in the big face with a tag (how many times, and
 /// against last year), twelve month checks (this month underlined), the coming ex-dividends of held ETFs with 「全部」
 /// (配息行事曆), and 「記一筆配息」. Logging one earns a flat +20, shown by the root-level `RewardToast` wherever the
-/// viewer returns to. A newcomer sees the pile, one sentence and the button — never an NT$ 0 (ruling R15).
+/// viewer returns to. A newcomer sees the pile, one sentence and the button — never an NT$ 0 (ruling R15) — and then
+/// the same four sections a filled page links to (配息行事曆、近期配息、本月股息、年度配息統計), each saying what will
+/// appear there with one next step (`DividendStarter`, 2026-12-13 redesign).
 struct DividendsView: View {
     @EnvironmentObject var store: PortfolioStore
     @ObservedObject private var connectivity = Connectivity.shared
     @Environment(\.skin) private var skin
+    @Environment(\.lobbyNavigation) private var navigation
     @AppStorage("hideAmounts") private var hidden = false
     /// 配息行事曆, pushed from here until it has a route of its own.
     @State private var showCalendar = false
@@ -153,6 +207,7 @@ struct DividendsView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .enterStagger(2)
+                starters.enterStagger(3)
             } else {
                 received(year).enterStagger(2)
                 months(year, now: now).enterStagger(3)
@@ -275,6 +330,48 @@ struct DividendsView: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Newcomer's sections
+
+    /// The four sections for a newcomer, one card each: what will appear there and one next step.
+    private var starters: some View {
+        VStack(spacing: 12) {
+            ForEach(DividendStarter.sections(watching: !store.data.favorites.isEmpty)) { item in
+                starterCard(item)
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    private func starterCard(_ item: DividendStarter) -> some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(item.title).skinFont(.title(15)).skinForeground(\.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("dividends-starter-\(item.kind.rawValue)")
+                Text(item.detail).skinFont(.body(12)).skinForeground(\.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+                starterStep(item)
+                    .accessibilityIdentifier("dividends-starter-\(item.kind.rawValue)-step")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder private func starterStep(_ item: DividendStarter) -> some View {
+        let style = SkinButtonStyle(primary: false, horizontal: 14, seed: SkinSeed.of(item.stepTitle))
+        switch item.step {
+        case .openCalendar:
+            Button { showCalendar = true } label: { Text(item.stepTitle) }.buttonStyle(style)
+        case .findETF:
+            Button { navigation.open(.find) } label: { Text(item.stepTitle) }.buttonStyle(style)
+        case .addHolding:
+            NavigationLink(value: AppRoute.holdingForm(id: nil, symbol: nil)) { Text(item.stepTitle) }.buttonStyle(style)
+        case .logDividend:
+            NavigationLink(value: AppRoute.dividendForm(id: nil, symbol: nil, officialEx: nil)) { Text(item.stepTitle) }.buttonStyle(style)
+        }
     }
 
     // MARK: Actions

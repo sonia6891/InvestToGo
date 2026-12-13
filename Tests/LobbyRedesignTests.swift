@@ -151,10 +151,9 @@ final class LobbyRedesignTests: XCTestCase {
 
     // MARK: Bubble
 
-    /// The line over the head stays inside the stage's zone, above the side columns.
+    /// The line over the head stays inside the stage's zone, at its top.
     func testTheBubbleStaysAtTheTopOfTheStage() {
         XCTAssertGreaterThanOrEqual(LobbyBubble.top, 0)
-        XCTAssertLessThanOrEqual(LobbyBubble.top + LobbyBubble.height, LobbyShortcut.top)
         XCTAssertLessThan(LobbyBubble.top + LobbyBubble.height, LobbyStage.height / 4)
         let rect = CGRect(x: 0, y: 0, width: LobbyBubble.tail.width, height: LobbyBubble.tail.height)
         XCTAssertEqual(BubbleTail().path(in: rect).boundingRect, rect)

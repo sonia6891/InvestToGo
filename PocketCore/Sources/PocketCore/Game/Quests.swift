@@ -3,12 +3,15 @@ import Foundation
 /// The habit picked on the first onboarding page; steers which quests show up.
 enum Habit: String, Codable, CaseIterable { case dca, dividends, savingGoal }
 
-enum QuestTrigger: String, Hashable { case dcaLogged, dividendsViewed, newETFResearched, reminderSet, reconciled, firstPlanSet, firstDexCard }
+/// `featureTried` is the lobby's monthly 試試 quest (`TryFeature`, `Quests.tryQuest`), finished by `noteTried`.
+enum QuestTrigger: String, Hashable { case dcaLogged, dividendsViewed, newETFResearched, reminderSet, reconciled, firstPlanSet, firstDexCard, featureTried }
 
 struct Quest: Identifiable, Equatable {
     let id: String
     let title: String
     let trigger: QuestTrigger
+    /// The feature a 試試 quest opens; nil for every other quest.
+    var feature: TryFeature? = nil
 }
 
 enum Quests {

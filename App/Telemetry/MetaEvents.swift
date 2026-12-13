@@ -2,11 +2,10 @@ import FacebookCore
 import Foundation
 import UIKit
 
-/// Meta (Facebook) App Events: exactly one event, `Subscribe`, sent by hand when a membership purchase
-/// succeeds (`MembershipStore.purchase`), with the same spec as the other three apps. Nothing else: the SDK's
-/// automatic event logging is off (the Info.plist setting in project.yml, and again here), no advertiser id is
-/// collected (so no ATT prompt, as in the other three apps), and this file holds the only call site — renewals,
-/// restores and entitlement syncs never send it. Off without an app id (the 存股獸 Meta app does not exist yet,
+/// Meta (Facebook) App Events, as in 喵的，又要上班了: the SDK logs installs, launches and in-app purchases
+/// automatically (the owner, 2026-11-11: without them Meta's install ads never leave 學習中), and `Subscribe` is
+/// sent by hand when a membership purchase succeeds (`MembershipStore.purchase`) — renewals, restores and
+/// entitlement syncs never send it. No advertiser id is collected, so there is no ATT prompt. Off without an app id (the 存股獸 Meta app does not exist yet,
 /// so both build settings are empty), in UI tests and under XCTest, exactly as `CrashReporting` is without
 /// a DSN.
 enum MetaEvents {
@@ -45,9 +44,8 @@ enum MetaEvents {
 struct MetaEventsConfig: Equatable {
     var appID: String
     var clientToken: String
-    /// The SDK's automatic events (installs, sessions, its own purchase logging) stay off: the `Subscribe`
-    /// sent by hand is the only event this app ever sends.
-    var autoLogAppEventsEnabled = false
+    /// The SDK's automatic events (installs, launches, in-app purchases) are on, so Meta's install ads can learn.
+    var autoLogAppEventsEnabled = true
     /// No advertiser id is collected, so nothing asks for tracking permission.
     var advertiserIDCollectionEnabled = false
 

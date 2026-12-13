@@ -26,14 +26,7 @@ struct SignInScreen: View {
     /// The two ways of signing in, so 重試 runs the one that failed.
     enum Way: Equatable { case apple, google }
 
-    @ObservedObject private var account = AccountStore.shared
-    @ObservedObject private var connectivity = Connectivity.shared
     @Environment(\.skin) private var skin
-    @State private var nonce = ""
-    @State private var working = false
-    @State private var error: String?
-    /// The way that last failed because the phone was offline (SIGNIN-RETRY); nil after any other outcome.
-    @State private var failed: Way?
 
     var body: some View {
         ScrollView {
@@ -48,6 +41,40 @@ struct SignInScreen: View {
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
+                SignInPanel()
+                Spacer(minLength: 20)
+            }
+            .padding(.horizontal, 28)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    /// The way 重試 runs again after `failure`: only a failure for want of the network is worth repeating as it is.
+    nonisolated static func retryWay(after failure: Error, from way: Way) -> Way? {
+        (failure as? AuthError) == AuthError.offline ? way : nil
+    }
+}
+
+/// The sign-in buttons and what goes with them (an error, 重試, the privacy note): on the sign-in screen, and over the
+/// last frame of the opening film when signed out (使用者 2026-12-13: 動畫結束的時候放登入入口，Google 跟 Apple).
+/// `onFilm`: light text and the white Apple button, over the dark film.
+struct SignInPanel: View {
+    typealias Way = SignInScreen.Way
+    var onFilm = false
+
+    @ObservedObject private var account = AccountStore.shared
+    @ObservedObject private var connectivity = Connectivity.shared
+    @Environment(\.skin) private var skin
+    @State private var nonce = ""
+    @State private var working = false
+    @State private var error: String?
+    /// The way that last failed because the phone was offline (SIGNIN-RETRY); nil after any other outcome.
+    @State private var failed: Way?
+
+    private var subColor: Color { onFilm ? Color.white.opacity(0.78) : skin.color(\.sub) }
+
+    var body: some View {
+            VStack(spacing: onFilm ? 14 : 22) {
                 if let message = error ?? account.notice {
                     Text(message).skinFont(.body(13)).foregroundStyle(skin.color(\.down))
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -72,19 +99,16 @@ struct SignInScreen: View {
                 }
                 .disabled(working)
                 .opacity(working ? 0.5 : 1)
-                if working { ProgressView().tint(skin.color(\.ink)) }
+                if working { ProgressView().tint(onFilm ? .white : skin.color(\.ink)) }
                 if AccountStore.skipAllowed() { later }
                 VStack(spacing: 6) {
                     Text("我們只用登入取得一組帳號代號與信箱，用來把你的資料備份到你自己的雲端空間；不會取得你的密碼，也不會發文或寄信。")
                     Link("隱私權政策", destination: MemberView.privacy).bold()
                 }
-                .skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
+                .skinFont(.body(onFilm ? 11 : 12)).foregroundStyle(subColor)
+                .tint(onFilm ? .white : nil)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 20)
             }
-            .padding(.horizontal, 28)
-        }
-        .scrollBounceBehavior(.basedOnSize)
         .onChange(of: connectivity.offline) { _, offline in
             // Back online after a sign-in failed for want of it: the message says so, and 重試 stays.
             if !offline, failed != nil { error = "網路恢復了，再試一次吧。" }
@@ -94,7 +118,7 @@ struct SignInScreen: View {
     /// SIGNIN-FALLBACK: shown only while skipping is allowed (off in the shipped app).
     private var later: some View {
         Button { account.skipSignIn() } label: {
-            Text("先不登入").skinFont(.title(14)).foregroundStyle(skin.color(\.sub)).frame(maxWidth: .infinity, minHeight: 44)
+            Text("先不登入").skinFont(.title(14)).foregroundStyle(subColor).frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.plain)
         .disabled(working)
@@ -114,7 +138,7 @@ struct SignInScreen: View {
             } onCompletion: { result in
                 Task { await apple(result) }
             }
-            .signInWithAppleButtonStyle(skin.lightText ? .white : .black)
+            .signInWithAppleButtonStyle(onFilm || skin.lightText ? .white : .black)
             .frame(height: 50)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .accessibilityIdentifier("login-apple")
@@ -170,14 +194,9 @@ struct SignInScreen: View {
 
     /// Closing a sheet says nothing; being offline offers 重試 with the same way.
     private func show(_ failure: Error, from way: Way) {
-        failed = Self.retryWay(after: failure, from: way)
+        failed = SignInScreen.retryWay(after: failure, from: way)
         guard (failure as? AuthError) != AuthError.cancelled else { return }
         error = failure.localizedDescription
-    }
-
-    /// The way 重試 runs again after `failure`: only a failure for want of the network is worth repeating as it is.
-    nonisolated static func retryWay(after failure: Error, from way: Way) -> Way? {
-        (failure as? AuthError) == AuthError.offline ? way : nil
     }
 }
 

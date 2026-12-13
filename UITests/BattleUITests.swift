@@ -15,7 +15,7 @@ final class BattleUITests: XCTestCase {
     /// 發出挑戰: no nickname yet, so the nickname sheet comes first; then five cards and the code to send.
     func testIssueAChallenge() {
         let app = launch(["--demo-cards", "--demo-training", "50"])
-        tap(app, "lobby-battle")
+        openBattle(app)
         tap(app, "battle-issue")
         let field = reveal(app, "nickname-field")
         field.tap()
@@ -33,7 +33,7 @@ final class BattleUITests: XCTestCase {
     /// 應戰: the demo challenge's code, its five cards, a deck, then the replay to its end.
     func testAcceptTheDemoChallenge() {
         let app = launch(["--demo-cards", "--demo-nickname"])
-        tap(app, "lobby-battle")
+        openBattle(app)
         let field = reveal(app, "battle-code-field")
         field.tap()
         field.typeText("123456")
@@ -54,6 +54,16 @@ final class BattleUITests: XCTestCase {
         XCTAssertTrue(result.label.contains("你贏了！"), result.label)
     }
 
+    /// 訓練 from 對戰's page (使用者 2026-12-13): 「訓練卡片」, a collected card, then the same 訓練 its 圖鑑卡 opens.
+    func testTrainingFromTheBattlePage() {
+        let app = launch(["--demo-cards", "--demo-training", "20"])
+        openBattle(app)
+        tap(app, "battle-train")
+        XCTAssertTrue(element(app, "train-pick-balance").waitForExistence(timeout: 10), "The cards to train come up")
+        tap(app, "train-pick-0050")
+        XCTAssertTrue(element(app, "training-levelup").waitForExistence(timeout: 10), "0050's 訓練 opens")
+    }
+
     /// 訓練: one level for 5 points, its stat point on 攻 (10 → 12).
     func testTrainACard() {
         let app = launch(["--demo-cards", "--demo-training", "20", "--open", "training", "--symbol", "0050"])
@@ -63,9 +73,12 @@ final class BattleUITests: XCTestCase {
         XCTAssertTrue(attack.label.contains("攻 12"), attack.label)
     }
 
-    /// 每日一題 from the lobby's 每日 card.
+    /// 每日一題 from the 每日 card at the top of 對戰's page (使用者 2026-12-13: it moved there from the lobby).
     func testDailyQuiz() {
         let app = launch([])
+        openBattle(app)
+        XCTAssertTrue(element(app, "daily-card").waitForExistence(timeout: 10), "The 每日 card is on 對戰's page")
+        XCTAssertTrue(element(app, "daily-checkin").exists, "Today's check-in shows there")
         tap(app, "daily-quiz-open", timeout: 20)
         tap(app, "quiz-choice-0")
         XCTAssertTrue(element(app, "quiz-result").waitForExistence(timeout: 10), "Right or wrong, the answer is explained")
@@ -76,25 +89,29 @@ final class BattleUITests: XCTestCase {
     /// A challenge link opens the challenge.
     func testChallengeLinkOpensTheChallenge() {
         let app = launch(["--demo-cards", "--demo-nickname"])
-        XCTAssertTrue(element(app, "lobby-battle").waitForExistence(timeout: 20), "The lobby is up")
+        XCTAssertTrue(element(app, "dock-battle").waitForExistence(timeout: 20), "The lobby is up")
         app.open(URL(string: "etftogo://battle?code=123456")!)
         XCTAssertTrue(element(app, "challenge-pick").waitForExistence(timeout: 20), "The challenge opens from its link")
     }
 
-    /// Every battle screen in every skin: the lobby's 每日 card, 對戰首頁, 挑牌組, the replay's result and 訓練.
+    /// Every battle screen in every skin: 對戰首頁 with the 每日 card on top, 訓練's cards to pick, 挑牌組, the replay's
+    /// result and 訓練.
     func testBattleScreensInEverySkin() {
         continueAfterFailure = true
         let demo = ["--demo-cards", "--demo-battle", "--demo-training", "20", "--demo-nickname"]
         for id in skins {
             var app = launch(demo + ["--skin", id])
-            if element(app, "daily-card").waitForExistence(timeout: 20) {
-                sleep(1)
-                capture(app, "daily-\(id)")
-            }
-            tap(app, "lobby-battle")
-            if element(app, "battle-training").waitForExistence(timeout: 10) {
+            openBattle(app)
+            if element(app, "daily-card").waitForExistence(timeout: 10) {
                 sleep(1)
                 capture(app, "battle-home-\(id)")
+            }
+            app.terminate()
+
+            app = launch(demo + ["--skin", id, "--open", "trainingPicker"])
+            if element(app, "train-pick-0050").waitForExistence(timeout: 20) {
+                sleep(1)
+                capture(app, "training-picker-\(id)")
             }
             app.terminate()
 
@@ -153,6 +170,36 @@ final class BattleUITests: XCTestCase {
             return
         }
         target.tap()
+    }
+
+    /// 對戰 from the lobby's bottom bar (使用者 2026-12-13, the nav redesign: the 每日 card and its 對戰 button left the
+    /// lobby). The bar scrolls sideways four at a time and 對戰 is on a later page, so › until its middle is clear of
+    /// the ‹ › arrows (an item at the edge can sit half under one), then a tap; once more if CI lost the first tap.
+    private func openBattle(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons["dock-battle"], next = app.buttons["dock-next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20), "The lobby's bottom bar is up", file: file, line: line)
+        for _ in 0..<6 where !inView(app, button) {
+            next.tap(); sleep(1)
+        }
+        guard inView(app, button) else {
+            capture(app, "missing-dock-battle")
+            XCTFail("對戰 never came into view in the bottom bar", file: file, line: line)
+            return
+        }
+        button.tap()
+        let page = element(app, "battle-training")
+        if !page.waitForExistence(timeout: 4), inView(app, button) {
+            XCTContext.runActivity(named: "Tap 對戰 again: the first tap brought nothing") { _ in button.tap() }
+        }
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "對戰 opens its page", file: file, line: line)
+    }
+
+    /// A bar item there and hittable, its middle (where a tap lands) clear of the ‹ › arrows over both edges (26 points
+    /// wide, `LobbyDockBar.arrow`).
+    private func inView(_ app: XCUIApplication, _ item: XCUIElement) -> Bool {
+        guard item.exists, item.isHittable else { return false }
+        let window = app.windows.firstMatch.frame
+        return item.frame.midX >= window.minX + 28 && item.frame.midX <= window.maxX - 28
     }
 
     private func capture(_ app: XCUIApplication, _ name: String) {

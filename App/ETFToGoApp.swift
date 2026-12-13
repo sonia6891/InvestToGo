@@ -188,9 +188,14 @@ struct LaunchGate: View {
             membership.refreshOpen()
             Task { await membership.refreshMembership() }
             Task { await DeveloperAccess.shared.refresh() }
+            Task { await MemberOpenServer.shared.refresh() }
         }
-        // 開發者帳號: the kept answer at once, then the server's, for each account signed in (none: off).
-        .task(id: account.session?.userID) { await DeveloperAccess.shared.refresh() }
+        // 開發者帳號: the kept answer at once, then the server's, for each account signed in (none: off). The 3 days'
+        // start is asked for each account too (`MemberOpenServer`).
+        .task(id: account.session?.userID) {
+            await DeveloperAccess.shared.refresh()
+            await MemberOpenServer.shared.refresh()
+        }
         .onAppear { if !opening { lock.openingEnded(onboarding: start != nil) } }
         .onChange(of: opening) { _, value in if !value { lock.openingEnded(onboarding: start != nil) } }
         // A moment after, so a lock that comes up as the app returns cancels it; the work itself runs in the

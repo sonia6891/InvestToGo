@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import ETFToGo
 
@@ -158,5 +159,19 @@ final class OpeningTests: XCTestCase {
         XCTAssertFalse(LobbyReturn.replays(away: 60))
         XCTAssertFalse(LobbyReturn.replays(away: 29 * 60))
         XCTAssertTrue(LobbyReturn.replays(away: 30 * 60))
+    }
+
+    /// 開場動畫片 (2026-12-13): the film ships in the app, without a sound track (so it never stops the person's music),
+    /// and is long enough for the name and the line to come in over its end.
+    @MainActor
+    func testOpeningFilmShipsSilent() async throws {
+        let url = try XCTUnwrap(OpeningFilm.url(.full), "opening-v1.mp4 is in the app")
+        let asset = AVURLAsset(url: url)
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertTrue(audio.isEmpty, "opening-v1.mp4 has no sound track")
+        let video = try await asset.loadTracks(withMediaType: .video)
+        XCTAssertFalse(video.isEmpty, "opening-v1.mp4 has a picture")
+        let seconds = try await asset.load(.duration).seconds
+        XCTAssertGreaterThan(seconds, OpeningFilm.titleLead)
     }
 }

@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// 對戰首頁 (contract 2026-12-06 §C.5): the nickname and training points, 「怎麼玩」 (open by itself the first time) and
-/// 相剋輪, 「發出挑戰」 and a challenge code to accept,
-/// the challenges waiting for a friend, and the battles played. Read from the server each time it appears.
+/// 對戰首頁 (contract 2026-12-06 §C.5): on top the 每日 card (每日簽到 and 每日一題, moved here from the lobby by the
+/// 2026-12-13 nav redesign), then the nickname and training points with 「訓練卡片」 (the same 訓練 a card's 圖鑑卡
+/// opens, after picking the card), 「怎麼玩」 (open by itself the first time) and 相剋輪, 「發出挑戰」 and a challenge
+/// code to accept, the challenges waiting for a friend, and the battles played. Read from the server each time it appears.
 struct BattleHomeView: View {
     @EnvironmentObject private var store: PortfolioStore
     @ObservedObject private var service = BattleService.shared
@@ -31,6 +32,8 @@ struct BattleHomeView: View {
         let count = cardCount
         let canPlay = signedIn && count >= Battle.deckSize
         Page {
+            // 每日簽到 and 每日一題 need no account: first, above the sign-in card.
+            DailyCard()
             if !signedIn { signInCard }
             profileCard
             challengeCard(canPlay: canPlay)
@@ -87,6 +90,10 @@ struct BattleHomeView: View {
                         .buttonStyle(SkinButtonStyle(primary: false, horizontal: 14, seed: SkinSeed.of("相剋輪")))
                         .accessibilityIdentifier("battle-wheel")
                 }
+                // 訓練 (使用者 2026-12-13, the nav redesign): until now only 圖鑑 › a card › 訓練; here the card is picked first.
+                NavigationLink(value: AppRoute.trainingPicker) { Text("訓練卡片") }
+                    .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("訓練卡片"), stretch: true))
+                    .accessibilityIdentifier("battle-train")
             }
         }
     }
