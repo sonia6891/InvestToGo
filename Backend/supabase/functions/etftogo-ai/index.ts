@@ -334,6 +334,15 @@ Deno.serve(async (request) => {
 
   try {
     const output = await ask(ai, plan);
+    // The app gave up waiting (its 90-second timeout, or the phone left the app and the connection went) while the
+    // model was still working: the answer can never reach it, so the use goes back, as a billed failure (at most 5 a
+    // month per kind, so walking away cannot make answers free). Checked before the response is returned: Deno's
+    // legacy abort also fires once a request has finished normally, which is only after this point.
+    if (request.signal.aborted) {
+      await giveBack(taken.ticket, true, authorization);
+      console.log(JSON.stringify({ kind, status: 499 }));
+      return failure(kind, new Failure("ai_failed"));
+    }
     console.log(JSON.stringify({ kind, status: 200 }));
     return respond(200, { kind, output, usage: { month: taken.month, used: taken.used, cap: taken.cap } });
   } catch (error) {
