@@ -61,7 +61,12 @@ object AICopy {
  */
 fun AppStore.aiClient(): AIClient =
     if (args.demoAI) AIClient({ "demo" }, { AIProof.Developer }, AIDemoTransport)
-    else AIClient({ account.accessToken() }, { AIProof.of(entitlement.value, developer.value) },
+    else AIClient({ account.accessToken() }, {
+        // 會員＋AI kept from an earlier launch while Play has not answered yet (offline): no purchase token to send, so
+        // it can be tried again once Play answers, rather than reading as no 會員＋AI at all.
+        AIProof.of(entitlement.value, developer.value)
+            ?: if (entitlement.value.owned.any { it in com.sonia.etftogo.billing.MembershipProducts.ai }) throw com.sonia.etftogo.ai.AIError.Offline else null
+    },
         // A long prospectus can take the model a while: more room than cloud sync's timeouts (iPhone: 90 seconds).
         HttpClient(readTimeoutMs = 90_000))
 

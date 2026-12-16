@@ -1,5 +1,6 @@
 import Foundation
 import StoreKit
+import UIKit
 
 /// What the AI helper can be asked: the Edge Function's `kind`.
 enum AIKind: String, CaseIterable, Codable {
@@ -24,6 +25,9 @@ enum AIError: Error, Equatable, LocalizedError {
     case notOpen
     /// No network, or the server did not answer.
     case offline
+    /// The connection broke or timed out after the request had gone: the server may have counted the use and the
+    /// model may have answered, so the words do not say it was the network, nor that nothing was counted.
+    case interrupted
     /// The model would not answer this.
     case refused
     case tooLarge
@@ -43,6 +47,7 @@ enum AIError: Error, Equatable, LocalizedError {
         case .shared: return "這個訂閱這個月已在太多帳號使用，請用原本的帳號登入。"
         case .notOpen: return "AI 服務還沒開放，請稍後再試。"
         case .offline: return "需要網路才能使用 AI 助手，請連上網路後重試。"
+        case .interrupted: return "等候太久或連線中斷，沒有收到 AI 的回覆，這一次可能已經計入次數。請稍後再試。"
         case .refused: return "這個問題 AI 不方便回答，換個問法試試。"
         case .tooLarge: return "內容太長了，請縮短一點再試。"
         case .badRequest: return "資料格式不對，請更新 App 後再試。"
@@ -182,7 +187,15 @@ struct AIClient {
     }
 
     private func exchange(_ body: Data, token: String) async throws -> (status: Int, body: Data) {
-        do { return try await send(body, token) } catch let error as AIError { throw error } catch { throw AIError.offline }
+        // The request runs on for a while if the app goes to the background meanwhile (a long prospectus), so it is
+        // not cut off the moment the person switches apps.
+        let task = await UIApplication.shared.beginBackgroundTask(withName: "AI")
+        defer { if task != .invalid { Task { @MainActor in UIApplication.shared.endBackgroundTask(task) } } }
+        do { return try await send(body, token) } catch let error as AIError { throw error } catch {
+            // Sent, then cut off or out of time: not 「需要網路」.
+            if let code = (error as? URLError)?.code, [.timedOut, .networkConnectionLost, .cancelled].contains(code) { throw AIError.interrupted }
+            throw AIError.offline
+        }
     }
 
     private struct Envelope<Input: Encodable>: Encodable {

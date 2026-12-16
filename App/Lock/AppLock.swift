@@ -123,11 +123,16 @@ protocol PasscodeVault: AnyObject {
 /// The Keychain, on this device only and readable only while it is unlocked: never in a device backup, never in
 /// iCloud Keychain, never in the app's own backup file.
 final class KeychainPasscodeVault: PasscodeVault {
-    private let query: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "ETFToGo.AppLock",
-        kSecAttrAccount as String: "passcode-hash",
-    ]
+    private let query: [String: Any]
+
+    /// `passcode-hash` for the passcode, `pattern-hash` for the 圖案密碼 (快速登入).
+    init(account: String = "passcode-hash") {
+        query = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "ETFToGo.AppLock",
+            kSecAttrAccount as String: account,
+        ]
+    }
 
     func read() -> VaultRead {
         var q = query
@@ -178,9 +183,13 @@ final class MemoryPasscodeVault: PasscodeVault {
 @MainActor final class AppLock: ObservableObject {
     static let shared = AppLock()
     nonisolated static let onKey = "appLock.on", faceIDKey = "appLock.faceID", backoffKey = "appLock.backoff"
+    nonisolated static let patternKey = "appLock.pattern"
 
     @Published private(set) var isOn: Bool
     @Published private(set) var faceIDOn: Bool
+    /// 圖案密碼 (快速登入): the lock screen asks for the pattern first, and 「改用密碼」 still takes the passcode. Like the
+    /// lock itself, on only while its hash is in the Keychain too.
+    @Published private(set) var patternOn: Bool
     @Published private(set) var locked = false
     @Published private(set) var covered = false
     /// The lobby may be built: the cold launch has been decided and the app is unlocked. Stays true once set.
@@ -194,9 +203,13 @@ final class MemoryPasscodeVault: PasscodeVault {
 
     let authenticator: LockAuthenticator
     private let vault: PasscodeVault
+    private let patternVault: PasscodeVault
     private let defaults: UserDefaults
     private let testing: Bool
+    /// Puts the keyboard away (the app itself; nothing in unit tests, which have no app).
+    private let resignKeyboard: @MainActor () -> Void
     private var cachedHash: PasscodeHash?
+    private var cachedPattern: PasscodeHash?
     /// The cold launch has not been decided yet.
     private var coldPending = true
     /// The opening has gone (or there was none), so a cold launch may lock now.
@@ -221,23 +234,38 @@ final class MemoryPasscodeVault: PasscodeVault {
             let defaults = UserDefaults(suiteName: suite) ?? .standard
             defaults.removePersistentDomain(forName: suite)
             let vault = MemoryPasscodeVault()
+            let patternVault = MemoryPasscodeVault()
             if let code = AppLockRules.uiTestPasscode(arguments) {
                 try? vault.save(.make(code))
                 defaults.set(true, forKey: Self.onKey)
+                if let dots = AppLockRules.uiTestPattern(arguments) {
+                    try? patternVault.save(.make(LockPattern.code(dots)))
+                    defaults.set(true, forKey: Self.patternKey)
+                }
             }
-            self.init(vault: vault, authenticator: UITestAuthenticator(), defaults: defaults, testing: true)
+            self.init(vault: vault, patternVault: patternVault, authenticator: UITestAuthenticator(), defaults: defaults, testing: true,
+                      resignKeyboard: Self.resignFirstResponder)
         } else {
-            self.init(vault: KeychainPasscodeVault(), authenticator: SystemAuthenticator(), defaults: .standard, testing: false)
+            self.init(vault: KeychainPasscodeVault(), patternVault: KeychainPasscodeVault(account: "pattern-hash"),
+                      authenticator: SystemAuthenticator(), defaults: .standard, testing: false, resignKeyboard: Self.resignFirstResponder)
         }
     }
 
-    init(vault: PasscodeVault, authenticator: LockAuthenticator, defaults: UserDefaults, testing: Bool) {
+    private static func resignFirstResponder() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    init(vault: PasscodeVault, patternVault: PasscodeVault = MemoryPasscodeVault(), authenticator: LockAuthenticator,
+         defaults: UserDefaults, testing: Bool, resignKeyboard: @escaping @MainActor () -> Void = {}) {
+        self.resignKeyboard = resignKeyboard
         self.vault = vault
+        self.patternVault = patternVault
         self.authenticator = authenticator
         self.defaults = defaults
         self.testing = testing
         isOn = defaults.bool(forKey: Self.onKey)
         faceIDOn = defaults.bool(forKey: Self.faceIDKey)
+        patternOn = defaults.bool(forKey: Self.onKey) && defaults.bool(forKey: Self.patternKey)
         var backoff = (defaults.data(forKey: Self.backoffKey)).flatMap { try? JSONDecoder().decode(PasscodeBackoff.self, from: $0) } ?? PasscodeBackoff()
         backoff.settle(at: Date())
         self.backoff = backoff
@@ -321,6 +349,9 @@ final class MemoryPasscodeVault: PasscodeVault {
 
     private func lock() {
         guard !locked else { return }
+        // The keyboard's window sits above the lock's: a field being typed in when the app locks gives up its
+        // keyboard, so no key lands in the screen behind the lock.
+        resignKeyboard()
         locked = true
         lockCount += 1
     }
@@ -330,12 +361,24 @@ final class MemoryPasscodeVault: PasscodeVault {
     private func refresh() {
         isOn = defaults.bool(forKey: Self.onKey)
         faceIDOn = defaults.bool(forKey: Self.faceIDKey)
+        patternOn = isOn && defaults.bool(forKey: Self.patternKey)
         biometry = authenticator.biometry
         guard isOn else { return }
         if case .missing = vault.read() {
             cachedHash = nil
             setFlags(on: false, faceID: false)
+            setPatternFlag(false)
+            return
         }
+        if patternOn, case .missing = patternVault.read() {
+            cachedPattern = nil
+            setPatternFlag(false)
+        }
+    }
+
+    private func setPatternFlag(_ on: Bool) {
+        defaults.set(on, forKey: Self.patternKey)
+        patternOn = on
     }
 
     private func setFlags(on: Bool, faceID: Bool) {
@@ -361,6 +404,28 @@ final class MemoryPasscodeVault: PasscodeVault {
         backoff.recordWrong(at: now)
         saveBackoff()
         return .wrong
+    }
+
+    /// Checks a 圖案密碼 against its hash, with the same back-off as the passcode (a wrong pattern counts as a wrong
+    /// try). A line through fewer than four dots is not a try at all: the screen says so and nothing is counted.
+    func checkPattern(_ dots: [Int], now: Date = Date()) -> Check {
+        if backoff.isBlocked(at: now) { return .blocked }
+        guard patternOn, let hash = storedPattern() else { return .wrong }
+        if hash.matches(LockPattern.code(dots)) {
+            backoff.recordRight()
+            saveBackoff()
+            return .right
+        }
+        backoff.recordWrong(at: now)
+        saveBackoff()
+        return .wrong
+    }
+
+    /// The lock screen's 圖案密碼.
+    func unlock(pattern dots: [Int]) -> Check {
+        let result = checkPattern(dots)
+        if result == .right { unlocked() }
+        return result
     }
 
     /// The lock screen's passcode.
@@ -408,6 +473,13 @@ final class MemoryPasscodeVault: PasscodeVault {
         }
     }
 
+    private func storedPattern() -> PasscodeHash? {
+        if let cachedPattern { return cachedPattern }
+        guard case .found(let hash) = patternVault.read() else { return nil }
+        cachedPattern = hash
+        return hash
+    }
+
     private func storedHash() -> PasscodeHash? {
         if let cachedHash { return cachedHash }
         guard case .found(let hash) = vault.read() else { return nil }
@@ -430,16 +502,19 @@ final class MemoryPasscodeVault: PasscodeVault {
 
     func change(to passcode: String) throws { try store(passcode) }
 
-    /// After 忘記密碼: the new passcode, and the app opens. The records stay as they are.
+    /// After 忘記密碼: the new passcode, and the app opens. The records stay as they are. A 圖案密碼 goes off with
+    /// it (someone who forgot the passcode may well have forgotten the pattern too); it can be set again in 快速登入.
     func reset(to passcode: String) throws {
         try store(passcode)
         setFlags(on: true, faceID: faceIDOn)
+        turnOffPattern()
         unlocked()
     }
 
     func turnOff() {
         try? vault.remove()
         cachedHash = nil
+        turnOffPattern()
         backoff = PasscodeBackoff()
         saveBackoff()
         setFlags(on: false, faceID: false)
@@ -457,6 +532,22 @@ final class MemoryPasscodeVault: PasscodeVault {
         case .cancelled: return nil
         case .failed(let message): return message
         }
+    }
+
+    /// 快速登入 › 圖案密碼: a new pattern (drawn twice in the sheet), only while the lock is on: the passcode stays
+    /// the way in when the pattern is forgotten.
+    func setPattern(_ dots: [Int]) throws {
+        guard isOn, LockPattern.isValid(dots) else { throw StoreError.keychain(errSecParam) }
+        let hash = PasscodeHash.make(LockPattern.code(dots))
+        try patternVault.save(hash)
+        cachedPattern = hash
+        setPatternFlag(true)
+    }
+
+    func turnOffPattern() {
+        try? patternVault.remove()
+        cachedPattern = nil
+        setPatternFlag(false)
     }
 
     private func store(_ passcode: String) throws {

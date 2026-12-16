@@ -85,6 +85,11 @@ fun AppShell(store: AppStore) {
         )
     }
     val portfolio by store.data.portfolio.collectAsStateWithLifecycle()
+    // App 上鎖: nothing new opens over the lock screen or the cover (iPhone: the lock's window is above every sheet).
+    // A sheet asked for meanwhile waits, and a tapped notification or link is handled once the app is unlocked.
+    val locked by store.lock.locked.collectAsStateWithLifecycle()
+    val covered by store.lock.covered.collectAsStateWithLifecycle()
+    val lockUp = locked || covered
 
     CompositionLocalProvider(LocalNavigator provides navigator, LocalAppStore provides store) {
         Box(Modifier.fillMaxSize().background(LocalSkin.current.palette.page).safeDrawingPadding()) {
@@ -95,7 +100,7 @@ fun AppShell(store: AppStore) {
                             sheetUp = sheet != null,
                             banner = { com.sonia.etftogo.ui.member.MemberOpenBanner(onOpen = { navigator.openStack(memberStack) }) },
                         )
-                        com.sonia.etftogo.ui.member.MemberOpenNotes(ready = sheet == null) { navigator.openStack(memberStack) }
+                        com.sonia.etftogo.ui.member.MemberOpenNotes(ready = sheet == null && !lockUp, hidden = lockUp) { navigator.openStack(memberStack) }
                     }
                     appRoutes(registry, hooks)
                 }
@@ -105,7 +110,7 @@ fun AppShell(store: AppStore) {
                     onBack = if (stack.size > 1) navigator::back else null)
             }
         }
-        sheet?.let { shown ->
+        sheet?.takeIf { !lockUp }?.let { shown ->
             ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = LocalSkin.current.palette.page,
                 sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = shown != AppSheet.LEVEL_INFO)) {
                 com.sonia.etftogo.ui.lobby.AppSheetContent(shown) { sheet = null }
@@ -116,17 +121,19 @@ fun AppShell(store: AppStore) {
     LaunchedEffect(Unit) { navigator.openStack(store.args.openStack()) }
     // A tapped 年繳續訂提醒: 會員, where 管理訂閱 is.
     val openMember by store.openMember.collectAsStateWithLifecycle()
-    LaunchedEffect(openMember) { if (openMember) { navigator.openStack(memberStack); store.memberOpened() } }
+    LaunchedEffect(openMember, lockUp) { if (openMember && !lockUp) { navigator.openStack(memberStack); store.memberOpened() } }
     // A challenge link (iPhone `router.challengeCode`): the accept screen, from the lobby.
     val challenge by com.sonia.etftogo.battle.BattleLinks.requested.collectAsStateWithLifecycle()
-    LaunchedEffect(challenge) {
+    LaunchedEffect(challenge, lockUp) {
+        if (lockUp) return@LaunchedEffect
         val code = challenge ?: return@LaunchedEffect
         com.sonia.etftogo.battle.BattleLinks.handled()
         navigator.openFromLobby(AppRoute.Challenge(code))
     }
     // A tapped reminder (iPhone `NotificationRouter`): 記一筆 over the lobby, 配息行事曆 under 配息, 到價提醒 under 工具.
     val tapped by com.sonia.etftogo.reminders.NotificationRoutes.requested.collectAsStateWithLifecycle()
-    LaunchedEffect(tapped) {
+    LaunchedEffect(tapped, lockUp) {
+        if (lockUp) return@LaunchedEffect
         when (tapped) {
             "quickDCA" -> { navigator.toLobby(); navigator.showSheet(AppSheet.QUICK_DCA) }
             // A tap on the 連續定投 widget: back to the lobby (iPhone `onOpenURL` with `etftogo://lobby`).

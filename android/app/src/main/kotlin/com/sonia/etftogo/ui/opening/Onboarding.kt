@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.opening
 
+import com.sonia.etftogo.lock.launchExpecting
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -166,6 +167,7 @@ fun OnboardingFlow(data: AppData, startPage: Int = 1, onFinish: () -> Unit) {
         val now = data.now()
         data.updateGame { it.complete(QuestTrigger.FIRST_PLAN_SET, now).first }
     }
+    val permissionLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) remindOn() else { remind = false; note = "未取得通知權限，可到手機的「設定」開啟存股獸的通知。" }
     }
@@ -173,7 +175,7 @@ fun OnboardingFlow(data: AppData, startPage: Int = 1, onFinish: () -> Unit) {
         if (!value || day == null) { remind = false; note = null; return }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            permission.launchExpecting(permissionLock, Manifest.permission.POST_NOTIFICATIONS)
         } else remindOn()
     }
     fun finish() {

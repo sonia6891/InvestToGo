@@ -34,13 +34,18 @@ sealed class AIError(message: String) : Exception(message) {
     data object Shared : AIError("這個訂閱這個月已在太多帳號使用，請用原本的帳號登入。")
     data object NotOpen : AIError("AI 服務還沒開放，請稍後再試。")
     data object Offline : AIError("需要網路才能使用 AI 助手，請連上網路後重試。")
+    /**
+     * The request went, then the connection timed out or broke: the server may have counted the use (iPhone
+     * `interrupted`), so the words neither blame the network nor promise nothing was counted.
+     */
+    data object Interrupted : AIError("等候太久或連線中斷，沒有收到 AI 的回覆，這一次可能已經計入次數。請稍後再試。")
     data object Refused : AIError("這個問題 AI 不方便回答，換個問法試試。")
     data object TooLarge : AIError("內容太長了，請縮短一點再試。")
     data object BadRequest : AIError("資料格式不對，請更新 App 後再試。")
     data object Failed : AIError("AI 暫時沒有回應，請稍後再試。")
 
     /** The screen offers 「再試一次」 (iPhone `AIErrorCard`: notOpen, offline, failed). */
-    val retries: Boolean get() = this == NotOpen || this == Offline || this == Failed
+    val retries: Boolean get() = this == NotOpen || this == Offline || this == Interrupted || this == Failed
 
     companion object {
         /** The server's answer when it is not a 200: its `error` token first, else the HTTP status. */
@@ -184,7 +189,10 @@ class AIClient(
 
     private suspend fun exchange(body: JsonObject, token: String): Pair<Int, ByteArray> {
         val headers = mapOf("Content-Type" to "application/json", "apikey" to CloudConfig.anonKey, "Authorization" to "Bearer $token")
-        val answer = try { http.send("POST", url, headers, body.toString().toByteArray()) } catch (_: Exception) { throw AIError.Offline }
+        val answer = try { http.send("POST", url, headers, body.toString().toByteArray()) } catch (e: Exception) {
+            // Sent, then out of time: not 「需要網路」.
+            throw if (e is java.net.SocketTimeoutException) AIError.Interrupted else AIError.Offline
+        }
         return answer.status to answer.body
     }
 

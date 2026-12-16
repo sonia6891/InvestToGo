@@ -22,8 +22,12 @@ struct AppLockScreen: View {
     @State private var now = Date()
     /// The lock (`AppLock.lockCount`) Face ID last opened by itself for.
     @State private var promptedFor = 0
+    /// 「改用密碼」 pressed while a 圖案密碼 is on.
+    @State private var usePasscode = false
 
     private var blocked: Bool { resetting == nil && lock.backoff.isBlocked(at: now) }
+    /// The 圖案密碼 is asked for first when it is on (快速登入).
+    private var drawing: Bool { lock.patternOn && resetting == nil && !usePasscode }
     private var biometry: LockBiometry? { lock.faceIDOn && resetting == nil && lock.biometry != .none ? lock.biometry : nil }
 
     var body: some View {
@@ -34,9 +38,25 @@ struct AppLockScreen: View {
             Text("存股獸").skinFont(.title(22)).foregroundStyle(skin.color(\.ink))
                 .padding(.top, 10)
                 .accessibilityAddTraits(.isHeader)
-            PasscodePanel(prompt: prompt, message: shownMessage, warning: warning || blocked, filled: code.count, shakes: shakes,
-                          digitsEnabled: !blocked, biometry: biometry, onDigit: digit, onDelete: delete, onBiometry: useBiometry)
-                .padding(.top, 14)
+            if drawing {
+                PatternPanel(prompt: "畫出圖案密碼", message: shownMessage, warning: warning || blocked, shakes: shakes,
+                             enabled: !blocked, biometry: biometry, onStart: { warning = false }, onFinish: drawn, onBiometry: useBiometry)
+                    .padding(.top, 14)
+            } else {
+                PasscodePanel(prompt: prompt, message: shownMessage, warning: warning || blocked, filled: code.count, shakes: shakes,
+                              digitsEnabled: !blocked, biometry: biometry, onDigit: digit, onDelete: delete, onBiometry: useBiometry)
+                    .padding(.top, 14)
+            }
+            if lock.patternOn && resetting == nil {
+                Button {
+                    usePasscode.toggle(); code = ""; message = nil; warning = false
+                } label: {
+                    Text(usePasscode ? "改用圖案密碼" : "改用密碼").skinFont(.body(15)).foregroundStyle(skin.color(\.accent))
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("lock-switch-method")
+            }
             Button(action: forgot) {
                 Text(resetting == nil ? "忘記密碼" : "取消重設").skinFont(.body(15)).foregroundStyle(skin.color(\.sub))
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
@@ -58,12 +78,16 @@ struct AppLockScreen: View {
 
     private var prompt: String {
         guard let resetting else { return "輸入密碼" }
+        // 忘記密碼 also turns the 圖案密碼 off (`AppLock.reset`).
         return resetting.step == .confirm ? "再輸入一次新密碼" : "設定新的 App 密碼"
     }
 
     private var shownMessage: String? {
         guard blocked else { return message }
         let wait = AppLockRules.waitText(lock.backoff.remaining(at: now))
+        if drawing {
+            return biometry.map { "錯誤太多次，請在 \(wait) 後再試，或用 \($0.name) 解鎖。" } ?? "錯誤太多次，請在 \(wait) 後再試。"
+        }
         return biometry.map { "密碼錯誤太多次，請在 \(wait) 後再試，或用 \($0.name) 解鎖。" } ?? "密碼錯誤太多次，請在 \(wait) 後再試。"
     }
 
@@ -77,6 +101,19 @@ struct AppLockScreen: View {
     }
 
     private func delete() { if !code.isEmpty { code.removeLast() } }
+
+    /// A line through fewer than four dots is not a try: nothing is counted.
+    private func drawn(_ dots: [Int]) {
+        guard dots.count >= LockPattern.minimum else {
+            message = "至少要連 \(LockPattern.minimum) 個點"; warning = true
+            return
+        }
+        switch lock.unlock(pattern: dots) {
+        case .right: message = nil; warning = false
+        case .wrong: message = "圖案不對"; wrongFeedback()
+        case .blocked: wrongFeedback()
+        }
+    }
 
     private func submit(_ entered: String) {
         if var setup = resetting {
@@ -131,7 +168,9 @@ struct AppLockScreen: View {
             case .success:
                 code = ""
                 resetting = PasscodeSetup(askingCurrent: false)
-                message = "已確認是你。紀錄都會保留。"; warning = false
+                message = lock.patternOn ? "已確認是你。紀錄都會保留；圖案密碼會先關閉，之後可到「快速登入」重新設定。"
+                                         : "已確認是你。紀錄都會保留。"
+                warning = false
             case .cancelled:
                 break
             case .failed(let reason):
@@ -228,6 +267,123 @@ struct PasscodePanel: View {
             .disabled(!digitsEnabled)
             .accessibilityLabel("\(value)")
             .accessibilityIdentifier("lock-key-\(value)")
+    }
+}
+
+// MARK: - The pattern pad (快速登入 › 圖案密碼)
+
+/// A prompt, a line for messages, the 3×3 dots to draw on and, under them, the Face ID key when it is offered.
+struct PatternPanel: View {
+    let prompt: String
+    let message: String?
+    var warning = false
+    let shakes: Int
+    var enabled = true
+    var biometry: LockBiometry?
+    var onStart: () -> Void = {}
+    let onFinish: ([Int]) -> Void
+    var onBiometry: () -> Void = {}
+
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(prompt).skinFont(.title(18)).foregroundStyle(skin.color(\.ink)).multilineTextAlignment(.center)
+            Text(message ?? " ").skinFont(.body(14))
+                .foregroundStyle(warning ? Palette.red : skin.color(\.sub))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 38, alignment: .top)
+                .accessibilityHidden(message == nil)
+            PatternPad(enabled: enabled, wrong: warning, onStart: onStart, onFinish: onFinish)
+                .modifier(ShakeEffect(shakes: CGFloat(shakes)))
+            if let biometry, biometry != .none {
+                Button(action: onBiometry) { Image(systemName: biometry.symbol).font(.system(size: 28)) }
+                    .buttonStyle(LockKeyStyle(plain: true))
+                    .accessibilityLabel("用 \(biometry.name) 解鎖")
+                    .accessibilityIdentifier("lock-faceid")
+            } else {
+                Color.clear.frame(width: PasscodePanel.key, height: PasscodePanel.key).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// Nine dots, numbered 0–8 row by row, to draw a line through with one finger (`LockPattern`). The line follows the
+/// finger; a dot is taken when the finger comes near it, with a light tick. On lifting, the dots go to `onFinish`
+/// and the line stays a moment (red when `wrong`), then clears.
+struct PatternPad: View {
+    var enabled = true
+    var wrong = false
+    var onStart: () -> Void = {}
+    let onFinish: ([Int]) -> Void
+
+    @Environment(\.skin) private var skin
+    @State private var dots: [Int] = []
+    @State private var finger: CGPoint?
+    @State private var drawingNow = false
+    static let size: CGFloat = 264
+    private static var cell: CGFloat { size / CGFloat(LockPattern.side) }
+
+    var body: some View {
+        let ink = wrong && !drawingNow ? Palette.red : skin.color(\.accent)
+        ZStack {
+            Path { path in
+                for (index, dot) in dots.enumerated() {
+                    if index == 0 { path.move(to: Self.center(dot)) } else { path.addLine(to: Self.center(dot)) }
+                }
+                if let finger, !dots.isEmpty { path.addLine(to: finger) }
+            }
+            .stroke(ink.opacity(0.75), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+            ForEach(0..<(LockPattern.side * LockPattern.side), id: \.self) { dot in
+                let on = dots.contains(dot)
+                ZStack {
+                    Circle().strokeBorder(on ? ink : Color.clear, lineWidth: 2).frame(width: 46, height: 46)
+                    Circle().fill(on ? ink : skin.color(\.ink)).frame(width: on ? 18 : 14, height: on ? 18 : 14)
+                }
+                .position(Self.center(dot))
+            }
+        }
+        .frame(width: Self.size, height: Self.size)
+        .contentShape(Rectangle())
+        .opacity(enabled ? 1 : 0.35)
+        .gesture(DragGesture(minimumDistance: 0).onChanged(moved).onEnded { _ in lifted() }, including: enabled ? .all : .none)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("圖案密碼")
+        .accessibilityHint("用一隻手指連起至少 \(LockPattern.minimum) 個點；也可以改用密碼")
+        .accessibilityIdentifier("lock-pattern-pad")
+    }
+
+    static func center(_ dot: Int) -> CGPoint {
+        CGPoint(x: (CGFloat(dot % LockPattern.side) + 0.5) * cell, y: (CGFloat(dot / LockPattern.side) + 0.5) * cell)
+    }
+
+    private func moved(_ value: DragGesture.Value) {
+        if !drawingNow {
+            drawingNow = true
+            dots = []
+            onStart()
+        }
+        finger = value.location
+        for dot in 0..<(LockPattern.side * LockPattern.side) where !dots.contains(dot) {
+            let c = Self.center(dot)
+            if hypot(value.location.x - c.x, value.location.y - c.y) < Self.cell * 0.32 {
+                dots = LockPattern.adding(dot, to: dots)
+                UISelectionFeedbackGenerator().selectionChanged()
+                break
+            }
+        }
+    }
+
+    private func lifted() {
+        let drawn = dots
+        finger = nil
+        drawingNow = false
+        guard !drawn.isEmpty else { return }
+        onFinish(drawn)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            if !drawingNow && dots == drawn { dots = [] }
+        }
     }
 }
 
@@ -340,7 +496,6 @@ struct AppLockSettingsCard: View {
     @ObservedObject private var skins = SkinStore.shared
     @State private var flow: LockFlow?
     @State private var note: String?
-    @State private var working = false
 
     var body: some View {
         Card {
@@ -351,19 +506,9 @@ struct AppLockSettingsCard: View {
                     .labelsHidden().tint(Palette.blue)
                     .accessibilityIdentifier("lock-toggle")
             }
-            Text("開啟後，每次打開 App，或離開超過 1 分鐘再回來，都要先輸入 6 位數密碼解鎖；切到背景時，畫面會先遮住。")
+            Text("開啟後，每次打開 App，或離開超過 1 分鐘再回來，都要先解鎖（6 位數密碼，或在「快速登入」開啟的 Face ID、圖案密碼）；切到背景時，畫面會先遮住。")
                 .font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6)
             if lock.isOn {
-                if lock.biometry != .none {
-                    Divider().padding(.vertical, 10)
-                    HStack(spacing: 12) {
-                        Text("用 \(lock.biometry.name) 解鎖").font(.subheadline.bold()).foregroundStyle(Palette.ink)
-                        Spacer(minLength: 8)
-                        Toggle("用 \(lock.biometry.name) 解鎖", isOn: Binding(get: { lock.faceIDOn }, set: switchFaceID))
-                            .labelsHidden().tint(Palette.blue).disabled(working)
-                            .accessibilityIdentifier("lock-faceid-toggle")
-                    }
-                }
                 Divider().padding(.vertical, 10)
                 Button { note = nil; flow = .change } label: {
                     HStack {
@@ -397,6 +542,74 @@ struct AppLockSettingsCard: View {
         }
         flow = .turnOn
     }
+}
+
+/// 快速登入 (owner 2026-12-17): ways to open the locked app quicker than the 6-digit passcode. 用 Face ID 解鎖, and
+/// 圖案密碼 (a line through the 3×3 dots, set with the current passcode and then drawn twice). Both need 「App 上鎖」:
+/// the passcode stays the way in when Face ID fails or the pattern is forgotten.
+struct QuickLoginCard: View {
+    @ObservedObject private var lock = AppLock.shared
+    @ObservedObject private var skins = SkinStore.shared
+    @State private var settingPattern = false
+    @State private var note: String?
+    @State private var working = false
+
+    var body: some View {
+        Card {
+            Text("快速登入").font(.headline).foregroundStyle(Palette.ink)
+            Text("開啟「App 上鎖」後，可以用\(lock.biometry != .none ? " \(lock.biometry.name) 或" : "")圖案密碼代替 6 位數密碼解鎖；解鎖畫面隨時可以改輸入密碼。")
+                .font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6)
+            if !lock.isOn {
+                Text("請先開啟「App 上鎖」並設定 6 位數密碼。").font(.subheadline.bold()).foregroundStyle(Palette.ink)
+                    .padding(.top, 10)
+                    .accessibilityIdentifier("quick-login-needs-lock")
+            } else {
+                if lock.biometry != .none {
+                    Divider().padding(.vertical, 10)
+                    HStack(spacing: 12) {
+                        Text("用 \(lock.biometry.name) 解鎖").font(.subheadline.bold()).foregroundStyle(Palette.ink)
+                        Spacer(minLength: 8)
+                        Toggle("用 \(lock.biometry.name) 解鎖", isOn: Binding(get: { lock.faceIDOn }, set: switchFaceID))
+                            .labelsHidden().tint(Palette.blue).disabled(working)
+                            .accessibilityIdentifier("lock-faceid-toggle")
+                    }
+                }
+                Divider().padding(.vertical, 10)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("圖案密碼").font(.subheadline.bold()).foregroundStyle(Palette.ink)
+                        Text("在 9 個點上畫一條線解鎖").font(.caption).foregroundStyle(Palette.muted)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle("圖案密碼", isOn: Binding(get: { lock.patternOn }, set: switchPattern))
+                        .labelsHidden().tint(Palette.blue)
+                        .accessibilityIdentifier("lock-pattern-toggle")
+                }
+                if lock.patternOn {
+                    Divider().padding(.vertical, 10)
+                    Button { note = nil; settingPattern = true } label: {
+                        HStack {
+                            Text("變更圖案密碼").font(.subheadline.bold()).foregroundStyle(Palette.ink)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.muted)
+                        }
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("lock-pattern-change")
+                }
+            }
+            if let note { Text(note).font(.caption).foregroundStyle(Palette.red).padding(.top, 8) }
+            Text("圖案密碼和 6 位數密碼一樣，只把加鹽雜湊放在這支 iPhone 的 Keychain，不寫入備份或匯出。圖案和密碼的錯誤次數合併計算，錯太多次會暫停一段時間。")
+                .font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
+        }
+        .accessibilityIdentifier("quick-login-card")
+        .sheet(isPresented: $settingPattern) {
+            PatternSetupSheet { note = $0 }
+                .environment(\.skin, skins.skin)
+                .preferredColorScheme(skins.colorScheme)
+        }
+    }
 
     private func switchFaceID(_ on: Bool) {
         note = nil
@@ -404,6 +617,116 @@ struct AppLockSettingsCard: View {
         Task {
             note = await lock.setFaceID(on)
             working = false
+        }
+    }
+
+    /// On: the current passcode, then the pattern twice. Off: at once (the passcode stays).
+    private func switchPattern(_ on: Bool) {
+        note = nil
+        if on { settingPattern = true } else { lock.turnOffPattern() }
+    }
+}
+
+/// 圖案密碼 setup: the current 6-digit passcode (so a phone left unlocked cannot gain a new way in), then the new
+/// pattern twice. Used both to turn it on and to change it.
+struct PatternSetupSheet: View {
+    let onNote: (String?) -> Void
+
+    @ObservedObject private var lock = AppLock.shared
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.skin) private var skin
+    @Environment(\.motionReduced) private var reduceMotion
+    @State private var setup = PasscodeSetup(askingCurrent: true)
+    @State private var code = ""
+    @State private var message: String?
+    @State private var warning = false
+    @State private var shakes = 0
+    @State private var now = Date()
+
+    private var checkingCurrent: Bool { setup.step == .current }
+    private var blocked: Bool { checkingCurrent && lock.backoff.isBlocked(at: now) }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Spacer(minLength: 8)
+                if checkingCurrent {
+                    PasscodePanel(prompt: "輸入目前的 6 位數密碼", message: shownMessage, warning: warning || blocked, filled: code.count,
+                                  shakes: shakes, digitsEnabled: !blocked, onDigit: digit, onDelete: delete)
+                } else {
+                    PatternPanel(prompt: setup.step == .confirm ? "再畫一次" : "畫出新的圖案密碼", message: message, warning: warning,
+                                 shakes: shakes, onStart: { warning = false }, onFinish: drawn)
+                }
+                Spacer(minLength: 8)
+            }
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(skin.color(\.page).ignoresSafeArea())
+            .navigationTitle("圖案密碼").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+        }
+        .task(id: lock.backoff) { await countDown() }
+    }
+
+    private var shownMessage: String? {
+        guard blocked else { return message }
+        return "密碼錯誤太多次，請在 \(AppLockRules.waitText(lock.backoff.remaining(at: now))) 後再試。"
+    }
+
+    private func digit(_ value: Int) {
+        guard code.count < Passcode.length, !blocked else { return }
+        code.append(String(value))
+        guard code.count == Passcode.length else { return }
+        let entered = code
+        code = ""
+        switch lock.check(entered) {
+        case .right:
+            setup.currentAccepted()
+            message = "至少連 \(LockPattern.minimum) 個點，每個點只能用一次。"; warning = false
+        case .wrong:
+            message = "密碼錯誤"; wrongFeedback()
+        case .blocked:
+            wrongFeedback()
+        }
+    }
+
+    private func delete() { if !code.isEmpty { code.removeLast() } }
+
+    private func drawn(_ dots: [Int]) {
+        guard LockPattern.isValid(dots) else {
+            message = "至少要連 \(LockPattern.minimum) 個點"; warning = true
+            return
+        }
+        switch setup.enter(LockPattern.code(dots)) {
+        case .next:
+            message = "記住這個圖案，再畫一次確認。"; warning = false
+        case .mismatch:
+            message = "兩次畫的圖案不一樣，請重新畫。"; wrongFeedback()
+        case .finished:
+            do {
+                try lock.setPattern(dots)
+                onNote(nil)
+                dismiss()
+            } catch {
+                message = "無法把圖案密碼存進這支 iPhone，請再試一次。"; warning = true
+                setup = PasscodeSetup(askingCurrent: false)
+            }
+        }
+    }
+
+    private func wrongFeedback() {
+        warning = true
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+        guard !reduceMotion else { return }
+        withAnimation(.linear(duration: 0.4)) { shakes += 1 }
+    }
+
+    private func countDown() async {
+        now = Date()
+        while lock.backoff.isBlocked(at: now) {
+            try? await Task.sleep(for: .seconds(1))
+            if Task.isCancelled { return }
+            now = Date()
         }
     }
 }

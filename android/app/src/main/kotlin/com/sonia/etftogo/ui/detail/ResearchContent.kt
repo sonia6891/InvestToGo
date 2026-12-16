@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.detail
 
+import com.sonia.etftogo.lock.launchExpecting
 import android.app.DatePickerDialog
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,6 +109,7 @@ fun ComponentsContent(symbol: String) {
         try { store.refreshComponents(symbol) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = failureText(e) } finally { busy = false }
     }
 
+    val importerLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -171,7 +173,7 @@ fun ComponentsContent(symbol: String) {
             }
             if (showImport) {
                 SubText(ComponentsText.IMPORT_NOTE, 11f)
-                SkinButton("選擇成分檔 JSON", onClick = { importer.launch(arrayOf("application/json")) }, primary = false)
+                SkinButton("選擇成分檔 JSON", onClick = { importer.launchExpecting(importerLock, arrayOf("application/json")) }, primary = false)
             }
         }
     }

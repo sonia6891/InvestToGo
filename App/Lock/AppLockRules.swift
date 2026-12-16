@@ -12,6 +12,40 @@ enum Passcode {
     }
 }
 
+/// 圖案密碼 (快速登入, owner 2026-12-17: 「快速登入…生物辨識…還有圖案辨識」): a line drawn through the dots of a 3×3
+/// grid, numbered 0–8 row by row. At least four dots, each once. Passing straight over a dot not yet used takes it in,
+/// as on Android (0 → 2 also takes 1), so what is drawn and what is checked are the same. Kept like the passcode: as a
+/// salted hash (`PasscodeHash`) of its code, the dots as digits ("0148"), in the Keychain.
+enum LockPattern {
+    static let side = 3
+    static let minimum = 4
+
+    static func isValid(_ dots: [Int]) -> Bool {
+        dots.count >= minimum && dots.count <= side * side && Set(dots).count == dots.count && dots.allSatisfy { (0..<side * side).contains($0) }
+    }
+
+    /// The digits the hash is made from.
+    static func code(_ dots: [Int]) -> String { dots.map(String.init).joined() }
+
+    /// The dot exactly halfway between two dots (0 and 2 → 1, 0 and 8 → 4), if there is one.
+    static func between(_ a: Int, _ b: Int) -> Int? {
+        let (ar, ac, br, bc) = (a / side, a % side, b / side, b % side)
+        guard (ar + br) % 2 == 0, (ac + bc) % 2 == 0 else { return nil }
+        let middle = (ar + br) / 2 * side + (ac + bc) / 2
+        return middle == a || middle == b ? nil : middle
+    }
+
+    /// `dots` with `next` added: first the unused dot it passes straight over, then `next` itself. Unchanged when
+    /// `next` is already in it.
+    static func adding(_ next: Int, to dots: [Int]) -> [Int] {
+        guard (0..<side * side).contains(next), !dots.contains(next) else { return dots }
+        var result = dots
+        if let last = dots.last, let middle = between(last, next), !dots.contains(middle) { result.append(middle) }
+        result.append(next)
+        return result
+    }
+}
+
 /// The only form the passcode is ever kept in: a salted, stretched SHA-256, stored in the Keychain
 /// (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`). Never in UserDefaults, backups or exports.
 struct PasscodeHash: Codable, Equatable {
@@ -118,6 +152,11 @@ enum AppLockRules {
     /// unavailable). nil: the lock starts off. Outside UI tests `--lock` means nothing.
     static func uiTestPasscode(_ arguments: [String]) -> String? {
         isUITesting(arguments) && arguments.contains("--lock") ? "123456" : nil
+    }
+
+    /// With `--lock`, `--lock-pattern` also turns on a 圖案密碼: the top row and down the right side (0-1-2-5-8).
+    static func uiTestPattern(_ arguments: [String]) -> [Int]? {
+        uiTestPasscode(arguments) != nil && arguments.contains("--lock-pattern") ? [0, 1, 2, 5, 8] : nil
     }
 
     /// The wait left in a block, rounded up: 「30 秒」, 「1 分 30 秒」, 「2 分鐘」.

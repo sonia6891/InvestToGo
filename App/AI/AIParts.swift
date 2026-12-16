@@ -84,7 +84,7 @@ struct AIErrorCard: View {
                 .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("前往帳號")))
         case .limitReached, .shared, .tooLarge, .badRequest, .refused:
             EmptyView()
-        case .notOpen, .offline, .failed:
+        case .notOpen, .offline, .interrupted, .failed:
             SkinButton("再試一次", primary: false, action: retry)
         }
     }

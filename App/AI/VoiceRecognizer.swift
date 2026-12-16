@@ -9,6 +9,8 @@ import Speech
 @MainActor final class VoiceRecognizer: ObservableObject {
     enum State: Equatable {
         case idle, listening
+        /// 「說完了」 was pressed: no more audio, and the recognizer's last, final words are still on their way.
+        case finishing
         /// Speech can't be used: why, in the screen's words.
         case blocked(String)
     }
@@ -35,7 +37,7 @@ import Speech
     /// Asks for permission when needed, then listens. `hints` are words the recognizer should expect (the person's
     /// fund names and codes).
     func start(hints: [String]) async {
-        guard state != .listening else { return }
+        guard state != .listening, state != .finishing else { return }
         guard let recognizer = SFSpeechRecognizer(locale: Self.locale), recognizer.isAvailable else {
             state = .blocked(VoiceCopy.unavailable)
             return
@@ -56,7 +58,18 @@ import Speech
     func stop() {
         guard state == .listening else { return }
         stopAudio()
-        state = .idle
+        state = .finishing
+        // The final words normally come within a moment; should they not, stop waiting and drop any that come later,
+        // so they never overwrite what the person has typed since.
+        let waiting = session
+        timer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled, let self, self.state == .finishing, self.session == waiting else { return }
+            self.session += 1
+            self.task?.cancel()
+            self.task = nil
+            self.state = .idle
+        }
     }
 
     /// Leaving the screen: stop at once and drop whatever is still coming.
@@ -65,7 +78,7 @@ import Speech
         stopAudio()
         task?.cancel()
         task = nil
-        if state == .listening { state = .idle }
+        if state == .listening || state == .finishing { state = .idle }
     }
 
     private func begin(_ recognizer: SFSpeechRecognizer, hints: [String]) throws {
@@ -116,8 +129,10 @@ import Speech
         guard session == self.session else { return }
         if let text, !text.isEmpty { transcript = AIText.prefix(text, utf16: VoiceEntry.transcriptLimit) }
         if done {
-            if state == .listening { stopAudio(); state = .idle }
+            if state == .listening || state == .finishing { stopAudio(); state = .idle }
             task = nil
+            // Nothing after the final words: a later callback of this go is ignored.
+            self.session += 1
         }
     }
 

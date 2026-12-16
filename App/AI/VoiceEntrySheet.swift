@@ -255,7 +255,8 @@ struct VoiceEntryContent: View {
             if let failure { AIErrorCard(error: failure) { makeDraft() } }
             Button(draft == nil ? "整理成一筆" : "重新整理一次") { makeDraft() }
                 .buttonStyle(SkinButtonStyle(primary: draft == nil, seed: SkinSeed.of("整理成一筆"), stretch: true))
-                .disabled(working || input.transcript.isEmpty || ears.state == .listening)
+                // Not while listening, nor while the last words are still on their way (「說完了」 was just pressed).
+                .disabled(working || input.transcript.isEmpty || ears.state == .listening || ears.state == .finishing)
                 .accessibilityIdentifier("voice-make")
             AISendPreview(lines: VoiceEntry.lines(input))
             AIUsageLine(usage: usage, kind: .voiceEntry)
@@ -331,10 +332,12 @@ private struct VoiceMicCard: View {
     var body: some View {
         SkinCard {
             VStack(alignment: .leading, spacing: 10) {
-                Text(ears.state == .listening ? "正在收音，說完按「說完了」（最多 30 秒）" : "例如「昨天買 0050 一張，成交金額 15 萬」或「今天 00878 配息入帳 1,200 元」")
+                Text(ears.state == .listening ? "正在收音，說完按「說完了」（最多 30 秒）"
+                     : ears.state == .finishing ? "正在整理最後幾個字…" : "例如「昨天買 0050 一張，成交金額 15 萬」或「今天 00878 配息入帳 1,200 元」")
                     .skinFont(.body(13)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
                 Button(ears.state == .listening ? "說完了" : "按一下開始說") { toggle() }
                     .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("按一下開始說"), stretch: true))
+                    .disabled(ears.state == .finishing)
                     .accessibilityIdentifier("voice-mic")
                 if case .blocked(let reason) = ears.state {
                     Text(reason).skinFont(.body(12)).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)

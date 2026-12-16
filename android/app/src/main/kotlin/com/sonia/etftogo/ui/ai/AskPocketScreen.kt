@@ -112,6 +112,12 @@ private fun AskPocketChat() {
                 answer.usage?.let { usage = it }
             } catch (e: AIError) {
                 failure = e
+                // A question the AI would not answer, or one too long, goes back into the field to reword (iPhone
+                // `AskPocketView`): left in the conversation, it would be sent again with every later question.
+                if ((e == AIError.Refused || e == AIError.TooLarge) && messages.lastOrNull()?.role == AIChatMessage.Role.USER) {
+                    val taken = messages.removeAt(messages.lastIndex)
+                    if (draft.isEmpty()) draft = taken.content
+                }
             } catch (_: Exception) {
                 failure = AIError.Failed
             }

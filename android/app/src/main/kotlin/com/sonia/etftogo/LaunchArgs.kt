@@ -63,6 +63,7 @@ class LaunchArgs(val list: List<String>) {
             "backup" -> listOf(tools, AppRoute.Backup)
             "sources" -> listOf(tools, AppRoute.Sources)
             "privacy" -> listOf(AppRoute.Feature(Feature.POCKET), AppRoute.Settings, AppRoute.Privacy)
+            "quickLogin" -> listOf(AppRoute.Feature(Feature.POCKET), AppRoute.Settings, AppRoute.QuickLogin)
             "account" -> listOf(AppRoute.Feature(Feature.POCKET), AppRoute.Settings, AppRoute.Account)
             "settings" -> listOf(AppRoute.Settings)
             "notices" -> listOf(AppRoute.Notices)

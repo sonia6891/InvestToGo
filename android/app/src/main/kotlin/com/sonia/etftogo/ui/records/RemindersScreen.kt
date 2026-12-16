@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.records
 
+import com.sonia.etftogo.lock.launchExpecting
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -151,6 +152,7 @@ fun RemindersScreen() {
     }
     // POST_NOTIFICATIONS is a runtime permission from Android 13 (API 33), asked with RequestPermission (checked 2026-12-12:
     // https://developer.android.com/develop/ui/views/notifications/notification-permission). Asked only when a reminder is turned on.
+    val permissionLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val which = pending ?: return@rememberLauncherForActivityResult
         pending = null
@@ -160,7 +162,7 @@ fun RemindersScreen() {
     fun request(which: String) {
         val needs = !testing && Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (needs) { pending = which; permission.launch(Manifest.permission.POST_NOTIFICATIONS) } else turnOn(which)
+        if (needs) { pending = which; permission.launchExpecting(permissionLock, Manifest.permission.POST_NOTIFICATIONS) } else turnOn(which)
     }
 
     LaunchedEffect(Unit) { if (exOn || payOn || dcaOn) questDone() }

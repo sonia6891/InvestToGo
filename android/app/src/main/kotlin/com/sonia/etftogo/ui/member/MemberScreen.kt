@@ -193,7 +193,7 @@ fun MemberScreen(
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             SkinButton(MemberPage.buyTitle(chosen.title, buying in MembershipProducts.yearly, ownsOffer),
-                onClick = { if (!demoStore) context.activity()?.let { billing.purchase(it, buying) } },
+                onClick = { if (!demoStore) context.activity()?.let { store.lock.expectSystemPrompt(within = java.time.Duration.ofSeconds(30)); billing.purchase(it, buying) } },
                 enabled = !buyDisabled, stretch = true, modifier = Modifier.testTag("member-buy"))
             Text(MemberPage.finePrint(chosen.title, quote(buying)), style = skinText(SkinFont.Body(11f), p.sub), textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().testTag("member-renews"))

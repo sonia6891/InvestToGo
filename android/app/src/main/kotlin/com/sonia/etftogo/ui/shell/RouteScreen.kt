@@ -58,6 +58,7 @@ fun RouteScreen(route: AppRoute) {
         AppRoute.Report -> com.sonia.etftogo.ui.member.ReportScreen()
         AppRoute.Settings -> com.sonia.etftogo.ui.settings.SettingsScreen()
         AppRoute.Privacy -> com.sonia.etftogo.ui.settings.PrivacyScreen()
+        AppRoute.QuickLogin -> com.sonia.etftogo.ui.settings.QuickLoginScreen()
         AppRoute.About -> com.sonia.etftogo.ui.settings.AboutScreen()
         AppRoute.Skins -> com.sonia.etftogo.ui.skins.SkinsScreen()
         AppRoute.CoinShop -> com.sonia.etftogo.ui.shop.CoinShopScreen()

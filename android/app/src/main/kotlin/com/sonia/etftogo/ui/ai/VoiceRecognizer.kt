@@ -28,6 +28,8 @@ class VoiceRecognizer(private val context: Context) {
     sealed interface State {
         data object Idle : State
         data object Listening : State
+        /** 「說完了」 was pressed: no more audio, and the recognizer's last, final words are still on their way. */
+        data object Finishing : State
         /** Speech can't be used: why, in the screen's words. */
         data class Blocked(val reason: String) : State
     }
@@ -41,6 +43,10 @@ class VoiceRecognizer(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     private val handler = Handler(Looper.getMainLooper())
     private val timeout = Runnable { stop() }
+    /** The final words did not come: stop waiting, and drop any that come later (they would overwrite typed words). */
+    private val giveUp = Runnable {
+        if (_state.value == State.Finishing) { session += 1; release(); _state.value = State.Idle }
+    }
     /** Bumped on every start and cancel, so a late result of an earlier go is ignored. */
     private var session = 0
     /** Words heard in this go: a language error after them is not worth a second try. */
@@ -62,7 +68,7 @@ class VoiceRecognizer(private val context: Context) {
 
     /** Listens (the screen has the microphone permission by now). `hints` are words to expect: the person's fund names and codes. */
     fun start(hints: List<String>) {
-        if (_state.value == State.Listening) return
+        if (_state.value == State.Listening || _state.value == State.Finishing) return
         if (!available(context)) { _state.value = State.Blocked(VoiceCopy.unavailable); return }
         begin(hints, onDevice = onDeviceAvailable(context))
     }
@@ -72,15 +78,18 @@ class VoiceRecognizer(private val context: Context) {
         if (_state.value != State.Listening) return
         handler.removeCallbacks(timeout)
         recognizer?.stopListening()
-        _state.value = State.Idle
+        _state.value = State.Finishing
+        handler.removeCallbacks(giveUp)
+        handler.postDelayed(giveUp, 3_000)
     }
 
     /** Leaving the screen: stop at once and drop whatever is still coming. */
     fun cancel() {
         session += 1
         handler.removeCallbacks(timeout)
+        handler.removeCallbacks(giveUp)
         release()
-        if (_state.value == State.Listening) _state.value = State.Idle
+        if (_state.value == State.Listening || _state.value == State.Finishing) _state.value = State.Idle
     }
 
     /** The microphone was refused (the screen asks for it). */
@@ -142,7 +151,8 @@ class VoiceRecognizer(private val context: Context) {
     private fun done(go: Int) {
         if (go != session) return
         handler.removeCallbacks(timeout)
-        if (_state.value == State.Listening) _state.value = State.Idle
+        handler.removeCallbacks(giveUp)
+        if (_state.value == State.Listening || _state.value == State.Finishing) _state.value = State.Idle
         release()
     }
 

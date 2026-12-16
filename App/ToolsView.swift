@@ -801,6 +801,9 @@ struct ReminderCenterView: View {
     @State private var exNote: String?
     /// iOS has the app's notifications turned off: every switch here would be silent.
     @State private var denied = false
+    /// iOS has never asked this phone about notifications (reminders that came back with a sign-in on a new phone, or
+    /// after a reinstall): the switches read on, but nothing is shown until it is allowed.
+    @State private var notAsked = false
     // The debit-day reminder chosen in onboarding, under the same keys (final review I5).
     @AppStorage(Onboarding.remindKey) private var dcaOn = false
     @AppStorage(Onboarding.dayKey) private var dcaDay = 0
@@ -816,6 +819,7 @@ struct ReminderCenterView: View {
         Page {
             ToolPageHeader(code: "REMINDERS", title: "提醒中心", subtitle: "除息、入帳、扣款日通知你")
             if denied { deniedCard }
+            if notAsked && (enabled || exOn || dcaOn) { notAskedCard }
             dividendSection
             dcaSection
             privacySection
@@ -842,6 +846,26 @@ struct ReminderCenterView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reminder-denied")
+    }
+    private var notAskedCard: some View {
+        SkinCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("這支 iPhone 還沒允許通知").skinFont(.title(16)).skinForeground(\.ink)
+                Text("下面開著的提醒，要先允許通知才會出現。").skinFont(.body(13)).skinForeground(\.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("允許通知") {
+                    Task {
+                        if await DividendReminders.requestAccess() { await resyncDividends() }
+                        await readPermission()
+                    }
+                }
+                .buttonStyle(SkinButtonStyle(primary: true, seed: 22))
+                .disabled(working)
+                .accessibilityIdentifier("reminder-allow")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("reminder-not-asked")
     }
     private var dividendSection: some View {
         SkinSection("除息與入帳", subtitle: "依官方除息資料與你的配息紀錄") {
@@ -964,6 +988,7 @@ struct ReminderCenterView: View {
     private func readPermission() async {
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         denied = status == .denied
+        notAsked = status == .notDetermined
     }
     private func completeReminderQuest() {
         try? store.updateGame { _ = $0.complete(.reminderSet, now: Date()) }

@@ -57,6 +57,8 @@ extension AppRoute {
         case "sources" where testing: return [.feature(.tools), .sources]
         // 設定 › 隱私與安全, as 怪獸's 設定 opens it (App 上鎖).
         case "privacy" where testing: return [.feature(.pocket), .settings, .privacy]
+        // 設定 › 快速登入.
+        case "quickLogin" where testing: return [.feature(.pocket), .settings, .quickLogin]
         // 設定 › 帳號與雲端備份.
         case "account" where testing: return [.feature(.pocket), .settings, .account]
         // 設定 and 通知中心 as the lobby opens them (LOBBY-BAR-TITLE): on their own, the lobby one step back.

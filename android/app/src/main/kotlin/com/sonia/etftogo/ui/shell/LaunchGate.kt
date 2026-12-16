@@ -104,6 +104,9 @@ fun LaunchGate(store: AppStore) {
         CompositionLocalProvider(LocalUiTesting provides store.args.testing, LocalAppStore provides store,
             com.sonia.etftogo.ui.mascot.LocalLiveMascotInTests provides store.args.liveMascot) {
             val launchStage = LaunchFlow.stage(firstLaunch, openingDone, paywalled, accountReady)
+            val released by store.lock.released.collectAsStateWithLifecycle()
+            val lockLocked by store.lock.locked.collectAsStateWithLifecycle()
+            val lockCovered by store.lock.covered.collectAsStateWithLifecycle()
             // App 上鎖 (iPhone `AppLock.openingEnded`): a cold launch locks once the opening has gone; onboarding never.
             LaunchedEffect(launchStage) {
                 when (launchStage) {
@@ -130,13 +133,15 @@ fun LaunchGate(store: AppStore) {
                         holds = Opening.holds(store.args.testing, store.args.has("--opening"))) { openingDone = true }
                     LaunchStage.ACCOUNT -> AccountGate(store)
                     LaunchStage.PAYWALL -> com.sonia.etftogo.ui.member.PaywallScreen()
-                    LaunchStage.APP -> AppShell(store)
+                    // With the lock on, the cover until the cold launch is decided (iPhone `lobbyReleased`).
+                    LaunchStage.APP -> if (released) AppShell(store) else com.sonia.etftogo.lock.LockCover()
                 }
             }
             // 新版本提醒: 「請更新存股獸」 once the opening has gone (the sign-in screen too), 「有新版本」 only in the app.
             com.sonia.etftogo.ui.update.AppUpdateOverlay(store.appVersion,
                 openingOver = launchStage != LaunchStage.OPENING && !(launchStage == LaunchStage.FIRST_LAUNCH && !pastSplash),
-                inApp = launchStage == LaunchStage.APP)
+                // Never over the lock screen or the cover: it waits for the unlock.
+                inApp = launchStage == LaunchStage.APP && !lockLocked && !lockCovered)
             com.sonia.etftogo.lock.LockOverlay(store.lock)
         }
     }

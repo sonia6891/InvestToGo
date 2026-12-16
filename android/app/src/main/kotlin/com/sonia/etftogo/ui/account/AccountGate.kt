@@ -127,7 +127,7 @@ fun SignInPanel(store: AppStore, onFilm: Boolean = false, modifier: Modifier = M
         working = true
         scope.launch {
             try {
-                store.account.signInWithGoogle { hashed -> store.google.idToken(context, hashed) }
+                store.account.signInWithGoogle { hashed -> store.lock.expectSystemPrompt(); store.google.idToken(context, hashed) }
             } catch (failure: Exception) {
                 failed = retriesSignIn(failure)
                 if (failure != AuthError.Cancelled) error = failure.message ?: "登入沒有成功"

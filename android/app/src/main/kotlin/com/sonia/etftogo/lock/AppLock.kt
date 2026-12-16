@@ -115,12 +115,17 @@ class AppLock(
     val authenticator: LockAuthenticator,
     private val settings: KeyValueStore,
     private val clock: () -> Instant = Instant::now,
+    /** 快速登入's 圖案密碼, kept like the passcode in a vault of its own. */
+    private val patternVault: PasscodeVault = MemoryPasscodeVault(),
 ) {
     private val _isOn = MutableStateFlow(settings.getBool(onKey))
     val isOn: StateFlow<Boolean> = _isOn.asStateFlow()
     private val _biometricOn = MutableStateFlow(settings.getBool(biometricKey))
     /** 用指紋解鎖 (iPhone `faceIDOn`). */
     val biometricOn: StateFlow<Boolean> = _biometricOn.asStateFlow()
+    private val _patternOn = MutableStateFlow(settings.getBool(onKey) && settings.getBool(patternKey))
+    /** 圖案密碼 (快速登入): the lock screen asks for the pattern first; 「改用密碼」 still takes the passcode. */
+    val patternOn: StateFlow<Boolean> = _patternOn.asStateFlow()
     private val _locked = MutableStateFlow(false)
     val locked: StateFlow<Boolean> = _locked.asStateFlow()
     private val _covered = MutableStateFlow(false)
@@ -132,17 +137,37 @@ class AppLock(
     private val _active = MutableStateFlow(false)
     /** The app is in front (the lock screen's biometric prompt waits for it). */
     val active: StateFlow<Boolean> = _active.asStateFlow()
+    private val _released = MutableStateFlow(!settings.getBool(onKey))
+    /**
+     * The app's own screens may be drawn (iPhone `lobbyReleased`): with the lock on, not until the cold launch has been
+     * decided, so the lobby never shows for a frame before the lock screen does.
+     */
+    val released: StateFlow<Boolean> = _released.asStateFlow()
     private val _lockCount = MutableStateFlow(0)
     /** Counts the times the app has locked, so the lock screen opens biometrics by itself once each time. */
     val lockCount: StateFlow<Int> = _lockCount.asStateFlow()
 
     private var cachedHash: PasscodeHash? = null
+    private var cachedPattern: PasscodeHash? = null
     private var coldPending = true
     private var openingDone = false
     private var phase: LockScene? = null
     private var awaySince: Instant? = null
     /** A biometric or screen-lock prompt is up: the activity may pause under it, which is not leaving the app. */
     private var authenticating = false
+    /**
+     * A system window the app itself opened (a permission request, a file or photo picker, Google sign-in, a Play
+     * purchase) is expected until then: the app pausing or stopping under it is not leaving it, so no cover flashes
+     * behind it and the time spent there does not count as away (iPhone `expectSystemPrompt`).
+     */
+    private var promptUntil: Instant? = null
+
+    /** Called right before the app opens a system window of its own (see [promptUntil]). */
+    fun expectSystemPrompt(now: Instant = clock(), within: Duration = Duration.ofSeconds(10)) {
+        promptUntil = now.plus(within)
+    }
+
+    private fun promptUp(now: Instant): Boolean = promptUntil?.let { now.isBefore(it) } ?: false
 
     // MARK: Launch and the scene
 
@@ -153,7 +178,7 @@ class AppLock(
     fun openingEnded(onboarding: Boolean) {
         if (!coldPending) return
         openingDone = true
-        if (onboarding) { coldPending = false; return }
+        if (onboarding) { coldPending = false; _released.value = true; return }
         // In front now: decide at once; otherwise the next ACTIVE does.
         if (_active.value) decideColdLaunch()
     }
@@ -164,15 +189,18 @@ class AppLock(
         when (new) {
             LockScene.BACKGROUND -> {
                 _active.value = false
-                // The screen-lock prompt is an activity of its own on older Android: under it the app has not left.
-                if (awaySince == null && !authenticating) awaySince = now
-                if (_isOn.value && !authenticating) _covered.value = true
+                // The screen-lock prompt is an activity of its own on older Android, and so are pickers and the Play
+                // purchase screen: under them the app has not left.
+                val staying = authenticating || promptUp(now)
+                if (awaySince == null && !staying) awaySince = now
+                if (_isOn.value && !staying) _covered.value = true
             }
             LockScene.INACTIVE -> {
                 _active.value = false
-                if (_isOn.value && previous == LockScene.ACTIVE && !authenticating) _covered.value = true
+                if (_isOn.value && previous == LockScene.ACTIVE && !authenticating && !promptUp(now)) _covered.value = true
             }
             LockScene.ACTIVE -> {
+                promptUntil = null
                 refresh()
                 if (coldPending) {
                     if (openingDone) decideColdLaunch()
@@ -191,6 +219,7 @@ class AppLock(
         coldPending = false
         refresh()
         if (AppLockRules.shouldLock(_isOn.value, true, null)) lock()
+        _released.value = true
     }
 
     private fun lock() {
@@ -203,12 +232,24 @@ class AppLock(
     private fun refresh() {
         _isOn.value = settings.getBool(onKey)
         _biometricOn.value = settings.getBool(biometricKey)
+        _patternOn.value = _isOn.value && settings.getBool(patternKey)
         _biometry.value = authenticator.biometry
         if (!_isOn.value) return
         if (vault.read() == VaultRead.Missing) {
             cachedHash = null
             setFlags(on = false, biometric = false)
+            setPatternFlag(false)
+            return
         }
+        if (_patternOn.value && patternVault.read() == VaultRead.Missing) {
+            cachedPattern = null
+            setPatternFlag(false)
+        }
+    }
+
+    private fun setPatternFlag(on: Boolean) {
+        settings.putBool(patternKey, on)
+        _patternOn.value = on
     }
 
     private fun setFlags(on: Boolean, biometric: Boolean) {
@@ -233,6 +274,24 @@ class AppLock(
         saveBackoff(_backoff.value.recordWrong(now).first)
         return Check.WRONG
     }
+
+    /**
+     * Checks a 圖案密碼 against its hash, with the same back-off as the passcode (a wrong pattern counts as a wrong try).
+     * A line through fewer than four dots is not a try: the screen says so and nothing is counted.
+     */
+    fun checkPattern(dots: List<Int>, now: Instant = clock()): Check {
+        if (_backoff.value.isBlocked(now)) return Check.BLOCKED
+        val hash = (if (_patternOn.value) storedPattern() else null) ?: return Check.WRONG
+        if (hash.matches(LockPattern.code(dots))) {
+            saveBackoff(PasscodeBackoff())
+            return Check.RIGHT
+        }
+        saveBackoff(_backoff.value.recordWrong(now).first)
+        return Check.WRONG
+    }
+
+    /** The lock screen's 圖案密碼. */
+    fun unlockPattern(dots: List<Int>): Check = checkPattern(dots).also { if (it == Check.RIGHT) unlocked() }
 
     /** The lock screen's passcode. */
     fun unlock(code: String): Check = check(code).also { if (it == Check.RIGHT) unlocked() }
@@ -263,6 +322,13 @@ class AppLock(
         _locked.value = false
     }
 
+    private fun storedPattern(): PasscodeHash? {
+        cachedPattern?.let { return it }
+        val found = patternVault.read() as? VaultRead.Found ?: return null
+        cachedPattern = found.hash
+        return found.hash
+    }
+
     private fun storedHash(): PasscodeHash? {
         cachedHash?.let { return it }
         val found = vault.read() as? VaultRead.Found ?: return null
@@ -288,16 +354,21 @@ class AppLock(
 
     fun change(passcode: String) = store(passcode)
 
-    /** After 忘記密碼: the new passcode, and the app opens. The records stay as they are. */
+    /**
+     * After 忘記密碼: the new passcode, and the app opens. The records stay as they are. A 圖案密碼 goes off with it;
+     * it can be set again in 快速登入.
+     */
     fun reset(passcode: String) {
         store(passcode)
         setFlags(on = true, biometric = _biometricOn.value)
+        turnOffPattern()
         unlocked()
     }
 
     fun turnOff() {
         runCatching { vault.remove() }
         cachedHash = null
+        turnOffPattern()
         saveBackoff(PasscodeBackoff())
         setFlags(on = false, biometric = false)
     }
@@ -317,6 +388,21 @@ class AppLock(
         }
     }
 
+    /** 快速登入 › 圖案密碼: a new pattern (drawn twice), only while the lock is on. */
+    fun setPattern(dots: List<Int>) {
+        require(_isOn.value && LockPattern.isValid(dots)) { "not a pattern" }
+        val hash = PasscodeHash.make(LockPattern.code(dots))
+        patternVault.save(hash)
+        cachedPattern = hash
+        setPatternFlag(true)
+    }
+
+    fun turnOffPattern() {
+        runCatching { patternVault.remove() }
+        cachedPattern = null
+        setPatternFlag(false)
+    }
+
     private fun store(passcode: String) {
         require(Passcode.isValid(passcode)) { "not a passcode" }
         val hash = PasscodeHash.make(passcode)
@@ -329,5 +415,13 @@ class AppLock(
         const val onKey = "appLock.on"
         const val biometricKey = "appLock.faceID"
         const val backoffKey = "appLock.backoff"
+        /** iPhone `AppLock.patternKey` (never synced). */
+        const val patternKey = "appLock.pattern"
     }
+}
+
+/** Opens a system window of the app's own (a picker, a permission request) without the lock taking it for leaving. */
+fun <I> androidx.activity.result.ActivityResultLauncher<I>.launchExpecting(lock: AppLock, input: I) {
+    lock.expectSystemPrompt()
+    launch(input)
 }

@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.member
 
+import com.sonia.etftogo.lock.launchExpecting
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,10 +109,11 @@ fun PriceAlertsScreen(symbol: String? = null) {
 
     // POST_NOTIFICATIONS (API 33+), asked with the first alert or when alerts are here from a backup, never in UI tests
     // (https://developer.android.com/develop/ui/views/notifications/notification-permission, checked 2026-12-12).
+    val askLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> notificationsOff = !granted }
     fun askIfNeeded() {
         if (testing) return
-        if (Build.VERSION.SDK_INT >= 33 && !LocalReminders.allowed(context)) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 33 && !LocalReminders.allowed(context)) ask.launchExpecting(askLock, Manifest.permission.POST_NOTIFICATIONS)
         else notificationsOff = !LocalReminders.allowed(context)
     }
     LaunchedEffect(access.has(MemberFeature.PRICE_ALERTS)) {

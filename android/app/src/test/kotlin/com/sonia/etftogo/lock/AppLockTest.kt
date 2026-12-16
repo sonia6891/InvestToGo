@@ -81,6 +81,34 @@ class AppLockRulesTest {
     }
 }
 
+/** 圖案密碼 (快速登入), as iPhone Tests/AppLockTests.swift checks it. */
+class LockPatternTest {
+    @Test fun aPatternNeedsFourDifferentDotsOnTheGrid() {
+        assertTrue(LockPattern.isValid(listOf(0, 1, 2, 5)))
+        assertFalse(LockPattern.isValid(listOf(0, 1, 2)))
+        assertFalse(LockPattern.isValid(listOf(0, 1, 2, 1)))
+        assertFalse(LockPattern.isValid(listOf(0, 1, 2, 9)))
+        assertEquals("0485", LockPattern.code(listOf(0, 4, 8, 5)))
+    }
+
+    @Test fun aLineStraightOverAnUnusedDotTakesItIn() {
+        assertEquals(1, LockPattern.between(0, 2))
+        assertEquals(4, LockPattern.between(0, 8))
+        assertEquals(4, LockPattern.between(2, 6))
+        assertEquals(4, LockPattern.between(1, 7))
+        assertNull(LockPattern.between(0, 5))
+        assertNull(LockPattern.between(0, 1))
+        assertEquals(listOf(0, 1, 2), LockPattern.adding(2, listOf(0)))
+        assertEquals(listOf(1, 0, 2), LockPattern.adding(2, listOf(1, 0)))
+        assertEquals(listOf(0, 1), LockPattern.adding(1, listOf(0, 1)))
+    }
+
+    @Test fun uiTestsCanStartWithAPattern() {
+        assertEquals(listOf(0, 1, 2, 5, 8), AppLockRules.uiTestPattern(listOf("--ui-testing", "--lock", "--lock-pattern")))
+        assertNull(AppLockRules.uiTestPattern(listOf("--ui-testing", "--lock-pattern")))
+    }
+}
+
 class AppLockStateTest {
     private val settings = MemoryKeyValueStore()
 
@@ -215,6 +243,47 @@ class AppLockStateTest {
         lock.openingEnded(onboarding = false)
         assertFalse(lock.isOn.value)
         assertFalse(lock.locked.value)
+    }
+
+    @Test fun thePatternUnlocksAndSharesTheBackOff() {
+        val patterns = MemoryPasscodeVault()
+        val lock = AppLock(MemoryPasscodeVault(), Stub, settings, patternVault = patterns)
+        assertTrue(runCatching { lock.setPattern(listOf(0, 1, 2, 5)) }.isFailure, "no pattern without the lock")
+        lock.turnOn("123456")
+        assertTrue(runCatching { lock.setPattern(listOf(0, 1)) }.isFailure, "too short")
+        lock.setPattern(listOf(0, 1, 2, 5, 8))
+        assertTrue(lock.patternOn.value)
+        assertEquals(AppLock.Check.RIGHT, lock.checkPattern(listOf(0, 1, 2, 5, 8)))
+        assertEquals(AppLock.Check.WRONG, lock.checkPattern(listOf(8, 5, 2, 1, 0)), "backwards is another pattern")
+        assertEquals(AppLock.Check.RIGHT, lock.check("123456"), "the passcode still works")
+        repeat(2) { lock.checkPattern(listOf(0, 3, 6, 7)) }
+        repeat(3) { lock.check("000000") }
+        assertEquals(AppLock.Check.BLOCKED, lock.checkPattern(listOf(0, 1, 2, 5, 8)), "wrong patterns and codes count together")
+    }
+
+    @Test fun thePatternGoesWithTheLockAndWithAForgottenPasscode() {
+        val patterns = MemoryPasscodeVault()
+        val lock = AppLock(MemoryPasscodeVault(), Stub, settings, patternVault = patterns)
+        lock.turnOn("123456")
+        lock.setPattern(listOf(0, 4, 8, 7))
+        lock.reset("654321")
+        assertFalse(lock.patternOn.value, "忘記密碼 turns the pattern off too")
+        assertEquals(VaultRead.Missing, patterns.read())
+        lock.setPattern(listOf(0, 4, 8, 7))
+        lock.turnOff()
+        assertFalse(lock.patternOn.value)
+        assertEquals(VaultRead.Missing, patterns.read())
+    }
+
+    @Test fun aPatternFlagWithoutItsHashIsOff() {
+        val vault = MemoryPasscodeVault()
+        val patterns = MemoryPasscodeVault()
+        AppLock(vault, Stub, settings, patternVault = patterns).apply { turnOn("123456"); setPattern(listOf(2, 4, 6, 7)) }
+        patterns.remove()
+        val restored = AppLock(vault, Stub, settings, patternVault = patterns)
+        restored.scene(LockScene.ACTIVE)
+        assertTrue(restored.isOn.value)
+        assertFalse(restored.patternOn.value)
     }
 
     @Test fun aForgottenPasscodeIsReplacedAndUnlocks() = runBlocking {

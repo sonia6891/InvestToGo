@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.ai
 
+import com.sonia.etftogo.lock.launchExpecting
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -116,6 +117,7 @@ private fun ProspectusContent() {
         }
     }
 
+    val pickLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         message = null; failure = null; locked = null; password = ""; wrongPassword = false
@@ -159,7 +161,7 @@ private fun ProspectusContent() {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SkinButton(if (extract == null) "選擇說明書 PDF" else "換一份 PDF", onClick = { pick.launch(arrayOf("application/pdf")) },
+            SkinButton(if (extract == null) "選擇說明書 PDF" else "換一份 PDF", onClick = { pick.launchExpecting(pickLock, arrayOf("application/pdf")) },
                 primary = extract == null, stretch = true, enabled = !reading && !working, modifier = Modifier.fillMaxWidth().testTag("prospectus-pick"))
             Text("公開說明書可到投信官網或公開資訊觀測站下載。檔案只在手機上讀成文字，送出的只有文字。", style = skinText(SkinFont.Body(11f), p.sub))
         }

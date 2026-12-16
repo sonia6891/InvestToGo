@@ -1881,6 +1881,54 @@ final class ETFToGoUITests: XCTestCase {
         sleep(1); capture(app, "lock-settings-on")
     }
 
+    /// `--lock --lock-pattern`: the lock screen asks for the 圖案密碼 (0-1-2-5-8) first. A line through three dots
+    /// is not a try; 「改用密碼」 brings the number pad back, and 123456 opens the lobby.
+    func testAppLockWithPattern() {
+        let app = launch(["--lock", "--lock-pattern"])
+        let pad = app.descendants(matching: .any)["lock-pattern-pad"]
+        XCTAssertTrue(pad.waitForExistence(timeout: 10), "With a pattern set, the lock screen shows the dots")
+        XCTAssertFalse(app.buttons["lock-key-1"].exists, "and not the number pad")
+        sleep(1); capture(app, "lock-pattern")
+        // The top row, left to right: three dots, the middle one taken in on the way.
+        let start = pad.coordinate(withNormalizedOffset: CGVector(dx: 1.0 / 6, dy: 1.0 / 6))
+        start.press(forDuration: 0.2, thenDragTo: pad.coordinate(withNormalizedOffset: CGVector(dx: 5.0 / 6, dy: 1.0 / 6)))
+        XCTAssertTrue(app.staticTexts["至少要連 4 個點"].waitForExistence(timeout: 5), "Three dots are too few")
+        let other = app.buttons["lock-switch-method"]
+        XCTAssertTrue(other.exists, "「改用密碼」 is offered")
+        other.tap()
+        typePasscode(app, "123456")
+        XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "The passcode still opens the lobby")
+    }
+
+    /// 設定 › 快速登入: App 上鎖 first; once it is on, 圖案密碼 asks for the passcode and then for a pattern.
+    func testQuickLoginSettings() {
+        let app = launch(["--open", "quickLogin"])
+        let toggle = app.switches["lock-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "設定 › 快速登入 opens with App 上鎖 on it")
+        XCTAssertTrue(app.staticTexts["請先開啟「App 上鎖」並設定 6 位數密碼。"].exists, "It asks for App 上鎖 first")
+        XCTAssertFalse(app.switches["lock-pattern-toggle"].exists)
+        let knob = toggle.switches.firstMatch
+        if knob.exists { knob.tap() } else { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        let prompt = app.staticTexts["設定 6 位數的 App 密碼"]
+        if !prompt.waitForExistence(timeout: 5) { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        typePasscode(app, "246810")
+        XCTAssertTrue(app.staticTexts["再輸入一次"].waitForExistence(timeout: 5))
+        typePasscode(app, "246810")
+        let pattern = app.switches["lock-pattern-toggle"]
+        XCTAssertTrue(pattern.waitForExistence(timeout: 5), "圖案密碼 shows once the lock is on")
+        for _ in 0..<6 where !pattern.isHittable { app.swipeUp() }
+        sleep(1); capture(app, "quick-login-settings")
+        let patternKnob = pattern.switches.firstMatch
+        if patternKnob.exists { patternKnob.tap() } else { pattern.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        let current = app.staticTexts["輸入目前的 6 位數密碼"]
+        if !current.waitForExistence(timeout: 5) { pattern.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
+        XCTAssertTrue(current.waitForExistence(timeout: 5), "Setting a pattern asks for the passcode first")
+        typePasscode(app, "246810")
+        XCTAssertTrue(app.staticTexts["畫出新的圖案密碼"].waitForExistence(timeout: 5), "then for the pattern")
+        sleep(1); capture(app, "quick-login-pattern-setup")
+    }
+
     /// 設定 › 隱私與安全: 「傳送匿名使用統計」 is on by default and says in one line what it sends. (Nothing is sent under
     /// --ui-testing; the events themselves are unit tested.)
     func testUsageStatsSwitch() {

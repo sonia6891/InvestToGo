@@ -154,6 +154,11 @@ final class AIClientTests: XCTestCase {
         do { _ = try await unreachable.narrative(AINarrativeInput(period: "", card: .init(dividends: nil, dcaMonths: 0, reconciles: 0, newDexCards: 0, level: 1, xpEarned: nil, feeSavings: nil, notes: []))); XCTFail("Offline") } catch {
             XCTAssertEqual(error as? AIError, .offline)
         }
+        // Sent, then out of time: not 「需要網路」, and it does not promise nothing was counted.
+        let slow = AIClient(token: { "t" }, entitlement: { "j" }, send: { _, _ in throw URLError(.timedOut) })
+        do { _ = try await slow.narrative(AINarrativeInput(period: "", card: .init(dividends: nil, dcaMonths: 0, reconciles: 0, newDexCards: 0, level: 1, xpEarned: nil, feeSavings: nil, notes: []))); XCTFail("Interrupted") } catch {
+            XCTAssertEqual(error as? AIError, .interrupted)
+        }
         let broken = client(reply: "<html>gateway</html>")
         do { _ = try await broken.checkup(AICheckupFacts.make(pocket: pocket(amounts: false), fee: { _ in nil }, components: { _ in nil },
                                                                distributions: { _ in [] }, now: now)); XCTFail("Broken") } catch {

@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.backup
 
+import com.sonia.etftogo.lock.launchExpecting
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -110,6 +111,7 @@ fun BrokerScreen() {
     fun setDrafts(next: List<ScreenshotImport.Draft>) { drafts = next; preview = null }
 
     // Reads the chosen screenshots one by one, then lists what was found for the user to check (iPhone `read(_:)`).
+    val shotsLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val shots = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         reading = true; preview = null; table = null; drafts = emptyList(); skipped = emptyList(); message = null
@@ -130,6 +132,7 @@ fun BrokerScreen() {
         }
     }
 
+    val openLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         preview = null; table = null; drafts = emptyList(); skipped = emptyList(); message = null; replace = false
@@ -150,9 +153,9 @@ fun BrokerScreen() {
             SkinDivider(seed = 2u)
             SkinFormRow("帳戶暱稱") { RecordField(account, { account = it; preview = null }, "例如主要帳戶", tag = "broker-import-account") }
         }
-        SkinButton("選擇庫存 CSV", onClick = { open.launch(arrayOf("text/comma-separated-values", "text/csv", "text/plain", "application/octet-stream")) },
+        SkinButton("選擇庫存 CSV", onClick = { open.launchExpecting(openLock, arrayOf("text/comma-separated-values", "text/csv", "text/plain", "application/octet-stream")) },
             stretch = true, modifier = Modifier.testTag("broker-import-csv"))
-        SkinButton("從截圖匯入", onClick = { shots.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        SkinButton("從截圖匯入", onClick = { shots.launchExpecting(shotsLock, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             primary = false, stretch = true, enabled = !reading, modifier = Modifier.testTag("broker-import-screenshots"))
         Text("庫存很長時可捲動分段截圖，一次選多張（最多 20 張）；截圖重疊處完全相同的列只算一次，同一檔分批買進的會分列顯示。只有名稱沒有代號也可以。文字只在這支手機上辨識，不會上傳。",
             style = skinText(SkinFont.Body(11f), p.sub))

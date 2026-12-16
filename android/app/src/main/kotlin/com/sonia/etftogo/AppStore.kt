@@ -377,15 +377,21 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         if (launch.testing) {
             val memory = com.sonia.etftogo.core.support.MemoryKeyValueStore()
             val vault = com.sonia.etftogo.lock.MemoryPasscodeVault()
+            val patterns = com.sonia.etftogo.lock.MemoryPasscodeVault()
             com.sonia.etftogo.lock.AppLockRules.uiTestPasscode(launch.list)?.let {
                 vault.save(com.sonia.etftogo.lock.PasscodeHash.make(it))
                 memory.putBool(com.sonia.etftogo.lock.AppLock.onKey, true)
             }
-            return com.sonia.etftogo.lock.AppLock(vault, com.sonia.etftogo.lock.UITestAuthenticator, memory)
+            com.sonia.etftogo.lock.AppLockRules.uiTestPattern(launch.list)?.let {
+                patterns.save(com.sonia.etftogo.lock.PasscodeHash.make(com.sonia.etftogo.lock.LockPattern.code(it)))
+                memory.putBool(com.sonia.etftogo.lock.AppLock.patternKey, true)
+            }
+            return com.sonia.etftogo.lock.AppLock(vault, com.sonia.etftogo.lock.UITestAuthenticator, memory, patternVault = patterns)
         }
-        val vault = com.sonia.etftogo.lock.FilePasscodeVault(File(app.noBackupFilesDir, "app-lock.bin"),
-            com.sonia.etftogo.account.KeystoreCipher("etftogo.app-lock"))
-        return com.sonia.etftogo.lock.AppLock(vault, com.sonia.etftogo.lock.BiometricAuthenticator(app), settings)
+        val cipher = com.sonia.etftogo.account.KeystoreCipher("etftogo.app-lock")
+        val vault = com.sonia.etftogo.lock.FilePasscodeVault(File(app.noBackupFilesDir, "app-lock.bin"), cipher)
+        val patterns = com.sonia.etftogo.lock.FilePasscodeVault(File(app.noBackupFilesDir, "app-lock-pattern.bin"), cipher)
+        return com.sonia.etftogo.lock.AppLock(vault, com.sonia.etftogo.lock.BiometricAuthenticator(app), settings, patternVault = patterns)
     }
 
     /** Going to the background: a change still in its 2-second wait is sent now (iPhone `CloudSync.leaving`). */

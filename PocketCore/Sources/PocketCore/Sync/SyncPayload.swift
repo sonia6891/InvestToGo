@@ -62,7 +62,7 @@ enum SyncSettings {
     ]
     /// Never synced, whatever is added to `all` later: a test holds the two lists apart.
     static let neverSynced: Set<String> = [
-        "appLock.on", "appLock.faceID", "appLock.backoff",
+        "appLock.on", "appLock.faceID", "appLock.backoff", "appLock.pattern",
         "usageStats.on", "usageStats.queue", "usageStats.firstOpenQueued", "usageStats.lastDailyDay",
         "review.asked", "review.days", "review.firstDay", "review.lastDay",
     ]

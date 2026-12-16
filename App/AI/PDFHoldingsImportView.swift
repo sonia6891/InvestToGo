@@ -130,10 +130,13 @@ struct HoldingsPDFImportView: View {
         failure = nil
         let input = AIHoldingsTextInput(text: PDFHoldings.aiText(text).text, source: .pdf)
         let client = AIClient.docs
+        // The PDF this answer is for: another one picked meanwhile is not filled with this one's holdings.
+        let asked = text
         Task {
             do {
                 let answer = try await client.pdfHoldings(input)
                 if let count = answer.usage { usage = count }
+                guard text == asked else { working = false; return }
                 let made = PDFHoldings.drafts(answer.output.lots, knows: { code in store.funds.contains { $0.id == code } })
                 drafts = made.drafts
                 let first: String = made.drafts.isEmpty
@@ -144,9 +147,9 @@ struct HoldingsPDFImportView: View {
                 notes += answer.output.notes.map { (note: String) -> String in "AI 的提醒：" + note }
                 message = notes.joined(separator: "\n")
             } catch let caught as AIError {
-                failure = caught
+                if text == asked { failure = caught }
             } catch {
-                failure = .failed
+                if text == asked { failure = .failed }
             }
             working = false
         }

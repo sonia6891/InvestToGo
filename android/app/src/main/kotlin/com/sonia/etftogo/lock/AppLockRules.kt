@@ -24,6 +24,39 @@ object Passcode {
 }
 
 /**
+ * 圖案密碼 (快速登入, iPhone `LockPattern`): a line through the dots of a 3×3 grid, numbered 0–8 row by row. At least
+ * four dots, each once. Passing straight over a dot not yet used takes it in (0 → 2 also takes 1), so what is drawn and
+ * what is checked are the same. Kept like the passcode: as a salted hash of its dots as digits ("0148").
+ */
+object LockPattern {
+    const val side = 3
+    const val minimum = 4
+
+    fun isValid(dots: List<Int>): Boolean =
+        dots.size in minimum..side * side && dots.toSet().size == dots.size && dots.all { it in 0 until side * side }
+
+    fun code(dots: List<Int>): String = dots.joinToString("")
+
+    /** The dot exactly halfway between two dots (0 and 2 → 1, 0 and 8 → 4), if there is one. */
+    fun between(a: Int, b: Int): Int? {
+        val ar = a / side; val ac = a % side; val br = b / side; val bc = b % side
+        if ((ar + br) % 2 != 0 || (ac + bc) % 2 != 0) return null
+        val middle = (ar + br) / 2 * side + (ac + bc) / 2
+        return if (middle == a || middle == b) null else middle
+    }
+
+    /** [dots] with [next] added: first the unused dot it passes straight over, then [next]. Unchanged when [next] is in it. */
+    fun adding(next: Int, dots: List<Int>): List<Int> {
+        if (next !in 0 until side * side || next in dots) return dots
+        val result = dots.toMutableList()
+        val last = dots.lastOrNull()
+        if (last != null) between(last, next)?.let { if (it !in dots) result += it }
+        result += next
+        return result
+    }
+}
+
+/**
  * The only form the passcode is ever kept in: a salted, stretched SHA-256, sealed by the Android Keystore in
  * `noBackupFilesDir` (iPhone: the Keychain, this device only). Never in SharedPreferences, backups or exports.
  */
@@ -130,6 +163,10 @@ object AppLockRules {
      */
     fun uiTestPasscode(arguments: List<String>): String? =
         if ("--ui-testing" in arguments && "--lock" in arguments) "123456" else null
+
+    /** With `--lock`, `--lock-pattern` also turns on a 圖案密碼: the top row and down the right side (0-1-2-5-8). */
+    fun uiTestPattern(arguments: List<String>): List<Int>? =
+        if (uiTestPasscode(arguments) != null && "--lock-pattern" in arguments) listOf(0, 1, 2, 5, 8) else null
 
     /** The wait left in a block, rounded up: 「30 秒」, 「1 分 30 秒」, 「2 分鐘」. */
     fun waitText(left: Duration): String {

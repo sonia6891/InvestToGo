@@ -73,7 +73,7 @@ fun MemberOpenBanner(onOpen: () -> Unit, modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MemberOpenNotes(ready: Boolean, onMember: () -> Unit) {
+fun MemberOpenNotes(ready: Boolean, hidden: Boolean = false, onMember: () -> Unit) {
     val membership = LocalAppStore.current.membership
     val due by membership.dueNote.collectAsStateWithLifecycle()
     val access by membership.access.collectAsStateWithLifecycle()
@@ -84,6 +84,8 @@ fun MemberOpenNotes(ready: Boolean, onMember: () -> Unit) {
         shown = due
     }
     val note = shown ?: return
+    // Under the lock screen or the cover (App 上鎖) the note waits; it comes back once the app is unlocked.
+    if (hidden) return
     LaunchedEffect(note) { membership.markSeen(note) }
     val p = LocalSkin.current.palette
     fun close(goes: Boolean) { shown = null; if (goes) onMember() }

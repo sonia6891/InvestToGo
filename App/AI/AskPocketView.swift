@@ -128,6 +128,12 @@ private struct AskPocketChat: View {
                 if let count = answer.usage { usage = count }
             } catch let caught as AIError {
                 failure = caught
+                // A question the AI would not answer, or one too long, is taken back into the field to reword: left in
+                // the conversation, it would be sent again with every later question (and refused again).
+                if caught == .refused || caught == .tooLarge, messages.last?.role == .user {
+                    let taken = messages.removeLast()
+                    if draft.isEmpty { draft = taken.content }
+                }
             } catch {
                 failure = .failed
             }

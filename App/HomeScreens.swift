@@ -7,6 +7,8 @@ enum AppRoute: Hashable {
     case overview, monthDividends(next: Bool), notices, settings, sources, privacy, about
     /// 設定 › 帳號與雲端備份 (2026-12-04 design).
     case account
+    /// 設定 › 快速登入: App 上鎖, Face ID and 圖案密碼 (owner 2026-12-17).
+    case quickLogin
     case recentDividends, yearDividends, dividendDetail(UUID), dividendForm(id: UUID?, symbol: String?, officialEx: String?, holding: UUID? = nil), dividendDone(UUID)
     case holdingDetail(UUID), holdingForm(id: UUID?, symbol: String?), tradeForm
     case watchlist, basis(String), dexCard(String)
@@ -59,6 +61,7 @@ struct RouteView: View {
         case .settings: SettingsView()
         case .sources: SourcesView()
         case .privacy: PrivacyView()
+        case .quickLogin: QuickLoginView()
         case .account: AccountView()
         case .about: AboutView()
         case .recentDividends: RecentDividendsView()
@@ -610,6 +613,7 @@ struct SettingsView: View {
     @ObservedObject private var skins = SkinStore.shared
     @ObservedObject private var account = AccountStore.shared
     @ObservedObject private var sync = CloudSync.shared
+    @ObservedObject private var appLock = AppLock.shared
     @State private var feeRates: [String: FeeRate] = [:]
     /// The broker app the lobby's 「打開我的券商」 opens, and its picker (a long press on the button changes it too).
     @AppStorage(BrokerApps.chosenKey) private var brokerKey = ""
@@ -635,6 +639,8 @@ struct SettingsView: View {
                 SkinDivider(seed: 12)
                 link("key.fill", "富果行情連線", "使用你自己的 API Key", .connection)
                 SkinDivider(seed: 13)
+                link("faceid", "快速登入", quickLoginSubtitle, .quickLogin).accessibilityIdentifier("settings-quick-login")
+                SkinDivider(seed: 15)
                 link("checkmark.shield.fill", "隱私與安全", "App 上鎖・資料存放與金鑰保存", .privacy)
                 SkinDivider(seed: 14)
                 link("info.circle.fill", "關於存股獸", "版本・使用說明", .about)
@@ -687,6 +693,24 @@ struct SettingsView: View {
     }
     private func link(_ icon: String, _ title: String, _ subtitle: String, _ route: AppRoute) -> some View {
         NavigationLink(value: route) { SkinLinkLabel(icon: icon, title: title, subtitle: subtitle) }.buttonStyle(.plain)
+    }
+    /// What 快速登入 has on: 「Face ID・圖案密碼」, or how to start.
+    private var quickLoginSubtitle: String {
+        guard appLock.isOn else { return "用 Face ID 或圖案密碼解鎖 App" }
+        let on = [appLock.faceIDOn && appLock.biometry != .none ? appLock.biometry.name : nil, appLock.patternOn ? "圖案密碼" : nil].compactMap { $0 }
+        return on.isEmpty ? "已上鎖・用 6 位數密碼解鎖" : "已開啟：\(on.joined(separator: "・"))"
+    }
+}
+
+/// 設定 › 快速登入 (owner 2026-12-17): App 上鎖 first (the passcode every quicker way falls back to), then Face ID and
+/// 圖案密碼.
+struct QuickLoginView: View {
+    var body: some View {
+        Page {
+            AppLockSettingsCard()
+            QuickLoginCard()
+        }
+        .navigationTitle("快速登入").navigationBarTitleDisplayMode(.inline)
     }
 }
 /// One broker's discount and minimum fee in the skin's fields (with the keyboard's 「完成」); editing either stores the
@@ -861,8 +885,9 @@ struct PrivacyView: View {
             // the plan is offered or its tools are open, like every other 會員＋AI word in the app.
             if membership.showsAIPlan || membership.showsAITools { aiCard }
             Card { heading("富果金鑰"); paragraph("使用 iOS Keychain 保存，只傳給富果官方 API，不寫入備份。") }
-            // App 上鎖 (2026-11-22 design): the passcode, Face ID and 變更密碼.
+            // App 上鎖 (2026-11-22 design): the passcode and 變更密碼; Face ID and 圖案密碼 in 快速登入 under it.
             AppLockSettingsCard()
+            QuickLoginCard()
             // 產品工作站 (2026-11-22 design): the anonymous daily open, on by default.
             UsageStatsSettingsCard()
             Link("隱私權政策", destination: MemberView.privacy).skinFont(.title(14)).skinForeground(\.accent)

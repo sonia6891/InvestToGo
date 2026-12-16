@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.ai
 
+import com.sonia.etftogo.lock.launchExpecting
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -200,7 +201,9 @@ private fun VoiceEntryContent(onSaved: () -> Unit = {}) {
         if (working) AIWorking()
         failure?.let { AIErrorCard(it, retry = ::makeDraft) }
         SkinButton(if (draft == null) "整理成一筆" else "重新整理一次", onClick = ::makeDraft, primary = draft == null, stretch = true,
-            enabled = !working && input.transcript.isNotEmpty() && listening != VoiceRecognizer.State.Listening,
+            // Not while listening, nor while the last words are still on their way (「說完了」 was just pressed).
+            enabled = !working && input.transcript.isNotEmpty() && listening != VoiceRecognizer.State.Listening &&
+                listening != VoiceRecognizer.State.Finishing,
             modifier = Modifier.fillMaxWidth().testTag("voice-make"))
         AISendPreview(VoiceEntry.lines(input))
         AIUsageLine(usage, AIKind.VOICE_ENTRY, client)
@@ -213,19 +216,21 @@ private fun VoiceMicCard(ears: VoiceRecognizer, state: VoiceRecognizer.State, hi
     val context = LocalContext.current
     val p = LocalSkin.current.palette
     // Asked only when the person first taps to speak, never on opening the screen.
+    val askMicrophoneLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) ears.start(hints) else ears.denied()
     }
     val listening = state == VoiceRecognizer.State.Listening
     SkinCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (listening) "正在收音，說完按「說完了」（最多 30 秒）" else "例如「昨天買 0050 一張，成交金額 15 萬」或「今天 00878 配息入帳 1,200 元」",
+            val finishing = state == VoiceRecognizer.State.Finishing
+            Text(if (listening) "正在收音，說完按「說完了」（最多 30 秒）" else if (finishing) "正在整理最後幾個字…" else "例如「昨天買 0050 一張，成交金額 15 萬」或「今天 00878 配息入帳 1,200 元」",
                 style = skinText(SkinFont.Body(13f), p.ink))
-            SkinButton(if (listening) "說完了" else "按一下開始說", stretch = true, modifier = Modifier.fillMaxWidth().testTag("voice-mic"), onClick = {
+            SkinButton(if (listening) "說完了" else "按一下開始說", stretch = true, enabled = !finishing, modifier = Modifier.fillMaxWidth().testTag("voice-mic"), onClick = {
                 when {
                     listening -> ears.stop()
                     ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> ears.start(hints)
-                    else -> askMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+                    else -> askMicrophone.launchExpecting(askMicrophoneLock, Manifest.permission.RECORD_AUDIO)
                 }
             })
             (state as? VoiceRecognizer.State.Blocked)?.let { blocked ->

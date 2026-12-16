@@ -298,6 +298,72 @@ final class AppLockStateTests: XCTestCase {
         XCTAssertFalse(lock.covered)
     }
 
+    // MARK: 圖案密碼 (快速登入)
+
+    func testAPatternNeedsFourDifferentDotsOnTheGrid() {
+        XCTAssertTrue(LockPattern.isValid([0, 1, 2, 5]))
+        XCTAssertFalse(LockPattern.isValid([0, 1, 2]), "Three dots are too few")
+        XCTAssertFalse(LockPattern.isValid([0, 1, 2, 1]), "A dot only once")
+        XCTAssertFalse(LockPattern.isValid([0, 1, 2, 9]), "Only dots 0–8")
+        XCTAssertEqual(LockPattern.code([0, 4, 8, 5]), "0485")
+    }
+
+    func testALineStraightOverAnUnusedDotTakesItIn() {
+        XCTAssertEqual(LockPattern.between(0, 2), 1)
+        XCTAssertEqual(LockPattern.between(0, 8), 4)
+        XCTAssertEqual(LockPattern.between(2, 6), 4)
+        XCTAssertEqual(LockPattern.between(1, 7), 4)
+        XCTAssertNil(LockPattern.between(0, 5), "A knight's move passes over no dot")
+        XCTAssertNil(LockPattern.between(0, 1), "Neighbours have nothing between them")
+        XCTAssertEqual(LockPattern.adding(2, to: [0]), [0, 1, 2])
+        XCTAssertEqual(LockPattern.adding(2, to: [1, 0]), [1, 0, 2], "A dot already used is passed over, not taken again")
+        XCTAssertEqual(LockPattern.adding(1, to: [0, 1]), [0, 1], "Nothing twice")
+    }
+
+    @MainActor func testThePatternUnlocksAndSharesTheBackOff() throws {
+        let lock = makeLock()
+        lock.scene(.active)
+        lock.openingEnded(onboarding: false)
+        XCTAssertThrowsError(try lock.setPattern([0, 1, 2, 5]), "No pattern without the lock")
+        try lock.turnOn(passcode: "123456")
+        XCTAssertThrowsError(try lock.setPattern([0, 1]), "Too short")
+        try lock.setPattern([0, 1, 2, 5, 8])
+        XCTAssertTrue(lock.patternOn)
+        XCTAssertEqual(lock.checkPattern([0, 1, 2, 5, 8]), .right)
+        XCTAssertEqual(lock.checkPattern([8, 5, 2, 1, 0]), .wrong, "The same dots backwards are another pattern")
+        XCTAssertEqual(lock.check("123456"), .right, "The passcode still works")
+        for _ in 0..<2 { _ = lock.checkPattern([0, 3, 6, 7]) }
+        for _ in 0..<3 { _ = lock.check("000000") }
+        XCTAssertEqual(lock.checkPattern([0, 1, 2, 5, 8]), .blocked, "Wrong patterns and wrong codes count together")
+    }
+
+    @MainActor func testThePatternGoesWithTheLockAndWithAForgottenPasscode() throws {
+        let vault = MemoryPasscodeVault(), patterns = MemoryPasscodeVault()
+        let lock = AppLock(vault: vault, patternVault: patterns, authenticator: StubAuthenticator(), defaults: defaults, testing: false)
+        try lock.turnOn(passcode: "123456")
+        try lock.setPattern([0, 4, 8, 7])
+        try lock.reset(to: "654321")
+        XCTAssertFalse(lock.patternOn, "忘記密碼 turns the pattern off too")
+        guard case .missing = patterns.read() else { return XCTFail("and removes its hash") }
+        try lock.setPattern([0, 4, 8, 7])
+        lock.turnOff()
+        XCTAssertFalse(lock.patternOn, "Turning the lock off turns the pattern off")
+        guard case .missing = patterns.read() else { return XCTFail("and removes its hash") }
+    }
+
+    @MainActor func testAPatternFlagWithoutItsHashIsOff() throws {
+        let vault = MemoryPasscodeVault(), patterns = MemoryPasscodeVault()
+        let store = defaults!
+        let first = AppLock(vault: vault, patternVault: patterns, authenticator: StubAuthenticator(), defaults: store, testing: false)
+        try first.turnOn(passcode: "123456")
+        try first.setPattern([2, 4, 6, 7])
+        try patterns.remove()  // a phone restored from a backup: the flag came back, the this-device-only hash did not
+        let restored = AppLock(vault: vault, patternVault: patterns, authenticator: StubAuthenticator(), defaults: store, testing: false)
+        restored.scene(.active)
+        XCTAssertTrue(restored.isOn)
+        XCTAssertFalse(restored.patternOn, "The pattern is off; the passcode still opens the app")
+    }
+
     @MainActor func testASystemPromptTheAppOpensIsNotCovered() throws {
         let lock = makeLock()
         lock.scene(.active)

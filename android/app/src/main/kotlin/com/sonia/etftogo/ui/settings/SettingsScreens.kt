@@ -33,6 +33,7 @@ import com.sonia.etftogo.core.analytics.SellCosts
 import com.sonia.etftogo.core.support.KeyValueStore
 import com.sonia.etftogo.data.AppSettings
 import com.sonia.etftogo.lock.AppLockSettingsCard
+import com.sonia.etftogo.lock.QuickLoginCard
 import com.sonia.etftogo.lock.MascotPicture
 import com.sonia.etftogo.nav.AppRoute
 import com.sonia.etftogo.nav.LocalNavigator
@@ -126,6 +127,15 @@ fun SettingsScreen() {
     var netValue by remember { mutableStateOf(SellCosts.enabled(settings)) }
     var picking by remember { mutableStateOf(false) }
     var brokerLine by remember { mutableStateOf(SettingsPage.brokerLine(settings)) }
+    val lockOn by store.lock.isOn.collectAsStateWithLifecycle()
+    val biometricOn by store.lock.biometricOn.collectAsStateWithLifecycle()
+    val patternOn by store.lock.patternOn.collectAsStateWithLifecycle()
+    val sensor by store.lock.biometry.collectAsStateWithLifecycle()
+    // What 快速登入 has on (iPhone `quickLoginSubtitle`).
+    val quickLoginLine = if (!lockOn) "用生物辨識或圖案密碼解鎖 App" else {
+        val ways = listOfNotNull(sensor.title.takeIf { biometricOn && sensor != com.sonia.etftogo.lock.LockBiometry.NONE }, "圖案密碼".takeIf { patternOn })
+        if (ways.isEmpty()) "已上鎖・用 6 位數密碼解鎖" else "已開啟：${ways.joinToString("・")}"
+    }
 
     SkinPage(testTag = "settings") {
         SkinPageTitle("設定")
@@ -155,6 +165,8 @@ fun SettingsScreen() {
             SkinDivider(seed = 12uL)
             SkinLinkRow("富果行情連線", "使用你自己的 API Key", { nav.push(AppRoute.Connection) }, Modifier.testTag("settings-connection"))
             SkinDivider(seed = 13uL)
+            SkinLinkRow("快速登入", quickLoginLine, { nav.push(AppRoute.QuickLogin) }, Modifier.testTag("settings-quick-login"))
+            SkinDivider(seed = 15uL)
             SkinLinkRow("隱私與安全", "App 上鎖・資料存放與金鑰保存", { nav.push(AppRoute.Privacy) }, Modifier.testTag("settings-privacy"))
             SkinDivider(seed = 14uL)
             SkinLinkRow("關於存股獸", "版本・使用說明", { nav.push(AppRoute.About) }, Modifier.testTag("settings-about"))
@@ -260,8 +272,20 @@ fun PrivacyScreen() {
         }
         SkinCard(Modifier.testTag("privacy-fugle")) { Heading("富果金鑰"); Paragraph(PrivacyPage.fugle) }
         AppLockSettingsCard(store.lock)
+        QuickLoginCard(store.lock)
         Text("隱私權政策", style = skinText(SkinFont.Title(14f), p.accent), modifier = Modifier.defaultMinSize(minHeight = 44.dp)
             .clickable(role = Role.Button) { uri.openUri(BuildConfig.PRIVACY_URL) }.padding(vertical = 12.dp).testTag("privacy-policy"))
+    }
+}
+
+/** 設定 › 快速登入 (iPhone `QuickLoginView`): App 上鎖 first, then biometrics and 圖案密碼. */
+@Composable
+fun QuickLoginScreen() {
+    val store = LocalAppStore.current
+    SkinPage(testTag = "quick-login") {
+        SkinPageTitle("快速登入")
+        AppLockSettingsCard(store.lock)
+        QuickLoginCard(store.lock)
     }
 }
 

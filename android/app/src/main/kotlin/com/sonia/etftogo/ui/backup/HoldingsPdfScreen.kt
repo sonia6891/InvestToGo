@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.backup
 
+import com.sonia.etftogo.lock.launchExpecting
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -166,6 +167,7 @@ fun HoldingsPdfScreen() {
         }
     }
 
+    val pickLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         preview = null; drafts = emptyList(); message = null; failure = null; unread = false; text = ""
@@ -188,18 +190,21 @@ fun HoldingsPdfScreen() {
         if (working || text.isEmpty()) return
         working = true
         failure = null
+        // The PDF this answer is for: another one picked meanwhile is not filled with this one's holdings.
+        val asked = text
         scope.launch {
             try {
                 val answer = client.pdfHoldings(PDFHoldings.aiText(text).text, AIHoldingsSource.PDF)
                 answer.usage?.let { usage = it }
+                if (text != asked) { working = false; return@launch }
                 val made = PDFHoldings.drafts(answer.output.lots) { code -> funds.any { it.id == code } }
                 drafts = made.drafts
                 preview = null
                 message = HoldingsPdfText.ai(made, answer.output.notes)
             } catch (e: AIError) {
-                failure = e
+                if (text == asked) failure = e
             } catch (_: Exception) {
-                failure = AIError.Failed
+                if (text == asked) failure = AIError.Failed
             }
             working = false
         }
@@ -215,7 +220,7 @@ fun HoldingsPdfScreen() {
             SkinDivider(seed = 2u)
             SkinFormRow("帳戶暱稱") { RecordField(account, { account = it; preview = null }, "例如 集保帳戶", tag = "pdf-import-account") }
         }
-        SkinButton("選擇集保對帳單 PDF", onClick = { pick.launch(arrayOf("application/pdf")) }, stretch = true, enabled = !reading,
+        SkinButton("選擇集保對帳單 PDF", onClick = { pick.launchExpecting(pickLock, arrayOf("application/pdf")) }, stretch = true, enabled = !reading,
             modifier = Modifier.testTag("pdf-import-pick"))
         Text("檔案只在這支手機上讀取，不會上傳。", style = skinText(SkinFont.Body(11f), p.sub))
         if (reading) LoadingFloat(Modifier.fillMaxWidth(), text = "讀取中・正在讀 PDF 的文字", art = SkinArtName.TOOLS)

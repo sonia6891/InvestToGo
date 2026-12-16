@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.backup
 
+import com.sonia.etftogo.lock.launchExpecting
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -82,6 +83,7 @@ fun BackupScreen() {
     fun reload() { copies = data.recoveryCopies(RecoveryCopies.cap) }
     LaunchedEffect(Unit) { reload() }
 
+    val openLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         pending = null; preview = null; message = ""
@@ -110,7 +112,7 @@ fun BackupScreen() {
                         try { exported = data.exportBackup(); message = "已建立備份檔，可用下方按鈕儲存或分享。" } catch (e: Exception) { message = e.message ?: "" }
                     }, stretch = true, modifier = Modifier.weight(1f).testTag("backup-export"))
                     if (!paywalled) {
-                        SkinButton("匯入備份", onClick = { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                        SkinButton("匯入備份", onClick = { open.launchExpecting(openLock, arrayOf("application/json", "text/plain", "application/octet-stream")) },
                             primary = false, stretch = true, modifier = Modifier.weight(1f).testTag("backup-import"))
                     }
                 }

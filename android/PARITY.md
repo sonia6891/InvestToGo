@@ -75,6 +75,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 設定 | `settings` | 完成（外觀主題、隱藏金額、音效、市值扣除預估賣出費用與各券商折扣、我的券商 App、帳號同步狀態、各設定頁入口；列前的 SF Symbols 圖示 Android 不畫） | `ui/settings/SettingsPagesTest` |
 | 資料來源 | `sources` | 完成 | `data/market/MarketDataTest` |
 | 隱私與 App 上鎖 | `privacy` | 完成（App 上鎖：6 位數密碼的加鹽雜湊用 Android Keystore 封存在 noBackupFilesDir；指紋／臉部用 AndroidX BiometricPrompt；忘記密碼用手機的螢幕鎖定或生物辨識確認；進背景先遮住畫面，Android 13 以上最近使用的畫面也不顯示內容。當機回報、匿名使用統計兩張卡 Android 沒有這些功能所以不放；AI 卡含語音記帳那段，換成安卓的說法：能在手機上辨識就在手機上辨識，否則交給手機的系統語音辨識服務） | `lock/AppLockTest`；`ui/settings/SettingsPagesTest` |
+| 快速登入（生物辨識、九宮格圖案密碼） | `quickLogin` | 完成（設定 › 快速登入：先開 App 上鎖，再開指紋／臉部解鎖與圖案密碼；圖案至少 4 點，只存加鹽雜湊，用 Android Keystore 封存在 noBackupFilesDir 的另一個檔；圖案和密碼的錯誤次數合併計算；忘記密碼或關閉上鎖時圖案一併關閉；解鎖畫面可「改用密碼」） | `lock/AppLockTest`（`LockPatternTest`、`thePattern*`） |
 | 關於 | `about` | 完成 | `ui/settings/SettingsPagesTest` |
 | 近期配息 | `recentDividends` | 完成 | `ui/dividends/DividendLogicTest` |
 | 年度配息統計 | `yearDividends` | 完成 | `ui/dividends/DividendLogicTest` |

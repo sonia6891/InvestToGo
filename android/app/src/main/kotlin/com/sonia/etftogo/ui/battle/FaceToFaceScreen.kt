@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.battle
 
+import com.sonia.etftogo.lock.launchExpecting
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -111,6 +112,7 @@ fun FaceToFaceScreen() {
         if (name != null) run = FaceToFaceRun(mode, name) else { pending = mode; naming = true }
     }
 
+    val permissionsLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         // Refused or not, the room opens: the link then says 「沒有藍牙權限」 with 打開設定, as iPhone does.
         asking?.let { start(it) }
@@ -171,7 +173,7 @@ fun FaceToFaceScreen() {
                 TextButton(onClick = {
                     explaining = null
                     asking = mode
-                    permissions.launch(BluetoothNearbyLink.allPermissions().toTypedArray())
+                    permissions.launchExpecting(permissionsLock, BluetoothNearbyLink.allPermissions().toTypedArray())
                 }, modifier = Modifier.testTag("f2f-permission-go")) { Text("繼續") }
             },
             dismissButton = { TextButton(onClick = { explaining = null }) { Text("取消") } },

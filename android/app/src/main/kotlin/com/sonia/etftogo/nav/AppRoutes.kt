@@ -27,6 +27,7 @@ fun NavGraphBuilder.appRoutes(registry: RouteRegistry, shell: ShellHooks) {
     screen<AppRoute.Privacy>(registry, shell)
     screen<AppRoute.About>(registry, shell)
     screen<AppRoute.Account>(registry, shell)
+    screen<AppRoute.QuickLogin>(registry, shell)
     screen<AppRoute.RecentDividends>(registry, shell)
     screen<AppRoute.YearDividends>(registry, shell)
     screen<AppRoute.DividendDetail>(registry, shell)

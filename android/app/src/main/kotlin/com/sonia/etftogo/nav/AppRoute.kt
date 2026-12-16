@@ -47,6 +47,8 @@ sealed interface AppRoute {
     @Serializable data object Privacy : AppRoute
     @Serializable data object About : AppRoute
     @Serializable data object Account : AppRoute
+    /** 設定 › 快速登入: App 上鎖, biometrics and 圖案密碼 (iPhone `quickLogin`, owner 2026-12-17). */
+    @Serializable data object QuickLogin : AppRoute
     @Serializable data object RecentDividends : AppRoute
     @Serializable data object YearDividends : AppRoute
     @Serializable data class DividendDetail(val id: String) : AppRoute
@@ -124,7 +126,7 @@ val AppRoute.iosName: String get() = this::class.simpleName!!.replaceFirstChar {
 /** One value of every case, in the iPhone's order: the route list a test checks against App/HomeScreens.swift. */
 val allRouteSamples: List<AppRoute> = listOf(
     AppRoute.Feature(Feature.FIND), AppRoute.DcaHistory, AppRoute.Overview, AppRoute.MonthDividends(false), AppRoute.Notices,
-    AppRoute.Settings, AppRoute.Sources, AppRoute.Privacy, AppRoute.About, AppRoute.Account, AppRoute.RecentDividends,
+    AppRoute.Settings, AppRoute.Sources, AppRoute.Privacy, AppRoute.About, AppRoute.Account, AppRoute.QuickLogin, AppRoute.RecentDividends,
     AppRoute.YearDividends, AppRoute.DividendDetail("x"), AppRoute.DividendForm(), AppRoute.DividendDone("x"),
     AppRoute.HoldingDetail("x"), AppRoute.HoldingForm(), AppRoute.TradeForm, AppRoute.Watchlist, AppRoute.Basis("0050"),
     AppRoute.DexCard("0050"), AppRoute.DexBook, AppRoute.FundDetail("0050"), AppRoute.Plan, AppRoute.Goal, AppRoute.Calculator,
@@ -155,6 +157,7 @@ val AppRoute.title: String
         AppRoute.Privacy -> "隱私與安全"
         AppRoute.About -> "關於存股獸"
         AppRoute.Account -> "帳號與雲端備份"
+        AppRoute.QuickLogin -> "快速登入"
         AppRoute.RecentDividends -> "近期配息"
         AppRoute.YearDividends -> "年度配息統計"
         is AppRoute.DividendDetail -> "配息明細"
