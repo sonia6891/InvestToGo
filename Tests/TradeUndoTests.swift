@@ -117,6 +117,40 @@ final class TradeUndoTests: XCTestCase {
         }
     }
 
+    /// Editing the only 買進 of a holding keeps it the same holding: its id (so its 配息 stay on it), its own name and
+    /// strategy, and a purchase date set apart from the buy.
+    @MainActor func testEditingTheOnlyBuyKeepsTheHolding() throws {
+        let store = makeStore()
+        try store.applyTrade(.buy, symbol: "0056", date: day, shares: 1000, amount: 36_000, broker: broker)
+        var held = try XCTUnwrap(store.data.holdings.first)
+        held.name = "我的高股息"
+        try store.save(held)
+        let buy = try XCTUnwrap(trades(store).last { $0.action == .buy })
+
+        try store.replaceTrade(buy, with: .buy, symbol: "0056", date: day, shares: 1200, amount: 43_000, broker: broker)
+        let after = try XCTUnwrap(store.data.holdings.first)
+        XCTAssertEqual(store.data.holdings.count, 1)
+        XCTAssertEqual(after.id, held.id, "The same holding: its 配息 stay on it")
+        XCTAssertEqual(after.name, "我的高股息")
+        XCTAssertEqual(after.shares, 1200, accuracy: 1e-9)
+    }
+
+    /// Undoing a 賣出 that sold everything brings the holding back under the id its 配息 still point at.
+    @MainActor func testUndoingASellOfEverythingBringsTheSameHoldingBack() throws {
+        let store = makeStore()
+        try store.applyTrade(.buy, symbol: "0056", date: day, shares: 1000, amount: 36_000, broker: broker)
+        let id = try XCTUnwrap(store.data.holdings.first?.id)
+        var paid = Dividend(symbol: "0056", date: day, amount: 1000, status: .paid)
+        paid.holdingID = id
+        try store.saveDividend(paid, rewardNew: false)
+        try store.applyTrade(.sell, symbol: "0056", date: day, shares: 1000, amount: 38_000, broker: broker)
+        XCTAssertTrue(store.data.holdings.isEmpty)
+        let sell = try XCTUnwrap(trades(store).last)
+
+        try store.removeTrade(sell, restoreHolding: true)
+        XCTAssertEqual(store.data.holdings.first?.id, id)
+    }
+
     @MainActor func testEditingABuyReplacesItInPlace() throws {
         let store = makeStore()
         try store.applyTrade(.buy, symbol: "0050", date: day, shares: 1000, amount: 100_000, broker: broker)

@@ -37,7 +37,9 @@ import Combine
             if window.isHidden { window.isHidden = false }
             if locked, !window.isKeyWindow { window.makeKey() }
         } else {
-            // After the lock screen's fade.
+            // After the lock screen's fade. One hide at a time: an earlier one still waiting is replaced, so a lock that
+            // comes up meanwhile (which cancels `hiding`) can never be undone by a stale hide.
+            hiding?.cancel()
             let work = DispatchWorkItem { [weak self] in self?.hide() }
             hiding = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
@@ -47,6 +49,9 @@ import Combine
     private func hide() {
         guard let window else { return }
         hiding = nil
+        // Locked or covered again since this hide was scheduled: the window stays.
+        let lock = AppLock.shared
+        guard !lock.locked, !lock.covered else { return }
         window.isHidden = true
         window.windowScene?.windows.first { $0 !== window && !$0.isHidden && $0.windowLevel == .normal }?.makeKey()
     }

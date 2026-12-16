@@ -799,19 +799,28 @@ struct DividendFormView: View {
     }
     private func apply(_ event: OfficialDistribution) {
         if let amount = event.amount { perShare = String(amount) }
-        hasExDate = true; exDate = DataChecks.date(event.ex) ?? exDate
+        hasExDate = true; exDate = DividendDay.shown(DataChecks.date(event.ex)) ?? exDate
         // Without a payment day (the open data has none) the date stays for the viewer, and it is an announcement.
-        if let pay = DataChecks.date(event.pay) { date = pay; source = event.pay > DataChecks.day() ? .announcement : .broker } else { source = .announcement; needsPayDate = true }
+        if let pay = DividendDay.shown(DataChecks.date(event.pay)) { date = pay; source = event.pay > DataChecks.day() ? .announcement : .broker } else { source = .announcement; needsPayDate = true }
         if shares.isEmpty { fillShares() }
     }
     private func save() {
         error = nil
         guard DataChecks.code(code) else { error = "請輸入正確的 ETF 代號。"; return }
-        guard !needsPayDate else { error = "公告沒有發放日，請依投信公告選擇發放日期再儲存。"; return }
+        // Asked once: the day shown may already be the right one (today is the form's default), so a second 儲存 keeps it.
+        guard !needsPayDate else {
+            needsPayDate = false
+            error = "公告沒有發放日，請確認上面的發放日期；日期正確的話，再按一次「儲存紀錄」。"; return
+        }
+        // 證券帳務 is money already received: not on a day still to come (that is 投信公告 or 自行預估).
+        if source == .broker, Calendar.current.startOfDay(for: date) > Calendar.current.startOfDay(for: Date()) {
+            error = "證券帳務是已入帳的配息，發放日期要是今天或之前；還沒發放的請選「投信公告」或「自行預估」。"; return
+        }
         let ded = Double(deduction.replacingOccurrences(of: ",", with: "")) ?? 0
         var item = store.data.dividends.first { $0.id == id } ?? Dividend(symbol: code, date: date, amount: 0, status: source.status)
         item.symbol = code; item.date = date; item.status = source.status; item.source = source.rawValue
-        if let holdingID { item.holdingID = holdingID }
+        // Recorded from one holding: filed under it only while the code is still that holding's.
+        if let holdingID, store.data.holdings.first(where: { $0.id == holdingID })?.symbol == code { item.holdingID = holdingID }
         item.exDate = hasExDate ? exDate : nil; item.note = note.isEmpty ? nil : String(note.prefix(80))
         if let s = Double(shares.replacingOccurrences(of: ",", with: "")), let p = Double(perShare), s > 0, p > 0 {
             item.shares = s; item.perShare = p; item.deduction = ded; item.amount = (s * p).rounded() - ded
@@ -929,5 +938,24 @@ struct YearDividendsView: View {
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("配息紀錄-\(year).csv")
         do { try ("\u{FEFF}" + lines.joined(separator: "\r\n")).write(to: url, atomically: true, encoding: .utf8); return url } catch { store.message = error.localizedDescription; return nil }
+    }
+}
+
+/// A day from the open data (`yyyy-MM-dd`, read at Taipei midnight) as the form shows and saves it: an instant on that
+/// same calendar day both on this phone's clock (what the date picker and the lists show) and in Taipei (what 配息行事曆
+/// keys by), so a phone outside Taiwan never shows 12/17 for an announced 12/18.
+enum DividendDay {
+    static func shown(_ taipeiMidnight: Date?) -> Date? {
+        guard let taipeiMidnight else { return nil }
+        var taipei = Calendar(identifier: .gregorian)
+        taipei.timeZone = TimeZone(identifier: "Asia/Taipei") ?? .current
+        let parts = taipei.dateComponents([.year, .month, .day], from: taipeiMidnight)
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = .current
+        guard let localStart = local.date(from: parts), let localEnd = local.date(byAdding: .day, value: 1, to: localStart),
+              let taipeiEnd = taipei.date(byAdding: .day, value: 1, to: taipeiMidnight) else { return taipeiMidnight }
+        let start = max(localStart, taipeiMidnight), end = min(localEnd, taipeiEnd)
+        guard start < end else { return taipeiMidnight }
+        return start.addingTimeInterval(end.timeIntervalSince(start) / 2)
     }
 }

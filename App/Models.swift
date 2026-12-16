@@ -444,14 +444,16 @@ import SwiftUI
         try commit(next)
     }
     /// Applies a 買進 or 賣出 to the holdings of `next` and returns the trade to log for it (not logged here).
-    private func applied(_ action: TradeAction, symbol: String, date: Date, shares: Double, amount: Double, broker: String, to next: inout Portfolio) throws -> Trade {
+    /// `fallbackName`: the name of the holding an edit took away, for a code no longer on the list (an older non-ETF one).
+    private func applied(_ action: TradeAction, symbol: String, date: Date, shares: Double, amount: Double, broker: String, to next: inout Portfolio,
+                         fallbackName: String? = nil) throws -> Trade {
         guard action == .buy || action == .sell else { throw AppDataError("只有買進與賣出會改動持有。") }
         guard DataChecks.code(symbol) else { throw AppDataError("請輸入正確的 ETF 代號。") }
         guard shares.isFinite, shares > 0, shares <= 1e10, amount.isFinite, amount >= 0, amount <= 1e12 else { throw AppDataError("請填寫股數與成交金額。") }
         let held = next.holdings
         let same = held.indices.filter { held[$0].symbol == symbol }
         let target = broker.isEmpty ? (same.count == 1 ? same.first : same.first(where: { held[$0].broker.isEmpty })) : same.first(where: { held[$0].broker == broker })
-        let fundName = funds.first { $0.id == symbol }?.name
+        let fundName = funds.first { $0.id == symbol }?.name ?? fallbackName
         var realized: Double? = nil
         if action == .buy {
             if let i = target {
@@ -489,10 +491,24 @@ import SwiftUI
         guard Self.undoable(old.action), Self.undoable(action) else { throw AppDataError("只有買進與賣出可以編輯。") }
         var next = data
         guard let index = next.trades?.firstIndex(where: { $0.id == old.id }), let stored = next.trades?[index] else { throw AppDataError("找不到這筆交易紀錄，可能已刪除。") }
-        try reverse(stored, in: &next)
+        let removed = try reverse(stored, in: &next)
         next.trades?.remove(at: index)
-        var edited = try applied(action, symbol: symbol, date: date, shares: shares, amount: amount, broker: broker, to: &next)
+        let before = Set(next.holdings.map(\.id))
+        var edited = try applied(action, symbol: symbol, date: date, shares: shares, amount: amount, broker: broker, to: &next,
+                                 fallbackName: removed?.symbol == symbol ? removed?.name : nil)
         edited.id = stored.id
+        // Editing the only 買進 of a holding takes the holding away and makes it again: it stays the same holding (its
+        // id, so its 配息 stay on it; its name, 策略, account and purchase date, the date following the edited 買進's).
+        if let removed, let i = next.holdings.firstIndex(where: { !before.contains($0.id) }),
+           next.holdings[i].symbol == removed.symbol, next.holdings[i].broker == removed.broker {
+            next.holdings[i].id = removed.id
+            next.holdings[i].name = removed.name
+            next.holdings[i].strategy = removed.strategy
+            next.holdings[i].sourceAccount = removed.sourceAccount
+            if let kept = removed.purchaseDate, !Calendar.current.isDate(kept, inSameDayAs: stored.date) {
+                next.holdings[i].purchaseDate = kept
+            }
+        }
         var list = next.trades ?? []
         list.insert(edited, at: min(index, list.count))
         next.trades = list
@@ -509,7 +525,9 @@ import SwiftUI
     /// code and broker, and removes the holding when nothing is left (the one the buy created). A sell puts its shares
     /// back at the average cost they were sold at (what was received less the result), into that broker's holding or a
     /// new one. Other kinds change nothing.
-    private func reverse(_ trade: Trade, in next: inout Portfolio) throws {
+    /// Returns the holding a reversed 買進 took away (nothing left of it), so an edit can give it back.
+    @discardableResult
+    private func reverse(_ trade: Trade, in next: inout Portfolio) throws -> Holding? {
         let held = next.holdings
         let same = held.indices.filter { held[$0].symbol == trade.symbol }
         let sameBroker: Int? = same.first(where: { (i: Int) -> Bool in held[i].broker == trade.broker })
@@ -521,7 +539,7 @@ import SwiftUI
             let left = next.holdings[i].shares - trade.shares
             guard left >= -1e-6 else { throw AppDataError("目前持有比這筆買進少，可能已部分賣出；可以只刪除紀錄，或到持有明細修改。") }
             if left <= 1e-6 {
-                next.holdings.remove(at: i)
+                return next.holdings.remove(at: i)
             } else {
                 let cost = max(next.holdings[i].cost - trade.total, 0)
                 next.holdings[i].shares = left
@@ -539,11 +557,18 @@ import SwiftUI
             } else {
                 let strategy = funds.first(where: { $0.id == trade.symbol })?.strategy ?? .unclassified
                 let unit: Double = trade.shares > 0 ? max(basis, 0.0) / trade.shares : 0.0
-                next.holdings.append(Holding(symbol: trade.symbol, name: trade.name.isEmpty ? trade.symbol : trade.name, shares: trade.shares, unitCost: unit, broker: trade.broker, strategy: strategy))
+                var holding = Holding(symbol: trade.symbol, name: trade.name.isEmpty ? trade.symbol : trade.name, shares: trade.shares, unitCost: unit, broker: trade.broker, strategy: strategy)
+                // The sale had taken the whole holding: its 配息 still point at it, so the one brought back takes its id.
+                let ids = Set(next.holdings.map(\.id))
+                if let earlier = next.dividends.first(where: { $0.symbol == trade.symbol && $0.holdingID.map { !ids.contains($0) } == true })?.holdingID {
+                    holding.id = earlier
+                }
+                next.holdings.append(holding)
             }
         case .adjust, .remove, .brokerImport:
-            return
+            return nil
         }
+        return nil
     }
     func refreshOfficial() async {
         await ensureSideFiles()

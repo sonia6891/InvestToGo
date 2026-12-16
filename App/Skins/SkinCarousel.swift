@@ -182,8 +182,8 @@ struct SkinsView: View {
             SkinButton("去升級", primary: false) { navigation.toLobby() }
                 .accessibilityIdentifier("skin-apply")
         case .needsMember:
-            // 換膚 is opened from 會員, one step back.
-            SkinButton("看會員", primary: false) { dismiss() }
+            // 會員, with 工具 under it, whichever way 外觀主題 was opened (from 會員, or straight from the dock).
+            SkinButton("看會員", primary: false) { navigation.openIn(.tools, .member) }
                 .accessibilityIdentifier("skin-apply")
         case .needsAchievement:
             // 除息季 lives on the wall of achievements.

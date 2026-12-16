@@ -33,8 +33,18 @@ struct QuickDCASheet: View {
     init(onDone: @escaping () -> Void) { self.onDone = onDone }
 
     private var code: String { symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
-    private var amount: Int? { Int(amountText.trimmingCharacters(in: .whitespacesAndNewlines)) }
-    private var shares: Int? { Int(sharesText.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    // Thousands separators are fine: on iPad (iPhone apps there get a full keyboard) "3,000" is easy to type.
+    private var amount: Int? { Int(Self.digits(amountText)) }
+    private var shares: Int? { Int(Self.digits(sharesText)) }
+    private static func digits(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "，", with: "")
+    }
+    /// Why 「記好了」 is off when a field has something typed that is not a whole number (empty fields say nothing).
+    private var typedProblem: String? {
+        if !Self.digits(amountText).isEmpty, amount.map({ $0 > 0 }) != true { return "金額請輸入大於 0 的整數（元）" }
+        if !Self.digits(sharesText).isEmpty, shares.map({ $0 > 0 }) != true { return "股數請輸入大於 0 的整數" }
+        return nil
+    }
     private var known: Bool { !code.isEmpty && store.quickDCAKnows(code) }
     private var problem: QuickDCAProblem? { QuickDCA.problem(known: known, shares: shares, amount: amount) }
 
@@ -126,6 +136,7 @@ struct QuickDCASheet: View {
         let blocked = problem != nil || saving
         return VStack(spacing: 8) {
             if let saveError { errorLine(saveError, id: "quick-dca-save-error") }
+            else if let typedProblem { errorLine(typedProblem, id: "quick-dca-typed-error") }
             Button(action: save) { Text("記好了") }
                 .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("記好了"), stretch: true))
                 .disabled(blocked)

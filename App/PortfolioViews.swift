@@ -623,6 +623,10 @@ struct HoldingFormView: View {
     @State private var feeRate = SellCosts.standard
     @State private var error: String?
     @State private var confirmDelete = false
+    /// The date and total as the form opened: a holding without a purchase date keeps none unless the date is changed,
+    /// and an unchanged total keeps the exact average cost (the field shows it rounded to the cent).
+    @State private var openedDate: Date?
+    @State private var openedTotal = ""
     @State private var loaded = false
     init(id: UUID?, symbol: String?) { self.id = id; _symbol = State(initialValue: symbol ?? "") }
     private var existing: Holding? { id.flatMap { id in store.data.holdings.first { $0.id == id } } }
@@ -679,6 +683,7 @@ struct HoldingFormView: View {
         if let h = existing {
             symbol = h.symbol; name = h.name; shares = h.shares == h.shares.rounded() ? String(Int(h.shares)) : String(h.shares)
             total = String((h.cost * 100).rounded() / 100); broker = h.broker; date = h.purchaseDate ?? Date()
+            openedDate = date; openedTotal = total
         } else if let known = store.funds.first(where: { $0.id == symbol })?.name { name = known }
     }
     private func save() {
@@ -693,7 +698,9 @@ struct HoldingFormView: View {
         guard t >= 0 else { error = "請填寫總成本（含手續費）。"; return }
         let typedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let strategy = existing.map { $0.symbol == code ? $0.strategy : (fund?.strategy ?? .unclassified) } ?? (fund?.strategy ?? .unclassified)
-        let h = Holding(id: existing?.id ?? UUID(), symbol: code, name: typedName.isEmpty ? (fund?.name ?? existing?.name ?? "") : typedName, shares: s, unitCost: t / s, broker: broker.trimmingCharacters(in: .whitespacesAndNewlines), strategy: strategy, sourceAccount: existing?.sourceAccount, purchaseDate: date)
+        let unitCost = existing.map { $0.shares == s && total == openedTotal ? $0.unitCost : t / s } ?? t / s
+        let purchaseDate: Date? = existing != nil && existing?.purchaseDate == nil && date == openedDate ? nil : date
+        let h = Holding(id: existing?.id ?? UUID(), symbol: code, name: typedName.isEmpty ? (fund?.name ?? existing?.name ?? "") : typedName, shares: s, unitCost: unitCost, broker: broker.trimmingCharacters(in: .whitespacesAndNewlines), strategy: strategy, sourceAccount: existing?.sourceAccount, purchaseDate: purchaseDate)
         SellCosts.remember(feeRate, for: broker)
         do { try store.save(h, logBuy: existing == nil); ConfirmFeedback.confirm(SkinStore.shared.skin); dismiss() } catch { self.error = error.localizedDescription }
     }
