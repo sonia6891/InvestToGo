@@ -142,9 +142,11 @@ import Speech
         case .authorized: return true
         case .denied, .restricted: return false
         case .notDetermined:
+            await AppLock.shared.beginSystemPrompt()
             let status = await withCheckedContinuation { (continuation: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
                 SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
             }
+            await AppLock.shared.endSystemPrompt()
             return status == .authorized
         @unknown default: return false
         }
@@ -155,9 +157,12 @@ import Speech
         case .granted: return true
         case .denied: return false
         case .undetermined:
-            return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            await AppLock.shared.beginSystemPrompt()
+            let allowed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
                 AVAudioApplication.requestRecordPermission { continuation.resume(returning: $0) }
             }
+            await AppLock.shared.endSystemPrompt()
+            return allowed
         @unknown default: return false
         }
     }

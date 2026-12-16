@@ -727,7 +727,11 @@ enum DividendReminders {
         await sync(dividends)
     }
     static func requestAccess() async -> Bool {
-        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        // The permission alert makes the scene inactive with the app behind it: no App 上鎖 cover flashing there.
+        await AppLock.shared.beginSystemPrompt()
+        let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        await AppLock.shared.endSystemPrompt()
+        return allowed
     }
 
     /// The lock-screen text. The amount only with 「通知顯示金額」 on and App 上鎖 off; with the lock on, not the code

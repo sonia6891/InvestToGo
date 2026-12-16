@@ -205,6 +205,13 @@ final class MemoryPasscodeVault: PasscodeVault {
     private var awaySince: Date?
     /// A Face ID or phone-passcode prompt is up: the scene goes inactive under it, which is not leaving the app.
     private var authenticating = false
+    /// System prompts the app opens itself (a permission alert, the App Store purchase sheet, Sign in with Apple, the
+    /// rating alert) also make the scene inactive while the app stays on screen behind them: the cover would flash
+    /// there (owner 2026-12-17: 「開 App 上鎖時…把它修好」). `prompts` counts the ones being awaited
+    /// (`beginSystemPrompt`/`endSystemPrompt`); `promptUntil` is one expected but not awaited (`expectSystemPrompt`),
+    /// which counts until the app is active again or the time runs out. Leaving for the background still covers.
+    private var prompts = 0
+    private var promptUntil: Date?
 
     convenience init() {
         let arguments = ProcessInfo.processInfo.arguments
@@ -266,13 +273,14 @@ final class MemoryPasscodeVault: PasscodeVault {
         switch new {
         case .background:
             active = false
+            promptUntil = nil
             if awaySince == nil { awaySince = now }
             if isOn { covered = true }
         case .inactive:
             active = false
             // Only on leaving the front (the app switcher, Control Center), never while a launch passes through
-            // inactive before its first frame, nor under the Face ID prompt.
-            if isOn, previous == .active, !authenticating { covered = true }
+            // inactive before its first frame, nor under the Face ID prompt or another system prompt the app opened.
+            if isOn, previous == .active, !authenticating, !promptUp(now) { covered = true }
         case .active:
             refresh()
             if coldPending {
@@ -281,11 +289,28 @@ final class MemoryPasscodeVault: PasscodeVault {
                 lock()
             }
             awaySince = nil
+            promptUntil = nil
             covered = false
             active = true
         @unknown default:
             break
         }
+    }
+
+    // MARK: System prompts
+
+    /// Before awaiting a system prompt (a permission request, a purchase, Sign in with Apple); `endSystemPrompt` after.
+    func beginSystemPrompt() { prompts += 1 }
+    func endSystemPrompt() { prompts = max(0, prompts - 1) }
+
+    /// A system prompt that may come up without being awaited (the rating alert, Bluetooth's permission alert): the
+    /// next inactive within `seconds` is that prompt.
+    func expectSystemPrompt(now: Date = Date(), within seconds: TimeInterval = 10) {
+        promptUntil = now.addingTimeInterval(seconds)
+    }
+
+    private func promptUp(_ now: Date) -> Bool {
+        prompts > 0 || (promptUntil.map { now < $0 } ?? false)
     }
 
     private func decideColdLaunch() {

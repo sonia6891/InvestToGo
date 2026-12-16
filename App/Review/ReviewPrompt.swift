@@ -218,7 +218,9 @@ enum ReviewRules {
     static func requestReview() -> Bool {
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive }) else { return false }
-        // iOS 16+ (the app needs 18, so SKStoreReviewController's fallback is never reached).
+        // iOS 16+ (the app needs 18, so SKStoreReviewController's fallback is never reached). Apple may show it or not;
+        // shown, the scene goes inactive with the app behind it: no App 上鎖 cover flashing there.
+        AppLock.shared.expectSystemPrompt()
         AppStore.requestReview(in: scene)
         return true
     }

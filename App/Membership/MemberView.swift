@@ -351,7 +351,12 @@ enum PlanPrice {
     func purchase(_ id: String, using buy: PurchaseAction? = nil) async {
         guard let product = products[id] else { return }
         purchasing = true
-        defer { purchasing = false }
+        // The App Store sheet makes the scene inactive with the app behind it: no App 上鎖 cover flashing there.
+        AppLock.shared.beginSystemPrompt()
+        defer {
+            purchasing = false
+            AppLock.shared.endSystemPrompt()
+        }
         do {
             let options = UsageInstall.purchaseOptions()
             let result: Product.PurchaseResult
@@ -382,6 +387,8 @@ enum PlanPrice {
 
     func restore() async {
         do {
+            AppLock.shared.beginSystemPrompt()
+            defer { AppLock.shared.endSystemPrompt() }
             try await AppStore.sync()
         } catch StoreKitError.userCancelled {
             return  // The person closed the App Store sign-in themselves: nothing to report.

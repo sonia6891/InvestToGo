@@ -132,10 +132,13 @@ struct SignInPanel: View {
                 .accessibilityIdentifier("login-apple")
         } else {
             SignInWithAppleButton(.signIn) { request in
+                // Apple's sheet makes the scene inactive with the app behind it: no App 上鎖 cover flashing there.
+                MainActor.assumeIsolated { AppLock.shared.beginSystemPrompt() }
                 nonce = AuthCrypto.randomString(length: 32)
                 request.requestedScopes = [.fullName, .email]
                 request.nonce = AuthCrypto.sha256Hex(nonce)
             } onCompletion: { result in
+                MainActor.assumeIsolated { AppLock.shared.endSystemPrompt() }
                 Task { await apple(result) }
             }
             .signInWithAppleButtonStyle(onFilm || skin.lightText ? .white : .black)

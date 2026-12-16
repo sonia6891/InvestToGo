@@ -35,7 +35,11 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
     @MainActor static func request() async throws -> AppleCredential {
         let helper = AppleSignIn()
         running[ObjectIdentifier(helper)] = helper
-        defer { running[ObjectIdentifier(helper)] = nil }
+        AppLock.shared.beginSystemPrompt()
+        defer {
+            running[ObjectIdentifier(helper)] = nil
+            AppLock.shared.endSystemPrompt()
+        }
         return try await withCheckedThrowingContinuation { continuation in
             helper.continuation = continuation
             helper.nonce = AuthCrypto.randomString(length: 32)
@@ -102,7 +106,11 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
         let url = AuthAPI.googleURL(challenge: AuthCrypto.challenge(verifier), nonceHash: AuthCrypto.sha256Hex(nonce))
         let helper = GoogleSignIn()
         running = helper
-        defer { running = nil }
+        AppLock.shared.beginSystemPrompt()
+        defer {
+            running = nil
+            AppLock.shared.endSystemPrompt()
+        }
         let callback: URL = try await withCheckedThrowingContinuation { checked in
             // Resumed once only: a session that fails to start may still call its completion, and a second resume
             // would crash the app.

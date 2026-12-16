@@ -298,6 +298,36 @@ final class AppLockStateTests: XCTestCase {
         XCTAssertFalse(lock.covered)
     }
 
+    @MainActor func testASystemPromptTheAppOpensIsNotCovered() throws {
+        let lock = makeLock()
+        lock.scene(.active)
+        lock.openingEnded(onboarding: false)
+        try lock.turnOn(passcode: "123456")
+        lock.beginSystemPrompt()
+        lock.scene(.inactive)
+        XCTAssertFalse(lock.covered, "A permission alert or the purchase sheet over the app: no cover flashing behind it")
+        lock.scene(.background)
+        XCTAssertTrue(lock.covered, "Leaving for the background still covers")
+        lock.scene(.inactive)
+        lock.scene(.active)
+        lock.endSystemPrompt()
+        lock.scene(.inactive)
+        XCTAssertTrue(lock.covered, "Once it is answered, the app switcher covers again")
+        lock.scene(.active)
+
+        let start = Date()
+        lock.expectSystemPrompt(now: start)
+        lock.scene(.inactive, now: start.addingTimeInterval(1))
+        XCTAssertFalse(lock.covered, "The rating alert, expected but not awaited")
+        lock.scene(.active, now: start.addingTimeInterval(3))
+        lock.scene(.inactive, now: start.addingTimeInterval(4))
+        XCTAssertTrue(lock.covered, "An expected prompt counts once: back in front, the next inactive covers")
+        lock.scene(.active, now: start.addingTimeInterval(5))
+        lock.expectSystemPrompt(now: start.addingTimeInterval(5))
+        lock.scene(.inactive, now: start.addingTimeInterval(30))
+        XCTAssertTrue(lock.covered, "A prompt that never came up stops counting after its time")
+    }
+
     @MainActor func testTurningOffForgetsThePasscode() throws {
         let vault = MemoryPasscodeVault()
         let lock = makeLock(vault: vault)

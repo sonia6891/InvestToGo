@@ -82,6 +82,7 @@ import UIKit
         role = .hosting
         self.roomCode = roomCode
         watchBackground()
+        expectPermissionAlert()
         peripheralManager = CBPeripheralManager(delegate: self, queue: .main)
     }
 
@@ -89,7 +90,14 @@ import UIKit
         guard !closed, role == .idle else { return }
         role = .browsing
         watchBackground()
+        expectPermissionAlert()
         centralManager = CBCentralManager(delegate: self, queue: .main)
+    }
+
+    /// The first time, iOS asks for Bluetooth as the manager starts: that alert makes the scene inactive with the app
+    /// behind it, so the App 上鎖 cover must not flash there.
+    private func expectPermissionAlert() {
+        if CBManager.authorization == .notDetermined { AppLock.shared.expectSystemPrompt(within: 30) }
     }
 
     func join(_ room: NearbyRoom) {
