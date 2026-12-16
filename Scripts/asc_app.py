@@ -2126,6 +2126,27 @@ def resubmit3(dry_run: bool = False, texts_dir: str | None = None) -> None:
     print(f"送出後 版本 {NEW_VERSION}：{version_state(read_version(vid))}")
 
 
+# auto-release (owner 2026-12-17: 「帮我改自动发布」): the 2.0 version goes on sale by itself once App Review approves it
+# (releaseType AFTER_APPROVAL on appStoreVersions) instead of waiting for 「發布此版本」.
+def auto_release(dry_run: bool = False) -> None:
+    versions = [v for v in listing(f"apps/{app_id()}/appStoreVersions?filter[platform]=IOS&limit=200")[0]
+                if v["attributes"].get("versionString") == NEW_VERSION]
+    if len(versions) != 1:
+        raise ApiError(f"找不到唯一的 iOS {NEW_VERSION} 版本（{len(versions)} 個）；什麼都沒改。")
+    version = versions[0]
+    vid, kind = version["id"], version["attributes"].get("releaseType")
+    print(f"版本 {NEW_VERSION}（{vid}）：{version_state(version)}，發布方式 {kind}")
+    if kind == "AFTER_APPROVAL":
+        print("已經是審查通過後自動發布，什麼都沒改。")
+        return
+    if dry_run:
+        print("會改成審查通過後自動發布（AFTER_APPROVAL）。試跑，沒有寫入。")
+        return
+    call("PATCH", f"appStoreVersions/{vid}", {"data": {"type": "appStoreVersions", "id": vid,
+         "attributes": {"releaseType": "AFTER_APPROVAL"}}})
+    print(f"已改：發布方式 {read_version(vid)['attributes'].get('releaseType')}")
+
+
 def resubmit2_args(args: list[str]) -> tuple[bool, str | None] | None:
     """(dry run, texts folder) from `[--dry-run] [--texts DIR]`, or None when the arguments are anything else."""
     dry_run, texts, rest = False, None, list(args)
@@ -2373,6 +2394,8 @@ def main(argv: list[str]) -> int:
             finish2("--dry-run" in argv[2:])
         elif command == "resubmit2" and resubmit2_args(argv[2:]) is not None:
             resubmit2(*resubmit2_args(argv[2:]))
+        elif command == "auto-release" and set(argv[2:]) <= {"--dry-run"}:
+            auto_release("--dry-run" in argv[2:])
         elif command == "resubmit3" and resubmit2_args(argv[2:]) is not None:
             resubmit3(*resubmit2_args(argv[2:]))
         else:
