@@ -127,8 +127,11 @@ enum MascotLiveSchedule {
     private(set) var failed = false
     @ObservationIgnored private(set) var yaw: Float = 0
     @ObservationIgnored private var spin: Entity?
-    @ObservationIgnored private var scenery: [Entity] = []
+    /// The loaded model, stood one unit tall, never itself in a scene: every RealityView gets its own copy.
+    @ObservationIgnored private var template: Entity?
     @ObservationIgnored private var player: Entity?
+    /// The name of the template's entity that carries the animation, to find it again in each copy.
+    @ObservationIgnored private var playerName = ""
     @ObservationIgnored private var timeline: AnimationResource?
     @ObservationIgnored private var resources: [MascotLiveClip: AnimationResource] = [:]
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -138,28 +141,51 @@ enum MascotLiveSchedule {
     @ObservationIgnored private var last: MascotLiveClip?
 
     func build(into content: inout RealityViewCameraContent) async {
-        // Motion stopped and started again: a new RealityView, the same loaded model, camera and lights.
-        if let spin {
-            content.add(spin)
-            for entity in scenery { content.add(entity) }
-            return
+        // Motion stopped and started again (back from the background, a screen over the lobby closed): a new
+        // RealityView. It gets a fresh copy of the model, camera and lights. Handing it the entities of the view being
+        // taken down left them to that view's teardown, which could take them out of the new one too: the mascot was
+        // there one time and gone the next (tester, 2026-12-17).
+        ready = false
+        if template == nil {
+            let model: Entity
+            do {
+                model = try await Entity(named: "mascot", in: .main)
+            } catch {
+                failed = true
+                return
+            }
+            // Stand it one unit tall with its soles on height 0; its own origin (between the feet) stays at the middle.
+            let bounds = model.visualBounds(relativeTo: nil)
+            guard bounds.extents.y > 0 else { failed = true; return }
+            let scale = 1 / bounds.extents.y
+            model.scale = SIMD3(repeating: scale)
+            model.position = [0, -bounds.min.y * scale, 0]
+            guard let animated = Self.animated(model), let timeline = animated.availableAnimations.first else {
+                failed = true
+                return
+            }
+            for clip in MascotLiveClip.allCases {
+                let view = AnimationView(source: timeline.definition, name: clip.rawValue, bindTarget: nil, blendLayer: 0,
+                                         repeatMode: clip == .idle ? .repeat : .none, fillMode: .forwards,
+                                         trimStart: clip.start, trimEnd: clip.end, trimDuration: nil,
+                                         offset: 0, delay: 0, speed: 1)
+                if let resource = try? AnimationResource.generate(with: view) { resources[clip] = resource }
+            }
+            guard resources[.idle] != nil else { failed = true; return }
+            self.timeline = timeline
+            playerName = animated.name
+            template = model
         }
-        let model: Entity
-        do {
-            model = try await Entity(named: "mascot", in: .main)
-        } catch {
-            failed = true
-            return
-        }
-        // Stand it one unit tall with its soles on height 0; its own origin (between the feet) stays at the middle.
-        let bounds = model.visualBounds(relativeTo: nil)
-        guard bounds.extents.y > 0 else { failed = true; return }
-        let scale = 1 / bounds.extents.y
-        model.scale = SIMD3(repeating: scale)
-        model.position = [0, -bounds.min.y * scale, 0]
+        guard let template else { failed = true; return }
+        let model = template.clone(recursive: true)
+        // A copy keeps its components, the animation library with them ("All component data is cloned automatically",
+        // Entity.clone(recursive:)); its name finds the same entity if it ever did not.
+        let named = playerName.isEmpty ? nil : (model.name == playerName ? model : model.findEntity(named: playerName))
+        guard let player = Self.animated(model) ?? named else { failed = true; return }
         let spin = Entity()
         spin.addChild(model)
         content.add(spin)
+        yaw = 0
 
         let camera = PerspectiveCamera()
         camera.camera.fieldOfViewInDegrees = MascotLive.fieldOfView
@@ -176,25 +202,12 @@ enum MascotLiveSchedule {
         rim.light.intensity = 1400
         rim.look(at: [0, 0.6, 0], from: [-1.2, 1.2, -1.4], relativeTo: nil)
         content.add(rim)
-        scenery = [camera, key, rim]
 
-        guard let player = Self.animated(model), let timeline = player.availableAnimations.first else {
-            failed = true
-            return
-        }
         self.spin = spin
         self.player = player
-        self.timeline = timeline
-        for clip in MascotLiveClip.allCases {
-            let view = AnimationView(source: timeline.definition, name: clip.rawValue, bindTarget: nil, blendLayer: 0,
-                                     repeatMode: clip == .idle ? .repeat : .none, fillMode: .forwards,
-                                     trimStart: clip.start, trimEnd: clip.end, trimDuration: nil,
-                                     offset: 0, delay: 0, speed: 1)
-            if let resource = try? AnimationResource.generate(with: view) { resources[clip] = resource }
-        }
-        guard resources[.idle] != nil else { failed = true; return }
         ready = true
-        if running { start() }
+        // Running already (the loop outlived the old view): the new copy starts breathing at once.
+        if running { if loop == nil { start() } else { play(.idle) } }
     }
 
     /// The first entity, the model itself or under it, that carries the file's animation.
