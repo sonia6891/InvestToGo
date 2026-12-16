@@ -2101,6 +2101,17 @@ def resubmit3(dry_run: bool = False, texts_dir: str | None = None) -> None:
     update_texts(vid, texts, notes, dry_run)
 
     print(f"步驟 4：重新送審 {sid}")
+    # The rejected item stays REJECTED and App Store Connect answers every resubmission with 409 "Version is not ready
+    # to be submitted yet" until it is marked resolved (PATCH reviewSubmissionItems {resolved: true}; seen 2026-12-17,
+    # and the same in github.com/spoonjoy/spoonjoy-apple/pull/179 and github.com/mikecann/walkies/pull/39).
+    rejected = [i for i in items if (i.get("attributes") or {}).get("state") == "REJECTED"]
+    for item in rejected:
+        if dry_run:
+            print(f"  會把被退件的項目 {item['id']} 標成已解決（resolved = true）。")
+        else:
+            call("PATCH", f"reviewSubmissionItems/{item['id']}", {"data": {"type": "reviewSubmissionItems",
+                 "id": item["id"], "attributes": {"resolved": True}}})
+            print(f"  被退件的項目 {item['id']}：已標成已解決。")
     if dry_run:
         print("  會送出（submitted = true）。")
         print("試跑完成，沒有寫入。")
