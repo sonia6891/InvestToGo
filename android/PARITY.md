@@ -170,6 +170,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 年繳續訂前 7 天提醒 | `Membership/YearlyRenewalReminder.swift` | 完成（擁有者 2026-12-12 要做）：續訂日由伺服器 `etftogo-member` 的 renewal 向 Google Play Developer API 查；續訂前 7 天 09:00 一則通知，文案同 iPhone；不主動要通知權限；重開機會重設；`billing/YearlyRenewalReminder.kt`。要部署後端與設服務帳戶 secret 才會生效 | `billing/MemberServerTest` |
 | 後端：AI 驗證 Google Play 購買 | `Backend/supabase/functions/etftogo-ai/entitlement.ts` | Android 待跟上 | — |
 | 評分邀請 | `Review/ReviewPrompt.swift` | Android 待跟上 | — |
+| 新版本提醒（「有新版本」可關、「請更新存股獸」蓋住整個 App） | `AppVersionCheck`（iPhone 同時在寫）；後端 `Backend/supabase/20261216_etftogo_app_version.sql` | 程式完成（2026-12-16，`update/AppVersionCheck.kt`、`ui/update/AppUpdateViews.kt`；冷啟動與每次回前景檢查，伺服器最多每 6 小時問一次、答案存在手機；沒網路、逾時、錯誤、`null` 什麼都不顯示，只有存著的 minimum 高於這版時照樣蓋住；`--ui-testing` 不檢查）。後端 SQL 還沒套用到正式資料庫，套用前呼叫會失敗而不顯示；畫面還沒在手機上看過 | `update/AppVersionRulesTest`、`AppVersionCheckTest` |
 | 當機回報、匿名使用統計（可關） | `Telemetry/*` | Android 待跟上 | — |
 | 小工具預覽（除錯用） | `widgetPreview` | 完成（入口只在除錯版，跟 iPhone 一樣正式版沒有入口；萬一被開到，正式版也畫真的小工具樣子，不是「還在做」；真正的主畫面小工具見 6.11） | `game/WidgetSnapshotTests` |
 | 規則核心：股息收成（iPhone 1.0.1，PR #20） | `Game/DividendHarvest.swift`（`claude/release-1.0.1`） | Android 待跟上 | — |

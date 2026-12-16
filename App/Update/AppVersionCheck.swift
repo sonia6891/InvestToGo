@@ -119,7 +119,10 @@ enum AppVersionRules {
     func refresh() async {
         guard allowed else { return }
         decision = AppVersionRules.decide(running: running, answer: kept, dismissed: dismissed)
-        guard !asking, AppVersionRules.due(checkedAt: defaults.object(forKey: Self.checkedKey) as? Date, now: now()) else { return }
+        // Covered by 「請更新」: asked on every open, so lowering `minimum` on the server frees the app at once.
+        var covered = false
+        if case .required = decision { covered = true }
+        guard !asking, covered || AppVersionRules.due(checkedAt: defaults.object(forKey: Self.checkedKey) as? Date, now: now()) else { return }
         asking = true
         defer { asking = false }
         // A failure keeps the earlier answer and asks again on the next open.

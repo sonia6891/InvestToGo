@@ -131,6 +131,10 @@ class AppStore(app: Application) : AndroidViewModel(app) {
     lateinit var valuation: com.sonia.etftogo.data.market.ValuationClient
         private set
 
+    /** 新版本提醒 (iPhone `AppVersionCheck`): what the server says about this version (`update/AppVersionCheck.kt`). */
+    lateinit var appVersion: com.sonia.etftogo.update.AppVersionCheck
+        private set
+
     /** App 上鎖 (iPhone `AppLock.shared`): its state, the passcode's vault and BiometricPrompt. */
     lateinit var lock: com.sonia.etftogo.lock.AppLock
         private set
@@ -155,6 +159,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
             settings.remove(AppSettings.Keys.lobbyShown); settings.remove(AppSettings.Keys.brokerApp)
         }
         lock = makeLock(app, settings, launch)
+        startAppVersion(settings, launch)
         data = AppData(root, settings, closesLoader = { runCatching { MarketCloses(app.assets.open("market-data.json").use { it.readBytes() }) }.getOrNull() })
         launch.value("--skin")?.takeIf { launch.testing }?.let(data::selectSkin)
         // Records already on the phone mean the person has started (iPhone `Onboarding.adoptExisting`).
@@ -181,6 +186,19 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         // 扣款日提醒, 配息入帳提醒, 除息提醒 and 到價提醒's checks (reminders/; nothing is scheduled in UI tests).
         com.sonia.etftogo.reminders.ReminderSync.start(app, data, market.official, viewModelScope, launch.testing)
         addCloseable(com.sonia.etftogo.reminders.PriceAlertWork.attach(app, data, market, membership, viewModelScope, launch.testing))
+    }
+
+    /**
+     * 新版本提醒: a kept 「請更新」 covers the app at once (offline too), then the server is asked (at most every 6 hours,
+     * also on every return to the front, see [returnedToFront]). Its failures are silent. Never in UI tests.
+     */
+    private fun startAppVersion(settings: AppSettings, launch: LaunchArgs) {
+        val timeout = com.sonia.etftogo.update.AppVersionRules.timeoutMs
+        appVersion = com.sonia.etftogo.update.AppVersionCheck(settings,
+            com.sonia.etftogo.update.SupabaseAppVersionApi(HttpClient(connectTimeoutMs = timeout, readTimeoutMs = timeout)),
+            running = BuildConfig.VERSION_NAME, enabled = !launch.testing)
+        appVersion.load()
+        viewModelScope.launch { appVersion.check() }
     }
 
     /**
@@ -387,6 +405,8 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         if (::market.isInitialized) market.live?.start()
         if (!started) return
         membership.refreshOpen()
+        // 新版本提醒 (asks the server only when 6 hours have passed, or while 「請更新」 covers the app).
+        viewModelScope.launch { appVersion.check() }
         // A new day while the app was away: its check-in (iPhone RootView's return to the front).
         data.checkIn()
         // The widget's file, and the widget asked to draw again even when nothing changed (iPhone `WidgetSync.returned`).

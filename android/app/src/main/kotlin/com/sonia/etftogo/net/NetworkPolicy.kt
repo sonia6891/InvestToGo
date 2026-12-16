@@ -23,7 +23,7 @@ object NetworkPolicy {
         Host("www.ctbcinvestments.com.tw", "中國信託投信", "成分股"),
         Host("api.fugle.tw", "富果", "即時報價，只在使用者填了自己的金鑰時"),
         // Added after spec 7.5 (iPhone 2026-12-04 account design, AI tools, usage stats): the app's own backend.
-        Host("bpovoxjdqdwhhlfwgpep.supabase.co", "存股獸後台（Supabase）", "帳號、雲端備份、AI 工具、匿名使用統計"),
+        Host("bpovoxjdqdwhhlfwgpep.supabase.co", "存股獸後台（Supabase）", "帳號、雲端備份、AI 工具、匿名使用統計、新版本提醒"),
     )
 
     private val names = allowedHosts.map { it.name }.toSet()

@@ -144,6 +144,10 @@ fun LaunchGate(store: AppStore) {
                     LaunchStage.APP -> AppShell(store)
                 }
             }
+            // 新版本提醒: 「請更新存股獸」 once the opening has gone (the sign-in screen too), 「有新版本」 only in the app.
+            com.sonia.etftogo.ui.update.AppUpdateOverlay(store.appVersion,
+                openingOver = launchStage != LaunchStage.OPENING && !(launchStage == LaunchStage.FIRST_LAUNCH && !pastSplash),
+                inApp = launchStage == LaunchStage.APP)
             com.sonia.etftogo.lock.LockOverlay(store.lock)
         }
     }

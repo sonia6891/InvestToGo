@@ -129,6 +129,12 @@ Reminders (`reminders/`): 扣款日提醒, 配息入帳提醒 and 除息提醒 a
 `setAndAllowWhileIdle` alarm for the soonest note, re-armed after a restart). `ReminderSync` (started from `AppStore`)
 replans when the records, official notices or settings change; nothing is scheduled in UI tests. A tapped note's
 `route` extra goes through `NotificationRoutes` to the shell (記一筆, 配息行事曆, 到價提醒).
+新版本提醒 (`update/AppVersionCheck.kt`, `ui/update/AppUpdateViews.kt`): `AppStore` asks `etftogo_app_version` (anon key,
+no account) on a cold start and on every return to the front, at most every 6 hours (every return while 「請更新」 covers
+the app), and keeps the answer in `AppSettings` (`appVersion.*`, not synced). `LaunchGate` draws `AppUpdateOverlay`
+under the lock: 「請更新存股獸」 (`update-required`) once the opening has gone, the sign-in screen included; 「有新版本」
+(`update-available`) only in the app. No answer shows nothing; a kept `minimum` above `versionName` still covers the
+app. Never under `--ui-testing`.
 A tapped notification (each carries `OpeningLaunch.extra`) skips the opening, as on iPhone. 到價提醒 is also checked about
 hourly in the background by WorkManager (`PriceAlertWork`, scheduled only while a member has an alert on). Files are
 shared through the system share sheet with `share/ShareFiles.kt` (FileProvider over `cacheDir/shared/` only).
