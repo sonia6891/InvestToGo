@@ -128,7 +128,7 @@ struct LaunchGate: View {
 
     private var updateMessage: String {
         guard case .optional(let latest, let note) = versions.decision else { return "" }
-        return note ?? "新版本 \(latest) 已經上架，更新後可以使用最新功能與修正。"
+        return note ?? "新版本 \(latest) 已經推出，更新後可以使用最新功能與修正。"
     }
 
     /// App Store 評分視窗: the app is in front past the opening, onboarding and the lock (and its cover), and not behind

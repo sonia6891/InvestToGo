@@ -49,7 +49,7 @@ object AppVersionRules {
     const val optionalTitle = "有新版本"
     const val update = "前往更新"
     const val later = "稍後"
-    fun optionalDefault(latest: String) = "新版本 $latest 已經上架，更新後可以使用最新功能與修正。"
+    fun optionalDefault(latest: String) = "新版本 $latest 已經推出，更新後可以使用最新功能與修正。"
 
     /** "2.0.1" → [2, 0, 1]; null for anything that is not dotted ASCII numbers ("2.0-beta", "", "v2"), as the server's check allows. */
     fun parse(version: String): List<Int>? {
