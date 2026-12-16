@@ -1,7 +1,11 @@
 name: Android release bundle
-# Builds the signed AAB for Google Play (spec 9.1). Run by hand from the Actions tab; the upload key comes from the
-# ETF_UPLOAD_* secrets, set once from the private key folder outside the repository. The AAB is uploaded to the
-# closed track by hand in Play Console, after the owner says so.
+# Builds the signed AAB for Google Play (spec 9.1). Run by pushing a tag android-v<version> (workflow_dispatch works only
+# once this file is on the default branch); the upload key comes from the ETF_UPLOAD_* secrets, set once with
+# Scripts/setup-android-release-secrets.ps1. With the PLAY_SERVICE_ACCOUNT_JSON secret as well, the bundle is uploaded
+# to Play's production track and sent for review (Scripts/play_publish.py; owner 2026-12-17: 「以后可以你自己用 API 送上去」),
+# with the full description from docs/listing-2.0/google-play-description.txt and the release notes beside it. Managed
+# publishing is on, so a reviewed release still waits for 「發布」 in Play Console. A tag ending in -dry (android-v2.0-dry)
+# only validates the upload and sends nothing.
 on:
   workflow_dispatch:
   # workflow_dispatch only lists workflows that are on the default branch; a tag like android-v1.0 builds any branch.
@@ -48,3 +52,20 @@ jobs:
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
+      - name: Upload to Google Play and send for review
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]]; then
+            echo "::warning::No PLAY_SERVICE_ACCOUNT_JSON secret: the AAB is only kept as this run's artifact."
+            exit 0
+          fi
+          python3 -m venv "$RUNNER_TEMP/play-venv"
+          "$RUNNER_TEMP/play-venv/bin/pip" install --quiet google-auth==2.63.7 requests==2.34.2
+          NAME=$(grep -oE 'versionName = "[^"]+"' android/app/build.gradle.kts | cut -d'"' -f2)
+          ARGS=(android/app/build/outputs/bundle/release/app-release.aab --version-code "$ETF_VERSION_CODE" --name "$NAME"
+                --notes docs/listing-2.0/google-play-release-notes.txt --description docs/listing-2.0/google-play-description.txt)
+          if [[ "$TAG" == *-dry ]]; then ARGS+=(--dry-run); fi
+          "$RUNNER_TEMP/play-venv/bin/python" Scripts/play_publish.py "${ARGS[@]}"
