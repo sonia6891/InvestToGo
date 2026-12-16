@@ -259,12 +259,19 @@ enum AuthAPI {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
+        // Only Supabase Auth's own refusal (a 4xx with its JSON error) is a refusal: `refresh` turns that into signing
+        // out. Too many requests (429), a timeout (408), a redirect, or a page that is not Supabase's (a hotel or café
+        // Wi-Fi sign-in page answers in its place) means the network is not through yet: tried again later, and the
+        // person stays signed in (health check 2026-12-17; https://supabase.com/docs/guides/auth/debugging/error-codes).
         guard (200..<300).contains(status) else {
-            if status >= 500 || status == 0 { throw AuthError.offline }
-            let said = (try? decoder.decode(ErrorAnswer.self, from: bytes)).flatMap { $0.errorDescription ?? $0.msg ?? $0.message ?? $0.error }
-            throw AuthError.refused(said ?? "錯誤 \(status)")
+            if status >= 500 || status == 0 || status == 408 || status == 429 || !(400..<500).contains(status) {
+                throw AuthError.offline
+            }
+            guard let said = (try? decoder.decode(ErrorAnswer.self, from: bytes))
+                .flatMap({ $0.errorDescription ?? $0.msg ?? $0.message ?? $0.error }) else { throw AuthError.offline }
+            throw AuthError.refused(said)
         }
-        guard let answer = try? decoder.decode(TokenAnswer.self, from: bytes) else { throw AuthError.refused("伺服器回應無法讀取") }
+        guard let answer = try? decoder.decode(TokenAnswer.self, from: bytes) else { throw AuthError.offline }
         return AuthSession(userID: answer.user.id, email: answer.user.email, provider: provider,
                            accessToken: answer.accessToken, refreshToken: answer.refreshToken,
                            expiresAt: Date().addingTimeInterval(answer.expiresIn ?? 3600),

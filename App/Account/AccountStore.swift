@@ -223,6 +223,36 @@ import UserNotifications
         if let ending, !simulated { Task.detached { await AuthAPI.signOut(ending) } }
     }
 
+    /// 「清除這支手機的資料並登出」: the dialog promises that signing in again brings everything back, so whatever this
+    /// phone changed is sent to the cloud first (health check 2026-12-17: a change still waiting, or made offline, was
+    /// lost for good). Nothing is cleared and nobody is signed out when that cannot be done (offline, the cloud did not
+    /// answer, the first sync not finished): false, and the caller says so.
+    func signOutClearingPhone(store: PortfolioStore) async -> Bool {
+        if !simulated {
+            guard phase == .ready else { return false }
+            let cloud = CloudSync.shared
+            // A sync already under way finishes first; then one more sends what it may have missed.
+            await Self.waitWhileSyncing(cloud)
+            await cloud.sync()
+            await Self.waitWhileSyncing(cloud)
+            if cloud.pending { return false }
+            switch cloud.status {
+            case .waiting, .failed: return false
+            case .idle, .syncing, .synced: break
+            }
+        }
+        signOut(clearPhone: true, store: store)
+        return true
+    }
+
+    private static func waitWhileSyncing(_ cloud: CloudSync) async {
+        var waited = 0
+        while cloud.status == .syncing, waited < 200 {
+            try? await Task.sleep(for: .milliseconds(100))
+            waited += 1
+        }
+    }
+
     /// 刪除帳號與雲端資料: an account with an Apple identity signs in with Apple once more, so its authorisation can be
     /// revoked, whichever way this phone signed in (an account linked to both Apple and Google, signed in with Google
     /// here, is still an Apple account to the server: DELETE-PROVIDER); the cloud copy is deleted; then this phone

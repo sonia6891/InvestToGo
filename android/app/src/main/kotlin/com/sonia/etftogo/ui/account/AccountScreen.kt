@@ -40,6 +40,7 @@ import com.sonia.etftogo.ui.design.SkinSectionHeading
 import com.sonia.etftogo.ui.design.palette
 import com.sonia.etftogo.ui.design.skinText
 import com.sonia.etftogo.ui.shell.LocalAppStore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The account page's sync line (iPhone `AccountView.statusText`). */
@@ -75,8 +76,37 @@ fun AccountScreen() {
 
     fun signOut(clear: Boolean) {
         signingOut = false
-        store.account.signOut(clear)
-        scope.launch { store.google.forget(context) }
+        if (!clear) {
+            store.account.signOut(false)
+            scope.launch { store.google.forget(context) }
+            return
+        }
+        // 「清除這支手機的資料並登出」 promises that signing in again brings everything back: what this phone changed is
+        // sent first, and nothing is cleared when it cannot be (health check 2026-12-17, as on the iPhone).
+        message = null
+        working = true
+        scope.launch {
+            try {
+                val sync = store.cloudSync
+                suspend fun settle() {
+                    var waited = 0
+                    while (sync.status.value is CloudSync.Status.Syncing && waited < 200) { delay(100); waited++ }
+                }
+                val ready = store.account.phase.value == AccountStore.Phase.READY
+                if (ready) { settle(); sync.sync(); settle() }
+                val status = sync.status.value
+                val sent = ready && !sync.pending.value &&
+                    status !is CloudSync.Status.Waiting && status !is CloudSync.Status.Failed
+                if (sent) {
+                    store.account.signOut(true)
+                    store.google.forget(context)
+                } else {
+                    message = "還有變更沒備份到雲端，所以沒有清除也沒有登出。請連上網路後再試一次，或選「保留資料並登出」。"
+                }
+            } finally {
+                working = false
+            }
+        }
     }
 
     fun delete(clear: Boolean) {

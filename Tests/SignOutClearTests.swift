@@ -53,6 +53,26 @@ final class SignOutClearTests: XCTestCase {
         XCTAssertEqual(calls.count("widget"), 1, "The widget no longer shows the streak")
     }
 
+    /// 「清除這支手機的資料並登出」 before this phone's records are in the cloud (here: the first sync not finished)
+    /// clears nothing and signs nobody out: the dialog promises that signing in again brings everything back.
+    @MainActor func testClearingWaitsForTheCloudToHaveEverything() async throws {
+        let defaults = suite()
+        let account = AccountStore(vault: MemorySessionVault(AccountStore.testSession), defaults: defaults, simulated: false)
+        let calls = Calls()
+        account.clearNotifications = { calls.note("notifications") }
+        account.clearWidget = { calls.note("widget") }
+        let store = PortfolioStore(url: directory.appendingPathComponent("p.json"))
+        try store.save(Holding(symbol: "0050", name: "元大台灣50", shares: 100, unitCost: 50, broker: "", strategy: .saving))
+        XCTAssertNotEqual(account.phase, .ready, "No first sync yet")
+
+        let done = await account.signOutClearingPhone(store: store)
+
+        XCTAssertFalse(done)
+        XCTAssertEqual(store.data.holdings.map(\.symbol), ["0050"], "Nothing is cleared")
+        XCTAssertNotEqual(account.phase, .signedOut, "and nobody is signed out")
+        XCTAssertEqual(calls.count("widget"), 0)
+    }
+
     /// Keeping the records clears nothing.
     @MainActor func testKeepingThePhoneClearsNothing() throws {
         let defaults = suite()

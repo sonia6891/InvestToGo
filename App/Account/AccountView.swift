@@ -33,7 +33,7 @@ struct AccountView: View {
         .navigationTitle("帳號與雲端備份").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("登出後，這支手機上的資料要保留還是清除？", isPresented: $signingOut, titleVisibility: .visible) {
             Button("保留資料並登出") { account.signOut(clearPhone: false, store: store) }
-            Button("清除這支手機的資料並登出", role: .destructive) { account.signOut(clearPhone: true, store: store) }
+            Button("清除這支手機的資料並登出", role: .destructive) { Task { await signOutClearing() } }
             Button("取消", role: .cancel) { }
         } message: {
             Text("雲端備份不受影響，之後登入同一個帳號就會回來。")
@@ -165,6 +165,17 @@ struct AccountView: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    /// Sends what is not in the cloud yet, then clears and signs out; when that cannot be sent, nothing happens and
+    /// this says why (`AccountStore.signOutClearingPhone`).
+    private func signOutClearing() async {
+        message = nil
+        working = true
+        defer { working = false }
+        if !(await account.signOutClearingPhone(store: store)) {
+            message = "還有變更沒備份到雲端，所以沒有清除也沒有登出。請連上網路後再試一次，或選「保留資料並登出」。"
+        }
     }
 
     private func delete(clearPhone: Bool) async {

@@ -48,11 +48,15 @@ class SupabaseAuthApi(private val http: HttpTransport, private val now: () -> Lo
         } catch (_: IOException) {
             throw AuthError.Offline
         }
+        // Only Supabase Auth's own refusal (a 4xx with its JSON error) is a refusal, which signs a refresh out. 429, 408,
+        // a redirect, or a page that is not Supabase's (a hotel or café Wi-Fi sign-in page) means the network is not
+        // through yet: the person stays signed in (as on the iPhone, health check 2026-12-17).
         if (!answer.ok) {
-            if (answer.status >= 500 || answer.status == 0) throw AuthError.Offline
-            throw AuthError.Refused(said(answer.body) ?: "錯誤 ${answer.status}")
+            val s = answer.status
+            if (s >= 500 || s == 0 || s == 408 || s == 429 || s !in 400..499) throw AuthError.Offline
+            throw AuthError.Refused(said(answer.body) ?: throw AuthError.Offline)
         }
-        return parseSession(answer.body, provider, now()) ?: throw AuthError.Refused("伺服器回應無法讀取")
+        return parseSession(answer.body, provider, now()) ?: throw AuthError.Offline
     }
 
     companion object {
