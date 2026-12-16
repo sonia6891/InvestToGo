@@ -116,7 +116,7 @@ class AppVersionRulesTest {
         assertEquals("請更新存股獸", AppVersionRules.requiredTitle)
         assertEquals("這個版本已經停止支援，請到 Google Play 更新到最新版本，你的資料都會保留。", AppVersionRules.requiredDefault)
         assertEquals("有新版本", AppVersionRules.optionalTitle)
-        assertEquals("新版本 2.0.1 已經上架，更新後可以使用最新功能與修正。", AppVersionRules.optionalDefault("2.0.1"))
+        assertEquals("新版本 2.0.1 已經推出，更新後可以使用最新功能與修正。", AppVersionRules.optionalDefault("2.0.1"))
         assertEquals("前往更新", AppVersionRules.update)
         assertEquals("稍後", AppVersionRules.later)
     }
