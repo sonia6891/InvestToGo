@@ -344,12 +344,23 @@ enum PlanPrice {
     /// 文件 5.5) would only be added if the cloud ever had member-only data to guard. The anonymous install id goes with it as the `appAccountToken` (2026-11-22 產品工作站 design): Apple echoes it back
     /// in its subscription notifications, so 退訂紀錄 can show which version a cancellation came from. It is only a random
     /// number kept on this phone, so it goes also with 「傳送匿名使用統計」 off.
-    func purchase(_ id: String) async {
+    ///
+    /// `buy` is SwiftUI's `\.purchase` action from the screen that asks, which Apple recommends over
+    /// `Product.purchase(options:)` in SwiftUI apps: it presents the App Store sheet from that screen's own window
+    /// (App Review 2026-12-16 tested on an iPad, where this iPhone app runs in a compatibility window).
+    func purchase(_ id: String, using buy: PurchaseAction? = nil) async {
         guard let product = products[id] else { return }
         purchasing = true
         defer { purchasing = false }
         do {
-            switch try await product.purchase(options: UsageInstall.purchaseOptions()) {
+            let options = UsageInstall.purchaseOptions()
+            let result: Product.PurchaseResult
+            if let buy {
+                result = try await buy(product, options: options)
+            } else {
+                result = try await product.purchase(options: options)
+            }
+            switch result {
             case .success(.verified(let transaction)):
                 await transaction.finish()
                 // The one Meta event: a purchase made here has succeeded (Subscribe, `MetaEvents`). Renewals,
@@ -395,6 +406,7 @@ struct MemberView: View {
     @ObservedObject private var membership = MembershipStore.shared
     @ObservedObject private var skins = SkinStore.shared
     @Environment(\.skin) private var skin
+    @Environment(\.purchase) private var buy
     @State private var plan: Plan
     /// 月繳 or 年繳 (年繳 first; `--demo-monthly` opens on 月繳).
     @State private var period: MemberPage.Period
@@ -920,7 +932,7 @@ struct MemberView: View {
 
     private var footer: some View {
         VStack(spacing: 2) {
-            Button { if let id = offer(chosen) { Task { await membership.purchase(id) } } } label: { Text(buyTitle) }
+            Button { if let id = offer(chosen) { Task { await membership.purchase(id, using: buy) } } } label: { Text(buyTitle) }
                 .buttonStyle(SkinButtonStyle(primary: true, seed: 7, stretch: true))
                 .disabled(buyDisabled)
                 .accessibilityIdentifier("member-buy")
