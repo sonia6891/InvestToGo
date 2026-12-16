@@ -2,7 +2,7 @@ import UIKit
 import XCTest
 @testable import ETFToGo
 
-/// App Store 評分視窗: asked once ever, on day 1 (the first day of use); a missed ask is tried again up to
+/// App Store 評分視窗: asked once ever, on the third distinct day of use; a missed ask is tried again up to
 /// calendar day 7 from the first open, never after; only on a free screen; not counted when no scene was in front.
 @MainActor final class ReviewPromptTests: XCTestCase {
     private var suite = ""
@@ -31,6 +31,15 @@ import XCTest
         return prompt
     }
 
+    /// A prompt whose phone has already been used on two earlier days (2026-11-20 and 11-21), so today (2026-11-22,
+    /// calendar day 3) is the third day of use and may ask: for the tests of how it asks rather than when.
+    private func ready() -> ReviewPrompt {
+        defaults.set("2026-11-20", forKey: ReviewPrompt.firstKey)
+        defaults.set(2, forKey: ReviewPrompt.daysKey)
+        defaults.set("2026-11-21", forKey: ReviewPrompt.lastKey)
+        return prompt()
+    }
+
     private func day(_ n: Int) { date = Date(timeIntervalSince1970: 1_795_316_645 + Double(n - 1) * 86_400) }
 
     /// Opens the app on calendar day `n`; returns whether the sheet was asked for.
@@ -50,34 +59,43 @@ import XCTest
         s = ReviewRules.counted(s, today: "2026-11-22")
         XCTAssertEqual(s, ReviewDays(first: "2026-11-22", days: 1, last: "2026-11-22", asked: false))
         XCTAssertEqual(ReviewRules.counted(s, today: "2026-11-22"), s, "The same day counts once")
-        XCTAssertTrue(ReviewRules.eligible(s, today: "2026-11-22"), "Day 1 asks")
+        XCTAssertFalse(ReviewRules.eligible(s, today: "2026-11-22"), "The first day of use does not ask")
+        s = ReviewRules.counted(s, today: "2026-11-23")
+        XCTAssertFalse(ReviewRules.eligible(s, today: "2026-11-23"), "Nor the second")
+        s = ReviewRules.counted(s, today: "2026-11-25")
+        XCTAssertEqual(s.days, 3)
+        XCTAssertTrue(ReviewRules.eligible(s, today: "2026-11-25"), "The third day of use asks")
         XCTAssertTrue(ReviewRules.eligible(s, today: "2026-11-28"), "Calendar day 7 still asks")
         XCTAssertFalse(ReviewRules.eligible(s, today: "2026-11-29"), "Calendar day 8 never")
         s.asked = true
-        XCTAssertFalse(ReviewRules.eligible(s, today: "2026-11-22"), "Only once")
+        XCTAssertFalse(ReviewRules.eligible(s, today: "2026-11-25"), "Only once")
         XCTAssertEqual(ReviewRules.calendarDay(first: "2026-11-22", today: "2026-11-22"), 1)
         XCTAssertEqual(ReviewRules.calendarDay(first: "2026-11-28", today: "2026-12-04"), 7, "Across a month")
     }
 
     // MARK: Asking
 
-    func testDayOneAsksOnceAndNeverAgain() async {
+    func testTheThirdDayOfUseAsksOnceAndNeverAgain() async {
         var asks = 0
         let d1 = await open(onDay: 1, asks: &asks)
-        XCTAssertTrue(d1, "Day 1 asks")
-        let again = await open(onDay: 1, asks: &asks)
         let d2 = await open(onDay: 2, asks: &asks)
+        XCTAssertFalse(d1, "Day 1 does not ask")
+        XCTAssertFalse(d2, "Day 2 does not ask")
+        let d3 = await open(onDay: 3, asks: &asks)
+        XCTAssertTrue(d3, "The third day of use asks")
+        let again = await open(onDay: 3, asks: &asks)
         let d5 = await open(onDay: 5, asks: &asks)
         XCTAssertFalse(again)
-        XCTAssertFalse(d2)
         XCTAssertFalse(d5)
         XCTAssertEqual(asks, 1, "Once ever")
         XCTAssertTrue(prompt().state.asked)
     }
 
-    func testAMissedDayOneIsTriedOnLaterOpensUpToDaySeven() async {
+    func testAMissedThirdDayIsTriedOnLaterOpensUpToDaySeven() async {
         var asks = 0
-        let busy = await open(onDay: 1, busy: { true }, asks: &asks)
+        _ = await open(onDay: 1, asks: &asks)
+        _ = await open(onDay: 2, asks: &asks)
+        let busy = await open(onDay: 3, busy: { true }, asks: &asks)
         XCTAssertFalse(busy, "The screen never came free: gave up")
         XCTAssertEqual(asks, 0)
         let away = await open(onDay: 4, scene: false, asks: &asks)
@@ -92,7 +110,8 @@ import XCTest
 
     func testNeverAfterDaySeven() async {
         var asks = 0
-        _ = await open(onDay: 1, busy: { true }, asks: &asks)
+        _ = await open(onDay: 1, asks: &asks)
+        _ = await open(onDay: 2, asks: &asks)
         _ = await open(onDay: 3, busy: { true }, asks: &asks)
         let d8 = await open(onDay: 8, asks: &asks)
         let d9 = await open(onDay: 9, asks: &asks)
@@ -104,7 +123,7 @@ import XCTest
     func testWaitsForTheScreenToBeFreeForSettleChecks() async {
         // Busy for the first five checks, then free: asked on the third free check, the eighth in all.
         var checks = 0, askedAt = 0
-        let asked = await prompt().opened(busy: { checks += 1; return checks <= 5 }, request: { askedAt = checks; return true })
+        let asked = await ready().opened(busy: { checks += 1; return checks <= 5 }, request: { askedAt = checks; return true })
         XCTAssertTrue(asked)
         XCTAssertEqual(askedAt, 8)
         // A busy moment in between starts the 1.5 s over.
@@ -130,7 +149,7 @@ import XCTest
     // MARK: Holds and re-triggers
 
     func testAHeldPromptDoesNotAskAndItsReleaseAfterTheGiveUpStillAsksThisLaunch() async {
-        let held = prompt()
+        let held = ready()
         held.hold("levelUp")
         var asks = 0
         let asked = await held.opened(busy: { false }, request: { asks += 1; return true })
@@ -151,7 +170,7 @@ import XCTest
     }
 
     func testAGiveUpWithNothingHeldIsNotReArmed() async {
-        let busy = prompt()
+        let busy = ready()
         var asks = 0
         let asked = await busy.opened(busy: { true }, request: { asks += 1; return true })
         XCTAssertFalse(asked)
@@ -164,7 +183,7 @@ import XCTest
     /// A keyboardDidHide that never came (the app left the front with the keyboard up) does not block the rest of the
     /// process: becoming active clears it.
     func testBecomingActiveClearsAKeyboardThatNeverSaidItHid() async {
-        let typed = prompt()
+        let typed = ready()
         NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
         try? await Task.sleep(for: .milliseconds(10))
         var asks = 0
@@ -179,7 +198,7 @@ import XCTest
     }
 
     func testAReleaseLetsItAskAfterTheSettle() async {
-        let held = prompt()
+        let held = ready()
         held.hold("levelUp")
         held.hold("replay", while: true)
         held.hold("replay", while: false)
@@ -198,7 +217,7 @@ import XCTest
     /// 記一筆 up (hold "quickDCA", from the tap until the sheet has gone): no sheet over it; the wait gives up while it
     /// is held, and closing 記一筆 asks again in this launch. 記一筆 never takes the launch's prompt, so it is still free.
     func testHeldWhileQuickDCAIsUpAndAsksOnceItCloses() async {
-        let held = prompt()
+        let held = ready()
         var taken = false
         held.launchFree = { !taken }
         held.takeLaunch = { guard !taken else { return false }; taken = true; return true }
@@ -217,7 +236,7 @@ import XCTest
 
     /// The app left the front and came straight back: the new wait asks, the one it replaces stops.
     func testAQuickReTriggerIsNotTurnedAway() async {
-        let shared = prompt()
+        let shared = ready()
         shared.limit = 10_000
         let first = Task { await shared.opened(busy: { true }, request: { true }) }
         try? await Task.sleep(for: .milliseconds(30))
@@ -243,7 +262,7 @@ import XCTest
     }
 
     func testNoAskWhileAMemberOpenNoteIsWaitingAndNothingRecorded() async {
-        let gated = prompt()
+        let gated = ready()
         var took = 0, asks = 0
         gated.launchFree = { ReviewPrompt.launchFree(taken: false, noteWaiting: true) }
         gated.takeLaunch = { took += 1; return true }
@@ -267,7 +286,7 @@ import XCTest
         defer { LaunchPrompt.taken = saved }
         LaunchPrompt.taken = false
         XCTAssertTrue(LaunchPrompt.take(), "A 3 days' note took this launch's prompt")
-        let gated = prompt()
+        let gated = ready()
         gated.launchFree = { ReviewPrompt.launchFree(taken: LaunchPrompt.taken, noteWaiting: false) }
         gated.takeLaunch = { LaunchPrompt.take() }
         var asks = 0
