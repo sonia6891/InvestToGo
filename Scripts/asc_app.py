@@ -1723,13 +1723,17 @@ def newest_build(app: str, marketing: str) -> dict:
 
 def items_of(submission_id: str) -> list:
     """A submission's items with what each one points to (the relationships only carry their ids when included)."""
-    try:
-        return listing(f"reviewSubmissions/{submission_id}/items?include={','.join(ITEM_KEYS)}&limit=200")[0]
-    except ApiError as error:
-        if status(error) != 400:
-            raise
-        print(f"::warning::送審項目讀不到指向什麼（{error}），改讀不含關聯的清單。")
-        return listing(f"reviewSubmissions/{submission_id}/items?limit=200")[0]
+    # App Store Connect refuses both experiment relationships in one include (HTTP 400, 2026-12-17): the old one is left
+    # out first, then both, before reading the items without what they point to.
+    for keys in (ITEM_KEYS, tuple(k for k in ITEM_KEYS if k != "appStoreVersionExperiment"),
+                 tuple(k for k in ITEM_KEYS if not k.startswith("appStoreVersionExperiment"))):
+        try:
+            return listing(f"reviewSubmissions/{submission_id}/items?include={','.join(keys)}&limit=200")[0]
+        except ApiError as error:
+            if status(error) != 400:
+                raise
+            print(f"::warning::送審項目讀不到指向什麼（{error}），少帶一些關聯再讀。")
+    return listing(f"reviewSubmissions/{submission_id}/items?limit=200")[0]
 
 
 def item_target(item: dict) -> tuple[str, dict] | None:
