@@ -82,7 +82,14 @@ def call(method: str, path: str, body: dict | None = None) -> dict:
     except urllib.error.HTTPError as error:
         detail = error.read().decode(errors="replace")
         try:
-            detail = "; ".join(f"{e.get('title')}: {e.get('detail')}" for e in json.loads(detail).get("errors", []))
+            errors = json.loads(detail).get("errors", [])
+            detail = "; ".join(f"{e.get('title')}: {e.get('detail')}" for e in errors)
+            # "please check associated errors to see why" (HTTP 409 on resubmitting): the reasons are in meta.
+            related = [f"{key.rsplit('/', 1)[-1]}: {r.get('code')} {r.get('detail')}"
+                       for e in errors for key, found in ((e.get("meta") or {}).get("associatedErrors") or {}).items()
+                       for r in found]
+            if related:
+                detail += " | 相關錯誤：" + "; ".join(related)
         except ValueError:
             pass
         hint = {401: "API 金鑰無效：Key ID、Issuer ID 或 .p8 內容不相符。",
