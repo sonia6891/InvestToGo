@@ -5,7 +5,10 @@ import UIKit
 @MainActor enum SignInAnchor {
     static func window() -> UIWindow {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        return windows.first { $0.isKeyWindow } ?? windows.first ?? UIWindow()
+        // The app's own window, never the hidden 上鎖 window above it (`LockWindow`, level .alert + 1), which may still be
+        // key just after it hid: a sheet anchored there would not show, and the sign-in button would seem to do nothing.
+        let app = windows.filter { !$0.isHidden && $0.windowLevel == .normal }
+        return app.first { $0.isKeyWindow } ?? app.first ?? windows.first { $0.isKeyWindow } ?? windows.first ?? UIWindow()
     }
 }
 

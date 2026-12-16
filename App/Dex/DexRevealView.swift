@@ -145,6 +145,9 @@ struct DexRevealView: View {
                 .accessibilityIdentifier("dex-reveal-accept")
                 .disabled(stored)
             .opacity(phase >= .buttons ? 1 : 0)
+            // Unseen, it takes no tap: a tap there before the buttons show skips the animation (the page's tap),
+            // instead of putting the card away unseen.
+            .allowsHitTesting(phase >= .buttons)
             .accessibilityHidden(phase < .buttons)
             .padding(.bottom, 12)
         }

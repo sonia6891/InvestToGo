@@ -144,6 +144,8 @@ struct OpeningFilmLayer: UIViewRepresentable {
 
     func makeUIView(context: Context) -> FilmView {
         let view = FilmView()
+        // The film only plays: taps go through to the SwiftUI page under it (tap anywhere, the sign-in buttons).
+        view.isUserInteractionEnabled = false
         view.backgroundColor = .black
         view.playerLayer.videoGravity = .resizeAspectFill
         view.playerLayer.player = player
