@@ -8,6 +8,8 @@ bundle is built. One edit, in order (Google's reference, developers.google.com/a
                                               "completed" (or "draft"), release notes in the listing's Chinese
   4. edits.listings.update (optional)  PUT    …/edits/{edit}/listings/{lang}  the full description from the repo; the
                                               title and short description are read back and kept as they are
+  4b. edits.images (optional, --screens) DELETE + POST upload/…/listings/{lang}/phoneScreenshots: the phone screenshots
+                                              replaced by the PNGs of a folder, in name order
   5. edits.commit                      POST   …/edits/{edit}:commit           sends everything for review. With managed
                                               publishing on (this app, 2026-12-14) a reviewed release still waits for
                                               「發布」 in Play Console's 發布總覽.
@@ -17,7 +19,7 @@ Environment: PLAY_SERVICE_ACCOUNT_JSON (the service account key, invited in Play
 rights for this app), PLAY_PACKAGE (default com.sonia.etftogo). The key is never printed.
 
 usage: play_publish.py <app.aab> --version-code N --name 2.0 [--track production] [--status completed|draft]
-                       [--notes FILE] [--description FILE] [--dry-run]
+                       [--notes FILE] [--description FILE] [--screens DIR] [--dry-run]
 """
 import argparse
 import json
@@ -66,6 +68,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--status", default="completed", choices=["completed", "draft"])
     parser.add_argument("--notes")
     parser.add_argument("--description")
+    parser.add_argument("--screens")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -77,6 +80,9 @@ def main(argv: list[str]) -> int:
     description = pathlib.Path(args.description).read_text(encoding="utf-8").strip() if args.description else ""
     if len(notes) > NOTES_LIMIT:
         raise PlayError(f"版本資訊最多 {NOTES_LIMIT} 字（現在 {len(notes)}）；什麼都沒送。")
+    screens = sorted(pathlib.Path(args.screens).glob("*.png")) if args.screens else []
+    if args.screens and not 2 <= len(screens) <= 8:
+        raise PlayError(f"手機截圖要 2 到 8 張（{args.screens} 有 {len(screens)} 張）；什麼都沒送。")
     if len(description) > FULL_DESCRIPTION_LIMIT:
         raise PlayError(f"完整說明最多 {FULL_DESCRIPTION_LIMIT} 字（現在 {len(description)}）；什麼都沒送。")
     print(("試跑：送出前會先驗證再刪掉這次的修改，不會送到 Play。" if args.dry_run else "上傳並送審。") +
@@ -118,6 +124,14 @@ def main(argv: list[str]) -> int:
                 check(s.put(f"{API}/{package}/edits/{edit}/listings/{chinese}", json=listing),
                       "更新完整說明（edits.listings.update）")
                 print(f"完整說明：{len(current.get('fullDescription', ''))} 字 → {len(description)} 字。")
+
+        if screens:
+            base = f"{package}/edits/{edit}/listings/{chinese}/phoneScreenshots"
+            removed = check(s.delete(f"{API}/{base}"), "拿掉舊的手機截圖（edits.images.deleteall）").get("deleted", [])
+            for shot in screens:
+                check(s.post(f"{UPLOAD}/{base}", params={"uploadType": "media"}, data=shot.read_bytes(),
+                             headers={"Content-Type": "image/png"}, timeout=300), f"上傳截圖 {shot.name}（edits.images.upload）")
+            print(f"手機截圖（{chinese}）：拿掉 {len(removed)} 張，上傳 {len(screens)} 張：{', '.join(p.name for p in screens)}")
 
         if args.dry_run:
             check(s.post(f"{API}/{package}/edits/{edit}:validate"), "驗證（edits.validate）")

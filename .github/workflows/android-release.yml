@@ -56,6 +56,11 @@ jobs:
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          # The App Store set (release asset, never in git). Play's metadata policy allows no price and no promotion in
+          # screenshots, and at most 8 phone screenshots: 02-features (「前 7 天全開」) and 10-plans (prices) stay out.
+          LISTING_TAG: store-listing-2026-12-17
+          PLAY_SHOTS: "01-hero 03-lobby 04-pocket 05-dex 06-dividends 07-battle 08-report 09-skins"
         run: |
           set -euo pipefail
           if [[ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]]; then
@@ -63,9 +68,14 @@ jobs:
             exit 0
           fi
           python3 -m venv "$RUNNER_TEMP/play-venv"
-          "$RUNNER_TEMP/play-venv/bin/pip" install --quiet google-auth==2.63.7 requests==2.34.2
+          "$RUNNER_TEMP/play-venv/bin/pip" install --quiet google-auth==2.63.7 requests==2.34.2 pillow==12.3.0
+          gh release download "$LISTING_TAG" --repo "$GITHUB_REPOSITORY" --pattern store-listing.zip --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/store-listing.zip" -d "$RUNNER_TEMP/listing"
+          mkdir -p "$RUNNER_TEMP/play-src"
+          for shot in $PLAY_SHOTS; do cp "$RUNNER_TEMP/listing/6.9/$shot.png" "$RUNNER_TEMP/play-src/"; done
+          "$RUNNER_TEMP/play-venv/bin/python" -I docs/promo/google-play/make_play_screens.py "$RUNNER_TEMP/play-src" "$RUNNER_TEMP/play-screens"
           NAME=$(grep -oE 'versionName = "[^"]+"' android/app/build.gradle.kts | cut -d'"' -f2)
           ARGS=(android/app/build/outputs/bundle/release/app-release.aab --version-code "$ETF_VERSION_CODE" --name "$NAME"
-                --notes docs/listing-2.0/google-play-release-notes.txt --description docs/listing-2.0/google-play-description.txt)
+                --notes docs/listing-2.0/google-play-release-notes.txt --description docs/listing-2.0/google-play-description.txt --screens "$RUNNER_TEMP/play-screens")
           if [[ "$TAG" == *-dry ]]; then ARGS+=(--dry-run); fi
           "$RUNNER_TEMP/play-venv/bin/python" Scripts/play_publish.py "${ARGS[@]}"
