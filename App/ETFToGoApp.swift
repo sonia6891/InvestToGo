@@ -146,7 +146,7 @@ struct LaunchGate: View {
         // `didReceive` usually arrives after this init, so `fromNotification` is mostly still false here: the real
         // handling is in SplashView (its onChange, and the check in `begin()`). `played`: a scene iOS builds again while
         // the process lives does not replay the opening.
-        // Every cold launch plays it (owner 2026-12-17: 「每天重新开的播」), no longer once a day.
+        // Every cold launch plays it (owner 2026-12-17: 「每天重新開的播」), no longer once a day.
         let play = Opening.play(firstLaunch: start == .splash, arguments: arguments, fromNotification: launch.fromNotification,
                                 alreadyPlayed: launch.played)
         _start = State(initialValue: start)

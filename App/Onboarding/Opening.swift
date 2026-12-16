@@ -60,7 +60,7 @@ enum Opening {
     /// is unchanged, and the first launch shows its final frame; `--opening` forces the animation even then. A launch
     /// that came from tapping a notification skips it, and so does a scene iOS builds again while the process lives
     /// (`alreadyPlayed`): the opening plays once per cold launch.
-    /// Every cold launch plays it (owner 2026-12-17: 「每天重新开的播」); it was once a day (UX review #10), which
+    /// Every cold launch plays it (owner 2026-12-17: 「每天重新開的播」); it was once a day (UX review #10), which
     /// together with launches in the background (the price alerts' refresh) meant testers never saw it. A return from
     /// the background is not a cold launch and plays nothing.
     static func play(firstLaunch: Bool, arguments: [String], fromNotification: Bool, alreadyPlayed: Bool = false) -> OpeningPlay {
