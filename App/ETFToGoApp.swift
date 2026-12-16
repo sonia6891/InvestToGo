@@ -107,12 +107,28 @@ struct LaunchGate: View {
     @State private var opening: Bool
     /// The first launch's splash has gone (the onboarding pages are showing).
     @State private var pastSplash = false
+    /// 新版本提醒 (`AppVersionCheck`): 「請更新存股獸」 covers everything; 「有新版本」 is this launch's one big prompt.
+    @ObservedObject private var versions = AppVersionCheck.shared
+    @State private var updateNote = false
+    @Environment(\.openURL) private var openURL
 
     /// 產品工作站 (2026-11-22 design): the app is in front, past the opening (the splash on the first launch) and the
     /// lock screen. Each time this turns true the day's anonymous open is reported (`UsageStats`), at most once a day.
     private var usageReady: Bool {
         guard phase == .active, !opening, !lock.locked else { return false }
         return start == nil ? lock.lobbyReleased : pastSplash
+    }
+
+    /// 「有新版本」 may come up: a newer version is in the store and the app is in front past the opening, onboarding
+    /// and the lock (the sign-in screen and the paywall may be under it).
+    private var updateNoteWanted: Bool {
+        guard case .optional = versions.decision else { return false }
+        return phase == .active && !opening && start == nil && lock.lobbyReleased && !lock.locked && !lock.covered
+    }
+
+    private var updateMessage: String {
+        guard case .optional(let latest, let note) = versions.decision else { return "" }
+        return note ?? "新版本 \(latest) 已經上架，更新後可以使用最新功能與修正。"
     }
 
     /// App Store 評分視窗: the app is in front past the opening, onboarding and the lock (and its cover), and not behind
@@ -173,6 +189,12 @@ struct LaunchGate: View {
                     }
             }
         }
+        // A version no longer allowed: 「請更新存股獸」 over everything (the lock window still comes above it).
+        .overlay {
+            if case .required(let note) = versions.decision {
+                RequiredUpdateView(note: note).transition(.opacity)
+            }
+        }
         .background(LockWindowAnchor().frame(width: 0, height: 0).accessibilityHidden(true))
         // A battle challenge's link (etftogo://battle?code=…): kept until the lobby exists (past the lock and the
         // sign-in), which then opens the accept screen. Only here, so one tap never opens it twice.
@@ -190,6 +212,21 @@ struct LaunchGate: View {
             Task { await membership.refreshMembership() }
             Task { await DeveloperAccess.shared.refresh() }
             Task { await MemberOpenServer.shared.refresh() }
+            Task { await AppVersionCheck.shared.refresh() }
+        }
+        .task { await versions.refresh() }
+        // 「有新版本」: a moment after the screen is free, and only if no other big prompt took this launch.
+        .task(id: updateNoteWanted) {
+            guard updateNoteWanted else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, updateNoteWanted, LaunchPrompt.take() else { return }
+            updateNote = true
+        }
+        .alert("有新版本", isPresented: $updateNote) {
+            Button("前往更新") { openURL(AppVersionRules.storeURL) }
+            Button("稍後", role: .cancel) { versions.later() }
+        } message: {
+            Text(updateMessage)
         }
         // 開發者帳號: the kept answer at once, then the server's, for each account signed in (none: off). The 3 days'
         // start is asked for each account too (`MemberOpenServer`).
