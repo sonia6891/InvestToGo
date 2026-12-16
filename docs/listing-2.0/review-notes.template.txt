@@ -1,6 +1,4 @@
-Expedited review requested: this resubmission fixes the 2.1(a) issue below. It also fixes sign-in bugs our testers hit: after signing out and back in, the app asked again how to combine phone and cloud data even when both were identical, and that screen had no way to close.
-
-Fixed since the 2.1(a) rejection (iPad Air, iPadOS 27.2.1): tapping Sign in with Apple did nothing. The buttons on the opening screen now respond on iPad, and the Apple sheet opens over the app's own window.
+Expedited review requested. Fixes the 2.1(a) rejection (iPad Air, iPadOS 27.2.1): Sign in with Apple did nothing on tap; it now responds and its sheet opens over the app. Also fixed: signing in again after signing out re-asked how to combine identical data, with no way to close.
 
 Sign-in is required: Sign in with Apple (any Apple ID works, no demo account needed) or Google. Every record (holdings, trades, dividends, alerts, game progress, settings) is backed up to the account so it survives a lost phone, and battles need an account-bound nickname and decks the server checks against that backup. Apple's name is only used to suggest a battle nickname.
 
