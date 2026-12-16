@@ -74,6 +74,10 @@ enum Opening {
 
     /// UserDefaults key: the day (`day(_:)`) the full opening last played on a cold launch.
     static let lastDayKey = "opening.lastDay"
+    /// The opening has started on screen today: later cold launches today skip it (`playedToday`).
+    static func markPlayed(_ date: Date = Date(), defaults: UserDefaults = .standard) {
+        defaults.set(day(date), forKey: lastDayKey)
+    }
     /// A calendar day in the phone's own time zone, as "2026-12-11".
     static func day(_ date: Date, calendar: Calendar = .current) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)

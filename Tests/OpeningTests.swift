@@ -155,6 +155,18 @@ final class OpeningTests: XCTestCase {
         XCTAssertEqual(Opening.day(Date(timeIntervalSince1970: 1_797_000_000), calendar: cal), "2026-12-11")
     }
 
+    /// The day is marked only by `markPlayed` (called when the opening starts on screen), never by deciding: a launch
+    /// in the background (the price alerts' refresh) decides too, and marking then hid the day's opening (2026-12-17).
+    func testOnlyAnOpeningSeenMarksTheDay() {
+        let name = "OpeningTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertNil(defaults.string(forKey: Opening.lastDayKey))
+        let now = Date()
+        Opening.markPlayed(now, defaults: defaults)
+        XCTAssertEqual(defaults.string(forKey: Opening.lastDayKey), Opening.day(now))
+    }
+
     func testLobbyReplaysOnlyAfterLongAway() {
         XCTAssertFalse(LobbyReturn.replays(away: 60))
         XCTAssertFalse(LobbyReturn.replays(away: 29 * 60))
