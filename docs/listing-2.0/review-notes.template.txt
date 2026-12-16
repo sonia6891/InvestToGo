@@ -1,3 +1,5 @@
+Fixed since the 2.1(a) rejection (iPad Air, iPadOS 27.2.1): tapping Sign in with Apple did nothing. The buttons on the opening screen now respond on iPad, and the Apple sheet opens over the app's own window.
+
 Sign-in is required: Sign in with Apple (any Apple ID works, no demo account needed) or Google. Every record (holdings, trades, dividends, alerts, game progress, settings) is backed up to the account so it survives a lost phone, and battles need an account-bound nickname and decks the server checks against that backup. Apple's name is only used to suggest a battle nickname.
 
 After sign-in: first sync, a short onboarding, then the lobby (the main screen with the mascot). No tabs: a bottom bar under the mascot (swipe it sideways, arrows at both ends) opens 找 ETF, 配息, 怪獸 (holdings), 工具 (tools), 圖鑑, 成就, 對戰, 會員 and more; 通知 and 設定 are the small icons at the top right. The mascot is a live 3D model: drag to turn it, tap it to make it move.
@@ -14,6 +16,6 @@ Card battles: bottom bar > 對戰 (daily check-in and the daily quiz are at the 
 
 Face-to-face (Bluetooth LE): 對戰 > 面對面對戰. One phone taps 開房間, the other 加入 and picks the room; both pick 5 cards and play the same replay. Phone to phone only: no server, no network; only nicknames and the 5 cards are exchanged; Bluetooth is never used for location. With one device: 面對面對戰 > 跟小存練習 plays a built-in opponent without Bluetooth (no rewards).
 
-Market data: public end-of-day data from TWSE, TPEx and ETF issuers' holdings pages. An optional personal Fugle API key (Keychain) adds intraday quotes; no feature needs it. Background fetch only checks the user's own price alerts and posts a local notification.
+Market data: public end-of-day data from TWSE, TPEx and ETF issuers. An optional personal Fugle API key adds intraday quotes; no feature needs it. Background fetch only checks the user's own price alerts.
 
 A record-keeping, calculation and collecting game for ETF investors in Taiwan. No investment advice, no trading.

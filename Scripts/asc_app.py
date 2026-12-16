@@ -2029,6 +2029,83 @@ def resubmit2(dry_run: bool = False, texts_dir: str | None = None) -> None:
     print(f"送出後 版本 {NEW_VERSION}：{version_state(read_version(vid))}")
 
 
+# resubmit3 (owner 2026-12-17: 「苹果那边赶快送审」): 2.0 was rejected (2.1(a), Sign in with Apple did nothing on iPad);
+# its submission stands at UNRESOLVED_ISSUES with the version item REJECTED and the subscriptions still in it. App Store
+# Connect Help, "Manage a submission with unresolved issues": edit the rejected item, then "Resubmit to App Review"
+# from the same submission ("When a submission has a status of Unresolved Issues, you can't add more items to it").
+# The API has no page for that workflow; PATCH /v1/reviewSubmissions/{id} takes `submitted` (ReviewSubmissionUpdateRequest),
+# which is what resubmitting the same submission is taken to be here. If App Store Connect refuses it, nothing else is
+# sent and the run says to press "Resubmit to App Review" on the web page. Steps: the newest VALID 2.0 build, newer
+# than the one the version has, is attached; the store texts and the review notes (the repo template, with the challenge
+# code read from the notes already there) are written where they differ; then the submission is resubmitted.
+REJECTED_STATES = {"REJECTED", "METADATA_REJECTED", "DEVELOPER_REJECTED"}
+
+
+def resubmit3(dry_run: bool = False, texts_dir: str | None = None) -> None:
+    print("試跑：只讀取、列出會做什麼，不寫入。" if dry_run else f"被退件的 {NEW_VERSION} 換新組建、更新文字後重新送審。")
+    texts = listing_texts(pathlib.Path(texts_dir)) if texts_dir else {}
+    app = app_id()
+    versions = [v for v in listing(f"apps/{app}/appStoreVersions?filter[platform]=IOS&limit=200")[0]
+                if v["attributes"].get("versionString") == NEW_VERSION]
+    if len(versions) != 1:
+        raise ApiError(f"找不到唯一的 iOS {NEW_VERSION} 版本（{len(versions)} 個）；什麼都沒改。")
+    version = versions[0]
+    vid, state = version["id"], version_state(version)
+    print(f"版本 {NEW_VERSION}（{vid}）：{state}")
+    if state in IN_REVIEW_STATES:
+        print("已經在等審或審查中：已經重新送審過了，什麼都沒改。")
+        return
+    if state not in REJECTED_STATES:
+        raise ApiError(f"版本是 {state}，不是被退件的狀態；什麼都沒改，請看 App Store Connect。")
+
+    subs = [s for s in listing(f"reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=200")[0]
+            if s["attributes"].get("state") == "UNRESOLVED_ISSUES"]
+    if len(subs) != 1:
+        raise ApiError(f"找不到唯一一份「待解決問題」的 iOS 送審（{len(subs)} 份）；什麼都沒改。")
+    sid = subs[0]["id"]
+    _, items = read_submission("被退件的送審", sid)
+    if ("appStoreVersion", vid) not in {target_key(i) for i in items}:
+        raise ApiError(f"送審 {sid} 裡沒有版本 {vid}；什麼都沒改。")
+
+    print(f"步驟 1：TestFlight 上最新的 {NEW_VERSION} 組建")
+    build = newest_build(app, NEW_VERSION)
+    current = call("GET", f"appStoreVersions/{vid}/build").get("data") or {}
+    print(f"  版本現在的組建：{(current.get('attributes') or {}).get('version') or '沒有'}；最新：{build['attributes'].get('version')}")
+    if current.get("id") == build["id"]:
+        raise ApiError("TestFlight 沒有比被退件那個更新的組建（新組建可能還在處理）；什麼都沒改。")
+
+    old_notes = ((review_detail(vid) or {}).get("attributes") or {}).get("notes") or ""
+    notes = filled_notes(old_notes)
+    if notes is None:
+        print("::warning::審查備註裡找不到唯一的 6 位數對戰碼（或範本太長），審查備註維持原樣。")
+    print("要寫的文字：" + (", ".join(f"{k} {len(v)} 字" for k, v in texts.items()) or "沒有") +
+          (f"；審查備註 {len(notes.encode('utf-8'))} bytes" if notes else ""))
+
+    print(f"步驟 2：版本換成組建 {build['attributes'].get('version')}")
+    if dry_run:
+        print(f"  會換成組建 {build['attributes'].get('version')}（{build['id']}）。")
+    else:
+        call("PATCH", f"appStoreVersions/{vid}/relationships/build", {"data": {"type": "builds", "id": build["id"]}})
+        print("  已換。")
+
+    print("步驟 3：商店文字和審查備註")
+    update_texts(vid, texts, notes, dry_run)
+
+    print(f"步驟 4：重新送審 {sid}")
+    if dry_run:
+        print("  會送出（submitted = true）。")
+        print("試跑完成，沒有寫入。")
+        return
+    try:
+        call("PATCH", f"reviewSubmissions/{sid}", {"data": {"type": "reviewSubmissions", "id": sid,
+             "attributes": {"submitted": True}}})
+    except ApiError as error:
+        print(f"::warning::App Store Connect 不接受用 API 重新送出：{error}")
+        raise Unfinished("組建和文字都準備好了，最後一步請在 App Store Connect 的「App 審查」按「重新提交至 App 審查」。") from None
+    read_submission("送出後", sid)
+    print(f"送出後 版本 {NEW_VERSION}：{version_state(read_version(vid))}")
+
+
 def resubmit2_args(args: list[str]) -> tuple[bool, str | None] | None:
     """(dry run, texts folder) from `[--dry-run] [--texts DIR]`, or None when the arguments are anything else."""
     dry_run, texts, rest = False, None, list(args)
@@ -2276,6 +2353,8 @@ def main(argv: list[str]) -> int:
             finish2("--dry-run" in argv[2:])
         elif command == "resubmit2" and resubmit2_args(argv[2:]) is not None:
             resubmit2(*resubmit2_args(argv[2:]))
+        elif command == "resubmit3" and resubmit2_args(argv[2:]) is not None:
+            resubmit3(*resubmit2_args(argv[2:]))
         else:
             raise SystemExit("usage: asc_app.py rename <name> | subtitle <text> | testflight [build] | certificates"
                              " | listing <folder> | pocket [review-member-pocket.png] | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]"

@@ -9,7 +9,7 @@ on:
       asc_intro:
         description: 只跑一件蘋果後台的事、不建置 App：月繳首月半價（dry-run 只列出、apply 寫入），或撤回 1.0 改成 2.0 重新送審（resubmit2-dry-run 只列出、resubmit2 寫入）
         type: choice
-        options: ["off", "dry-run", "apply", "end-dry-run", "end", "resubmit2-dry-run", "resubmit2", "finish2-dry-run", "finish2", "beta-status", "custom-pages-dry-run", "custom-pages", "review-status"]
+        options: ["off", "dry-run", "apply", "end-dry-run", "end", "resubmit2-dry-run", "resubmit2", "finish2-dry-run", "finish2", "beta-status", "custom-pages-dry-run", "custom-pages", "review-status", "resubmit3-dry-run", "resubmit3"]
         default: "off"
 permissions:
   contents: read
@@ -730,7 +730,7 @@ jobs:
   # with asc_intro set to dry-run (prints what it would create) or apply; the build jobs above are skipped then. It
   # lives here because a new workflow file can only be started from the default branch.
   asc-intro:
-    if: ${{ inputs.asc_intro != '' && inputs.asc_intro != 'off' && !startsWith(inputs.asc_intro, 'resubmit2') && !startsWith(inputs.asc_intro, 'finish2') && !startsWith(inputs.asc_intro, 'custom-pages') && inputs.asc_intro != 'review-status' || inputs.asc_intro == 'beta-status' }}
+    if: ${{ inputs.asc_intro != '' && inputs.asc_intro != 'off' && !startsWith(inputs.asc_intro, 'resubmit2') && !startsWith(inputs.asc_intro, 'finish2') && !startsWith(inputs.asc_intro, 'custom-pages') && inputs.asc_intro != 'review-status' && !startsWith(inputs.asc_intro, 'resubmit3') || inputs.asc_intro == 'beta-status' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -795,7 +795,7 @@ jobs:
   # repository secret ETF_REVIEW_NOTES, written to a temporary file here and never printed. Without that secret the
   # notes are left as they are, with a warning.
   asc-resubmit2:
-    if: ${{ startsWith(inputs.asc_intro, 'resubmit2') || startsWith(inputs.asc_intro, 'finish2') || startsWith(inputs.asc_intro, 'custom-pages') || inputs.asc_intro == 'beta-status' || inputs.asc_intro == 'review-status' }}
+    if: ${{ startsWith(inputs.asc_intro, 'resubmit2') || startsWith(inputs.asc_intro, 'finish2') || startsWith(inputs.asc_intro, 'custom-pages') || inputs.asc_intro == 'beta-status' || inputs.asc_intro == 'review-status' || startsWith(inputs.asc_intro, 'resubmit3') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -873,6 +873,11 @@ jobs:
             unzip -q "$RUNNER_TEMP/store-listing.zip" -d "$RUNNER_TEMP/listing-shots"
             CARGS=("$RUNNER_TEMP/listing-shots"); if [[ "$DRY_RUN" == "true" ]]; then CARGS+=(--dry-run); fi
             "$RUNNER_TEMP/asc-venv/bin/python" Scripts/asc_app.py custom-pages "${CARGS[@]}"
+            exit 0
+          fi
+          # The rejected 2.0 again: newest build, store text and review notes, then 重新提交 (Scripts/asc_app.py resubmit3).
+          if [[ "$MODE" == resubmit3* ]]; then
+            "$RUNNER_TEMP/asc-venv/bin/python" Scripts/asc_app.py resubmit3 "${ARGS[@]}"
             exit 0
           fi
           if [[ "$MODE" == finish2* ]]; then
