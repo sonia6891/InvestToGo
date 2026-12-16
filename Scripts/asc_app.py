@@ -2059,7 +2059,9 @@ def resubmit3(dry_run: bool = False, texts_dir: str | None = None) -> None:
     if state in IN_REVIEW_STATES:
         print("已經在等審或審查中：已經重新送審過了，什麼都沒改。")
         return
-    if state not in REJECTED_STATES:
+    # Attaching a new build moves a rejected version to PREPARE_FOR_SUBMISSION (2026-12-17), so a second run after the
+    # last step was refused starts from there; the unresolved submission below still has to hold the version.
+    if state not in REJECTED_STATES | {"PREPARE_FOR_SUBMISSION"}:
         raise ApiError(f"版本是 {state}，不是被退件的狀態；什麼都沒改，請看 App Store Connect。")
 
     subs = [s for s in listing(f"reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=200")[0]
