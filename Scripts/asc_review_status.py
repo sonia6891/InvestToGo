@@ -13,7 +13,8 @@ import sys
 from asc_app import app_id
 from asc_signing import ApiError, call
 
-SAFE_REVIEW_DETAIL = ("contactFirstName", "demoAccountRequired", "notes")
+# The notes hold the review challenge code: only their length is printed (the logs are public).
+SAFE_REVIEW_DETAIL = ("contactFirstName", "demoAccountRequired")
 
 
 def show(label: str, attributes: dict, keys: tuple[str, ...] | None = None) -> None:
@@ -46,6 +47,7 @@ def main() -> int:
         detail = get(f"appStoreVersions/{ver['id']}/appStoreReviewDetail").get("data")
         if detail:
             show("  review detail", detail["attributes"], SAFE_REVIEW_DETAIL)
+            print(f"  review notes: {len((detail['attributes'].get('notes') or '').encode('utf-8'))} bytes (not printed)")
     print("== Subscriptions ==")
     for group in get(f"apps/{app}/subscriptionGroups?limit=10")["data"]:
         for sub in get(f"subscriptionGroups/{group['id']}/subscriptions?limit=20")["data"]:
