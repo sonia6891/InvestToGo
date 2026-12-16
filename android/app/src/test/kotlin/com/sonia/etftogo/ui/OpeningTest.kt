@@ -42,12 +42,12 @@ class OpeningTest {
 
     @Test
     fun whenItPlays() {
-        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = true, testing = false, forced = false, playedToday = false))
-        assertEquals(OpeningPlay.OFF, Opening.play(firstLaunch = false, testing = false, forced = false, playedToday = true))
-        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = true, testing = false, forced = false, playedToday = true))
-        assertEquals(OpeningPlay.STILL, Opening.play(firstLaunch = true, testing = true, forced = false, playedToday = false))
-        assertEquals(OpeningPlay.OFF, Opening.play(firstLaunch = false, testing = true, forced = false, playedToday = false))
-        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = false, testing = true, forced = true, playedToday = true))
+        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = true, testing = false, forced = false))
+        // Every cold launch plays it (the owner, 2026-12-17), not only the first of the day.
+        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = false, testing = false, forced = false))
+        assertEquals(OpeningPlay.STILL, Opening.play(firstLaunch = true, testing = true, forced = false))
+        assertEquals(OpeningPlay.OFF, Opening.play(firstLaunch = false, testing = true, forced = false))
+        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = false, testing = true, forced = true))
     }
 
     @Test

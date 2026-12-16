@@ -9,8 +9,9 @@
 -- "Used by another app" is read from the database itself, so a table another app adds later is covered without editing
 -- this file: any row, outside the etftogo schema, in
 --   * a column with a foreign key to auth.users, or
---   * a uuid or text column whose name looks like a user id (user / owner / account / member / uid), for tables that
---     keep the id without a foreign key (e.g. public.ks_payment_events.user_id), or
+--   * a uuid, text, varchar or char column whose name looks like a user id (user / owner / account / member / uid /
+--     author / creator / created_by / profile / player), for tables that keep the id without a foreign key (e.g.
+--     public.ks_payment_events.user_id); text ids are compared case-insensitively (an app may write it in capitals), or
 --   * storage.objects (Supabase refuses to delete a login that owns files).
 -- Any hit keeps the login; the person's 存股獸 data is already gone by then (etftogo_delete_account runs first).
 -- A login with nothing elsewhere is deleted; Apple and Google sign-in make a new one the next time, so no other app
@@ -29,6 +30,7 @@ declare
     uid uuid := auth.uid();
     col record;
     used boolean;
+    probe text;
 begin
     if uid is null then
         raise exception 'not signed in' using errcode = '28000';
@@ -37,7 +39,7 @@ begin
         return 'kept';
     end if;
     for col in
-        select n.nspname as sch, c.relname as tbl, a.attname as att
+        select n.nspname as sch, c.relname as tbl, a.attname as att, a.atttypid = 'uuid'::regtype as is_uuid
         from pg_catalog.pg_attribute a
         join pg_catalog.pg_class c on c.oid = a.attrelid
         join pg_catalog.pg_namespace n on n.oid = c.relnamespace
@@ -51,12 +53,17 @@ begin
               exists (select 1 from pg_catalog.pg_constraint k
                       where k.conrelid = c.oid and k.contype = 'f'
                         and k.confrelid = 'auth.users'::regclass and a.attnum = any (k.conkey))
-              or (a.atttypid in ('uuid'::regtype, 'text'::regtype)
-                  and a.attname ~* '(user|owner|account|member|uid)')
+              or (a.atttypid in ('uuid'::regtype, 'text'::regtype, 'character varying'::regtype, 'bpchar'::regtype)
+                  and a.attname ~* '(user|owner|account|member|uid|author|creator|created_by|profile|player)')
           )
     loop
-        execute format('select exists (select 1 from %I.%I where %I::text = $1)', col.sch, col.tbl, col.att)
-            into used using uid::text;
+        -- A uuid column is compared as a uuid (its index can answer); a text one case-insensitively.
+        if col.is_uuid then
+            probe := format('select exists (select 1 from %I.%I where %I = $1)', col.sch, col.tbl, col.att);
+        else
+            probe := format('select exists (select 1 from %I.%I where lower(btrim(%I::text)) = $2)', col.sch, col.tbl, col.att);
+        end if;
+        execute probe into used using uid, lower(uid::text);
         if used then
             return 'kept';
         end if;

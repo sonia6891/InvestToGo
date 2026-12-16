@@ -307,11 +307,19 @@ class CloudSync(
                 return
             }
             // A cloud copy older than the one this phone knew was started again elsewhere: always merged.
-            if (cloud != null && cloud.version < state.state.version) state = state.copy(state = SyncState(0, true))
+            if (cloud != null && cloud.version < state.state.version) {
+                state = state.copy(state = SyncState(0, true))
+                persist(state)
+            }
             val here = local.payload()
             // A change not sent yet (saved while the cloud's copy was on its way, still in its 2-second wait) makes this a
             // merge: the cloud's copy is never written over it.
-            if (baseline != null && canonical(here) != baseline) state = state.copy(state = state.state.copy(pending = true))
+            // Saved at once, as sync() does: if this round's upload loses to another phone, the next round must still merge
+            // rather than download over the change.
+            if (baseline != null && canonical(here) != baseline && !state.state.pending) {
+                state = state.copy(state = state.state.copy(pending = true))
+                persist(state)
+            }
             val mine = here.copy(deleted = SyncMerge.deletions(state.deleted, state.known, here.records, Instant.ofEpochMilli(now())))
             when (state.state.step(cloud?.version)) {
                 SyncState.Step.NONE -> { persist(state.copy(lastSynced = now()).remembering(mine)); return }
@@ -324,7 +332,13 @@ class CloudSync(
                 SyncState.Step.UPLOAD -> if (upload(mine, cloud?.version ?: 0, state)) return
                 SyncState.Step.MERGE_THEN_UPLOAD -> {
                     cloud ?: return
-                    val merged = SyncMerge.merge(mine, cloud.payload, Instant.ofEpochMilli(now()))
+                    // The cloud's copy is newer than this phone's last one: its deletion list is carried forward, and
+                    // from this phone only what it deleted since (as on the iPhone): re-sending the older list would
+                    // delete again a record another phone has brought back (restored from a backup, same id).
+                    val fresh = here.copy(deleted = SyncMerge.deletions(null, state.known, here.records, Instant.ofEpochMilli(now())))
+                    // Added or brought back here since the last sync: kept even if the cloud lists it as deleted.
+                    val revived = state.known?.let { SyncMerge.recordIDs(here.records) - it } ?: emptySet()
+                    val merged = SyncMerge.merge(fresh, cloud.payload, Instant.ofEpochMilli(now()), revived)
                     write(merged)
                     if (upload(merged, cloud.version, state)) return
                 }

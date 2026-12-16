@@ -40,7 +40,7 @@ android {
         targetSdk = 36
         // Play needs a new code for every upload; CI passes one. The name is the iPhone's MARKETING_VERSION.
         versionCode = System.getenv("ETF_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "1.0"
+        versionName = "2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
         buildConfigField("String", "PRIVACY_URL", "\"$privacyURL\"")

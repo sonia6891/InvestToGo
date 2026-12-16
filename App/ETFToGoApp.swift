@@ -121,9 +121,18 @@ struct LaunchGate: View {
 
     /// 「有新版本」 may come up: a newer version is in the store and the app is in front past the opening, onboarding
     /// and the lock (the sign-in screen and the paywall may be under it).
+    /// Not over the sign-in screen (its Apple sheet or the first sync's question may be up), and never before a 7 days'
+    /// note due on this launch (`LaunchPrompt`: that note goes first; on the last day it is the only warning).
     private var updateNoteWanted: Bool {
         guard case .optional = versions.decision else { return false }
         return phase == .active && !opening && start == nil && lock.lobbyReleased && !lock.locked && !lock.covered
+            && account.phase == .ready && !membership.memberOpenNoteWaiting
+    }
+
+    /// 「請更新存股獸」: this version is no longer allowed (`AppVersionDecision.required`).
+    private var updateRequired: Bool {
+        if case .required = versions.decision { return true }
+        return false
     }
 
     private var updateMessage: String {
@@ -136,7 +145,7 @@ struct LaunchGate: View {
     /// for a free moment (`ReviewPrompt`); turning false cancels the wait.
     private var reviewReady: Bool {
         phase == .active && !opening && start == nil && lock.lobbyReleased && !lock.locked && !lock.covered && account.phase == .ready
-            && !membership.paywalled
+            && !membership.paywalled && !updateRequired
     }
 
     init() {
@@ -169,8 +178,12 @@ struct LaunchGate: View {
                 }
                 .transition(.opacity)
             } else if lock.lobbyReleased {
+                // A version no longer allowed: 「請更新存股獸」 in place of everything, so nothing the lobby, the sign-in
+                // screen or the paywall would present (a sheet, the rating prompt, a note) can come up over it.
+                if case .required(let note) = versions.decision {
+                    RequiredUpdateView(note: note).transition(.opacity)
+                } else if account.phase != .ready {
                 // Signed out (the sign-in expired, 登出, the account deleted): the sign-in screen, the records kept.
-                if account.phase != .ready {
                     AccountGate().transition(.opacity)
                 } else if membership.paywalled {
                     // After the 7 days, without a plan: the plans and the account, nothing else (RootView is not built).
@@ -187,9 +200,10 @@ struct LaunchGate: View {
                     }
             }
         }
-        // A version no longer allowed: 「請更新存股獸」 over everything (the lock window still comes above it).
+        // Before the lobby (the opening, the first launch's pages): 「請更新存股獸」 over them; past it, in place of the
+        // lobby above. The lock window still comes above both.
         .overlay {
-            if case .required(let note) = versions.decision {
+            if case .required(let note) = versions.decision, opening || start != nil || !lock.lobbyReleased {
                 RequiredUpdateView(note: note).transition(.opacity)
             }
         }

@@ -70,13 +70,13 @@ object Opening {
 
     /**
      * Whether and how the opening plays (iPhone `Opening.play`): UI tests skip it on later launches and show the final
-     * frame on the first, unless `--opening`; a later launch on a day it already played (`opening.lastDay`) skips it.
-     * A launch from a notification ([OpeningLaunch]) skips it like a UI test: the final frame on the first launch.
+     * frame on the first, unless `--opening`. Every other cold launch plays it (the owner, 2026-12-17: 每天重新開的播);
+     * a return from the background is not a launch and never does. A launch from a notification ([OpeningLaunch])
+     * skips it like a UI test: the final frame on the first launch.
      */
-    fun play(firstLaunch: Boolean, testing: Boolean, forced: Boolean, playedToday: Boolean, fromNotification: Boolean = false): OpeningPlay = when {
+    fun play(firstLaunch: Boolean, testing: Boolean, forced: Boolean, fromNotification: Boolean = false): OpeningPlay = when {
         testing && forced -> OpeningPlay.ANIMATED
         testing || fromNotification -> if (firstLaunch) OpeningPlay.STILL else OpeningPlay.OFF
-        playedToday && !firstLaunch && !forced -> OpeningPlay.OFF
         else -> OpeningPlay.ANIMATED
     }
 

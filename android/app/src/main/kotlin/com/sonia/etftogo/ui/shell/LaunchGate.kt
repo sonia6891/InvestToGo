@@ -18,7 +18,6 @@ import com.sonia.etftogo.AppStore
 import com.sonia.etftogo.LaunchArgs
 import com.sonia.etftogo.account.AccountStore
 import com.sonia.etftogo.ui.account.AccountGate
-import com.sonia.etftogo.data.AppSettings
 import com.sonia.etftogo.ui.design.LocalUiTesting
 import com.sonia.etftogo.ui.design.SkinTheme
 import com.sonia.etftogo.ui.opening.Onboarding
@@ -28,8 +27,6 @@ import com.sonia.etftogo.ui.opening.OpeningLaunch
 import com.sonia.etftogo.ui.opening.OpeningPlay
 import com.sonia.etftogo.ui.opening.SplashEnding
 import com.sonia.etftogo.ui.opening.SplashScreen
-import java.time.LocalDate
-import java.time.ZoneId
 
 /**
  * Where the launch flow is (iPhone `LaunchGate`): the first-launch flow (opening, sign-in, then onboarding), a later
@@ -79,23 +76,15 @@ fun LaunchGate(store: AppStore) {
     var firstLaunch by rememberSaveable { mutableStateOf(!onboarded || forced != null) }
     // The first launch's opening (page 0), then the onboarding pages.
     var pastSplash by rememberSaveable { mutableStateOf(forced == "onboarding") }
-    val today = remember { LocalDate.now(ZoneId.systemDefault()).toString() }
     val firstPlay = remember {
-        Opening.play(firstLaunch = true, testing = store.args.testing, forced = store.args.has("--opening"), playedToday = false,
+        Opening.play(firstLaunch = true, testing = store.args.testing, forced = store.args.has("--opening"),
             fromNotification = OpeningLaunch.fromNotification.value)
     }
     val laterPlay = remember {
         Opening.play(firstLaunch = false, testing = store.args.testing, forced = store.args.has("--opening"),
-            playedToday = store.data.settings.getString(AppSettings.Keys.openingLastDay) == today,
             fromNotification = OpeningLaunch.fromNotification.value)
     }
     var openingDone by rememberSaveable { mutableStateOf(laterPlay == OpeningPlay.OFF) }
-    LaunchedEffect(Unit) {
-        // Once a day is enough (UX review #10): the day an animated opening played on a cold launch.
-        if (!store.args.testing && (if (firstLaunch) firstPlay else laterPlay) == OpeningPlay.ANIMATED) {
-            store.data.settings.putString(AppSettings.Keys.openingLastDay, today)
-        }
-    }
     // Signed in on the first launch with another phone's records (their onboarding came with them): straight to the
     // lobby, as on the iPhone (feature guide §2.3).
     LaunchedEffect(onboarded, accountReady, pastSplash) {

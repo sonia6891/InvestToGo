@@ -11,13 +11,13 @@ import kotlin.test.assertTrue
 class OpeningLaunchTest {
     @Test fun aLaunchFromANotificationSkipsTheOpening() {
         // iPhone: 「Launched from a notification: no opening; a first launch still needs its splash to start」.
-        assertEquals(OpeningPlay.OFF, Opening.play(firstLaunch = false, testing = false, forced = false, playedToday = false, fromNotification = true))
-        assertEquals(OpeningPlay.STILL, Opening.play(firstLaunch = true, testing = false, forced = false, playedToday = false, fromNotification = true))
+        assertEquals(OpeningPlay.OFF, Opening.play(firstLaunch = false, testing = false, forced = false, fromNotification = true))
+        assertEquals(OpeningPlay.STILL, Opening.play(firstLaunch = true, testing = false, forced = false, fromNotification = true))
         // Otherwise as before.
-        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = false, testing = false, forced = false, playedToday = false, fromNotification = false))
-        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = true, testing = false, forced = false, playedToday = false))
+        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = false, testing = false, forced = false, fromNotification = false))
+        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = true, testing = false, forced = false))
         // A forced UI-test opening still plays.
-        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = false, testing = true, forced = true, playedToday = false, fromNotification = true))
+        assertEquals(OpeningPlay.ANIMATED, Opening.play(firstLaunch = false, testing = true, forced = true, fromNotification = true))
     }
 
     @Test fun onlyATapOnANotificationCounts() {

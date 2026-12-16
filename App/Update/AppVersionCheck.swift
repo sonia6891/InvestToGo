@@ -125,8 +125,10 @@ enum AppVersionRules {
         guard !asking, covered || AppVersionRules.due(checkedAt: defaults.object(forKey: Self.checkedKey) as? Date, now: now()) else { return }
         asking = true
         defer { asking = false }
-        // A failure keeps the earlier answer and asks again on the next open.
-        guard let answer = try? await fetch() else { return }
+        // A failure keeps the earlier answer and asks again on the next open. No row (a null answer, or the function
+        // taken away) is an answer too: it clears a kept minimum, so removing the row frees a covered app.
+        let answer: AppVersionAnswer?
+        do { answer = try await fetch() } catch { return }
         kept = answer
         defaults.set(now(), forKey: Self.checkedKey)
         decision = AppVersionRules.decide(running: running, answer: answer, dismissed: dismissed)
@@ -149,9 +151,10 @@ enum AppVersionRules {
         request.setValue("Bearer \(CloudConfig.anonKey)", forHTTPHeaderField: "Authorization")
         request.httpBody = Data(#"{"p_platform":"ios"}"#.utf8)
         let (bytes, response) = try await URLSession(configuration: .ephemeral).data(for: request)
-        guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else {
-            throw URLError(.badServerResponse)
-        }
+        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw URLError(.badServerResponse) }
+        // 404: the function is not there (not applied yet, or removed to switch the check off): nothing to show.
+        if status == 404 { return nil }
+        guard (200..<300).contains(status) else { throw URLError(.badServerResponse) }
         return try answer(bytes)
     }
 

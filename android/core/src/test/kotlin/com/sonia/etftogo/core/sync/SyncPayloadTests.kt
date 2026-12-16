@@ -233,6 +233,21 @@ class SyncPayloadTests {
 
     // A holding sold off on one phone (its 賣出 logged) does not come back from the other phone's copy, which would
     // count its shares twice; the same for a dividend or a trade deleted on either side.
+    // A record brought back on this phone since its last sync (a backup restored, same id) is kept, although the cloud
+    // still lists it as deleted, and that deletion is dropped (as on the iPhone).
+    @Test fun aRecordBroughtBackHereWinsOverTheCloudsDeletion() {
+        val now = Instant.ofEpochSecond(1_800_000_000)
+        val restored = holding("0050"); val other = holding("00878")
+        val phone = SyncPayload(records = Portfolio(holdings = listOf(restored)), settings = emptyMap())
+        val cloud = SyncPayload(records = Portfolio(holdings = listOf(other)), settings = emptyMap(),
+            deleted = listOf(SyncDeletion(restored.id, now), SyncDeletion(java.util.UUID.randomUUID(), now)))
+        val merged = SyncMerge.merge(phone, cloud, now, setOf(restored.id))
+        assertEquals(setOf(restored.id, other.id), merged.records.holdings.map { it.id }.toSet())
+        assertEquals(1, merged.deleted?.size)
+        assertTrue(merged.deleted.orEmpty().none { it.id == restored.id })
+        assertEquals(listOf(other.id), SyncMerge.merge(phone, cloud, now).records.holdings.map { it.id }, "Without it, the cloud's deletion applies")
+    }
+
     @Test fun mergeKeepsWhatEitherSideDeleted() {
         val now = Instant.ofEpochSecond(1_800_000_000)
         val sold = holding("00878"); val kept = holding("0050"); val droppedOnCloud = holding("006208")

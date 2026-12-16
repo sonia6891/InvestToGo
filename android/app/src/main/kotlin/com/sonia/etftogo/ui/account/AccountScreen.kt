@@ -94,9 +94,8 @@ fun AccountScreen() {
                 }
                 val ready = store.account.phase.value == AccountStore.Phase.READY
                 if (ready) { settle(); sync.sync(); settle() }
-                val status = sync.status.value
-                val sent = ready && !sync.pending.value &&
-                    status !is CloudSync.Status.Waiting && status !is CloudSync.Status.Failed
+                // Only a change still not in the cloud stops it; an old Waiting/Failed with nothing pending does not.
+                val sent = ready && !sync.pending.value && sync.status.value !is CloudSync.Status.Syncing
                 if (sent) {
                     store.account.signOut(true)
                     store.google.forget(context)

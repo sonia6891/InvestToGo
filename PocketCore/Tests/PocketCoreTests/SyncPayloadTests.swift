@@ -199,6 +199,26 @@ final class SyncPayloadTests: XCTestCase {
 
     // A holding sold off on one phone (its 賣出 logged) does not come back from the other phone's copy, which would
     // count its shares twice; the same for a dividend or a trade deleted on either side.
+    /// A record brought back on this phone since its last sync (a backup restored, same id) is kept, although the
+    /// cloud still lists it as deleted, and that deletion is dropped.
+    func testARecordBroughtBackHereWinsOverTheCloudsDeletion() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let restored = holding("0050"), other = holding("00878")
+        var phoneRecords = Portfolio()
+        phoneRecords.holdings = [restored]
+        var cloudRecords = Portfolio()
+        cloudRecords.holdings = [other]
+        let phone = SyncPayload(records: phoneRecords, settings: [:])
+        let cloud = SyncPayload(records: cloudRecords, settings: [:],
+                                deleted: [SyncDeletion(id: restored.id, at: now), SyncDeletion(id: UUID(), at: now)])
+        let merged = SyncMerge.merge(phone: phone, cloud: cloud, now: now, kept: [restored.id])
+        XCTAssertEqual(Set(merged.records.holdings.map(\.id)), [restored.id, other.id])
+        XCTAssertFalse(merged.deleted?.contains { $0.id == restored.id } ?? false)
+        XCTAssertEqual(merged.deleted?.count, 1)
+        XCTAssertEqual(SyncMerge.merge(phone: phone, cloud: cloud, now: now).records.holdings.map(\.id), [other.id],
+                       "Without it, the cloud's deletion applies")
+    }
+
     func testMergeKeepsWhatEitherSideDeleted() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let sold = holding("00878"), kept = holding("0050"), droppedOnCloud = holding("006208")

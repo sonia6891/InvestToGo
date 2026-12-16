@@ -129,7 +129,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 規則核心：配息指標、價值指標、估值、產業分布 | `Analytics/DividendMetrics.swift`、`ValueMetrics.swift`、`IndustryExposure.swift`、`Sources/ValuationCore.swift` | 完成 | `analytics/DividendMetricsTests`、`ValueMetricsTests`、`IndustryExposureTests`；app `ValuationClientTest` |
 | 規則核心：收成主題（第 5 套外觀主題） | `Resources/skins.json` | 完成（`ui/design/AppSkins.kt` 改用 core 的 `Skins`；配息記在 7–9 月解鎖） | `design/AppSkinsTest`；`game/DividendSeasonTests`；`data/RecordFlowsTest` |
 | App 名稱「存股獸」 | `strings.xml` `app_name` | 完成 | — |
-| 開場動畫（存股獸動畫） | `ETFToGoApp.swift` 開場 | 完成（時間照 iPhone；略過鍵 `opening-skip`；第一次開停在「→ 輕點開始 ←」；點通知打開時照 iPhone 略過開場：`OpeningLaunch`） | `ui/OpeningTest`、`ui/opening/OpeningLaunchTest` |
+| 開場動畫（存股獸動畫） | `ETFToGoApp.swift` 開場 | 完成（時間照 iPhone；每次冷啟動都播（2026-12-17 起，不再一天一次）；略過鍵 `opening-skip`；第一次開停在「→ 輕點開始 ←」；點通知打開時照 iPhone 略過開場：`OpeningLaunch`） | `ui/OpeningTest`、`ui/opening/OpeningLaunchTest` |
 | Google 登入（Android 只有 Google）、登入過期、帳號被刪 | `Account/ProviderSignIn.swift`、`AuthClient.swift`、`AccountGate.swift` | 程式完成，等老闆在 Google Cloud 建網頁與 Android 用戶端、填 `CloudConfig.googleWebClientId` 後實機登入一次才算完成（2026-12-12） | `account/AuthTest`、`AccountStoreTest` |
 | 第一次同步：合併、用雲端取代、用手機取代、復原副本；之後改了 2 秒內背景同步、回前景與恢復網路時再同步 | `Account/CloudSync.swift` | 完成（同一組 Supabase 函式與同一份 payload JSON，iPhone 與 Android 共用一份雲端備份；尚未用真帳號對實際雲端跑過） | `account/CloudSyncTest`、`data/AppDataSyncTest` |
 | 帳號與雲端備份頁、登出、刪除帳號與雲端資料 | `account`（`AccountView.swift`） | 程式完成，還沒在手機上看過畫面（2026-12-12 模擬器不在）；「會員訂閱・管理訂閱」留給會員移植 | `account/AccountStoreTest`、`CloudSyncTest` |

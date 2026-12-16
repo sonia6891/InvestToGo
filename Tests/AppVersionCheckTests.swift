@@ -103,6 +103,17 @@ import XCTest
         XCTAssertEqual(versions.decision, .optional(latest: "2.1", note: nil), "Freed at once")
     }
 
+    /// The row removed on the server (a null answer): a kept minimum no longer covers the app.
+    func testNoRowClearsAKeptMinimum() async {
+        let first = check { AppVersionAnswer(latest: "2.2", minimum: "2.1", note: nil) }
+        await first.refresh()
+        XCTAssertEqual(first.decision, .required(note: nil))
+        let cleared = check { nil }
+        await cleared.refresh()
+        XCTAssertEqual(cleared.decision, .none)
+        XCTAssertNil(cleared.kept)
+    }
+
     func testNoAnswerShowsNothing() async {
         let versions = check { throw URLError(.timedOut) }
         await versions.refresh()

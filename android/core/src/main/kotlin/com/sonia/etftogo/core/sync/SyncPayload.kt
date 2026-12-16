@@ -265,10 +265,14 @@ object SyncMerge {
      * lists as deleted (`deleted`) stays deleted: a holding sold off on one phone never comes back from the other next
      * to its 賣出 record.
      */
-    fun merge(phone: SyncPayload, cloud: SyncPayload, now: Instant = Instant.now()): SyncPayload {
+    /**
+     * [kept]: records this phone added or brought back since its last sync (a backup restored, same ids). They win over a
+     * deletion either side lists, and that deletion is dropped (as on the iPhone).
+     */
+    fun merge(phone: SyncPayload, cloud: SyncPayload, now: Instant = Instant.now(), kept: Set<UUID> = emptySet()): SyncPayload {
         val mine = phone.records
         val other = cloud.records
-        val deleted = deletions(phone.deleted, cloud.deleted, now)
+        val deleted = deletions(phone.deleted, cloud.deleted, now)?.filter { it.id !in kept }?.ifEmpty { null }
         val gone = deleted.orEmpty().map { it.id }.toSet()
         val trades = joined(mine.trades ?: emptyList(), other.trades ?: emptyList()) { it.id }.filter { it.id !in gone }
         // 到價提醒: the phone's first, then the cloud's it does not have, while there is room.

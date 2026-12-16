@@ -363,11 +363,17 @@ enum FirstSyncStart {
             // this phone's records, always merged.
             if let cloud, cloud.version < saved.state.version {
                 saved.state = SyncState(version: 0, pending: true)
+                persist(saved)
             }
             var local = localPayload(store)
             // A change not sent yet (saved while the cloud's copy was on its way, still in its 2-second wait) makes this
             // a merge: the cloud's copy is never written over it.
-            if let baseline, Self.canonical(local) != baseline { saved.state.pending = true }
+            // Saved at once, as `sync` does: if this round's upload loses to another phone, the next round must still
+            // merge rather than download over the change.
+            if let baseline, Self.canonical(local) != baseline, !saved.state.pending {
+                saved.state.pending = true
+                persist(saved)
+            }
             local.deleted = SyncMerge.deletions(kept: saved.deleted, known: saved.known, records: local.records, now: Date())
             switch saved.state.step(cloudVersion: cloud?.version) {
             case .none:
@@ -387,7 +393,14 @@ enum FirstSyncStart {
                 if try await upload(local, base: cloud?.version ?? 0, saved: &saved) { return }
             case .mergeThenUpload:
                 guard let cloud else { return }
-                let merged = SyncMerge.merge(phone: local, cloud: cloud.payload)
+                // The cloud's copy is newer than the one this phone last saw, so its deletion list is the one carried
+                // forward; from this phone only what it deleted since then. Re-sending this phone's older list would
+                // delete again a record another phone has brought back (restored from a backup, same id) meanwhile.
+                var phone = local
+                phone.deleted = SyncMerge.deletions(kept: nil, known: saved.known, records: local.records, now: Date())
+                // Added or brought back here since the last sync: kept even if the cloud lists it as deleted.
+                let revived = saved.known.map { SyncMerge.recordIDs(local.records).subtracting($0) } ?? []
+                let merged = SyncMerge.merge(phone: phone, cloud: cloud.payload, kept: revived)
                 try write(merged, into: store)
                 if try await upload(merged, base: cloud.version, saved: &saved) { return }
             }

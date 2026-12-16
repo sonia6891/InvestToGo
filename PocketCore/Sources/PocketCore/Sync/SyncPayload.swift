@@ -180,10 +180,15 @@ enum SyncMerge {
     /// where the phone has none. Game progress is put together field by field (`game`), so what either phone earned
     /// stays and nothing is paid twice. A holding, dividend or trade either side lists as deleted (`deleted`) stays
     /// deleted: a holding sold off on one phone never comes back from the other next to its 賣出 record.
-    static func merge(phone: SyncPayload, cloud: SyncPayload, now: Date = Date()) -> SyncPayload {
+    /// `kept`: records this phone added or brought back since its last sync (a backup restored, same ids). They win over
+    /// a deletion either side lists, and that deletion is dropped: the person's latest act on this phone was to have them.
+    static func merge(phone: SyncPayload, cloud: SyncPayload, now: Date = Date(), kept: Set<UUID> = []) -> SyncPayload {
         var next = phone.records
         let other = cloud.records
-        let deleted = deletions(phone.deleted, cloud.deleted, now: now)
+        let deleted = deletions(phone.deleted, cloud.deleted, now: now).flatMap { list -> [SyncDeletion]? in
+            let left = list.filter { !kept.contains($0.id) }
+            return left.isEmpty ? nil : left
+        }
         let gone = Set((deleted ?? []).map(\.id))
         next.holdings = joined(phone.records.holdings, other.holdings).filter { !gone.contains($0.id) }
         next.dividends = joined(phone.records.dividends, other.dividends).filter { !gone.contains($0.id) }

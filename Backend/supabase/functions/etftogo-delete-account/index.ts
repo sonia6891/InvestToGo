@@ -133,7 +133,7 @@ Deno.serve(async (request) => {
   });
   let loginResult = "kept";
   if (login.ok) {
-    loginResult = String(await login.json());
+    try { loginResult = String(await login.json()); } catch { console.warn("delete-account: login answer unreadable"); }
   } else if (login.status !== 404) {
     console.warn(`delete-account: login deletion failed (${login.status})`);
   }

@@ -235,11 +235,9 @@ import UserNotifications
             await Self.waitWhileSyncing(cloud)
             await cloud.sync()
             await Self.waitWhileSyncing(cloud)
-            if cloud.pending { return false }
-            switch cloud.status {
-            case .waiting, .failed: return false
-            case .idle, .syncing, .synced: break
-            }
+            // Only a change still not in the cloud stops it (`sync` marks one pending before anything else). An old
+            // `.waiting` or `.failed` with nothing pending is not a reason: the cloud already has every record here.
+            if cloud.pending || cloud.status == .syncing { return false }
         }
         signOut(clearPhone: true, store: store)
         return true
