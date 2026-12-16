@@ -190,8 +190,8 @@ class AIClient(
     private suspend fun exchange(body: JsonObject, token: String): Pair<Int, ByteArray> {
         val headers = mapOf("Content-Type" to "application/json", "apikey" to CloudConfig.anonKey, "Authorization" to "Bearer $token")
         val answer = try { http.send("POST", url, headers, body.toString().toByteArray()) } catch (e: Exception) {
-            // Sent, then out of time: not 「需要網路」.
-            throw if (e is java.net.SocketTimeoutException) AIError.Interrupted else AIError.Offline
+            // Sent, then no answer in time: not 「需要網路」. A connection that never opened still is.
+            throw if (e is com.sonia.etftogo.net.AnswerTimeout) AIError.Interrupted else AIError.Offline
         }
         return answer.status to answer.body
     }

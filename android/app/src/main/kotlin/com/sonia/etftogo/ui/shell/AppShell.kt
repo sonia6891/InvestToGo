@@ -110,7 +110,11 @@ fun AppShell(store: AppStore) {
                     onBack = if (stack.size > 1) navigator::back else null)
             }
         }
-        sheet?.takeIf { !lockUp }?.let { shown ->
+        // A sheet opened while locked or covered waits for the unlock. One already open stays open under the lock
+        // screen and the cover (dialog windows of their own, added above it), so what was typed in it is kept.
+        val held = remember { arrayOfNulls<AppSheet>(1) }
+        if (sheet == null) held[0] = null else if (!lockUp) held[0] = sheet
+        held[0]?.let { shown ->
             ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = LocalSkin.current.palette.page,
                 sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = shown != AppSheet.LEVEL_INFO)) {
                 com.sonia.etftogo.ui.lobby.AppSheetContent(shown) { sheet = null }

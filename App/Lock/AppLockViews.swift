@@ -344,6 +344,8 @@ struct PatternPad: View {
             }
         }
         .frame(width: Self.size, height: Self.size)
+        // The line follows the finger only inside the pad, never over 改用密碼 or 忘記密碼 below it.
+        .clipped()
         .contentShape(Rectangle())
         .opacity(enabled ? 1 : 0.35)
         .gesture(DragGesture(minimumDistance: 0).onChanged(moved).onEnded { _ in lifted() }, including: enabled ? .all : .none)

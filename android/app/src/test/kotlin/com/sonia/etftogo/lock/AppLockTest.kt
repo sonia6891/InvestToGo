@@ -193,6 +193,28 @@ class AppLockStateTest {
         assertTrue(lock.locked.value, "100 s away")
     }
 
+    @Test fun aWindowTheAppOpenedGetsFiveMinutesNotForever() {
+        val lock = makeLock()
+        lock.scene(LockScene.ACTIVE)
+        lock.openingEnded(onboarding = false)
+        lock.turnOn("123456")
+        val start = Instant.parse("2026-12-13T00:00:00Z")
+        // A file picker for 3 minutes: no cover behind it, and no lock on return.
+        lock.expectSystemPrompt(start)
+        lock.scene(LockScene.INACTIVE, start.plusSeconds(1))
+        lock.scene(LockScene.BACKGROUND, start.plusSeconds(1))
+        assertFalse(lock.covered.value, "no cover behind the picker")
+        lock.scene(LockScene.ACTIVE, start.plusSeconds(181))
+        assertFalse(lock.locked.value, "3 minutes in the picker")
+        // Home from the picker and the phone left for an hour: the app locks when it is opened again.
+        val later = start.plusSeconds(600)
+        lock.expectSystemPrompt(later)
+        lock.scene(LockScene.INACTIVE, later.plusSeconds(1))
+        lock.scene(LockScene.BACKGROUND, later.plusSeconds(1))
+        lock.scene(LockScene.ACTIVE, later.plusSeconds(3600))
+        assertTrue(lock.locked.value, "an hour behind a picker")
+    }
+
     @Test fun theCoverWaitsForTheFirstActive() {
         val vault = MemoryPasscodeVault()
         makeLock(vault).turnOn("123456")

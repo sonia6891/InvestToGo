@@ -153,6 +153,8 @@ class AppLock(
     private var openingDone = false
     private var phase: LockScene? = null
     private var awaySince: Instant? = null
+    /** The app went to the background under a window of its own (a picker, a prompt): see [PROMPT_GRACE]. */
+    private var awayInPrompt = false
     /** A biometric or screen-lock prompt is up: the activity may pause under it, which is not leaving the app. */
     private var authenticating = false
     /**
@@ -192,7 +194,10 @@ class AppLock(
                 // The screen-lock prompt is an activity of its own on older Android, and so are pickers and the Play
                 // purchase screen: under them the app has not left.
                 val staying = authenticating || promptUp(now)
-                if (awaySince == null && !staying) awaySince = now
+                // The time still counts: someone can go Home from the picker and leave the phone, and Android tells
+                // the app nothing more until it is back (unlike the iPhone, whose pickers never take it to the
+                // background). It only gets longer than a minute, so choosing a file does not lock the app.
+                if (awaySince == null) { awaySince = now; awayInPrompt = staying }
                 if (_isOn.value && !staying) _covered.value = true
             }
             LockScene.INACTIVE -> {
@@ -206,9 +211,14 @@ class AppLock(
                     if (openingDone) decideColdLaunch()
                 } else {
                     val away = awaySince
-                    if (away != null && AppLockRules.shouldLock(_isOn.value, false, Duration.between(away, now))) lock()
+                    if (away != null) {
+                        val span = Duration.between(away, now)
+                        val grace = awayInPrompt && !span.isNegative && span <= PROMPT_GRACE
+                        if (!grace && AppLockRules.shouldLock(_isOn.value, false, span)) lock()
+                    }
                 }
                 awaySince = null
+                awayInPrompt = false
                 _covered.value = false
                 _active.value = true
             }
@@ -417,6 +427,12 @@ class AppLock(
         const val backoffKey = "appLock.backoff"
         /** iPhone `AppLock.patternKey` (never synced). */
         const val patternKey = "appLock.pattern"
+        /**
+         * How long the app may stay in the background under a window it opened itself (a file or photo picker, Google
+         * sign-in, a Play purchase) before coming back asks for the passcode: longer than the one-minute rule, so
+         * looking for a file does not lock the app, but never unlimited.
+         */
+        val PROMPT_GRACE: Duration = Duration.ofMinutes(5)
     }
 }
 

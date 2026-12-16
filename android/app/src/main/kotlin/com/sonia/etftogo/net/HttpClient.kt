@@ -28,6 +28,14 @@ interface HttpTransport {
  * - runs on the IO dispatcher with fixed timeouts.
  * Callers cache by the iPhone rules (catalogue once a day, holdings once per fund per day, backtest data by month).
  */
+/**
+ * The request went out whole, then no answer came in time ([HttpClient.send]): unlike a connection that never opened,
+ * the server may have done (and counted) the work.
+ */
+class AnswerTimeout(cause: Throwable) : java.net.SocketTimeoutException("no answer in time after the request was sent") {
+    init { initCause(cause) }
+}
+
 class HttpClient(private val connectTimeoutMs: Int = 15_000, private val readTimeoutMs: Int = 30_000) : HttpTransport {
     /** GET [url]; the body as bytes. Throws [AppDataError] with text a screen can show. */
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): ByteArray = request("GET", url, headers, null)
@@ -45,6 +53,7 @@ class HttpClient(private val connectTimeoutMs: Int = 15_000, private val readTim
         withContext(Dispatchers.IO) {
             require(NetworkPolicy.allows(url)) { "不允許連線到這個網址。" }
             val connection = URL(url).openConnection() as HttpURLConnection
+            var sent = false
             try {
                 connection.requestMethod = method
                 connection.instanceFollowRedirects = false
@@ -55,10 +64,13 @@ class HttpClient(private val connectTimeoutMs: Int = 15_000, private val readTim
                 if (body != null) {
                     connection.doOutput = true
                     connection.outputStream.use { it.write(body) }
+                    sent = true
                 }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 HttpAnswer(code, stream?.use { it.readBytes() } ?: ByteArray(0))
+            } catch (error: java.net.SocketTimeoutException) {
+                throw if (sent) AnswerTimeout(error) else error
             } catch (error: IOException) {
                 throw error
             } catch (error: Exception) {

@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
@@ -405,7 +406,7 @@ fun PatternPad(enabled: Boolean, wrong: Boolean, onStart: () -> Unit, onFinish: 
         delay(700)
         if (!drawingNow) dots = emptyList()
     }
-    Canvas(modifier.size(padSize).alpha(if (enabled) 1f else 0.35f)
+    Canvas(modifier.size(padSize).clipToBounds().alpha(if (enabled) 1f else 0.35f)
         .semantics { contentDescription = "圖案密碼，用一隻手指連起至少 ${LockPattern.minimum} 個點；也可以改用密碼" }
         .testTag("lock-pattern-pad")
         .pointerInput(enabled) {

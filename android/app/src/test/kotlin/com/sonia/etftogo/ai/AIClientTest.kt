@@ -83,6 +83,11 @@ class AIClientTest {
         assertTrue(AIError.Offline.retries && !AIError.NotMember.retries)
 
         try { client(FakeTransport.offline()).pdfHoldings("x", AIHoldingsSource.PDF); fail() } catch (e: AIError) { assertEquals(AIError.Offline, e) }
+        // Sent, then no answer in time: the use may have been counted. Never connected: still 「需要網路」.
+        try { client(FakeTransport { throw com.sonia.etftogo.net.AnswerTimeout(java.net.SocketTimeoutException("Read timed out")) }).pdfHoldings("x", AIHoldingsSource.PDF); fail() }
+        catch (e: AIError) { assertEquals(AIError.Interrupted, e) }
+        try { client(FakeTransport { throw java.net.SocketTimeoutException("connect timed out") }).pdfHoldings("x", AIHoldingsSource.PDF); fail() }
+        catch (e: AIError) { assertEquals(AIError.Offline, e) }
         try { client(FakeTransport { fail() }, token = { throw AuthError.Expired }).pdfHoldings("x", AIHoldingsSource.PDF); fail() }
         catch (e: AIError) { assertEquals(AIError.NotSignedIn, e) }
         try { client(FakeTransport { FakeTransport.json(200, "not json") }).pdfHoldings("x", AIHoldingsSource.PDF); fail() }
