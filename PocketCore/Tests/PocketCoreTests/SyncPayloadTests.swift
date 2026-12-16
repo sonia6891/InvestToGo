@@ -196,4 +196,84 @@ final class SyncPayloadTests: XCTestCase {
         XCTAssertEqual(merged.records.game?.equipped(.cardFrame)?.id, "frame.aurora")
         XCTAssertEqual(merged.records.game?.equipped(.lobbyDecor)?.id, "decor.bunting")
     }
+
+    // A holding sold off on one phone (its 賣出 logged) does not come back from the other phone's copy, which would
+    // count its shares twice; the same for a dividend or a trade deleted on either side.
+    func testMergeKeepsWhatEitherSideDeleted() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let sold = holding("00878"), kept = holding("0050"), droppedOnCloud = holding("006208")
+        let paid = dividend("0050"), trade = Trade(date: now, action: .buy, holding: kept)
+        let sale = Trade(date: now, action: .sell, symbol: "00878", name: "測試", shares: 100, amount: 1500, broker: "")
+        var phoneRecords = Portfolio()
+        phoneRecords.holdings = [kept, droppedOnCloud]
+        phoneRecords.dividends = [paid]
+        phoneRecords.trades = [sale]
+        var cloudRecords = Portfolio()
+        cloudRecords.holdings = [kept, sold]
+        cloudRecords.dividends = [paid]
+        cloudRecords.trades = [trade]
+        let old = SyncDeletion(id: kept.id, at: now.addingTimeInterval(-SyncMerge.deletionsKept - 60))
+        let phone = SyncPayload(records: phoneRecords, settings: [:],
+                                deleted: [SyncDeletion(id: sold.id, at: now), SyncDeletion(id: trade.id, at: now), old])
+        let cloud = SyncPayload(records: cloudRecords, settings: [:],
+                                deleted: [SyncDeletion(id: droppedOnCloud.id, at: now), SyncDeletion(id: paid.id, at: now.addingTimeInterval(-60))])
+
+        let merged = SyncMerge.merge(phone: phone, cloud: cloud, now: now)
+        XCTAssertEqual(merged.records.holdings.map(\.symbol), ["0050"], "neither the sold holding nor the one deleted on the cloud's phone comes back")
+        XCTAssertTrue(merged.records.dividends.isEmpty)
+        XCTAssertEqual(merged.records.trades?.map(\.id), [sale.id], "the 賣出 stays, the deleted 買進 does not come back")
+        XCTAssertEqual(Set(merged.deleted?.map(\.id) ?? []), [sold.id, trade.id, droppedOnCloud.id, paid.id],
+                       "both sides' deletions travel on; one older than a year is forgotten")
+        // Swapping the sides changes nothing deleted.
+        let other = SyncMerge.merge(phone: cloud, cloud: phone, now: now)
+        XCTAssertEqual(Set(other.records.holdings.map(\.id)), [kept.id])
+        XCTAssertEqual(Set(other.deleted?.map(\.id) ?? []), Set(merged.deleted?.map(\.id) ?? []))
+        // Copies without deletions (older versions) merge as before.
+        XCTAssertNil(SyncMerge.merge(phone: SyncPayload(records: phoneRecords, settings: [:]), cloud: SyncPayload(records: cloudRecords, settings: [:]), now: now).deleted)
+    }
+
+    // What a phone lists as deleted: the records of the copy it last synced that it no longer has, plus that copy's
+    // deletions, less one it has again (restored from a backup) and those older than a year.
+    func testDeletionsComeFromTheCopyLastSynced() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let a = holding("0050"), b = holding("00878"), c = dividend("0056")
+        let restored = holding("006208"), recent = UUID(), stale = UUID()
+        var records = Portfolio()
+        records.holdings = [a, restored]
+        let earlier = [SyncDeletion(id: recent, at: now.addingTimeInterval(-86_400)),
+                       SyncDeletion(id: stale, at: now.addingTimeInterval(-SyncMerge.deletionsKept - 1)),
+                       SyncDeletion(id: restored.id, at: now.addingTimeInterval(-86_400))]
+        let list = SyncMerge.deletions(kept: earlier, known: [a.id, b.id, c.id], records: records, now: now) ?? []
+        XCTAssertEqual(Set(list.map(\.id)), [recent, b.id, c.id])
+        XCTAssertEqual(list.first { $0.id == b.id }?.at, now, "deleted since the last sync: dated now")
+        XCTAssertEqual(list.first { $0.id == recent }?.at, now.addingTimeInterval(-86_400), "an earlier one keeps its date")
+        XCTAssertNil(SyncMerge.deletions(kept: nil, known: nil, records: records, now: now), "nothing known yet: nothing deleted")
+        XCTAssertNil(SyncMerge.deletions(kept: nil, known: [a.id], records: records, now: now))
+        XCTAssertEqual(SyncMerge.recordIDs(records), [a.id, restored.id])
+    }
+
+    // The deletions are an optional field: a copy from an older version (none) reads, and an older version reads a copy
+    // that has them (Swift's synthesized decoding skips a key it does not know).
+    func testDeletedIsReadBothWays() throws {
+        let gone = SyncDeletion(id: UUID(), at: Date(timeIntervalSince1970: 1_800_000_000))
+        var records = Portfolio(); records.holdings = [holding("0050")]
+        let payload = SyncPayload(records: records, settings: ["hideAmounts": .bool(true)], deleted: [gone])
+        let bytes = try payload.encoded()
+        XCTAssertEqual(try SyncPayload.decode(bytes).deleted, [gone])
+        // On the wire (Android writes and reads the same): the id as text, the date in seconds since 2001.
+        struct WireDeletion: Decodable { var id: String; var at: Double }
+        struct Wire: Decodable { var deleted: [WireDeletion]? }
+        let item = try XCTUnwrap(JSONDecoder().decode(Wire.self, from: bytes).deleted?.first)
+        XCTAssertEqual(item.id, gone.id.uuidString)
+        XCTAssertEqual(item.at, gone.at.timeIntervalSinceReferenceDate)
+
+        struct OlderPayload: Decodable { var schema: Int; var records: Portfolio; var settings: [String: SettingValue] }
+        let older = try JSONDecoder().decode(OlderPayload.self, from: bytes)
+        XCTAssertEqual(older.records.holdings.map(\.symbol), ["0050"])
+        XCTAssertEqual(older.settings["hideAmounts"], .bool(true))
+
+        let plain = try SyncPayload.make(records: records, alerts: [], settings: [:]).encoded()
+        XCTAssertNil(try JSONDecoder().decode(Wire.self, from: plain).deleted, "no deletions: no key")
+        XCTAssertNil(try SyncPayload.decode(plain).deleted)
+    }
 }

@@ -175,6 +175,17 @@ enum FirstSyncStart {
         var user: String
         var state: SyncState
         var lastSynced: Date?
+        /// The ids of the holdings, dividends and trades in the copy last synced: one the records no longer have was
+        /// deleted on this phone (`SyncMerge.deletions`). Nil until the first sync with a version that keeps them.
+        var known: Set<UUID>? = nil
+        /// That copy's deletions, sent again with this phone's next copy.
+        var deleted: [SyncDeletion]? = nil
+
+        /// `payload` is now the copy this phone and the cloud share.
+        mutating func remember(_ payload: SyncPayload) {
+            known = SyncMerge.recordIDs(payload.records)
+            deleted = payload.deleted
+        }
     }
     static let savedKey = "cloudSync.saved"
     private var saved: Saved?
@@ -260,7 +271,10 @@ enum FirstSyncStart {
         SyncPayload.make(records: store.data, alerts: store.alerts, settings: SyncSettings.read(from: defaults))
     }
 
+    /// The deletions are left out: they are not a change of this phone's records, only a record of earlier ones.
     private static func canonical(_ payload: SyncPayload) -> Data {
+        var payload = payload
+        payload.deleted = nil
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         return (try? encoder.encode(payload)) ?? Data()
@@ -335,8 +349,10 @@ enum FirstSyncStart {
     /// in between.
     private func exchange() async throws {
         for _ in 0..<3 {
-            guard let store, readable(store), var saved = current else { return }
+            guard let store, readable(store), current != nil else { return }
             let cloud = try await authorized { try await self.backend.fetch(token: $0) }
+            // Read again once the cloud has answered: on a slow network the person may have saved a change meanwhile.
+            guard readable(store), var saved = current else { return }
             // The copy this phone knew is gone: the account was deleted on another phone. This phone signs out and
             // keeps its records; nothing is uploaded to bring the deleted copy back.
             if cloud == nil, saved.state.version > 0 {
@@ -348,10 +364,15 @@ enum FirstSyncStart {
             if let cloud, cloud.version < saved.state.version {
                 saved.state = SyncState(version: 0, pending: true)
             }
-            let local = localPayload(store)
+            var local = localPayload(store)
+            // A change not sent yet (saved while the cloud's copy was on its way, still in its 2-second wait) makes this
+            // a merge: the cloud's copy is never written over it.
+            if let baseline, Self.canonical(local) != baseline { saved.state.pending = true }
+            local.deleted = SyncMerge.deletions(kept: saved.deleted, known: saved.known, records: local.records, now: Date())
             switch saved.state.step(cloudVersion: cloud?.version) {
             case .none:
                 saved.lastSynced = Date()
+                saved.remember(local)
                 persist(saved)
                 return
             case .download:
@@ -359,6 +380,7 @@ enum FirstSyncStart {
                 try write(cloud.payload, into: store)
                 saved.state = SyncState(version: cloud.version, pending: false)
                 saved.lastSynced = Date()
+                saved.remember(cloud.payload)
                 persist(saved)
                 return
             case .upload:
@@ -379,6 +401,7 @@ enum FirstSyncStart {
         guard answer.saved else { return false }
         saved.state = SyncState(version: answer.version, pending: false)
         saved.lastSynced = Date()
+        saved.remember(payload)
         persist(saved)
         baseline = Self.canonical(payload)
         return true
@@ -457,6 +480,7 @@ enum FirstSyncStart {
         if choice == .keepCloud, let cloud {
             next.state = SyncState(version: cloud.version, pending: false)
             next.lastSynced = Date()
+            next.remember(cloud.payload)
             persist(next)
             baseline = Self.canonical(localPayload(store))
         } else {

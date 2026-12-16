@@ -1,5 +1,7 @@
 package com.sonia.etftogo.account
 
+import com.sonia.etftogo.core.models.Trade
+import com.sonia.etftogo.core.models.TradeAction
 import com.sonia.etftogo.core.support.MemoryKeyValueStore
 import com.sonia.etftogo.core.sync.FirstSyncChoice
 import com.sonia.etftogo.core.sync.SyncPayload
@@ -11,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -149,6 +152,63 @@ class CloudSyncTest {
         assertEquals(setOf("0050", "0056", "00878"), symbols(r.local.current))
         assertEquals(setOf("0050", "0056", "00878"), cloudSymbols(r.cloud))
         assertEquals(3, r.cloud.copy!!.first)
+    }
+
+    private fun SyncPayload.adding(vararg symbols: String) =
+        copy(records = records.copy(holdings = records.holdings + symbols.map(FakeLocal::holding)))
+
+    @Test
+    fun aChangeSavedDuringADownloadIsKept() = runTest {
+        val r = rig(FakeLocal(FakeLocal.with("0050")))
+        ready(r)
+        val mine = r.local.current
+        // Another phone uploads version 2; this one saves a holding while that copy is still downloading (slow network).
+        r.cloud.save("t", 1, mine.adding("0056"), "iPhone")
+        var during: (() -> Unit)? = { r.local.current = mine.adding("00919") }
+        val slow = object : SyncBackend by r.cloud {
+            override suspend fun fetch(token: String): CloudCopy? {
+                val copy = r.cloud.fetch(token)
+                during?.invoke()
+                during = null
+                return copy
+            }
+        }
+        val sync = CloudSync(slow, r.account, r.local, settings, backgroundScope, "x") { clock }
+        sync.sync(check = true)
+        assertEquals(setOf("0050", "0056", "00919"), symbols(r.local.current), "the change saved during the download stays")
+        assertEquals(setOf("0050", "0056", "00919"), cloudSymbols(r.cloud))
+        assertEquals(3, r.cloud.copy!!.first)
+        assertEquals(false, sync.pending.value)
+    }
+
+    @Test
+    fun aHoldingSoldOffOnOnePhoneStaysGoneAfterAMerge() = runTest {
+        val a = rig(FakeLocal(FakeLocal.with("0050", "00878")))
+        ready(a)
+        // Phone B, empty, signs in to the same account and takes the cloud's copy.
+        val settingsB = MemoryKeyValueStore()
+        val accountB = AccountStore(MemorySessionVault(auth.session("u", "b0")), auth, settingsB, false, backgroundScope) { clock }
+        val localB = FakeLocal()
+        val b = CloudSync(a.cloud, accountB, localB, settingsB, backgroundScope, "Pixel B") { clock }
+        assertEquals(FirstSyncStart.Done, b.beginFirstSync())
+        assertEquals(setOf("0050", "00878"), symbols(localB.current))
+
+        // Phone A sells all of its 00878: the holding goes and a 賣出 is logged.
+        val start = a.local.current
+        val sale = Trade(date = Instant.ofEpochMilli(clock), action = TradeAction.SELL, symbol = "00878", name = "00878", shares = 1.0,
+            unitCost = 10.0, broker = "", amount = 12.0)
+        a.local.current = start.copy(records = start.records.copy(holdings = start.records.holdings.filter { it.symbol != "00878" },
+            trades = listOf(sale)))
+        a.sync.sync()
+        // Phone B, not synced since, saves a holding of its own: the two copies are merged.
+        localB.current = localB.current.adding("00919")
+        b.sync()
+        assertEquals(setOf("0050", "00919"), symbols(localB.current), "the sold holding does not come back next to its 賣出")
+        assertEquals(listOf(sale.id), localB.current.records.trades?.map { it.id })
+        assertEquals(setOf("0050", "00919"), cloudSymbols(a.cloud))
+        // Phone A takes the merge, without the holding coming back there either.
+        a.sync.sync(check = true)
+        assertEquals(setOf("0050", "00919"), symbols(a.local.current))
     }
 
     @Test

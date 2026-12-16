@@ -144,6 +144,84 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(Set(saved?.payload.records.holdings.map(\.symbol) ?? []), ["0050", "006208"])
     }
 
+    /// A cloud whose answer to `fetch` comes back only after `during` has run: a change the person saves while the
+    /// download is still on its way (a slow network).
+    private final class SlowCloud: SyncBackend {
+        let cloud = MemorySyncBackend()
+        var during: (@MainActor () throws -> Void)?
+
+        func fetch(token: String) async throws -> CloudCopy? {
+            let copy = try await cloud.fetch(token: token)
+            if let during {
+                self.during = nil
+                try await during()
+            }
+            return copy
+        }
+        func save(token: String, base: Int, payload: SyncPayload, device: String) async throws -> (saved: Bool, version: Int) {
+            try await cloud.save(token: token, base: base, payload: payload, device: device)
+        }
+        func deleteAccount(token: String, appleCode: String?) async throws {
+            try await cloud.deleteAccount(token: token, appleCode: appleCode)
+        }
+    }
+
+    /// Phone B saves a holding while phone A's newer copy is downloading: the download is merged with it, never
+    /// written over it, and the merge goes up.
+    @MainActor func testAChangeSavedDuringADownloadIsKept() async throws {
+        let slow = SlowCloud()
+        let storeA = PortfolioStore(url: directory.appendingPathComponent("a.json"))
+        try storeA.save(holding("0050"))
+        let syncA = CloudSync(backend: slow.cloud, defaults: suite())
+        syncA.attach(storeA)
+        guard case .done = try await syncA.beginFirstSync() else { return XCTFail("One side empty: nothing to ask") }
+        let storeB = PortfolioStore(url: directory.appendingPathComponent("b.json"))
+        let syncB = CloudSync(backend: slow, defaults: suite())
+        syncB.attach(storeB)
+        guard case .done = try await syncB.beginFirstSync() else { return XCTFail("An empty phone takes the cloud's") }
+
+        try storeA.save(holding("00878"))
+        await syncA.sync()
+        let added = holding("00919")
+        slow.during = { try storeB.save(added) }
+        await syncB.sync(check: true)
+        XCTAssertEqual(Set(storeB.data.holdings.map(\.symbol)), ["0050", "00878", "00919"], "the change saved during the download stays")
+        let after = try await slow.cloud.fetch(token: "t")
+        XCTAssertEqual(Set(after?.payload.records.holdings.map(\.symbol) ?? []), ["0050", "00878", "00919"])
+        XCTAssertFalse(syncB.pending)
+    }
+
+    /// Phone A sells all of a holding (the holding goes, a 賣出 is logged) while phone B, not synced since, saves a
+    /// change of its own: merging the two copies does not bring the holding back next to its 賣出.
+    @MainActor func testAHoldingSoldOffOnOnePhoneStaysGoneAfterAMerge() async throws {
+        let cloud = MemorySyncBackend()
+        let storeA = PortfolioStore(url: directory.appendingPathComponent("a.json"))
+        try storeA.save(holding("0050"))
+        try storeA.save(holding("00878"))
+        let syncA = CloudSync(backend: cloud, defaults: suite())
+        syncA.attach(storeA)
+        guard case .done = try await syncA.beginFirstSync() else { return XCTFail("One side empty: nothing to ask") }
+        let storeB = PortfolioStore(url: directory.appendingPathComponent("b.json"))
+        let syncB = CloudSync(backend: cloud, defaults: suite())
+        syncB.attach(storeB)
+        guard case .done = try await syncB.beginFirstSync() else { return XCTFail("An empty phone takes the cloud's") }
+        XCTAssertEqual(Set(storeB.data.holdings.map(\.symbol)), ["0050", "00878"])
+
+        try storeA.applyTrade(.sell, symbol: "00878", date: Date(), shares: 100, amount: 6000, broker: "")
+        XCTAssertEqual(storeA.data.holdings.map(\.symbol), ["0050"])
+        await syncA.sync()
+        try storeB.save(holding("00919"))
+        await syncB.sync()
+
+        XCTAssertEqual(Set(storeB.data.holdings.map(\.symbol)), ["0050", "00919"], "the sold holding does not come back")
+        XCTAssertEqual(storeB.data.trades?.filter { $0.action == .sell }.map(\.symbol), ["00878"], "its 賣出 is there")
+        let after = try await cloud.fetch(token: "t")
+        XCTAssertEqual(Set(after?.payload.records.holdings.map(\.symbol) ?? []), ["0050", "00919"])
+        // Phone A takes the merge without the holding coming back there either.
+        await syncA.sync(check: true)
+        XCTAssertEqual(Set(storeA.data.holdings.map(\.symbol)), ["0050", "00919"])
+    }
+
     // MARK: LOGIN-TESTS, DELETE-PROVIDER, SIGNIN-FALLBACK, SYNC-ONLINE-RETRY
 
     /// The cloud copy was deleted on another phone: this phone signs out with a notice, and its records stay.

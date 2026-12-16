@@ -107,6 +107,9 @@ struct SyncPayload: Codable {
     /// holdings history: caches that are fetched again, and what would make the payload large.
     var records: Portfolio
     var settings: [String: SettingValue]
+    /// Holdings, dividends and trades deleted on a phone, so putting two copies together does not bring them back
+    /// (`SyncMerge.merge`). Absent in copies written before it existed; older versions skip it.
+    var deleted: [SyncDeletion]? = nil
 
     /// Over this, nothing is uploaded: the same limit as a backup.
     static let byteLimit = 5_000_000
@@ -144,6 +147,13 @@ struct SyncPayload: Codable {
     }
 }
 
+/// A record (holding, dividend or trade, by its id) deleted on one phone, and when: a copy that still has it does not
+/// bring it back. Kept `SyncMerge.deletionsKept`, then forgotten.
+struct SyncDeletion: Codable, Equatable {
+    var id: UUID
+    var at: Date
+}
+
 enum SyncError: Error, Equatable, LocalizedError {
     case tooLarge, unreadable, newerSchema
     var errorDescription: String? {
@@ -168,14 +178,16 @@ enum SyncMerge {
     /// The two copies together, as importing a backup puts them together: records matched by their stable ids
     /// (the phone's copy of a record both have wins), lists joined, the phone's settings kept and the cloud's added
     /// where the phone has none. Game progress is put together field by field (`game`), so what either phone earned
-    /// stays and nothing is paid twice. A record deleted on one side and still on the other comes back; that is the
-    /// price of never losing one.
-    static func merge(phone: SyncPayload, cloud: SyncPayload) -> SyncPayload {
+    /// stays and nothing is paid twice. A holding, dividend or trade either side lists as deleted (`deleted`) stays
+    /// deleted: a holding sold off on one phone never comes back from the other next to its 賣出 record.
+    static func merge(phone: SyncPayload, cloud: SyncPayload, now: Date = Date()) -> SyncPayload {
         var next = phone.records
         let other = cloud.records
-        next.holdings = joined(phone.records.holdings, other.holdings)
-        next.dividends = joined(phone.records.dividends, other.dividends)
-        let trades = joined(phone.records.trades ?? [], other.trades ?? [])
+        let deleted = deletions(phone.deleted, cloud.deleted, now: now)
+        let gone = Set((deleted ?? []).map(\.id))
+        next.holdings = joined(phone.records.holdings, other.holdings).filter { !gone.contains($0.id) }
+        next.dividends = joined(phone.records.dividends, other.dividends).filter { !gone.contains($0.id) }
+        let trades = joined(phone.records.trades ?? [], other.trades ?? []).filter { !gone.contains($0.id) }
         next.trades = trades.isEmpty ? nil : trades
         next.favorites.formUnion(other.favorites)
         next.comparison = next.comparison ?? other.comparison
@@ -192,7 +204,37 @@ enum SyncMerge {
         next.alerts = alerts.isEmpty ? nil : alerts
         next.game = game(phone.records.game, other.game)
         let settings = phone.settings.merging(cloud.settings) { mine, _ in mine }
-        return SyncPayload(records: next, settings: settings)
+        return SyncPayload(records: next, settings: settings, deleted: deleted)
+    }
+
+    /// How long a deletion is remembered: a phone that has not synced for longer than this may bring the record back.
+    static let deletionsKept: TimeInterval = 365 * 24 * 3600
+
+    /// The ids a deletion can name: the holdings, dividends and trades.
+    static func recordIDs(_ records: Portfolio) -> Set<UUID> {
+        Set(records.holdings.map(\.id)).union(records.dividends.map(\.id)).union((records.trades ?? []).map(\.id))
+    }
+
+    /// The deletions a phone sends with its records: those of the copy it last synced (`kept`) less any record it has
+    /// again, and every record of that copy (`known`, its ids) the records no longer have, deleted `now`. Nil when none.
+    static func deletions(kept: [SyncDeletion]?, known: Set<UUID>?, records: Portfolio, now: Date) -> [SyncDeletion]? {
+        let present = recordIDs(records)
+        var list = (kept ?? []).filter { !present.contains($0.id) && now.timeIntervalSince($0.at) < deletionsKept }
+        let listed = Set(list.map(\.id))
+        let removed = (known ?? []).subtracting(present).subtracting(listed)
+        list += removed.sorted { $0.uuidString < $1.uuidString }.map { SyncDeletion(id: $0, at: now) }
+        return list.isEmpty ? nil : list
+    }
+
+    /// Both sides' deletions once each (the later time), without those older than `deletionsKept`.
+    private static func deletions(_ mine: [SyncDeletion]?, _ theirs: [SyncDeletion]?, now: Date) -> [SyncDeletion]? {
+        var at: [UUID: Date] = [:]
+        for item in (mine ?? []) + (theirs ?? []) where now.timeIntervalSince(item.at) < deletionsKept {
+            at[item.id] = max(at[item.id] ?? item.at, item.at)
+        }
+        let list = at.map { SyncDeletion(id: $0.key, at: $0.value) }
+            .sorted { $0.at != $1.at ? $0.at < $1.at : $0.id.uuidString < $1.id.uuidString }
+        return list.isEmpty ? nil : list
     }
 
     /// The payload the first sign-in leaves on both sides.

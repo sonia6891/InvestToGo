@@ -20,6 +20,10 @@ import com.sonia.etftogo.core.support.CoreJson
 import com.sonia.etftogo.core.support.DataChecks
 import com.sonia.etftogo.core.support.KeyValueStore
 import com.sonia.etftogo.core.support.MemoryKeyValueStore
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import java.util.Base64
 import kotlin.test.Test
@@ -223,4 +227,80 @@ class SyncPayloadTests {
         assertEquals("frame.aurora", merged.records.game?.equipped(CosmeticSlot.CARD_FRAME)?.id)
         assertEquals("decor.bunting", merged.records.game?.equipped(CosmeticSlot.LOBBY_DECOR)?.id)
     }
+
+    private fun trade(action: TradeAction, symbol: String, at: Instant) =
+        Trade(date = at, action = action, symbol = symbol, name = "測試", shares = 100.0, unitCost = 15.0, broker = "", amount = 1500.0)
+
+    // A holding sold off on one phone (its 賣出 logged) does not come back from the other phone's copy, which would
+    // count its shares twice; the same for a dividend or a trade deleted on either side.
+    @Test fun mergeKeepsWhatEitherSideDeleted() {
+        val now = Instant.ofEpochSecond(1_800_000_000)
+        val sold = holding("00878"); val kept = holding("0050"); val droppedOnCloud = holding("006208")
+        val paid = dividend("0050"); val bought = trade(TradeAction.BUY, "0050", now); val sale = trade(TradeAction.SELL, "00878", now)
+        val phoneRecords = Portfolio(holdings = listOf(kept, droppedOnCloud), dividends = listOf(paid), trades = listOf(sale))
+        val cloudRecords = Portfolio(holdings = listOf(kept, sold), dividends = listOf(paid), trades = listOf(bought))
+        val old = SyncDeletion(kept.id, now.minus(SyncMerge.deletionsKept).minusSeconds(60))
+        val phone = SyncPayload(records = phoneRecords, settings = emptyMap(),
+            deleted = listOf(SyncDeletion(sold.id, now), SyncDeletion(bought.id, now), old))
+        val cloud = SyncPayload(records = cloudRecords, settings = emptyMap(),
+            deleted = listOf(SyncDeletion(droppedOnCloud.id, now), SyncDeletion(paid.id, now.minusSeconds(60))))
+
+        val merged = SyncMerge.merge(phone, cloud, now)
+        assertEquals(listOf("0050"), merged.records.holdings.map { it.symbol }, "neither the sold holding nor the one deleted on the cloud's phone comes back")
+        assertTrue(merged.records.dividends.isEmpty())
+        assertEquals(listOf(sale.id), merged.records.trades?.map { it.id }, "the 賣出 stays, the deleted 買進 does not come back")
+        assertEquals(setOf(sold.id, bought.id, droppedOnCloud.id, paid.id), merged.deleted?.map { it.id }?.toSet(),
+            "both sides' deletions travel on; one older than a year is forgotten")
+        val other = SyncMerge.merge(cloud, phone, now)
+        assertEquals(setOf(kept.id), other.records.holdings.map { it.id }.toSet())
+        assertEquals(merged.deleted?.map { it.id }?.toSet(), other.deleted?.map { it.id }?.toSet())
+        // Copies without deletions (older versions) merge as before.
+        assertNull(SyncMerge.merge(SyncPayload(records = phoneRecords, settings = emptyMap()), SyncPayload(records = cloudRecords, settings = emptyMap()), now).deleted)
+    }
+
+    // What a phone lists as deleted: the records of the copy it last synced that it no longer has, plus that copy's
+    // deletions, less one it has again (restored from a backup) and those older than a year.
+    @Test fun deletionsComeFromTheCopyLastSynced() {
+        val now = Instant.ofEpochSecond(1_800_000_000)
+        val a = holding("0050"); val b = holding("00878"); val c = dividend("0056")
+        val restored = holding("006208"); val recent = java.util.UUID.randomUUID(); val stale = java.util.UUID.randomUUID()
+        val records = Portfolio(holdings = listOf(a, restored))
+        val earlier = listOf(SyncDeletion(recent, now.minusSeconds(86_400)),
+            SyncDeletion(stale, now.minus(SyncMerge.deletionsKept).minusSeconds(1)),
+            SyncDeletion(restored.id, now.minusSeconds(86_400)))
+        val list = SyncMerge.deletions(earlier, setOf(a.id, b.id, c.id), records, now).orEmpty()
+        assertEquals(setOf(recent, b.id, c.id), list.map { it.id }.toSet())
+        assertEquals(now, list.first { it.id == b.id }.at, "deleted since the last sync: dated now")
+        assertEquals(now.minusSeconds(86_400), list.first { it.id == recent }.at, "an earlier one keeps its date")
+        assertNull(SyncMerge.deletions(null, null, records, now), "nothing known yet: nothing deleted")
+        assertNull(SyncMerge.deletions(null, setOf(a.id), records, now))
+        assertEquals(setOf(a.id, restored.id), SyncMerge.recordIDs(records))
+    }
+
+    // The deletions are an optional field: a copy from an older version (none) reads, an older version reads a copy that
+    // has them (unknown keys are skipped), and the JSON is iPhone's (SyncPayloadTests.swift testDeletedIsReadBothWays).
+    @Test fun deletedIsReadBothWaysAsIPhoneWritesIt() {
+        val gone = SyncDeletion(java.util.UUID.randomUUID(), Instant.ofEpochSecond(1_800_000_000))
+        val records = Portfolio(holdings = listOf(holding("0050")))
+        val bytes = SyncPayload(records = records, settings = mapOf("hideAmounts" to SettingValue.Bool(true)), deleted = listOf(gone)).encoded()
+        assertEquals(listOf(gone), SyncPayload.decode(bytes).deleted)
+        val item = CoreJson.json.parseToJsonElement(String(bytes)).jsonObject["deleted"]!!.jsonArray.single().jsonObject
+        assertEquals(gone.id.toString().uppercase(), item["id"]!!.jsonPrimitive.content)
+        assertEquals(1_800_000_000.0 - 978_307_200.0, item["at"]!!.jsonPrimitive.double, "seconds since 2001, as Swift's JSONEncoder writes a Date")
+
+        val older = CoreJson.decode(OlderPayload.serializer(), bytes)
+        assertEquals(listOf("0050"), older.records.holdings.map { it.symbol })
+
+        val plain = SyncPayload.make(records, emptyList(), emptyMap()).encoded()
+        assertNull(CoreJson.json.parseToJsonElement(String(plain)).jsonObject["deleted"], "no deletions: no key")
+        assertNull(SyncPayload.decode(plain).deleted)
+        // A payload as iPhone writes it, deletions included.
+        val swift = """{"schema":1,"records":{"schema":1,"holdings":[],"dividends":[],"favorites":[],"quotes":{}},"settings":{},""" +
+            """"deleted":[{"id":"${gone.id.toString().uppercase()}","at":821692800}]}"""
+        assertEquals(listOf(gone), SyncPayload.decode(swift.toByteArray()).deleted)
+    }
 }
+
+/** [SyncPayload] as versions before the deletions read it. */
+@kotlinx.serialization.Serializable
+private data class OlderPayload(val schema: Int, val records: Portfolio, val settings: Map<String, SettingValue>)

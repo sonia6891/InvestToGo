@@ -3,7 +3,9 @@ package com.sonia.etftogo.account
 import com.sonia.etftogo.core.models.Portfolio
 import com.sonia.etftogo.core.support.CoreJson
 import com.sonia.etftogo.core.support.KeyValueStore
+import com.sonia.etftogo.core.support.SwiftUUID
 import com.sonia.etftogo.core.sync.FirstSyncChoice
+import com.sonia.etftogo.core.sync.SyncDeletion
 import com.sonia.etftogo.core.sync.SyncError
 import com.sonia.etftogo.core.sync.SyncMerge
 import com.sonia.etftogo.core.sync.SyncPayload
@@ -25,6 +27,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import java.io.IOException
+import java.time.Instant
 import java.time.OffsetDateTime
 
 // 雲端同步 (spec 2026-12-04 §3–§6; iPhone App/Account/CloudSync.swift): one copy per account in Supabase
@@ -183,9 +186,22 @@ class CloudSync(
     private val _pending = MutableStateFlow(false)
     val pending: StateFlow<Boolean> = _pending.asStateFlow()
 
-    /** Where this phone stands, for the account it was last synced with. */
+    /**
+     * Where this phone stands, for the account it was last synced with. [known]: the ids of the holdings, dividends and
+     * trades in the copy last synced (one the records no longer have was deleted on this phone, `SyncMerge.deletions`);
+     * null until the first sync with a version that keeps them. [deleted]: that copy's deletions, sent again next time.
+     */
     @Serializable
-    data class Saved(val user: String, val state: SyncState, val lastSynced: Long? = null)
+    data class Saved(
+        val user: String,
+        val state: SyncState,
+        val lastSynced: Long? = null,
+        val known: Set<SwiftUUID>? = null,
+        val deleted: List<SyncDeletion>? = null,
+    ) {
+        /** [payload] is now the copy this phone and the cloud share. */
+        fun remembering(payload: SyncPayload) = copy(known = SyncMerge.recordIDs(payload.records), deleted = payload.deleted)
+    }
 
     private var saved: Saved? = settings.getString(savedKey)?.let { runCatching { CoreJson.json.decodeFromString(Saved.serializer(), it) }.getOrNull() }
     /** The payload as last sent or written back, canonical JSON: a change is anything that differs from it. */
@@ -210,7 +226,8 @@ class CloudSync(
         _pending.value = next?.state?.pending ?: false
     }
 
-    private fun canonical(payload: SyncPayload): String = CoreJson.json.encodeToString(SyncPayload.serializer(), payload)
+    /** The deletions are left out: they are not a change of this phone's records, only a record of earlier ones. */
+    private fun canonical(payload: SyncPayload): String = CoreJson.json.encodeToString(SyncPayload.serializer(), payload.copy(deleted = null))
 
     // MARK: Following the phone's changes
 
@@ -279,9 +296,11 @@ class CloudSync(
     /** One round with the cloud: download, upload or merge, as `SyncState` says; again when another phone wrote between. */
     private suspend fun exchange() {
         repeat(3) {
+            if (!local.readable || current == null) return
+            val cloud = authorized { backend.fetch(it) }
+            // Read again once the cloud has answered: on a slow network the person may have saved a change meanwhile.
             if (!local.readable) return
             var state = current ?: return
-            val cloud = authorized { backend.fetch(it) }
             // The copy this phone knew is gone: deleted on another phone. Signed out, records kept, nothing uploaded.
             if (cloud == null && state.state.version > 0) {
                 account.deletedElsewhere()
@@ -289,19 +308,23 @@ class CloudSync(
             }
             // A cloud copy older than the one this phone knew was started again elsewhere: always merged.
             if (cloud != null && cloud.version < state.state.version) state = state.copy(state = SyncState(0, true))
-            val mine = local.payload()
+            val here = local.payload()
+            // A change not sent yet (saved while the cloud's copy was on its way, still in its 2-second wait) makes this a
+            // merge: the cloud's copy is never written over it.
+            if (baseline != null && canonical(here) != baseline) state = state.copy(state = state.state.copy(pending = true))
+            val mine = here.copy(deleted = SyncMerge.deletions(state.deleted, state.known, here.records, Instant.ofEpochMilli(now())))
             when (state.state.step(cloud?.version)) {
-                SyncState.Step.NONE -> { persist(state.copy(lastSynced = now())); return }
+                SyncState.Step.NONE -> { persist(state.copy(lastSynced = now()).remembering(mine)); return }
                 SyncState.Step.DOWNLOAD -> {
                     cloud ?: return
                     write(cloud.payload)
-                    persist(state.copy(state = SyncState(cloud.version, false), lastSynced = now()))
+                    persist(state.copy(state = SyncState(cloud.version, false), lastSynced = now()).remembering(cloud.payload))
                     return
                 }
                 SyncState.Step.UPLOAD -> if (upload(mine, cloud?.version ?: 0, state)) return
                 SyncState.Step.MERGE_THEN_UPLOAD -> {
                     cloud ?: return
-                    val merged = SyncMerge.merge(mine, cloud.payload)
+                    val merged = SyncMerge.merge(mine, cloud.payload, Instant.ofEpochMilli(now()))
                     write(merged)
                     if (upload(merged, cloud.version, state)) return
                 }
@@ -314,7 +337,7 @@ class CloudSync(
     private suspend fun upload(payload: SyncPayload, base: Int, state: Saved): Boolean {
         val (ok, version) = authorized { backend.save(it, base, payload, device) }
         if (!ok) return false
-        persist(state.copy(state = SyncState(version, false), lastSynced = now()))
+        persist(state.copy(state = SyncState(version, false), lastSynced = now()).remembering(payload))
         baseline = canonical(payload)
         return true
     }
@@ -365,7 +388,7 @@ class CloudSync(
         if (choice != FirstSyncChoice.KEEP_PHONE) write(result)
         val fresh = Saved(user, SyncState())
         if (choice == FirstSyncChoice.KEEP_CLOUD && cloud != null) {
-            persist(fresh.copy(state = SyncState(cloud.version, false), lastSynced = now()))
+            persist(fresh.copy(state = SyncState(cloud.version, false), lastSynced = now()).remembering(cloud.payload))
             baseline = canonical(local.payload())
         } else if (!upload(result, cloud?.version ?: 0, fresh)) {
             throw SyncTransportError.Server("另一支手機剛剛同步過，請再試一次")

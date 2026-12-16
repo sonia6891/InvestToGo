@@ -13,6 +13,9 @@ import com.sonia.etftogo.core.models.PriceAlert
 import com.sonia.etftogo.core.support.AppDataError
 import com.sonia.etftogo.core.support.CoreJson
 import com.sonia.etftogo.core.support.KeyValueStore
+import com.sonia.etftogo.core.support.SwiftDate
+import com.sonia.etftogo.core.support.SwiftUUID
+import com.sonia.etftogo.core.support.uuidString
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Required
 import kotlinx.serialization.Serializable
@@ -29,6 +32,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
+import java.time.Duration
+import java.time.Instant
 import java.util.Base64
 import java.util.UUID
 
@@ -193,6 +198,11 @@ data class SyncPayload(
      */
     @Required val records: Portfolio,
     @Required val settings: Map<String, SettingValue>,
+    /**
+     * Holdings, dividends and trades deleted on a phone, so putting two copies together does not bring them back
+     * (`SyncMerge.merge`). Absent in copies written before it existed; older versions skip it.
+     */
+    val deleted: List<SyncDeletion>? = null,
 ) {
     fun encoded(): ByteArray {
         val bytes = CoreJson.json.encodeToString(serializer(), this).toByteArray()
@@ -225,6 +235,13 @@ data class SyncPayload(
     }
 }
 
+/**
+ * A record (holding, dividend or trade, by its id) deleted on one phone, and when: a copy that still has it does not
+ * bring it back. Kept [SyncMerge.deletionsKept], then forgotten. JSON as iPhone's: `{"id":"<UUID>","at":<seconds since 2001>}`.
+ */
+@Serializable
+data class SyncDeletion(@Required val id: SwiftUUID, @Required val at: SwiftDate)
+
 sealed class SyncError(text: String) : AppDataError(text) {
     data object TooLarge : SyncError("資料超過 5 MB 上限，這次沒有同步；手機上的資料沒有變。")
     data object Unreadable : SyncError("雲端的資料無法讀取，這次沒有同步；手機上的資料沒有變。")
@@ -244,20 +261,24 @@ object SyncMerge {
     /**
      * The two copies together, as importing a backup puts them together: records matched by their stable ids (the
      * phone's copy of a record both have wins), lists joined, the phone's settings kept and the cloud's added where the
-     * phone has none. Game progress is put together field by field (`game`).
+     * phone has none. Game progress is put together field by field (`game`). A holding, dividend or trade either side
+     * lists as deleted (`deleted`) stays deleted: a holding sold off on one phone never comes back from the other next
+     * to its 賣出 record.
      */
-    fun merge(phone: SyncPayload, cloud: SyncPayload): SyncPayload {
+    fun merge(phone: SyncPayload, cloud: SyncPayload, now: Instant = Instant.now()): SyncPayload {
         val mine = phone.records
         val other = cloud.records
-        val trades = joined(mine.trades ?: emptyList(), other.trades ?: emptyList()) { it.id }
+        val deleted = deletions(phone.deleted, cloud.deleted, now)
+        val gone = deleted.orEmpty().map { it.id }.toSet()
+        val trades = joined(mine.trades ?: emptyList(), other.trades ?: emptyList()) { it.id }.filter { it.id !in gone }
         // 到價提醒: the phone's first, then the cloud's it does not have, while there is room.
         val alerts = (mine.alerts ?: emptyList()).toMutableList()
         for (item in other.alerts ?: emptyList()) {
             if (alerts.none { it.id == item.id } && alerts.size < AlertEngine.limit) alerts += item
         }
         val next = mine.copy(
-            holdings = joined(mine.holdings, other.holdings) { it.id },
-            dividends = joined(mine.dividends, other.dividends) { it.id },
+            holdings = joined(mine.holdings, other.holdings) { it.id }.filter { it.id !in gone },
+            dividends = joined(mine.dividends, other.dividends) { it.id }.filter { it.id !in gone },
             trades = trades.ifEmpty { null },
             favorites = mine.favorites + other.favorites,
             comparison = mine.comparison ?: other.comparison,
@@ -272,7 +293,39 @@ object SyncMerge {
             game = game(mine.game, other.game),
         )
         val settings = cloud.settings.toMutableMap().apply { putAll(phone.settings) }
-        return SyncPayload(records = next, settings = settings)
+        return SyncPayload(records = next, settings = settings, deleted = deleted)
+    }
+
+    /** How long a deletion is remembered: a phone that has not synced for longer than this may bring the record back. */
+    val deletionsKept: Duration = Duration.ofDays(365)
+
+    private fun remembered(item: SyncDeletion, now: Instant) = Duration.between(item.at, now) < deletionsKept
+
+    /** The ids a deletion can name: the holdings, dividends and trades. */
+    fun recordIDs(records: Portfolio): Set<UUID> =
+        records.holdings.map { it.id }.toSet() + records.dividends.map { it.id } + (records.trades ?: emptyList()).map { it.id }
+
+    /**
+     * The deletions a phone sends with its records: those of the copy it last synced ([kept]) less any record it has
+     * again, and every record of that copy ([known], its ids) the records no longer have, deleted [now]. Null when none.
+     */
+    fun deletions(kept: List<SyncDeletion>?, known: Set<UUID>?, records: Portfolio, now: Instant): List<SyncDeletion>? {
+        val present = recordIDs(records)
+        val list = kept.orEmpty().filter { it.id !in present && remembered(it, now) }.toMutableList()
+        val listed = list.map { it.id }.toSet()
+        val removed = known.orEmpty() - present - listed
+        list += removed.sortedBy { it.uuidString }.map { SyncDeletion(it, now) }
+        return list.ifEmpty { null }
+    }
+
+    /** Both sides' deletions once each (the later time), without those older than [deletionsKept]. */
+    private fun deletions(mine: List<SyncDeletion>?, theirs: List<SyncDeletion>?, now: Instant): List<SyncDeletion>? {
+        val at = linkedMapOf<UUID, Instant>()
+        for (item in mine.orEmpty() + theirs.orEmpty()) {
+            if (!remembered(item, now)) continue
+            at[item.id] = at[item.id]?.let { maxOf(it, item.at) } ?: item.at
+        }
+        return at.map { SyncDeletion(it.key, it.value) }.sortedWith(compareBy({ it.at }, { it.id.uuidString })).ifEmpty { null }
     }
 
     /** The payload the first sign-in leaves on both sides. */
