@@ -147,24 +147,14 @@ final class OpeningTests: XCTestCase {
         XCTAssertGreaterThan((0...100).map { Opening.settle(Double($0) / 100, bounce: 0.55) }.max() ?? 0, 1, "Stitch still overshoots")
     }
 
-    func testOncePerDay() {
-        XCTAssertEqual(Opening.play(firstLaunch: false, arguments: [], fromNotification: false, playedToday: true), .off)
-        XCTAssertEqual(Opening.play(firstLaunch: true, arguments: [], fromNotification: false, playedToday: true), .animated)
-        XCTAssertEqual(Opening.play(firstLaunch: false, arguments: ["--opening"], fromNotification: false, playedToday: true), .animated)
+    /// Every cold launch plays the opening (owner 2026-12-17), not once a day; a scene rebuilt while the process lives
+    /// does not.
+    func testEveryColdLaunchPlays() {
+        XCTAssertEqual(Opening.play(firstLaunch: false, arguments: [], fromNotification: false), .animated)
+        XCTAssertEqual(Opening.play(firstLaunch: true, arguments: [], fromNotification: false), .animated)
+        XCTAssertEqual(Opening.play(firstLaunch: false, arguments: [], fromNotification: false, alreadyPlayed: true), .off)
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Asia/Taipei")!
         XCTAssertEqual(Opening.day(Date(timeIntervalSince1970: 1_797_000_000), calendar: cal), "2026-12-11")
-    }
-
-    /// The day is marked only by `markPlayed` (called when the opening starts on screen), never by deciding: a launch
-    /// in the background (the price alerts' refresh) decides too, and marking then hid the day's opening (2026-12-17).
-    func testOnlyAnOpeningSeenMarksTheDay() {
-        let name = "OpeningTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
-        XCTAssertNil(defaults.string(forKey: Opening.lastDayKey))
-        let now = Date()
-        Opening.markPlayed(now, defaults: defaults)
-        XCTAssertEqual(defaults.string(forKey: Opening.lastDayKey), Opening.day(now))
     }
 
     func testLobbyReplaysOnlyAfterLongAway() {

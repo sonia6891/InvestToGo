@@ -146,13 +146,9 @@ struct LaunchGate: View {
         // `didReceive` usually arrives after this init, so `fromNotification` is mostly still false here: the real
         // handling is in SplashView (its onChange, and the check in `begin()`). `played`: a scene iOS builds again while
         // the process lives does not replay the opening.
-        let today = Opening.day(Date())
+        // Every cold launch plays it (owner 2026-12-17: 「每天重新开的播」), no longer once a day.
         let play = Opening.play(firstLaunch: start == .splash, arguments: arguments, fromNotification: launch.fromNotification,
-                                alreadyPlayed: launch.played,
-                                playedToday: UserDefaults.standard.string(forKey: Opening.lastDayKey) == today)
-        // The day is marked when the opening really starts on screen (`SplashView.begin`, `Opening.markPlayed`), not
-        // here: iOS also launches the app in the background (the price alerts' background refresh), and marking it then
-        // used up the day's opening unseen, so the person never saw it (tester, 2026-12-17).
+                                alreadyPlayed: launch.played)
         _start = State(initialValue: start)
         _play = State(initialValue: play)
         _opening = State(initialValue: start == nil && play == .animated)

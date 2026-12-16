@@ -254,7 +254,6 @@ struct SplashView: View {
         // The notification may have been heard after the launch decided, before this first start.
         if launch.fromNotification { finishNow(); return }
         launch.markPlayed()
-        Opening.markPlayed()
         began = Date()
         if reduceMotion {
             // No movement: everything fades in together; the first launch's 輕點開始 with it.

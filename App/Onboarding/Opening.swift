@@ -60,24 +60,17 @@ enum Opening {
     /// is unchanged, and the first launch shows its final frame; `--opening` forces the animation even then. A launch
     /// that came from tapping a notification skips it, and so does a scene iOS builds again while the process lives
     /// (`alreadyPlayed`): the opening plays once per cold launch.
-    /// `playedToday`: the full opening already played on an earlier cold launch today (`lastDayKey`), so a later launch
-    /// goes straight to the lobby (UX review #10: once a day is enough). `--opening` still forces it.
-    static func play(firstLaunch: Bool, arguments: [String], fromNotification: Bool, alreadyPlayed: Bool = false,
-                     playedToday: Bool = false) -> OpeningPlay {
+    /// Every cold launch plays it (owner 2026-12-17: 「每天重新开的播」); it was once a day (UX review #10), which
+    /// together with launches in the background (the price alerts' refresh) meant testers never saw it. A return from
+    /// the background is not a cold launch and plays nothing.
+    static func play(firstLaunch: Bool, arguments: [String], fromNotification: Bool, alreadyPlayed: Bool = false) -> OpeningPlay {
         if alreadyPlayed { return firstLaunch ? .still : .off }
         let testing = arguments.contains("--ui-testing")
         if testing && arguments.contains("--opening") { return .animated }
         if testing || fromNotification { return firstLaunch ? .still : .off }
-        if playedToday && !firstLaunch && !arguments.contains("--opening") { return .off }
         return .animated
     }
 
-    /// UserDefaults key: the day (`day(_:)`) the full opening last played on a cold launch.
-    static let lastDayKey = "opening.lastDay"
-    /// The opening has started on screen today: later cold launches today skip it (`playedToday`).
-    static func markPlayed(_ date: Date = Date(), defaults: UserDefaults = .standard) {
-        defaults.set(day(date), forKey: lastDayKey)
-    }
     /// A calendar day in the phone's own time zone, as "2026-12-11".
     static func day(_ date: Date, calendar: Calendar = .current) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
