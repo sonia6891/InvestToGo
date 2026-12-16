@@ -28,13 +28,14 @@ struct AppleCredential {
 final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     private var continuation: CheckedContinuation<AppleCredential, Error>?
     private var nonce = ""
-    /// Kept alive while the sheet is up.
-    private static var running: AppleSignIn?
+    /// Kept alive while the sheet is up (the controller holds its delegate weakly). One per request: a second request
+    /// while one is up no longer drops the first, whose continuation would then never resume.
+    @MainActor private static var running: [ObjectIdentifier: AppleSignIn] = [:]
 
     @MainActor static func request() async throws -> AppleCredential {
         let helper = AppleSignIn()
-        running = helper
-        defer { running = nil }
+        running[ObjectIdentifier(helper)] = helper
+        defer { running[ObjectIdentifier(helper)] = nil }
         return try await withCheckedThrowingContinuation { continuation in
             helper.continuation = continuation
             helper.nonce = AuthCrypto.randomString(length: 32)
@@ -102,7 +103,10 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
         let helper = GoogleSignIn()
         running = helper
         defer { running = nil }
-        let callback: URL = try await withCheckedThrowingContinuation { continuation in
+        let callback: URL = try await withCheckedThrowingContinuation { checked in
+            // Resumed once only: a session that fails to start may still call its completion, and a second resume
+            // would crash the app.
+            let continuation = OnceContinuation(checked)
             let session = ASWebAuthenticationSession(url: url, callback: .customScheme(CloudConfig.googleScheme)) { url, error in
                 if let url { continuation.resume(returning: url); return }
                 if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
@@ -130,4 +134,19 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         MainActor.assumeIsolated { SignInAnchor.window() }
     }
+}
+
+/// A continuation that ignores every resume after the first (`GoogleSignIn.start`).
+final class OnceContinuation<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Error>?
+    init(_ continuation: CheckedContinuation<T, Error>) { self.continuation = continuation }
+    private func take() -> CheckedContinuation<T, Error>? {
+        lock.lock(); defer { lock.unlock() }
+        let taken = continuation
+        continuation = nil
+        return taken
+    }
+    func resume(returning value: T) { take()?.resume(returning: value) }
+    func resume(throwing error: Error) { take()?.resume(throwing: error) }
 }
