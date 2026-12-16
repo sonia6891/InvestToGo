@@ -154,7 +154,7 @@ fun AccountScreen() {
                     Switch(developerOn, onCheckedChange = store.developerAccess::setOn, modifier = Modifier.testTag("account-developer"),
                         colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
                 }
-                Text("關掉就跟一般使用者一樣，3 天後會看到付費牆，方便測試。", style = skinText(SkinFont.Body(12f), p.sub))
+                Text("關掉就跟一般使用者一樣，7 天後會看到付費牆，方便測試。", style = skinText(SkinFont.Body(12f), p.sub))
             }
         }
         if (session != null) {

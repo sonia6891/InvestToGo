@@ -110,7 +110,7 @@ struct AccountView: View {
     /// 開發者帳號 (`DeveloperAccess`): only for an account on the server's developer list. Off, the app is as anyone
     /// else sees it, the paywall included; the paywall's 帳號 row leads back here to switch it on again.
     private var developerSection: some View {
-        SkinSection("開發者", footer: "關掉就跟一般使用者一樣，3 天後會看到付費牆，方便測試。AI 工具仍要訂閱會員＋AI（TestFlight 裡購買不會扣款）。") {
+        SkinSection("開發者", footer: "關掉就跟一般使用者一樣，7 天後會看到付費牆，方便測試。AI 工具仍要訂閱會員＋AI（TestFlight 裡購買不會扣款）。") {
             Toggle("全部功能打開", isOn: $developer.on).toggleStyle(.skin)
                 .accessibilityIdentifier("account-developer")
         }
