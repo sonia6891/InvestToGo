@@ -261,6 +261,19 @@ struct FirstSyncScreen: View {
 
     private func choices(_ question: FirstSyncQuestion) -> some View {
         VStack(alignment: .leading, spacing: 16) {
+            // A way out (owner 2026-12-17: 「沒有辦法關掉它」): back to the sign-in screen, nothing on the phone or in the
+            // cloud changed, the same as 換一個帳號登入.
+            HStack {
+                Spacer()
+                Button { account.signOut(clearPhone: false, store: store) } label: {
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(skin.color(\.sub))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("取消登入，回到登入畫面")
+                .accessibilityIdentifier("first-sync-close")
+            }
+            .padding(.bottom, -24)
             VStack(alignment: .leading, spacing: 6) {
                 Text("手機和雲端都有資料").skinFont(.title(24)).foregroundStyle(skin.color(\.ink))
                 Text("這個帳號在雲端已經有備份，這支手機上也有紀錄。要怎麼處理？").skinFont(.body(14)).foregroundStyle(skin.color(\.sub))
@@ -313,7 +326,7 @@ struct FirstSyncScreen: View {
 
     private var switchAccount: some View {
         Button { account.signOut(clearPhone: false, store: store) } label: {
-            Text("換一個帳號登入").skinFont(.title(14)).foregroundStyle(skin.color(\.sub)).frame(maxWidth: .infinity, minHeight: 44)
+            Text("取消，換一個帳號登入").skinFont(.title(14)).foregroundStyle(skin.color(\.sub)).frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("first-sync-switch")

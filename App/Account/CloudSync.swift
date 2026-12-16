@@ -473,7 +473,9 @@ enum FirstSyncStart {
         guard readable(store) else { return .skipped }
         let cloud = try await authorized { try await self.backend.fetch(token: $0) }
         let phone = localPayload(store)
-        if let choice = SyncMerge.automaticChoice(phone: phone, cloud: cloud?.payload) {
+        // The account that signed out here and kept its records signs in again: the two copies are put together, as
+        // 合併 would, without asking again.
+        if let choice = SyncMerge.automaticChoice(phone: phone, cloud: cloud?.payload) ?? (account.isReturning ? .merge : nil) {
             try await finishFirstSync(choice, cloud: cloud)
             return .done
         }

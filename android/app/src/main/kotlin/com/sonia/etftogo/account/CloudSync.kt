@@ -383,7 +383,8 @@ class CloudSync(
         if (!local.readable) return FirstSyncStart.Skipped
         val cloud = authorized { backend.fetch(it) }
         val phone = local.payload()
-        SyncMerge.automaticChoice(phone, cloud?.payload)?.let { choice ->
+        // The account that signed out here and kept its records signs in again: put together, as 合併 would, unasked.
+        (SyncMerge.automaticChoice(phone, cloud?.payload) ?: if (account.isReturning) FirstSyncChoice.MERGE else null)?.let { choice ->
             finishFirstSync(choice, cloud)
             return FirstSyncStart.Done
         }

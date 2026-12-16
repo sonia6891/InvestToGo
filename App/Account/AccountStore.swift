@@ -27,6 +27,9 @@ import UserNotifications
     private let defaults: UserDefaults
     /// The account this phone has finished its first sync with.
     nonisolated static let syncedUserKey = "account.syncedUser"
+    /// The account that signed out on this phone keeping its records here (登出 without 清除): signing in with it again
+    /// puts the two copies together without asking (owner 2026-12-17: asked again after every sign-out).
+    nonisolated static let returningUserKey = "account.returningUser"
     /// The name Apple gave at this account's first authorization, with the account it belongs to (`appleName`).
     nonisolated static let appleNameKey = "account.appleName"
     /// 「先不登入」 was chosen on this phone (`skipSignIn`, only while `skipAllowed`).
@@ -151,10 +154,17 @@ import UserNotifications
         defaults.set(["user": user, "name": trimmed], forKey: Self.appleNameKey)
     }
 
+    /// This account signed out here earlier and kept its records on this phone (`returningUserKey`).
+    var isReturning: Bool {
+        guard let user = session?.userID else { return false }
+        return defaults.string(forKey: Self.returningUserKey) == user
+    }
+
     /// The first sync is done: the app opens.
     func firstSyncDone() {
         guard let session else { return }
         defaults.set(session.userID, forKey: Self.syncedUserKey)
+        defaults.removeObject(forKey: Self.returningUserKey)
         phase = .ready
     }
 
@@ -201,6 +211,7 @@ import UserNotifications
     /// The cloud copy this phone knew was deleted on another phone (刪除帳號 there).
     func deletedElsewhere() {
         defaults.removeObject(forKey: Self.syncedUserKey)
+        defaults.removeObject(forKey: Self.returningUserKey)
         CloudSync.shared.forget()
         expire("這個帳號的雲端資料已在其他裝置刪除，所以這支手機已登出；手機上的資料都還在。")
     }
@@ -211,6 +222,13 @@ import UserNotifications
     func signOut(clearPhone: Bool, store: PortfolioStore) {
         let ending = session
         if clearPhone { clear(store) }
+        // The records kept here are this account's (it had synced): signing in with it again does not ask. Leaving
+        // from the first-sync question keeps whatever was remembered before: the records are still that account's.
+        if clearPhone {
+            defaults.removeObject(forKey: Self.returningUserKey)
+        } else if phase == .ready, let user = ending?.userID {
+            defaults.set(user, forKey: Self.returningUserKey)
+        }
         defaults.removeObject(forKey: Self.syncedUserKey)
         // The name belongs to the account leaving: whoever signs in next does not get it as a default.
         defaults.removeObject(forKey: Self.appleNameKey)
@@ -269,6 +287,8 @@ import UserNotifications
         }
         try await CloudSync.shared.deleteCloud(appleCode: code)
         signOut(clearPhone: clearPhone, store: store)
+        // Its cloud copy is gone: nothing to put back together with.
+        defaults.removeObject(forKey: Self.returningUserKey)
     }
 
     /// Whether deleting this account must send a fresh Apple code: the account has an Apple identity.

@@ -34,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -202,7 +204,7 @@ private fun FirstSyncScreen(store: AppStore) {
     }
 
     val switchAccount: @Composable () -> Unit = {
-        Text("換一個帳號登入", style = skinText(SkinFont.Title(14f), p.sub), textAlign = TextAlign.Center,
+        Text("取消，換一個帳號登入", style = skinText(SkinFont.Title(14f), p.sub), textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).clickable(role = Role.Button) { store.account.signOut(clear = false) }
                 .padding(top = 12.dp).testTag("first-sync-switch"))
     }
@@ -212,6 +214,16 @@ private fun FirstSyncScreen(store: AppStore) {
         Spacer(Modifier.height(30.dp))
         val q = question
         if (q != null) {
+            // A way out (owner 2026-12-17: 「沒有辦法關掉它」): back to the sign-in screen, nothing changed (iPhone).
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
+                val ink = p.sub
+                androidx.compose.foundation.Canvas(Modifier.size(44.dp).clickable(role = Role.Button) { store.account.signOut(clear = false) }
+                    .semantics { contentDescription = "取消登入，回到登入畫面" }.testTag("first-sync-close")) {
+                    val c = size.minDimension / 2; val r = 7.dp.toPx(); val w = 2.dp.toPx()
+                    drawLine(ink, androidx.compose.ui.geometry.Offset(c - r, c - r), androidx.compose.ui.geometry.Offset(c + r, c + r), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(ink, androidx.compose.ui.geometry.Offset(c + r, c - r), androidx.compose.ui.geometry.Offset(c - r, c + r), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            }
             Text("手機和雲端都有資料", style = skinText(SkinFont.Title(24f), p.ink))
             Text("這個帳號在雲端已經有備份，這支手機上也有紀錄。要怎麼處理？", style = skinText(SkinFont.Body(14f), p.sub))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -82,8 +82,12 @@ class AccountStore(
     fun firstSyncDone() {
         val session = _session.value ?: return
         settings.putString(syncedUserKey, session.userID)
+        settings.remove(returningUserKey)
         _phase.value = Phase.READY
     }
+
+    /** This account signed out here earlier and kept its records on this phone ([returningUserKey]). */
+    val isReturning: Boolean get() = _session.value?.userID?.let { it == settings.getString(returningUserKey) } ?: false
 
     /** The records on this phone cannot be read (a damaged file): the app opens without syncing; asked again next launch. */
     fun openWithoutSync() {
@@ -129,6 +133,7 @@ class AccountStore(
     /** The cloud copy this phone knew was deleted on another phone (刪除帳號 there). */
     fun deletedElsewhere() {
         settings.remove(syncedUserKey)
+        settings.remove(returningUserKey)
         forgetSync()
         expire(deletedElsewhereNotice)
     }
@@ -139,6 +144,10 @@ class AccountStore(
     fun signOut(clear: Boolean) {
         val ending = _session.value
         if (clear) clearPhone()
+        // The records kept here are this account's (it had synced): signing in with it again does not ask. Leaving from
+        // the first-sync question keeps whatever was remembered before: the records are still that account's.
+        if (clear) settings.remove(returningUserKey)
+        else if (_phase.value == Phase.READY && ending != null) settings.putString(returningUserKey, ending.userID)
         settings.remove(syncedUserKey)
         forgetSync()
         vault.remove()
@@ -157,11 +166,18 @@ class AccountStore(
         if (_session.value == null) return
         deleteCloud()
         signOut(clear)
+        // Its cloud copy is gone: nothing to put back together with.
+        settings.remove(returningUserKey)
     }
 
     companion object {
         /** The account this phone has finished its first sync with (iPhone `account.syncedUser`). */
         const val syncedUserKey = "account.syncedUser"
+        /**
+         * The account that signed out on this phone keeping its records here (登出 without 清除): signing in with it
+         * again puts the two copies together without asking (iPhone `returningUserKey`; owner 2026-12-17).
+         */
+        const val returningUserKey = "account.returningUser"
 
         const val deletedElsewhereNotice = "這個帳號的雲端資料已在其他裝置刪除，所以這支手機已登出；手機上的資料都還在。"
 

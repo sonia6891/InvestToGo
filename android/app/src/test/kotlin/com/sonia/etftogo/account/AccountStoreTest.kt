@@ -116,6 +116,33 @@ class AccountStoreTest {
     }
 
     @Test
+    fun signingInAgainAfterSigningOutDoesNotAskAgain() = runTest {
+        // Owner 2026-12-17: 「每一次登出都這樣子問」. The account that signed out keeping its records is remembered.
+        settings.putString(AccountStore.syncedUserKey, "user-1")
+        val account = store(auth.session("user-1", "a0"))
+        account.signOut(clear = false)
+        assertEquals("user-1", settings.getString(AccountStore.returningUserKey))
+        account.signInWithGoogle { "id" }
+        assertEquals(Phase.FIRST_SYNC, account.phase.value)
+        assertTrue(account.isReturning, "the same account: merged without asking")
+        account.firstSyncDone()
+        assertNull(settings.getString(AccountStore.returningUserKey))
+
+        // Leaving the question of an account that never synced here keeps the one remembered; clearing forgets it.
+        settings.putString(AccountStore.returningUserKey, "user-1")
+        val other = store(auth.session("someone-else", "a0"))
+        assertEquals(Phase.FIRST_SYNC, other.phase.value)
+        assertFalse(other.isReturning)
+        other.signOut(clear = false)
+        assertEquals("user-1", settings.getString(AccountStore.returningUserKey))
+        settings.putString(AccountStore.syncedUserKey, "user-1")
+        val clearing = store(auth.session("user-1", "a0"))
+        clearing.clearPhone = {}
+        clearing.signOut(clear = true)
+        assertNull(settings.getString(AccountStore.returningUserKey))
+    }
+
+    @Test
     fun deletingTheAccountDeletesTheCloudThenSignsOut() = runTest {
         val steps = mutableListOf<String>()
         val account = store(auth.session("u", "a0"))
