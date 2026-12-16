@@ -17,9 +17,7 @@ final class BattleUITests: XCTestCase {
         let app = launch(["--demo-cards", "--demo-training", "50"])
         openBattle(app)
         tap(app, "battle-issue")
-        let field = reveal(app, "nickname-field")
-        field.tap()
-        field.typeText("Tester")
+        enter(app, "Tester", into: "nickname-field")
         tap(app, "nickname-save")
         for code in deck { tap(app, "deck-card-\(code)") }
         tap(app, "deck-submit")
@@ -34,9 +32,11 @@ final class BattleUITests: XCTestCase {
     func testAcceptTheDemoChallenge() {
         let app = launch(["--demo-cards", "--demo-nickname"])
         openBattle(app)
-        let field = reveal(app, "battle-code-field")
-        field.tap()
-        field.typeText("123456")
+        enter(app, "123456", into: "battle-code-field")
+        // 應戰 turns on only once six digits are in (a disabled button still counts as hittable, and a tap on it is lost).
+        let go = element(app, "battle-code-go")
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: go)
+        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 10), .completed, "應戰 takes the six-digit code")
         tap(app, "battle-code-go")
         tap(app, "challenge-pick", timeout: 20)
         for code in deck { tap(app, "deck-card-\(code)") }
@@ -89,7 +89,9 @@ final class BattleUITests: XCTestCase {
     /// A challenge link opens the challenge.
     func testChallengeLinkOpensTheChallenge() {
         let app = launch(["--demo-cards", "--demo-nickname"])
-        XCTAssertTrue(element(app, "dock-battle").waitForExistence(timeout: 20), "The lobby is up")
+        // Not dock-battle: the bottom bar is a lazy row and 對戰 is on its fourth page, so it does not exist until the
+        // bar is paged to it (runs 49102107733 and 49107553156 waited 20 s for it and failed). › is always on screen.
+        XCTAssertTrue(app.buttons["dock-next"].waitForExistence(timeout: 20), "The lobby is up")
         app.open(URL(string: "etftogo://battle?code=123456")!)
         XCTAssertTrue(element(app, "challenge-pick").waitForExistence(timeout: 20), "The challenge opens from its link")
     }
@@ -159,6 +161,27 @@ final class BattleUITests: XCTestCase {
         let dock = app.buttons["lobby-find"]
         for _ in 0..<4 where target.exists && dock.exists && dock.isHittable && target.frame.maxY > dock.frame.minY - 4 { app.swipeUp() }
         return target
+    }
+
+    /// Taps a text field until it holds the keyboard focus, then types. On CI a tap can land and still leave no field
+    /// focused (run 49107553156: the tap went in, the app took 14 s to settle, and three typeText attempts found
+    /// 「Neither element nor any descendant has keyboard focus」), so focus is waited for and the tap repeated.
+    private func enter(_ app: XCUIApplication, _ text: String, into identifier: String,
+                       file: StaticString = #filePath, line: UInt = #line) {
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        for attempt in 1...3 {
+            let field = reveal(app, identifier)
+            guard field.exists, field.isHittable else { break }
+            field.tap()
+            let focus = XCTNSPredicateExpectation(predicate: focused, object: field)
+            if XCTWaiter().wait(for: [focus], timeout: 10) == .completed {
+                field.typeText(text)
+                return
+            }
+            XCTContext.runActivity(named: "\(identifier) has no keyboard focus after tap \(attempt): tap again") { _ in }
+        }
+        capture(app, "unfocused-\(identifier)")
+        XCTFail("\(identifier) never took the keyboard focus", file: file, line: line)
     }
 
     private func tap(_ app: XCUIApplication, _ identifier: String, timeout: TimeInterval = 10,
