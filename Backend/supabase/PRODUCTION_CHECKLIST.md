@@ -241,6 +241,12 @@ git push
 - **H：App Store 訂閱通知（store-notifications）**：待 H 組補上部署指令與要設定的 Server Notification 網址。
 - **I：會員＋AI（`etftogo-ai`）**：見下面的「I. 會員＋AI」。
 - **新版本提醒（2026-12-16）**：在 SQL Editor 套用 `20261216_etftogo_app_version.sql`（只新增 `etftogo.app_versions` 表與 `public.etftogo_app_version(text)`，給 anon 執行；兩列預設都是 `'0'`，套用後什麼都不會跳）。驗證：`select public.etftogo_app_version('ios');` 回 `{"latest": "0", "minimum": "0", "note": null}`。新版在 App Store／Google Play **上架之後**才改 `latest`；`minimum` 只在舊版真的不能用時才調高（會整個擋住舊版），指令寫在 SQL 檔開頭。**使用者同意後才做。**
+- **刪帳號連登入紀錄（2026-12-17，擁有者選「沒用其他 App 才刪」）**：**送審前**做完，因為審查備註已改成「刪帳號會刪登入紀錄」。
+  1. 在 SQL Editor 套用 `20261217_etftogo_delete_login.sql`（只新增 `public.etftogo_delete_login()`，給 authenticated 執行）。
+  2. 重新部署 `etftogo-delete-account`（`supabase functions deploy etftogo-delete-account`，verify_jwt 照舊開著）。
+  3. 驗證：用一個只登入過存股獸的測試帳號刪除帳號，Authentication › Users 裡那個帳號要消失；用一個也用過 Meowmoir 的帳號刪除，存股獸的資料要清空，但登入紀錄要留著，Meowmoir 照常能用。
+  4. 隱私權政策「共用的登入紀錄會留下」那句，要改成「沒有在其他 App 使用時，登入紀錄也會刪除」。
+  **使用者同意後才做。**
 
 ## I. 會員＋AI（問怪獸、組合體檢、配息白話解讀、怪獸戰報、說明書重點、集保／截圖匯入、語音記帳）
 

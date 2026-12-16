@@ -8,9 +8,10 @@
 //      it answers for auth.uid()).
 //   3. `etftogo_member_open_forget()` deletes the account's 前 3 天 start date (20261212_etftogo_member_open.sql). The
 //      device's hashed row is kept on purpose (owner 2026-12-12), so deleting the account does not give 3 new days.
-// What stays: the shared login record (auth.users: the account id, email, and the name and picture Google sends;
-// Apple sends neither to it). This project's accounts are shared with other apps, so this app never deletes the login
-// itself (user decision 2026-12-04, kept 2026-12-06). The privacy policy says so in plain words.
+//   4. `etftogo_delete_login()` (20261217_etftogo_delete_login.sql) deletes the login record itself (auth.users: the
+//      account id, email, and the name and picture Google sends), as Apple's "delete the entire account record" asks,
+//      unless another app sharing this Supabase project (Meowmoir, 產品工作站) still has data under it: then only the
+//      login stays (owner 2026-12-17, replacing the 2026-12-04 decision to always keep it).
 //
 // An account linked to both Apple and Google that signed in with Google this time has no Apple code to send (the app
 // asks Apple only when the session itself came from Apple). Its data is still deleted, and the skipped revocation is
@@ -121,5 +122,20 @@ Deno.serve(async (request) => {
     body: "{}",
   });
   if (!forgot.ok && forgot.status !== 404) return json(502, { error: `雲端資料刪除失敗（${forgot.status}）` });
-  return json(200, { ok: true });
+
+  // The login itself, last (it ends this token's account). 404 = that migration is not applied yet: the login stays, as
+  // before. Any other failure is logged without ids and the answer is still ok: all of 存股獸's data is already gone,
+  // and the person can delete again later to retry the login.
+  const login = await fetch(`${url}/rest/v1/rpc/etftogo_delete_login`, {
+    method: "POST",
+    headers: { apikey: anon, Authorization: authorization, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  let loginResult = "kept";
+  if (login.ok) {
+    loginResult = String(await login.json());
+  } else if (login.status !== 404) {
+    console.warn(`delete-account: login deletion failed (${login.status})`);
+  }
+  return json(200, { ok: true, login: loginResult });
 });
