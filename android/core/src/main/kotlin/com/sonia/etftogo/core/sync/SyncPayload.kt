@@ -252,10 +252,27 @@ sealed class SyncError(text: String) : AppDataError(text) {
 enum class FirstSyncChoice { MERGE, KEEP_CLOUD, KEEP_PHONE }
 
 object SyncMerge {
-    /** What the first sign-in does without asking: nothing to choose when one side is empty. */
+    /**
+     * What the first sign-in does without asking: nothing to choose when one side is empty, nor when both hold the same
+     * holdings, dividends and trades (signing in again with the account this phone already had: owner 2026-12-17, the
+     * question showed two identical sides). Then they are put together (MERGE), which loses nothing (iPhone).
+     */
     fun automaticChoice(phone: SyncPayload, cloud: SyncPayload?): FirstSyncChoice? {
         if (cloud == null || !cloud.hasContent) return FirstSyncChoice.KEEP_PHONE
-        return if (phone.hasContent) null else FirstSyncChoice.KEEP_CLOUD
+        if (!phone.hasContent) return FirstSyncChoice.KEEP_CLOUD
+        return if (sameRecords(phone, cloud)) FirstSyncChoice.MERGE else null
+    }
+
+    /** The same holdings, dividends and trades on both sides: the same ids, each record with the same content. */
+    fun sameRecords(a: SyncPayload, b: SyncPayload): Boolean =
+        same(a.records.holdings, b.records.holdings, { it.id }) && same(a.records.dividends, b.records.dividends, { it.id }) &&
+            same(a.records.trades.orEmpty(), b.records.trades.orEmpty(), { it.id })
+
+    private fun <T> same(a: List<T>, b: List<T>, id: (T) -> Any): Boolean {
+        if (a.size != b.size) return false
+        val left = a.associateBy(id)
+        val right = b.associateBy(id)
+        return left.size == a.size && right.size == b.size && left == right
     }
 
     /**

@@ -169,10 +169,36 @@ enum SyncError: Error, Equatable, LocalizedError {
 enum FirstSyncChoice: Equatable { case merge, keepCloud, keepPhone }
 
 enum SyncMerge {
-    /// What the first sign-in does without asking: nothing to choose when one side is empty.
+    /// What the first sign-in does without asking: nothing to choose when one side is empty, nor when both hold the
+    /// same holdings, dividends and trades (signing in again with the account this phone already had: owner
+    /// 2026-12-17, the question showed two identical sides). Then they are put together (`merge`), which loses nothing.
     static func automaticChoice(phone: SyncPayload, cloud: SyncPayload?) -> FirstSyncChoice? {
         guard let cloud, cloud.hasContent else { return .keepPhone }
-        return phone.hasContent ? nil : .keepCloud
+        guard phone.hasContent else { return .keepCloud }
+        return sameRecords(phone, cloud) ? .merge : nil
+    }
+
+    /// The same holdings, dividends and trades on both sides: the same ids, each record with the same content.
+    static func sameRecords(_ a: SyncPayload, _ b: SyncPayload) -> Bool {
+        same(a.records.holdings, b.records.holdings) && same(a.records.dividends, b.records.dividends)
+            && same(a.records.trades ?? [], b.records.trades ?? [])
+    }
+
+    private static func same<T: Encodable & Identifiable>(_ a: [T], _ b: [T]) -> Bool where T.ID == UUID {
+        guard a.count == b.count, let left = keyed(a), let right = keyed(b) else { return false }
+        return left == right
+    }
+
+    /// Each record's JSON (keys sorted) by its id; nil when an id repeats or a record cannot be written.
+    private static func keyed<T: Encodable & Identifiable>(_ list: [T]) -> [UUID: Data]? where T.ID == UUID {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        var out: [UUID: Data] = [:]
+        for item in list {
+            guard out[item.id] == nil, let data = try? encoder.encode(item) else { return nil }
+            out[item.id] = data
+        }
+        return out
     }
 
     /// The two copies together, as importing a backup puts them together: records matched by their stable ids

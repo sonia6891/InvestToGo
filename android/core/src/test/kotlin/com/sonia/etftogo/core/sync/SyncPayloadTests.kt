@@ -145,7 +145,12 @@ class SyncPayloadTests {
         assertEquals(FirstSyncChoice.KEEP_PHONE, SyncMerge.automaticChoice(full, null))
         assertEquals(FirstSyncChoice.KEEP_PHONE, SyncMerge.automaticChoice(full, empty))
         assertEquals(FirstSyncChoice.KEEP_CLOUD, SyncMerge.automaticChoice(empty, full))
-        assertNull(SyncMerge.automaticChoice(full, full))
+        // The same records on both sides (signing in again): put together without asking.
+        assertEquals(FirstSyncChoice.MERGE, SyncMerge.automaticChoice(full, full))
+        // Different records, or the same holding with other shares: the person chooses.
+        assertNull(SyncMerge.automaticChoice(full, SyncPayload.make(Portfolio(holdings = listOf(holding("0056"))), emptyList(), emptyMap())))
+        val edited = some.copy(holdings = some.holdings.map { it.copy(shares = it.shares + 1) })
+        assertNull(SyncMerge.automaticChoice(full, SyncPayload.make(edited, emptyList(), emptyMap())))
     }
 
     @Test fun mergeKeepsEveryRecordAndPhoneWinsTies() {

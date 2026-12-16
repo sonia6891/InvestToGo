@@ -114,7 +114,14 @@ final class SyncPayloadTests: XCTestCase {
         XCTAssertEqual(SyncMerge.automaticChoice(phone: full, cloud: nil), .keepPhone)
         XCTAssertEqual(SyncMerge.automaticChoice(phone: full, cloud: empty), .keepPhone)
         XCTAssertEqual(SyncMerge.automaticChoice(phone: empty, cloud: full), .keepCloud)
-        XCTAssertNil(SyncMerge.automaticChoice(phone: full, cloud: full))
+        // The same records on both sides (signing in again): put together without asking.
+        XCTAssertEqual(SyncMerge.automaticChoice(phone: full, cloud: full), .merge)
+        // Different records: the person chooses.
+        var other = Portfolio(); other.holdings = [holding("0056")]
+        XCTAssertNil(SyncMerge.automaticChoice(phone: full, cloud: SyncPayload.make(records: other, alerts: [], settings: [:])))
+        // The same holding with a different number of shares is not the same.
+        var edited = some; edited.holdings[0].shares += 1
+        XCTAssertNil(SyncMerge.automaticChoice(phone: full, cloud: SyncPayload.make(records: edited, alerts: [], settings: [:])))
     }
 
     func testMergeKeepsEveryRecordAndPhoneWinsTies() {
