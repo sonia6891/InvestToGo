@@ -2077,7 +2077,8 @@ def resubmit3(dry_run: bool = False, texts_dir: str | None = None) -> None:
     build = newest_build(app, NEW_VERSION)
     current = call("GET", f"appStoreVersions/{vid}/build").get("data") or {}
     print(f"  版本現在的組建：{(current.get('attributes') or {}).get('version') or '沒有'}；最新：{build['attributes'].get('version')}")
-    if current.get("id") == build["id"]:
+    attached = current.get("id") == build["id"]
+    if attached and state in REJECTED_STATES:
         raise ApiError("TestFlight 沒有比被退件那個更新的組建（新組建可能還在處理）；什麼都沒改。")
 
     old_notes = ((review_detail(vid) or {}).get("attributes") or {}).get("notes") or ""
@@ -2088,7 +2089,9 @@ def resubmit3(dry_run: bool = False, texts_dir: str | None = None) -> None:
           (f"；審查備註 {len(notes.encode('utf-8'))} bytes" if notes else ""))
 
     print(f"步驟 2：版本換成組建 {build['attributes'].get('version')}")
-    if dry_run:
+    if attached:
+        print("  已經是這個組建（上一次已換好）。")
+    elif dry_run:
         print(f"  會換成組建 {build['attributes'].get('version')}（{build['id']}）。")
     else:
         call("PATCH", f"appStoreVersions/{vid}/relationships/build", {"data": {"type": "builds", "id": build["id"]}})
