@@ -65,7 +65,11 @@ struct SplashView: View {
         .overlay(alignment: .topTrailing) { if showsSkip { skipButton } }
         .opacity(shown)
         .contentShape(Rectangle())
-        .onTapGesture(perform: tapped)
+        // Over the sign-in buttons the tap-anywhere gesture is switched off (`.subviews`), not just ignored in
+        // `tapped`: a tap gesture on an ancestor swallows the system Sign in with Apple button's taps (App Review
+        // 2026-12-16, iPad Air M3 on iPadOS 27.2.1: 「使用 Apple 登入」 did nothing), while SwiftUI buttons such as
+        // Google's still worked.
+        .gesture(TapGesture().onEnded { tapped() }, including: (ended && signingIn) ? .subviews : .all)
         .background(skin.color(\.page).ignoresSafeArea())
         .onAppear { if phase == .active { begin() } }
         .onChange(of: phase) { _, value in
