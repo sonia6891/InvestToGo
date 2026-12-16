@@ -13,7 +13,7 @@ import java.security.MessageDigest
 import java.time.Instant
 
 // The Edge Function etftogo-member (Backend/supabase/functions/etftogo-member/member.ts; 擁有者 2026-12-12「OK，全做。」):
-//   "open"     when the 前 3 天全開 started, as the server keeps it for this account and this phone, and the server's clock;
+//   "open"     when the 前 7 天全開 started, as the server keeps it for this account and this phone, and the server's clock;
 //   "renewal"  Google's own word on a yearly plan (its renewal date and whether it still renews), for the 7-day reminder.
 // Both are asked with the signed-in account's own token. "open" sends one value about the phone: SHA-256 of
 // ANDROID_ID + ":" + packageName, never ANDROID_ID itself; the server hashes it again with a key only the database
@@ -104,7 +104,7 @@ object MemberOpenServer {
 }
 
 /**
- * Asks the server for the 3 days' start once an account is signed in (at launch and on the way back to the front, at
+ * Asks the server for the 7 days' start once an account is signed in (at launch and on the way back to the front, at
  * most every [every] ms), keeps the merged record in the phone's own vault and re-reads the days. No answer (offline,
  * not deployed yet) leaves the phone's own record as it is.
  */

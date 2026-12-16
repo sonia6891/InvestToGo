@@ -1,12 +1,12 @@
 import SwiftUI
 
-// 前 3 天全開 (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md), as the lobby shows it, after the
+// 前 7 天全開 (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md), as the lobby shows it, after the
 // meow-work app's assets/meow-v4-proopen.js:
-//   · the lobby: one line 「怪獸會員全開中・11/25（三）14:30 結束・還剩 N 天」 on every day of the 3, which opens 會員;
-//   · day 1: one note that the 3 days have started, when they end, that no card is bound and nothing is charged, that
+//   · the lobby: one line 「怪獸會員全開中・11/25（三）14:30 結束・還剩 N 天」 on every day of the 7, which opens 會員;
+//   · day 1: one note that the 7 days have started, when they end, that no card is bound and nothing is charged, that
 //     a plan is needed afterwards and that every record stays;
 //   · the last day: one note that from its end a plan is needed to go on, with 「看看方案」.
-// After the 3 days there is no note: a non-member sees the paywall instead of the lobby (`PaywallView`).
+// After the 7 days there is no note: a non-member sees the paywall instead of the lobby (`PaywallView`).
 // The notes come up only over the lobby, once nothing else is over it: never over the opening, onboarding or the lock
 // screen (the lobby is built after them, and the lock is checked again here), LEVEL×UP, a sheet, a purchase or a
 // keyboard (all of which live on other screens), nor while 記一筆 is up or asked for (`QuickDCARoute.busy`; the note
@@ -25,7 +25,7 @@ enum MemberOpenRoute {
 /// UI tests: StoreKit's answer is not waited for (the simulator may never give one).
 private let memberOpenTesting = ProcessInfo.processInfo.arguments.contains("--ui-testing")
 
-/// The lobby's line on every day of the 3.
+/// The lobby's line on every day of the 7.
 struct MemberOpenBanner: View {
     @ObservedObject private var membership = MembershipStore.shared
     @Environment(\.lobbyNavigation) private var navigation
@@ -94,7 +94,7 @@ struct MemberOpenNotes: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // On every return to the front LaunchGate and RootView read the 3 days again, wherever the app is.
+            // On every return to the front LaunchGate and RootView read the 7 days again, wherever the app is.
             .onAppear {
                 membership.refreshOpen()
                 // A lobby that comes up without a note (rebuilt for a new skin, say) has none over it.

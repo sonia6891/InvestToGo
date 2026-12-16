@@ -20,11 +20,11 @@ import java.time.Instant
 
 /**
  * Membership as the screens see it (iPhone `MembershipStore`): Google Play's answer ([billing]) and this phone's
- * 前 3 天全開 ([days]), put together in [access]. Plain class, so it runs in unit tests with a fake [BillingGateway], a
+ * 前 7 天全開 ([days]), put together in [access]. Plain class, so it runs in unit tests with a fake [BillingGateway], a
  * memory vault and a fixed clock.
  *
- * [days] is null until the 3 days' record has been read (at launch, after the Block Store copy is put back); until
- * then nothing is open by the 3 days and nothing is locked.
+ * [days] is null until the 7 days' record has been read (at launch, after the Block Store copy is put back); until
+ * then nothing is open by the 7 days and nothing is locked.
  */
 class MembershipStore(
     val billing: BillingGateway,
@@ -63,17 +63,17 @@ class MembershipStore(
     private var turn: Job? = null
 
     init {
-        // A plan held: kept on the record, so a later lapse reads as 「會員已到期」 (挽回) and never as the 3 days' end.
+        // A plan held: kept on the record, so a later lapse reads as 「會員已到期」 (挽回) and never as the 7 days' end.
         scope.launch { billing.entitlement.collect { if (it.isMember) days?.quietForMember() } }
     }
 
-    /** The 3 days' record is ready: start following them. */
+    /** The 7 days' record is ready: start following them. */
     fun attach(days: MemberOpenDays) {
         this.days = days
         refreshOpen()
     }
 
-    /** Reads the 3 days again (launch, each return to the front, each day's turn and their end). */
+    /** Reads the 7 days again (launch, each return to the front, each day's turn and their end). */
     fun refreshOpen() {
         val d = days ?: return
         _open.value = d.info()
@@ -82,7 +82,7 @@ class MembershipStore(
         scheduleTurn()
     }
 
-    /** Wakes at the next moment the 3 days change: the next day's start, or their end. */
+    /** Wakes at the next moment the 7 days change: the next day's start, or their end. */
     private fun scheduleTurn() {
         turn?.cancel()
         val info = _open.value
@@ -93,7 +93,7 @@ class MembershipStore(
         turn = scope.launch { delay(wait); refreshOpen() }
     }
 
-    /** A member tool opened during the 3 days by someone who is not a member: kept on the device. */
+    /** A member tool opened during the 7 days by someone who is not a member: kept on the device. */
     fun noteUse(feature: MemberFeature) {
         val a = access.value
         if (!a.openNow || a.seesAsMember) return

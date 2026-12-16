@@ -490,7 +490,7 @@ fun ComboResultScreen() {
     var picked by rememberSaveable { mutableStateOf<ComboScenario?>(null) }
     val c = portfolio.combo ?: ComboSettings()
     val current = picked ?: ComboGate.opening(c.scenario, member, fromSettings)
-    // A member scenario seen during 前 3 天全開 counts for the summary afterwards.
+    // A member scenario seen during 前 7 天全開 counts for the summary afterwards.
     LaunchedEffect(current) { if (current != ComboScenario.BASE) store.membership.noteUse(MemberFeature.SCENARIOS) }
     SkinPage(testTag = "combo-result") {
         ToolPageHeader("RESULT", "試算結果")

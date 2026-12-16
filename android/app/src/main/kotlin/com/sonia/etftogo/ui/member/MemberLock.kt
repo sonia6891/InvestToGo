@@ -42,7 +42,7 @@ object MemberLockCopy {
 }
 
 /**
- * The gate of every 【怪獸會員】 screen (iPhone `MemberLock`): someone who may use [feature] (a plan, the 3 days, the demo
+ * The gate of every 【怪獸會員】 screen (iPhone `MemberLock`): someone who may use [feature] (a plan, the 7 days, the demo
  * member) sees [content]; anyone else sees a card naming the feature with 「看看怪獸會員」 (to 會員), and below it the whole
  * [preview], dimmed, not touchable and hidden from TalkBack. Only the one shown is composed, so a non-member's phone
  * never works out the member screen. Use it inside the screen's [com.sonia.etftogo.ui.design.SkinPage]:
@@ -60,7 +60,7 @@ fun ColumnScope.MemberLock(
     val membership = LocalAppStore.current.membership
     val access by membership.access.collectAsStateWithLifecycle()
     if (access.has(feature)) {
-        // Opened during the 3 days: kept for the record (nothing for a member).
+        // Opened during the 7 days: kept for the record (nothing for a member).
         LaunchedEffect(feature) { membership.noteUse(feature) }
         content()
     } else {
@@ -76,7 +76,7 @@ fun ColumnScope.MemberLock(
 
 /**
  * The gate of every 【會員＋AI】 screen (iPhone `AIGate` and `AIDocGate`): a 會員＋AI subscriber (or `--demo-ai`) sees
- * [content]; anyone else (the 3 days included: they never open the AI tools) sees 「會員＋AI 專屬」, what the tool does,
+ * [content]; anyone else (the 7 days included: they never open the AI tools) sees 「會員＋AI 專屬」, what the tool does,
  * 「看看會員＋AI」 (to `memberAI`) when Play sells the plan here, and [note]. No sample beneath: an AI answer is never faked.
  */
 @Composable

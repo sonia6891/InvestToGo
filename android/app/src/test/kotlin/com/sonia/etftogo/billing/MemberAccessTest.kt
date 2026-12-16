@@ -12,7 +12,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The paywall decision (iPhone `MembershipStore.paywalled`/`has`), run on the real 3 days with a fixed clock. */
+/** The paywall decision (iPhone `MembershipStore.paywalled`/`has`), run on the real 7 days with a fixed clock. */
 class MemberAccessTest {
     private val start: Instant = Instant.parse("2026-12-01T06:30:00Z")
     private val day = MemberOpenInfo.dayLength.toLong()
@@ -27,8 +27,8 @@ class MemberAccessTest {
     private fun held(vararg ids: String) = Entitlement.from(ids.map { OwnedPurchase(listOf(it), true, true, "t-$it") })
 
     @Test
-    fun days1To3AreOpenAndNotLocked() {
-        for (d in 0 until 3) {
+    fun days1To7AreOpenAndNotLocked() {
+        for (d in 0 until 7) {
             now = start.plusSeconds(d * day + 3_600)
             val a = access()
             assertEquals(d + 1, a.open.day)
@@ -36,14 +36,14 @@ class MemberAccessTest {
             assertTrue(a.has(MemberFeature.BACKTEST))
             assertFalse(a.paywalled)
             assertTrue(a.opensBanner)
-            assertFalse(a.hasAI, "the 3 days never open the AI tools")
+            assertFalse(a.hasAI, "the 7 days never open the AI tools")
         }
     }
 
     @Test
-    fun day4IsLockedAndTheFeaturesClosed() {
-        days.info() // starts the 3 days at `start`
-        now = start.plusSeconds(3 * day + 1)
+    fun day8IsLockedAndTheFeaturesClosed() {
+        days.info() // starts the 7 days at `start`
+        now = start.plusSeconds(7 * day + 1)
         val a = access()
         assertTrue(a.paywalled)
         assertFalse(a.openNow)
@@ -54,10 +54,10 @@ class MemberAccessTest {
     @Test
     fun theEndItselfLocksEvenBetweenTwoRefreshes() {
         days.info()
-        now = start.plusSeconds(3 * day - 10)
+        now = start.plusSeconds(7 * day - 10)
         val before = days.info()
         assertTrue(before.active)
-        now = start.plusSeconds(3 * day)
+        now = start.plusSeconds(7 * day)
         // The info read 10 s earlier still says active; judged at the end, the gate is shut and the paywall is up.
         val a = MemberAccess(nobody, before, days.date)
         assertFalse(a.openNow); assertTrue(a.paywalled)
@@ -78,7 +78,7 @@ class MemberAccessTest {
     @Test
     fun aSuspendedPlanIsNoPlan() {
         days.info()
-        now = start.plusSeconds(5 * day)
+        now = start.plusSeconds(8 * day)
         val e = Entitlement.from(listOf(OwnedPurchase(listOf(MembershipProducts.pocketMonthly), true, true, "t", suspended = true)))
         assertFalse(e.isMember)
         assertTrue(access(e).paywalled)
@@ -87,10 +87,10 @@ class MemberAccessTest {
     @Test
     fun nothingLocksBeforePlayHasAnswered() {
         days.info()
-        now = start.plusSeconds(5 * day)
+        now = start.plusSeconds(8 * day)
         assertFalse(access(Entitlement(answered = false)).paywalled)
         assertTrue(access(Entitlement(answered = false), skipsAnswer = true).paywalled, "UI tests do not wait for Play")
-        // During the 3 days the banner also waits for Play, so a member never sees it flash.
+        // During the 7 days the banner also waits for Play, so a member never sees it flash.
         now = start.plusSeconds(3_600)
         assertFalse(access(Entitlement(answered = false)).opensBanner)
     }
@@ -98,7 +98,7 @@ class MemberAccessTest {
     @Test
     fun theClockPutBackNeverReopensTheDays() {
         days.info()
-        now = start.plusSeconds(4 * day)
+        now = start.plusSeconds(8 * day)
         assertTrue(access().paywalled)
         // Back to day 2: the latest moment the clock has shown wins.
         now = start.plusSeconds(day + 60)
@@ -125,7 +125,7 @@ class MemberAccessTest {
     @Test
     fun aReinstallReadsTheSameStart() {
         days.info()
-        now = start.plusSeconds(4 * day)
+        now = start.plusSeconds(8 * day)
         // A new MemberOpenDays on the same vault stands for a reinstall that found the kept record.
         val again = MemberOpenDays(vault, now = { now })
         assertEquals(start, again.info().start)

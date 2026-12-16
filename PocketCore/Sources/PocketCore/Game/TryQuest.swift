@@ -5,7 +5,7 @@ import Foundation
 /// been opened, for the same reward as any other quest (`GameRules.xp[.questDone]` and the quest's training points).
 ///
 /// Only features everyone can use are listed: no 怪獸會員 tool and no 會員＋AI tool. So the pick never changes when a
-/// membership starts or ends, or when the first 3 days end, and the quest never sends anyone to a lock as if it were
+/// membership starts or ends, or when the first 7 days end, and the quest never sends anyone to a lock as if it were
 /// part of the game. The places the 3 regular quests already open (配息, 找 ETF, 提醒中心, 券商持有資料) are left out.
 /// The order is the order of the rotation, mixed so that one month's pick is unlike the next.
 enum TryFeature: String, CaseIterable, Codable {

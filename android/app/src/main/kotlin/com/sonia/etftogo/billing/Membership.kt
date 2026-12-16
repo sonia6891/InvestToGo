@@ -59,7 +59,7 @@ data class Entitlement(
 ) {
     val isMember: Boolean get() = owned.isNotEmpty()
     val isAIMember: Boolean get() = owned.any { it in MembershipProducts.ai }
-    /** A plan is held or the demo member (the 3 days and the developer account are added by [MemberAccess]). */
+    /** A plan is held or the demo member (the 7 days and the developer account are added by [MemberAccess]). */
     val hasMemberFeatures: Boolean get() = isMember || demo
 
     companion object {

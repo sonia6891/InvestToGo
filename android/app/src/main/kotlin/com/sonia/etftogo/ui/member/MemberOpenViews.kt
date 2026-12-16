@@ -47,10 +47,10 @@ import com.sonia.etftogo.nav.appRoutes
 import androidx.navigation.compose.composable
 import kotlinx.coroutines.delay
 
-// 前 3 天全開 as the lobby shows it (iPhone `MemberOpenViews.swift`, feature guide 3.2 and 7.1): the banner on every day
+// 前 7 天全開 as the lobby shows it (iPhone `MemberOpenViews.swift`, feature guide 3.2 and 7.1): the banner on every day
 // of the 3, and the two notes (day 1, the last day), each once, over the lobby.
 
-/** The lobby's line on every day of the 3 (`member-open-banner`): opens 會員. */
+/** The lobby's line on every day of the 7 (`member-open-banner`): opens 會員. */
 @Composable
 fun MemberOpenBanner(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val access by LocalAppStore.current.membership.access.collectAsStateWithLifecycle()
@@ -115,7 +115,7 @@ fun MemberOpenNotes(ready: Boolean, onMember: () -> Unit) {
 }
 
 /**
- * 第 4 天起的方案頁 (iPhone `PaywallView`, `member-paywall`, feature guide 7.2): in place of the lobby, the 會員 page
+ * 第 8 天起的方案頁 (iPhone `PaywallView`, `member-paywall`, feature guide 7.2): in place of the lobby, the 會員 page
  * locked out, in a stack of its own (iPhone `NavigationStack { MemberView(lockedOut: true).appRoutes() }`), so 帳號與資料
  * opens the real 帳號 (登出, 刪除帳號, 管理訂閱) and 備份 screens; system back or 「‹ 方案」 returns to the plans. No record is
  * touched; a purchase turns `paywalled` off and the lobby comes back.

@@ -5,7 +5,7 @@ import Foundation
 /// it stays in the background). Nothing is kept: the next cold launch starts free again.
 ///
 /// The rating prompt (`ReviewPrompt`) asks only when
-/// `!LaunchPrompt.taken && !MembershipStore.shared.memberOpenNoteWaiting`, so a 3 days' note that will really come up
+/// `!LaunchPrompt.taken && !MembershipStore.shared.memberOpenNoteWaiting`, so a 7 days' note that will really come up
 /// on this launch goes first, and takes it with `LaunchPrompt.take()` just before it asks Apple (which decides whether
 /// its sheet shows).
 @MainActor enum LaunchPrompt {

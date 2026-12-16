@@ -117,7 +117,7 @@ class PriceAlertWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 FileFugleKeyStore(File(app.noBackupFilesDir, "fugle/key.bin"), KeystoreCipher("etftogo.fugle.key")), data, bundled = snapshot)
             val billing = BillingRepository(app, scope, cache = EntitlementCache(settings))
             val membership = MembershipStore(billing, scope)
-            // The 3 days as recorded; never started from here.
+            // The 7 days as recorded; never started from here.
             membership.attach(MemberOpenDays(FileMemberOpenVault(File(app.noBackupFilesDir, "member-open.json")), starts = false, catchUp = false))
             billing.start()
             // Google Play is heard first: a fresh process has no answer yet (iPhone `memberNow`).

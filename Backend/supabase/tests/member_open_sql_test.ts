@@ -1,4 +1,4 @@
-// Runs the 前 3 天 migrations on PGlite (Postgres in WebAssembly), with stand-ins for what Supabase provides:
+// Runs the 前 7 天 migrations on PGlite (Postgres in WebAssembly), with stand-ins for what Supabase provides:
 // auth.uid(), Vault (vault.create_secret / vault.decrypted_secrets) and pgcrypto's hmac / gen_random_bytes (a sha256
 // stand-in: the tests check which rows hold which dates, not the hash itself).
 //   deno test -A Backend/supabase/tests/member_open_sql_test.ts

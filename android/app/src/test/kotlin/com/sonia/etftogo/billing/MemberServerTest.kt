@@ -16,7 +16,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 前 3 天 on the server, the kept membership and the yearly reminder (擁有者 2026-12-12). */
+/** 前 7 天 on the server, the kept membership and the yearly reminder (擁有者 2026-12-12). */
 class MemberServerTest {
     private val t0: Instant = Instant.parse("2026-12-01T00:00:00Z")
     private val day = 86_400L
@@ -56,8 +56,8 @@ class MemberServerTest {
 
     @Test
     fun aReinstallWithBackupOffGetsTheServersStartAndIsLocked() = runBlocking {
-        // Deleted and installed again: the phone starts a new record "today", the server remembers 5 days ago.
-        var now = t0.plusSeconds(5 * day)
+        // Deleted and installed again: the phone starts a new record "today", the server remembers 9 days ago.
+        var now = t0.plusSeconds(9 * day)
         val vault = MemoryMemberOpenVault()
         var days = MemberOpenDays(vault, now = { now })
         assertTrue(days.info().active, "a fresh start before the server answers")
@@ -65,10 +65,10 @@ class MemberServerTest {
         val sync = MemberOpenServerSync(server, vault, "d".repeat(64), reattach = { days = it }, days = { MemberOpenDays(vault, now = { now }) })
         assertTrue(sync.sync({ "token" }))
         assertEquals(listOf<String?>("d".repeat(64)), server.opened)
-        assertEquals(listOf<Instant?>(t0.plusSeconds(5 * day)), server.since, "the phone's own start goes with it")
+        assertEquals(listOf<Instant?>(t0.plusSeconds(9 * day)), server.since, "the phone's own start goes with it")
         assertEquals(t0, vault.record!!.start)
         val info = days.info()
-        assertTrue(info.ended, "the 3 days ended 2 days ago")
+        assertTrue(info.ended, "the 7 days ended 2 days ago")
         assertTrue(MemberAccess(Entitlement(answered = true), info, days.date).paywalled)
     }
 
@@ -77,9 +77,9 @@ class MemberServerTest {
         var now = t0.plusSeconds(day)
         val vault = MemoryMemberOpenVault(MemberOpenRecord(start = t0, latest = t0))
         var days = MemberOpenDays(vault, now = { now })
-        val sync = MemberOpenServerSync(FakeServer(OpenAnswer(t0, t0.plusSeconds(4 * day))), vault, null, { days = it }, { MemberOpenDays(vault, now = { now }) })
+        val sync = MemberOpenServerSync(FakeServer(OpenAnswer(t0, t0.plusSeconds(8 * day))), vault, null, { days = it }, { MemberOpenDays(vault, now = { now }) })
         sync.sync({ "token" })
-        assertTrue(days.info().ended, "judged at the server's clock, 4 days in")
+        assertTrue(days.info().ended, "judged at the server's clock, 8 days in")
     }
 
     @Test
@@ -110,7 +110,7 @@ class MemberServerTest {
         assertTrue(kept.isMember)
         assertFalse(kept.answered)
         assertTrue(kept.cached)
-        // Play cannot be asked, the 3 days long over: still a member, never locked.
+        // Play cannot be asked, the 7 days long over: still a member, never locked.
         val open = MemberOpenInfo.of(t0.minusSeconds(30 * day), now)
         val access = MemberAccess(kept, open, now, playGaveUp = true)
         assertFalse(access.paywalled)
@@ -139,13 +139,13 @@ class MemberServerTest {
     }
 
     @Test
-    fun withoutPlayAndWithoutAConfirmedPlanTheEndOfThe3DaysLocks() {
-        val now = t0.plusSeconds(4 * day)
+    fun withoutPlayAndWithoutAConfirmedPlanTheEndOfThe7DaysLocks() {
+        val now = t0.plusSeconds(8 * day)
         val open = MemberOpenInfo.of(t0, now)
         assertFalse(MemberAccess(Entitlement(), open, now).paywalled, "waiting for Play's first answer")
         assertTrue(MemberAccess(Entitlement(), open, now, playGaveUp = true).paywalled, "no Google Play services")
         val during = MemberOpenInfo.of(t0, t0.plusSeconds(day))
-        assertFalse(MemberAccess(Entitlement(), during, t0.plusSeconds(day), playGaveUp = true).paywalled, "the 3 days still open")
+        assertFalse(MemberAccess(Entitlement(), during, t0.plusSeconds(day), playGaveUp = true).paywalled, "the 7 days still open")
     }
 
     // --- yearly reminder --------------------------------------------------------------------------------------------

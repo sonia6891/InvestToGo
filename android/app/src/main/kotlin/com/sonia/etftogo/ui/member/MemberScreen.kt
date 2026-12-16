@@ -80,11 +80,11 @@ private tailrec fun Context.activity(): Activity? = when (this) {
 }
 
 /**
- * 會員 (iPhone `MemberView`, feature guide 7.2–7.6): the mascot and 怪獸會員, 前 3 天全開 while it runs, 怪獸會員幫你做什麼,
+ * 會員 (iPhone `MemberView`, feature guide 7.2–7.6): the mascot and 怪獸會員, 前 7 天全開 while it runs, 怪獸會員幫你做什麼,
  * 月繳／年繳, the plan cards with Google Play's prices, the table of what each plan has, the tools, and the main button
  * with the renewal line, 恢復購買, 管理訂閱, 條款 and 隱私權 fixed at the bottom.
  *
- * [lockedOut] is the paywall (iPhone `MemberView(lockedOut: true)`): the paywall card on top (「3 天全開結束了」, or
+ * [lockedOut] is the paywall (iPhone `MemberView(lockedOut: true)`): the paywall card on top (「7 天全開結束了」, or
  * 「會員已到期」 for a lapsed member: 挽回), no banner, no tools, no way into 外觀主題, and 「帳號與資料」 with [onAccount] and
  * [onBackup]. [onOpen] opens a route from the page (外觀主題, a tool); ignored when locked out.
  */
@@ -245,7 +245,7 @@ private fun Header(member: Boolean, ai: Boolean) {
     }
 }
 
-/** 前 3 天全開 while it runs for someone who is not a member (iPhone `openBanner`, `member-open-days`). */
+/** 前 7 天全開 while it runs for someone who is not a member (iPhone `openBanner`, `member-open-days`). */
 @Composable
 private fun OpenBanner() {
     val membership = LocalAppStore.current.membership
@@ -259,7 +259,7 @@ private fun OpenBanner() {
     }
 }
 
-/** The paywall's card: the 3 days are over (or, 挽回, the membership lapsed), a plan brings the app back. */
+/** The paywall's card: the 7 days are over (or, 挽回, the membership lapsed), a plan brings the app back. */
 @Composable
 private fun PaywallCard(wasMember: Boolean, ai: Boolean) {
     val p = LocalSkin.current.palette
@@ -390,7 +390,7 @@ private fun AccountSection(onAccount: () -> Unit, onBackup: () -> Unit) {
     }
 }
 
-/** 怪獸會員工具: during the 3 days and for members, every tool with its pitch, each opening it. */
+/** 怪獸會員工具: during the 7 days and for members, every tool with its pitch, each opening it. */
 @Composable
 private fun ToolList(onOpen: (AppRoute) -> Unit) {
     SkinSectionHeading("怪獸會員工具")

@@ -1,29 +1,30 @@
 import Foundation
 
-// 前 3 天全開，到期鎖住 (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md, which replaces the 7 days
-// of 2026-11-22-member-open-7-days-design.md), after the meow-work app's hard paywall: every feature, every 怪獸會員
-// tool and every 外觀主題 is open for 3 × 24 h from the first open of the app on this phone; after them a non-member
-// sees the plans and nothing else (`MembershipStore.paywalled`). The days are the app's own: no card, no store offer,
-// nothing renews and nothing counts down by the second. This file holds the days and the notes; `MembershipStore`
-// opens its one gate and locks the app with them, and the lobby shows them.
+// 前 7 天全開，到期鎖住 (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md, which replaced the free
+// version of 2026-11-22-member-open-7-days-design.md; the owner, 2026-12-17: 7 days again instead of its 3, the rest as
+// it is), after the meow-work app's hard paywall: every feature, every 怪獸會員 tool and every 外觀主題 is open for
+// 7 × 24 h from the first open of the app on this phone; after them a non-member sees the plans and nothing else
+// (`MembershipStore.paywalled`). The days are the app's own: no card, no store offer, nothing renews and nothing counts
+// down by the second. This file holds the days and the notes; `MembershipStore` opens its one gate and locks the app
+// with them, and the lobby shows them.
 
-/// What is kept about the 3 days, in one Keychain item on this device only (never restored to another device, never
-/// in an export): a reinstall reads the same start, so it never starts a new 3 days, and each note stays shown once.
+/// What is kept about the 7 days, in one Keychain item on this device only (never restored to another device, never
+/// in an export): a reinstall reads the same start, so it never starts a new 7 days, and each note stays shown once.
 /// The optional fields came later: a record kept without them decodes as before.
 struct MemberOpenRecord: Codable, Equatable {
     /// The first open of the app on this phone: day 1.
     var start: Date
     /// When each note was shown, by `MemberOpenNote.rawValue`.
     var seen: [String: Date] = [:]
-    /// The member tools opened during the 3 days, by `MemberFeature.rawValue` (`MemberOpenDays.noteUse`).
+    /// The member tools opened during the 7 days, by `MemberFeature.rawValue` (`MemberOpenDays.noteUse`).
     var used: [String: Int] = [:]
-    /// The latest moment the phone's clock has shown (written at most once an hour, and when the 3 days end): the days
+    /// The latest moment the phone's clock has shown (written at most once an hour, and when the 7 days end): the days
     /// are judged at `max(now, latest)`, so a clock put back never opens them again.
     var latest: Date?
     /// This person has been a member on this phone (`quietForMember`).
     var wasMember: Bool?
     /// When the 外觀主題 worn at the end went back to 黑金 (`takeSkinBackAtEnd`): that take-off, and only that one, gets
-    /// the 3 days' own notice.
+    /// the 7 days' own notice.
     var skinBack: Date?
 }
 
@@ -54,9 +55,9 @@ final class MemoryMemberOpenVault: MemberOpenVault {
     func save(_ record: MemberOpenRecord) throws { self.record = record }
 }
 
-/// The two notes, each shown once. After the 3 days there is no note: the app is behind the paywall.
+/// The two notes, each shown once. After the 7 days there is no note: the app is behind the paywall.
 enum MemberOpenNote: String, CaseIterable, Identifiable {
-    /// The 3 days have started: when they end, that no card is bound and nothing is charged, that a plan is needed
+    /// The 7 days have started: when they end, that no card is bound and nothing is charged, that a plan is needed
     /// afterwards, and that every record stays.
     case day1
     /// The last day (`MemberOpenInfo.days`): from its end on, a plan is needed to go on. Its raw value is the old day-5
@@ -65,9 +66,9 @@ enum MemberOpenNote: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Where the 3 days stand at a moment.
+/// Where the 7 days stand at a moment.
 struct MemberOpenInfo: Equatable {
-    static let days = 3
+    static let days = 7
     static let dayLength: TimeInterval = 86_400
     static let length: TimeInterval = Double(days) * dayLength
     /// How far the phone's clock may be behind the kept start and still count as day 1.
@@ -101,11 +102,11 @@ struct MemberOpenInfo: Equatable {
     }
 }
 
-/// The 3 days on this phone: read (or started) from the vault, by an injected clock.
+/// The 7 days on this phone: read (or started) from the vault, by an injected clock.
 final class MemberOpenDays {
     private let vault: MemberOpenVault
     private let now: () -> Date
-    /// A first read with nothing kept starts the 3 days (a real launch). False keeps them off: UI tests without
+    /// A first read with nothing kept starts the 7 days (a real launch). False keeps them off: UI tests without
     /// `--member-open`, and the unit-test host.
     let starts: Bool
     /// A note missed on its own day still shows later (day 1's note until the day before the last). UI tests, which set
@@ -113,7 +114,7 @@ final class MemberOpenDays {
     let catchUp: Bool
     /// The record once read or started.
     private var memo: MemberOpenRecord?
-    /// The start could not be kept (the vault refused it): the 3 days are off for this launch, and the next launch,
+    /// The start could not be kept (the vault refused it): the 7 days are off for this launch, and the next launch,
     /// which cannot keep it either, does not start them again. Off is not the paywall: the member tools stay closed
     /// and the rest of the app works (`MembershipStore.paywalled` needs a start).
     private var closed = false
@@ -154,7 +155,7 @@ final class MemberOpenDays {
         }
     }
 
-    /// Where the 3 days stand, judged at `date`. Moves `latest` on as the clock does.
+    /// Where the 7 days stand, judged at `date`. Moves `latest` on as the clock does.
     func info() -> MemberOpenInfo {
         guard let record = record() else { return .off }
         let at = judged(record)
@@ -162,7 +163,7 @@ final class MemberOpenDays {
         return MemberOpenInfo.of(start: record.start, now: at)
     }
 
-    /// The moment the 3 days are judged at: the clock, never earlier than the latest moment it has already shown.
+    /// The moment the 7 days are judged at: the clock, never earlier than the latest moment it has already shown.
     var date: Date { judged(record()) }
 
     /// This person has been a member on this phone.
@@ -182,9 +183,9 @@ final class MemberOpenDays {
         update { $0.latest = at }
     }
 
-    /// The note to show now, if any, only while the 3 days run. `member`: this Apple ID holds a plan (never a note for
+    /// The note to show now, if any, only while the 7 days run. `member`: this Apple ID holds a plan (never a note for
     /// a member). The last day's note is due on the last day; day 1's before it (with `catchUp`, a day 1's note missed
-    /// on day 1 still shows on day 2, and never once the last day's has).
+    /// on day 1 still shows on a later day before the last, and never once the last day's has).
     func due(member: Bool) -> MemberOpenNote? {
         guard !member, let record = record() else { return nil }
         let info = MemberOpenInfo.of(start: record.start, now: judged(record))
@@ -203,21 +204,21 @@ final class MemberOpenDays {
         update { $0.seen[note.rawValue] = at }
     }
 
-    /// A member (subscribed during the 3 days or before): kept, so a 外觀主題 taken off when a subscription lapses later
-    /// gets the lapse's notice, not the 3 days' (`takeSkinBackAtEnd`).
+    /// A member (subscribed during the 7 days or before): kept, so a 外觀主題 taken off when a subscription lapses later
+    /// gets the lapse's notice, not the 7 days' (`takeSkinBackAtEnd`).
     func quietForMember() {
         guard let record = record(), record.wasMember != true else { return }
         update { $0.wasMember = true }
     }
 
-    /// A member tool opened during the 3 days, kept on the device. Nothing outside them, and nothing written again once
+    /// A member tool opened during the 7 days, kept on the device. Nothing outside them, and nothing written again once
     /// that tool is kept (only which were used is kept).
     func noteUse(_ feature: MemberFeature) {
         guard (record()?.used[feature.rawValue] ?? 0) == 0, info().active else { return }
         update { $0.used[feature.rawValue] = 1 }
     }
 
-    /// The server's word on this account's 3 days (etftogo-member "open", `MemberOpenServer`): an earlier start moves
+    /// The server's word on this account's 7 days (etftogo-member "open", `MemberOpenServer`): an earlier start moves
     /// the kept start back, never forward, and the server's clock moves `latest` on, never back. So a new or erased
     /// phone, or a clock put back, never gives new days to an account that has had them. True when the record changed.
     @discardableResult
@@ -233,7 +234,7 @@ final class MemberOpenDays {
         return true
     }
 
-    /// The member tools opened during the 3 days, in `MemberFeature` order.
+    /// The member tools opened during the 7 days, in `MemberFeature` order.
     func usedFeatures() -> [MemberFeature] {
         let used = record()?.used ?? [:]
         return MemberFeature.allCases.filter { (used[$0.rawValue] ?? 0) > 0 }
@@ -246,8 +247,8 @@ final class MemberOpenDays {
         try? vault.save(record)
     }
 
-    /// The worn 外觀主題 is being taken off for want of a membership, after the 3 days ended, for someone who has
-    /// never been a member: true the first time only, so this take-off, the one the end caused, gets the 3 days' own
+    /// The worn 外觀主題 is being taken off for want of a membership, after the 7 days ended, for someone who has
+    /// never been a member: true the first time only, so this take-off, the one the end caused, gets the 7 days' own
     /// notice and any later one the usual wording.
     func takeSkinBackAtEnd() -> Bool {
         guard let record = record(), record.wasMember != true, record.skinBack == nil, info().ended else { return false }
@@ -258,8 +259,8 @@ final class MemberOpenDays {
 
     // MARK: `--member-open <day>`
 
-    /// `--ui-testing --member-open <day>` (1–10): which day of the 3 days a UI test or screenshot is on (4 and later:
-    /// they have ended, so the paywall). Without it, UI tests have the 3 days off.
+    /// `--ui-testing --member-open <day>` (1–10): which day of the 7 days a UI test or screenshot is on (8 and later:
+    /// they have ended, so the paywall). Without it, UI tests have the 7 days off.
     static func uiTestDay(_ arguments: [String]) -> Int? {
         guard arguments.contains("--ui-testing"), let i = arguments.firstIndex(of: "--member-open"), arguments.indices.contains(i + 1),
               let day = Int(arguments[i + 1]), (1...10).contains(day) else { return nil }
@@ -272,11 +273,11 @@ final class MemberOpenDays {
     }
 }
 
-/// What the 3 days say, in Traditional Chinese (台灣用語).
+/// What the 7 days say, in Traditional Chinese (台灣用語).
 enum MemberOpenCopy {
     private static let weekdays = Array("日一二三四五六")
 
-    /// When the 3 days end, with its time (they are 3 × 24 h: a date alone reads as the whole day): 「11/25（三）14:30」,
+    /// When the 7 days end, with its time (they are 7 × 24 h: a date alone reads as the whole day): 「11/25（三）14:30」,
     /// a Gregorian date in POSIX digits and the weekday in Chinese.
     static func endText(_ end: Date, timeZone: TimeZone = .current) -> String {
         var calendar = Calendar(identifier: .gregorian)
@@ -286,7 +287,7 @@ enum MemberOpenCopy {
         return "\(c.month ?? 0)/\(c.day ?? 0)（\(weekday)）" + String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
     }
 
-    /// The lobby's line on every day of the 3: 「怪獸會員全開中・11/25（三）14:30 結束・還剩 2 天」. nil outside them.
+    /// The lobby's line on every day of the 7: 「怪獸會員全開中・11/29（日）14:30 結束・還剩 6 天」. nil outside them.
     static func banner(_ info: MemberOpenInfo, timeZone: TimeZone = .current) -> String? {
         guard info.active, let end = info.end else { return nil }
         return "怪獸會員全開中・\(endText(end, timeZone: timeZone)) 結束・還剩 \(info.daysLeft) 天"
@@ -316,7 +317,7 @@ enum MemberOpenCopy {
     static let start = "開始用"
     static let gotIt = "知道了"
     static let close = "關閉"
-    /// The notice when a 外觀主題 worn during the 3 days goes back to 黑金 at their end.
+    /// The notice when a 外觀主題 worn during the 7 days goes back to 黑金 at their end.
     static let skinNotice = "\(MemberOpenInfo.days) 天全開結束，外觀主題已換回黑金"
 
     static var everything: [String] {

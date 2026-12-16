@@ -1,7 +1,7 @@
 import XCTest
 @testable import ETFToGo
 
-/// 前 3 天全開's start from the server (`MemberOpenServer`, etftogo-member "open"): what is sent, how the answer is
+/// 前 7 天全開's start from the server (`MemberOpenServer`, etftogo-member "open"): what is sent, how the answer is
 /// read, when it is asked, and that an earlier start puts a non-member behind the paywall.
 @MainActor final class MemberOpenServerTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_795_329_000)
@@ -45,8 +45,8 @@ import XCTest
         store.paywallSkipsAnswer = true
         XCTAssertFalse(store.paywalled, "day 1 on this phone")
         clock.now = clock.now.addingTimeInterval(1)
-        XCTAssertTrue(store.memberOpen.adopt(serverStart: start.addingTimeInterval(-4 * day), serverNow: clock.now))
+        XCTAssertTrue(store.memberOpen.adopt(serverStart: start.addingTimeInterval(-8 * day), serverNow: clock.now))
         store.refreshOpen()
-        XCTAssertTrue(store.paywalled, "the account had its 3 days on another iPhone")
+        XCTAssertTrue(store.paywalled, "the account had its 7 days on another iPhone")
     }
 }

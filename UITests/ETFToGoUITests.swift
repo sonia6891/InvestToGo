@@ -1584,18 +1584,18 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertFalse(shown(app).exists, "A non-member does not see \(route) itself", file: file, line: line)
         app.terminate()
     }
-    // MARK: 前 3 天全開，到期鎖住 (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md)
+    // MARK: 前 7 天全開，到期鎖住 (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md)
 
-    /// Day 2 of the 3 (`--member-open 2`): the lobby's line says when they end and how many days are left, opens 會員,
+    /// Day 2 of the 7 (`--member-open 2`): the lobby's line says when they end and how many days are left, opens 會員,
     /// and a member tool opens without its lock card. Day 2 has no note over the lobby.
     func testMemberOpenBanner() {
         let app = launch(["--member-open", "2"])
         let banner = app.buttons["member-open-banner"]
-        XCTAssertTrue(banner.waitForExistence(timeout: 10), "The lobby has the 3 days' line")
+        XCTAssertTrue(banner.waitForExistence(timeout: 10), "The lobby has the 7 days' line")
         XCTAssertTrue(banner.label.hasPrefix("怪獸會員全開中・"), banner.label)
         XCTAssertTrue(banner.label.contains(" 結束・"), "The end is said with its time: \(banner.label)")
-        XCTAssertTrue(banner.label.hasSuffix("還剩 2 天"), banner.label)
-        XCTAssertFalse(app.descendants(matching: .any)["member-paywall"].exists, "No paywall during the 3 days")
+        XCTAssertTrue(banner.label.hasSuffix("還剩 6 天"), banner.label)
+        XCTAssertFalse(app.descendants(matching: .any)["member-paywall"].exists, "No paywall during the 7 days")
         capture(app, "member-open-banner")
         XCTAssertFalse(app.descendants(matching: .any)["member-open-note"].firstMatch.exists, "No note on day 2")
         banner.tap()
@@ -1603,21 +1603,21 @@ final class ETFToGoUITests: XCTestCase {
         app.terminate()
 
         let tool = launch(["--member-open", "2", "--open", "backtest"])
-        XCTAssertTrue(tool.buttons["backtest-run"].waitForExistence(timeout: 10), "回測 opens during the 3 days")
+        XCTAssertTrue(tool.buttons["backtest-run"].waitForExistence(timeout: 10), "回測 opens during the 7 days")
         XCTAssertFalse(tool.descendants(matching: .any)["member-lock-backtest"].exists, "with no lock card")
     }
 
-    /// Day 4 (`--member-open 4`): the 3 days are over and no plan is held, so the paywall stands in place of the lobby:
+    /// Day 8 (`--member-open 8`): the 7 days are over and no plan is held, so the paywall stands in place of the lobby:
     /// its card, the plans with the buy button, and 帳號與資料 (刪除帳號 must stay within reach, guideline 5.1.1(v)). No
-    /// lobby, no 3 days' line, no way to close it.
+    /// lobby, no 7 days' line, no way to close it.
     func testMemberOpenEndsInThePaywall() {
-        let app = launch(["--member-open", "4"])
+        let app = launch(["--member-open", "8"])
         let paywall = app.descendants(matching: .any)["member-paywall"].firstMatch
-        XCTAssertTrue(paywall.waitForExistence(timeout: 10), "The paywall comes up after day 3")
+        XCTAssertTrue(paywall.waitForExistence(timeout: 10), "The paywall comes up after day 7")
         XCTAssertTrue(app.descendants(matching: .any)["member-paywall-card"].firstMatch.exists, "with its card")
         XCTAssertTrue(app.buttons["member-buy"].exists, "and the buy button")
         XCTAssertFalse(app.buttons["lobby-find"].exists, "No lobby behind it")
-        XCTAssertFalse(app.buttons["member-open-banner"].exists, "No 3 days' line after them")
+        XCTAssertFalse(app.buttons["member-open-banner"].exists, "No 7 days' line after them")
         XCTAssertFalse(app.descendants(matching: .any)["member-open-note"].firstMatch.exists, "No note: the paywall says it")
         sleep(1); capture(app, "member-paywall")
         let account = app.descendants(matching: .any)["member-paywall-account"].firstMatch
@@ -1627,7 +1627,7 @@ final class ETFToGoUITests: XCTestCase {
         app.terminate()
 
         // A screen asked for at launch is not shown either: the paywall stands in place of the whole app.
-        let tool = launch(["--member-open", "4", "--open", "backtest"])
+        let tool = launch(["--member-open", "8", "--open", "backtest"])
         XCTAssertTrue(tool.descendants(matching: .any)["member-paywall"].firstMatch.waitForExistence(timeout: 10),
                       "The paywall, not 回測")
         XCTAssertTrue(tool.buttons["member-buy"].exists)

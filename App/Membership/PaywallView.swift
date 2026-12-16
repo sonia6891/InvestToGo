@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 前 3 天全開，到期鎖住 (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md): once this phone's 3 days
+/// 前 7 天全開，到期鎖住 (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md): once this phone's 7 days
 /// are over and no plan is held (`MembershipStore.paywalled`), `LaunchGate` shows this in place of the lobby, after the
 /// opening, onboarding, the lock screen and sign-in. The 會員 page with the paywall's card (`MemberView(lockedOut:)`),
 /// in a stack of its own so 「帳號與資料」 can open the account and the backup. Nothing else of the app is on screen and

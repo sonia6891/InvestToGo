@@ -86,7 +86,7 @@ import UserNotifications
 /// the lobby is built only once it is passed. Onboarding is never locked. The lock screen and the privacy cover are in
 /// `LockWindow`, above the app's window; the scene's phases reach `AppLock` from here.
 ///
-/// After the 3 days (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md) a non-member gets the paywall
+/// After the 7 days (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md) a non-member gets the paywall
 /// (`PaywallView`) in place of the lobby, past the lock and sign-in; a purchase brings the lobby back.
 struct LaunchGate: View {
     @AppStorage(Onboarding.doneKey) private var onboarded = false
@@ -95,7 +95,7 @@ struct LaunchGate: View {
     @ObservedObject private var lock = AppLock.shared
     /// 帳號登入 (2026-12-04 design): the app is used only once the account is ready (signed in, first sync done).
     @ObservedObject private var account = AccountStore.shared
-    /// 前 3 天全開，到期鎖住: `paywalled` puts the paywall in place of the lobby.
+    /// 前 7 天全開，到期鎖住: `paywalled` puts the paywall in place of the lobby.
     @ObservedObject private var membership = MembershipStore.shared
     @EnvironmentObject private var store: PortfolioStore
     /// Decided once per launch, so finishing the flow is what leaves it (also when a screenshot forced it open).
@@ -175,7 +175,7 @@ struct LaunchGate: View {
                 if account.phase != .ready {
                     AccountGate().transition(.opacity)
                 } else if membership.paywalled {
-                    // After the 3 days, without a plan: the plans and the account, nothing else (RootView is not built).
+                    // After the 7 days, without a plan: the plans and the account, nothing else (RootView is not built).
                     PaywallView().environmentObject(store).transition(.opacity)
                 } else {
                     RootView().transition(.opacity)
@@ -200,7 +200,7 @@ struct LaunchGate: View {
         // sign-in), which then opens the accept screen. Only here, so one tap never opens it twice.
         .onOpenURL { url in if let code = AppURL.battleCode(from: url) { AppRouter.shared.challengeCode = code } }
         .onChange(of: phase, initial: true) { _, value in lock.scene(value) }
-        // The 3 days are judged again on every return to the front, here as well as in RootView, which is not built
+        // The 7 days are judged again on every return to the front, here as well as in RootView, which is not built
         // behind the paywall (the end itself wakes `MembershipStore` on its own). The plans held are asked again too:
         // a subscription that simply runs out sends no `Transaction.updates`, and the app goes behind the paywall only
         // once `owned` says so. Records not read at a launch on a locked phone are read here as well, so the paywall's
@@ -228,7 +228,7 @@ struct LaunchGate: View {
         } message: {
             Text(updateMessage)
         }
-        // 開發者帳號: the kept answer at once, then the server's, for each account signed in (none: off). The 3 days'
+        // 開發者帳號: the kept answer at once, then the server's, for each account signed in (none: off). The 7 days'
         // start is asked for each account too (`MemberOpenServer`).
         .task(id: account.session?.userID) {
             await DeveloperAccess.shared.refresh()
@@ -426,7 +426,7 @@ struct RootView: View {
             if !store.recordsLocked && !store.readFailed { await DCAReminders.sync(reminderInputs) }
             // A new day while the app was away: its check-in.
             checkIn()
-            // 前 3 天全開: judged again on every return, wherever the app is (not only over the lobby), so the app goes
+            // 前 7 天全開: judged again on every return, wherever the app is (not only over the lobby), so the app goes
             // behind the paywall at the end on any screen.
             MembershipStore.shared.refreshOpen()
             // 雲端同步: another phone's changes are fetched on the way back (at most every 30 seconds).

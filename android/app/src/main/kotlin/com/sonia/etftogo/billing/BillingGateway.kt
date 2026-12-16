@@ -20,7 +20,7 @@ interface BillingGateway {
     val message: StateFlow<String?>
     /**
      * Play cannot be asked here (no Google Play services, no connection, or no answer in time): the kept answer
-     * ([EntitlementCache]) decides, and without a kept plan the 3 days' end locks the app as usual.
+     * ([EntitlementCache]) decides, and without a kept plan the 7 days' end locks the app as usual.
      */
     val gaveUp: StateFlow<Boolean> get() = neverGivesUp
 

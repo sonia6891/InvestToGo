@@ -5,7 +5,7 @@
 //   Deploy with verify_jwt on: both kinds need a signed-in account; the account is the token's own, never one from the
 //   body.
 //
-// kind "open": when the first 3 days started (前 3 天全開, then only the plan page).
+// kind "open": when the first 7 days started (前 7 天全開, then only the plan page).
 //   Request  {"kind":"open","platform":"android"|"ios","device":"<64 lowercase hex>"?,"since":"<ISO 8601>"?}
 //            device is optional. Android sends SHA-256(ANDROID_ID + ":" + packageName) in hex; iPhone 1.0.1 leaves it
 //            out (the account key alone).
@@ -16,7 +16,7 @@
 //            too: the call is made again without it.
 //   Response 200 {"kind":"open","startedAt":"<ISO 8601>","serverNow":"<ISO 8601>"}
 //            startedAt is the earliest date the server has for this account or this device (today if neither had
-//            one). The app keeps the earlier of this and its own record, and judges "3 days over?" against
+//            one). The app keeps the earlier of this and its own record, and judges "7 days over?" against
 //            serverNow, not the phone's clock.
 //   The work is in SQL (public.etftogo_member_open, 20261212_etftogo_member_open.sql): the hashing key is made and kept
 //   in Supabase Vault and never leaves the database.

@@ -398,7 +398,7 @@ struct LobbyView: View {
     // MARK: 年底限定｜新訂戶首月半價
 
     /// The campaign's card (`HolidayIntroNotice`): the crown, the title and the App Store's prices in one line; a tap
-    /// opens 會員 the way the 3 days' banner does (`MemberOpenRoute`), and the small ✕ hides it for the campaign.
+    /// opens 會員 the way the 7 days' banner does (`MemberOpenRoute`), and the small ✕ hides it for the campaign.
     private func holidayCard(_ notice: HolidayIntroNotice) -> some View {
         SkinCard {
             HStack(alignment: .top, spacing: 6) {

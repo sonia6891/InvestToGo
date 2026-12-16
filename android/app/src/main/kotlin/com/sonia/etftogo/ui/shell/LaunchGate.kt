@@ -42,7 +42,7 @@ enum class FirstLaunchPage { SPLASH, ACCOUNT, ONBOARDING }
 
 /**
  * Which stage shows (iPhone `LaunchGate` / `FirstLaunchView`): the first launch goes opening → 「→ 輕點開始 ←」 → the four
- * onboarding pages → lobby; a later launch plays the opening once a Taipei day, then the lobby. After the 3 days without a
+ * onboarding pages → lobby; a later launch plays the opening once a Taipei day, then the lobby. After the 7 days without a
  * plan, the paywall stands in place of the lobby. Until the account is ready (signed in and its first sync done) the
  * sign-in gate stands after the opening: on the first launch before the onboarding pages, later in place of the lobby
  * (iPhone `AccountGate`, `FirstLaunchView`).

@@ -305,19 +305,19 @@ final class MemberPageTests: XCTestCase {
         XCTAssertFalse(MembershipStore.demoIntro(from: ["--ui-testing", "--demo-store"]))
     }
 
-    // MARK: 前 3 天全開
+    // MARK: 前 7 天全開
 
     func testOpenBannerSaysTheRealDaysLeft() {
-        let day2 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 2, daysLeft: 2)
+        let day2 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 2, daysLeft: 6)
         XCTAssertEqual(MemberPage.openBanner(day2, open: true, member: false, demoMember: false, answered: true),
-                       "新朋友前 3 天，全部功能打開・還剩 2 天")
-        let day3 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 3, daysLeft: 1)
-        XCTAssertEqual(MemberPage.openBanner(day3, open: true, member: false, demoMember: false, answered: true)?.hasSuffix("還剩 1 天"), true)
+                       "新朋友前 7 天，全部功能打開・還剩 6 天")
+        let day7 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 7, daysLeft: 1)
+        XCTAssertEqual(MemberPage.openBanner(day7, open: true, member: false, demoMember: false, answered: true)?.hasSuffix("還剩 1 天"), true)
         XCTAssertNil(MemberPage.openBanner(day2, open: true, member: true, demoMember: false, answered: true), "Not for members")
         XCTAssertNil(MemberPage.openBanner(day2, open: true, member: false, demoMember: true, answered: true), "Not in the store pictures")
         XCTAssertNil(MemberPage.openBanner(day2, open: true, member: false, demoMember: false, answered: false), "Not before StoreKit answers")
         XCTAssertNil(MemberPage.openBanner(day2, open: false, member: false, demoMember: false, answered: true))
-        XCTAssertNil(MemberPage.openBanner(.off, open: true, member: false, demoMember: false, answered: true), "Not outside the 3 days")
+        XCTAssertNil(MemberPage.openBanner(.off, open: true, member: false, demoMember: false, answered: true), "Not outside the 7 days")
         let banner = MemberPage.openBanner(day2, open: true, member: false, demoMember: false, answered: true) ?? ""
         XCTAssertFalse(banner.contains("試用"), "It is not an App Store trial")
         XCTAssertFalse(banner.contains("免費"), "There is no free version to name")
@@ -393,7 +393,7 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(MemberPage.speech(aiOnly, showsAI: true), "AI 問怪獸・白話解讀・語音記帳：怪獸會員沒有，會員＋AI 有")
     }
 
-    /// After the 3 days there is no free version: the page never names one.
+    /// After the 7 days there is no free version: the page never names one.
     func testNoFreePlanIsNamed() {
         XCTAssertEqual(MemberPage.subtitle, "讓存股看得懂、算得準、回得了頭")
         for showsAI in [true, false] {

@@ -49,7 +49,7 @@ final class MemberGateTests: XCTestCase {
         XCTAssertFalse(MembershipStore.demoAI(from: ["--ui-testing", "--demo-member"]))
     }
 
-    /// 怪獸會員 (and 前 3 天全開) do not open the AI tools; 會員＋AI opens them and every 怪獸會員 tool too.
+    /// 怪獸會員 (and 前 7 天全開) do not open the AI tools; 會員＋AI opens them and every 怪獸會員 tool too.
     @MainActor func testOnlyTheAIPlanOpensTheAITools() {
         let store = MembershipStore()
         store.demoMember = false

@@ -17,7 +17,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** [MembershipStore] with a fake Play ([BillingGateway]) and a fixed clock: Play's answer and the 3 days together. */
+/** [MembershipStore] with a fake Play ([BillingGateway]) and a fixed clock: Play's answer and the 7 days together. */
 class MembershipStoreTest {
     private class FakeBilling : BillingGateway {
         override val entitlement = MutableStateFlow(Entitlement())
@@ -43,10 +43,13 @@ class MembershipStoreTest {
     @AfterTest fun tearDown() = scope.cancel()
 
     @Test
-    fun day4WithoutAPlanIsThePaywallAndAPurchaseLiftsIt() {
+    fun day8WithoutAPlanIsThePaywallAndAPurchaseLiftsIt() {
         billing.entitlement.value = Entitlement(answered = true)
         assertFalse(store.paywalled.value)
-        now = start.plusSeconds(3 * 86_400 + 5)
+        now = start.plusSeconds(6 * 86_400 + 5)
+        store.refreshOpen()
+        assertFalse(store.paywalled.value, "day 7 is still open")
+        now = start.plusSeconds(7 * 86_400 + 5)
         store.refreshOpen()
         assertTrue(store.paywalled.value)
         billing.entitlement.value = Entitlement.from(listOf(OwnedPurchase(listOf(MembershipProducts.pocketYearly), true, true, "t")))
@@ -64,7 +67,7 @@ class MembershipStoreTest {
         assertEquals(MemberOpenNote.DAY1, store.dueNote.value)
         store.markSeen(MemberOpenNote.DAY1)
         assertNull(store.dueNote.value)
-        now = start.plusSeconds(2 * 86_400 + 60)
+        now = start.plusSeconds(6 * 86_400 + 60)
         store.refreshOpen()
         assertEquals(MemberOpenNote.LAST_DAY, store.dueNote.value)
         billing.entitlement.value = Entitlement.from(listOf(OwnedPurchase(listOf(MembershipProducts.aiMonthly), true, true, "t")))

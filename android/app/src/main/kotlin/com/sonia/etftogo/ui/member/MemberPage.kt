@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 object MemberPage {
     enum class Period(val rawValue: String, val title: String) { MONTHLY("monthly", "月繳"), YEARLY("yearly", "年繳") }
 
-    /** The paid plans (there is no free plan: after the 3 days the app needs one of them). */
+    /** The paid plans (there is no free plan: after the 7 days the app needs one of them). */
     enum class Plan(val rawValue: String, val title: String) {
         POCKET("pocket", "怪獸會員"), AI("ai", "會員＋AI");
 
@@ -125,7 +125,7 @@ object MemberPage {
     fun finePrint(plan: String, quote: PlanQuote?): String =
         quote?.introLine?.let { "$plan $it。$renews" } ?: finePrint(plan, quote?.slot)
 
-    // 前 3 天全開
+    // 前 7 天全開
 
     fun openBanner(info: MemberOpenInfo, open: Boolean, member: Boolean, demoMember: Boolean, answered: Boolean): String? {
         if (!open || !info.active || info.daysLeft <= 0 || member || demoMember || !answered) return null
@@ -141,7 +141,7 @@ object MemberPage {
         else -> "看懂・規劃・回顧"
     }
 
-    /** The paywall card's title: 「會員已到期」 for someone who was a member on this phone (挽回), else the 3 days'. */
+    /** The paywall card's title: 「會員已到期」 for someone who was a member on this phone (挽回), else the 7 days'. */
     fun paywallTitle(wasMember: Boolean): String = if (wasMember) MemberOpenCopy.paywallLapsedTitle else MemberOpenCopy.paywallTitle
 
     // 怪獸會員幫你做什麼

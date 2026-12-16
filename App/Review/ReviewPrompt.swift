@@ -182,7 +182,7 @@ enum ReviewRules {
         return false
     }
 
-    /// This launch's one prompt is free: nothing has taken it, and no 3 days' note is waiting to come up
+    /// This launch's one prompt is free: nothing has taken it, and no 7 days' note is waiting to come up
     /// (`LaunchPrompt`, `MembershipStore.memberOpenNoteWaiting`).
     var launchFree: @MainActor () -> Bool = {
         ReviewPrompt.launchFree(taken: LaunchPrompt.taken, noteWaiting: MembershipStore.shared.memberOpenNoteWaiting)

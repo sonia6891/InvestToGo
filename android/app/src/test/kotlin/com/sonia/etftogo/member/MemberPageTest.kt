@@ -81,7 +81,7 @@ class MemberPageTest {
     @Test
     fun thePaywallTitleIsTheLapsedOneForAFormerMember() {
         assertEquals("會員已到期", MemberPage.paywallTitle(wasMember = true))
-        assertEquals("3 天全開結束了", MemberPage.paywallTitle(wasMember = false))
+        assertEquals("7 天全開結束了", MemberPage.paywallTitle(wasMember = false))
     }
 
     @Test

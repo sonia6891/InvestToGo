@@ -114,7 +114,7 @@ enum MemberPage {
         return "一年，約每月 \(format(month))"
     }
 
-    /// The main button: a purchase named by plan and period (there is no App Store trial: 前 3 天全開 is the app's own
+    /// The main button: a purchase named by plan and period (there is no App Store trial: 前 7 天全開 is the app's own
     /// and needs no button), 「目前方案」 when the Apple ID already holds that very product, or 「下期起改為…」 when it
     /// is already bought and starts at the next renewal (`pending`). With an introductory offer this person can take
     /// (`intro`), the offer's own words: 「第一個月 NT$75・訂閱怪獸會員」.
@@ -148,7 +148,7 @@ enum MemberPage {
 
     // 使用者 2026-12-13: new subscribers pay half for the first month of either monthly plan (怪獸會員 NT$75, then
     // NT$150; 會員＋AI NT$195, then NT$390), set up in App Store Connect as an introductory offer (pay as you go, one
-    // month). The yearly plans have none, and 前 3 天全開 stays the app's own. The page never writes the offer's price:
+    // month). The yearly plans have none, and 前 7 天全開 stays the app's own. The page never writes the offer's price:
     // it reads it from StoreKit (`Product.SubscriptionInfo.introductoryOffer`), and shows it only to someone the App
     // Store says can take it (`isEligibleForIntroOffer`); anyone else sees the regular price exactly as before.
 
@@ -212,17 +212,17 @@ enum MemberPage {
          MembershipProducts.aiMonthly: IntroOffer(display: "NT$195", mode: .payAsYouGo, months: 1, periodCount: 1, price: 195)]
     }
 
-    // MARK: 前 3 天全開
+    // MARK: 前 7 天全開
 
-    /// The banner while the app's own 3 days run for someone who is not a member (it is not an App Store trial: no
+    /// The banner while the app's own 7 days run for someone who is not a member (it is not an App Store trial: no
     /// card, nothing charged). nil before StoreKit has answered (a member would see it flash), for members and the
-    /// store pictures, and outside the 3 days.
+    /// store pictures, and outside the 7 days.
     static func openBanner(_ info: MemberOpenInfo, open: Bool, member: Bool, demoMember: Bool, answered: Bool) -> String? {
         guard open, info.active, info.daysLeft > 0, !member, !demoMember, answered else { return nil }
         return "新朋友前 \(MemberOpenInfo.days) 天，全部功能打開・還剩 \(info.daysLeft) 天"
     }
 
-    /// The banner's second line: when the 3 days end, that no card is bound, and that a plan is needed afterwards.
+    /// The banner's second line: when the 7 days end, that no card is bound, and that a plan is needed afterwards.
     static func openEnds(_ end: String) -> String { "到 \(end) 結束；不用綁卡，到期後要訂閱才能繼續使用。" }
 
     // MARK: 怪獸會員幫你做什麼
@@ -252,7 +252,7 @@ enum MemberPage {
          Perk(id: skinsPerk, symbol: "paintpalette", title: "外觀", line: "\(themes) 款主題全部解鎖")]
     }
 
-    // MARK: What each plan has (there is no free plan: after the 3 days the app needs one of these)
+    // MARK: What each plan has (there is no free plan: after the 7 days the app needs one of these)
 
     struct CompareRow: Equatable {
         let title: String

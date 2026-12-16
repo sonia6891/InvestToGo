@@ -159,7 +159,7 @@ a fake) connects with automatic reconnection, reads purchases at launch and each
 unacknowledged purchase at once, and publishes `Entitlement` (a suspended purchase gives nothing). Prices come from
 Play (`quotes`), never from the app; the NT$ list price is only a dimmed label while Play is asked.
 
-`MembershipStore` (`store.membership`) puts Play's answer together with 前 3 天全開 (core `MemberOpenDays`) into
+`MembershipStore` (`store.membership`) puts Play's answer together with 前 7 天全開 (core `MemberOpenDays`) into
 `access: StateFlow<MemberAccess>`; `MemberAccess` is pure and holds the gates: `has(feature)`, `hasAI`, `openNow`,
 `paywalled`, `opensBanner`. The 3 days' start lives in `noBackupFilesDir/member-open.json` with a copy in Google Block
 Store, so a reinstall on the same phone does not restart them (`MemberOpenStorage.kt` explains why and cites the docs).

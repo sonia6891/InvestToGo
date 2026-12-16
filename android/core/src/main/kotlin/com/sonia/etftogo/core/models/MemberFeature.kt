@@ -18,6 +18,6 @@ enum class MemberFeature(val title: String, val pitch: String) {
     @SerialName("industry") INDUSTRY("產業分布", "看 ETF 的成分股分布在哪些產業"),
     ;
 
-    /** The Swift case name, as kept in backups and in the 3 days' record (`MemberOpenRecord.used`). */
+    /** The Swift case name, as kept in backups and in the 7 days' record (`MemberOpenRecord.used`). */
     val rawValue: String get() = serializer().descriptor.getElementName(ordinal)
 }

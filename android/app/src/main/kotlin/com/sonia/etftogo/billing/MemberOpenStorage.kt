@@ -17,7 +17,7 @@ import java.io.File
 import java.security.MessageDigest
 import kotlin.coroutines.resume
 
-// 前 3 天全開's record on Android (iPhone `KeychainMemberOpenVault`: Keychain, this device only, survives a reinstall).
+// 前 7 天全開's record on Android (iPhone `KeychainMemberOpenVault`: Keychain, this device only, survives a reinstall).
 //
 // Android has no Keychain that outlives the app, so the record is kept twice:
 // 1. A file in `noBackupFilesDir` ([FileMemberOpenVault]), always present while the app is installed and the one the
@@ -28,13 +28,13 @@ import kotlin.coroutines.resume
 // 2. A copy in Google's Block Store ([BlockStoreDeviceCopy], play-services-auth-blockstore), which "If the user enables
 //    Backup services (Settings > Google > Backup) … is persisted across an app uninstall and reinstall"
 //    (https://developer.android.com/identity/block-store, "Same device uninstall and reinstall"). Only read when the
-//    file is missing (a reinstall), so a reinstall does not start a new 3 days. Cloud backup is left off
+//    file is missing (a reinstall), so a reinstall does not start a new 7 days. Cloud backup is left off
 //    (`setShouldBackupToCloud` unset), but Block Store data also moves in a phone-to-phone restore; the copy therefore
 //    carries this phone's tag ([MemberOpenDeviceCopy.deviceTag], from ANDROID_ID, which is "unique to each combination of
 //    app-signing key, user, and device" and "may change if a factory reset is performed",
 //    https://developer.android.com/reference/android/provider/Settings.Secure#ANDROID_ID), and a copy from another phone
-//    is ignored: a new phone has its own 3 days, as on iPhone (Keychain "ThisDeviceOnly").
-// Without Google Play services, or with Backup services off, a reinstall finds no copy and starts the 3 days again.
+//    is ignored: a new phone has its own 7 days, as on iPhone (Keychain "ThisDeviceOnly").
+// Without Google Play services, or with Backup services off, a reinstall finds no copy and starts the 7 days again.
 
 /** The always-present copy: a JSON file in `noBackupFilesDir`. [onSaved] mirrors each save (to Block Store). */
 class FileMemberOpenVault(private val file: File, private val onSaved: (MemberOpenRecord) -> Unit = {}) : MemberOpenVault {
@@ -122,7 +122,7 @@ class BlockStoreDeviceCopy(context: Context) : DeviceCopyStore {
 }
 
 /**
- * Puts the two copies together at launch (before the 3 days are read): the file wins; with no file, this phone's Block
+ * Puts the two copies together at launch (before the 7 days are read): the file wins; with no file, this phone's Block
  * Store copy is written back to the file; with a file but no copy, the copy is made.
  */
 object MemberOpenRecovery {

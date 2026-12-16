@@ -63,7 +63,7 @@ import java.time.Instant
  * - [data]: the records, alerts, fund list, settings and the worn 外觀主題 ([AppData]; read its StateFlows, call its
  *   update functions);
  * - [billing]: Google Play's answer about membership ([entitlement]);
- * - [membership]: that answer with this phone's 前 3 天全開 ([MembershipStore.access]: who may use what);
+ * - [membership]: that answer with this phone's 前 7 天全開 ([MembershipStore.access]: who may use what);
  * - the launch flow state the shell reads ([onboarded], [paywalled]);
  * - the account ([account], its gate and token), the cloud sync ([cloudSync]) and 開發者帳號 ([developer]).
  */
@@ -87,7 +87,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         private set
 
     /**
-     * After the 3 days without a plan, only the plan page shows (iPhone `MembershipStore.paywalled`,
+     * After the 7 days without a plan, only the plan page shows (iPhone `MembershipStore.paywalled`,
      * docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md); [MembershipStore] decides it.
      */
     lateinit var paywalled: StateFlow<Boolean>
@@ -115,7 +115,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
     fun requestMember() { _openMember.value = true }
     fun memberOpened() { _openMember.value = false }
 
-    /** The server's 3 days' start (etftogo-member "open"); null in UI tests and until the record is read. */
+    /** The server's 7 days' start (etftogo-member "open"); null in UI tests and until the record is read. */
     private var memberOpenSync: MemberOpenServerSync? = null
 
     /** The ETF list, the exchanges' closes and official notices, quotes (找 ETF, ETF 詳情). */
@@ -230,9 +230,9 @@ class AppStore(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 前 3 天全開's record (iPhone `MemberOpenDays.forLaunch`). UI tests keep it in memory, off unless
+     * 前 7 天全開's record (iPhone `MemberOpenDays.forLaunch`). UI tests keep it in memory, off unless
      * `--member-open <day>` sets the day. A real launch reads the file in `noBackupFilesDir` after putting back this
-     * phone's Block Store copy when the file is missing (a reinstall), so deleting the app does not give 3 new days
+     * phone's Block Store copy when the file is missing (a reinstall), so deleting the app does not give 7 new days
      * (see billing/MemberOpenStorage.kt).
      */
     private fun startMemberOpen(app: Application, launch: LaunchArgs) {

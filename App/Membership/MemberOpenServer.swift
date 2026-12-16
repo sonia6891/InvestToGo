@@ -1,6 +1,6 @@
 import Foundation
 
-/// 前 3 天全開's start, as the server keeps it for the signed-in account (the owner, 2026-12-12: 「不可以重新再拿到三天」).
+/// 前 7 天全開's start, as the server keeps it for the signed-in account (the owner, 2026-12-12: 「不可以重新再拿到三天」).
 /// The Keychain alone gave new days to an erased iPhone or a new one; the server keeps the first date it saw for the
 /// account (Backend/supabase/20261212_etftogo_member_open.sql, the Edge Function etftogo-member), and the phone takes
 /// the earlier start and the server's clock (`MemberOpenDays.adopt`). The phone sends its own start as `since`: the

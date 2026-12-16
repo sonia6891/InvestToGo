@@ -38,9 +38,9 @@ class MemberOpenStorageTest {
         val copy = MemoryCopy(MemberOpenDeviceCopy.encode(MemberOpenRecord(start = start), here))
         val file = FileMemberOpenVault(File(dir, "member-open.json"))
         MemberOpenRecovery.prepare(file, copy, here)
-        val days = MemberOpenDays(file, now = { start.plusSeconds(5 * 86_400) })
+        val days = MemberOpenDays(file, now = { start.plusSeconds(9 * 86_400) })
         assertEquals(start, days.info().start)
-        assertTrue(days.info().ended)
+        assertTrue(days.info().ended, "the kept start, 9 days ago: the 7 days are over")
     }
 
     @Test
