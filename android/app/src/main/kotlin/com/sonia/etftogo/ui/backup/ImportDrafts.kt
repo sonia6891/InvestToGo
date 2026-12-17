@@ -66,7 +66,9 @@ object ImportDraftText {
     }
 
     /** Shares, cost per share, total and, with a price, market value and gain (iPhone BrokerView `figures`). */
-    fun figures(draft: ScreenshotImport.Draft, price: Double?): String? {
+    fun figures(typed: ScreenshotImport.Draft, price: Double?): String? {
+        // What was typed, read with the phone region's decimal separator.
+        val draft = typed.canonical()
         val shares = draft.shareCount ?: return null
         val total = draft.totalCost ?: return null
         val average = draft.averageCost ?: return null
@@ -153,7 +155,7 @@ fun ScreenshotDraftSection(number: Int, draft: ScreenshotImport.Draft, funds: Li
             if (draft.costNote != null && draft.cost.isEmpty()) Text("成本待確認：${draft.costNote}", style = skinText(style, FixedColors.red))
             val latest = price(draft.symbol)
             ImportDraftText.figures(draft, latest)?.let { Text(it, style = skinText(style, p.sub)) }
-            draft.averageCost?.let { BrokerPreview.costWarning(it, latest) }?.let { Text(it, style = skinText(style, FixedColors.red)) }
+            draft.canonical().averageCost?.let { BrokerPreview.costWarning(it, latest) }?.let { Text(it, style = skinText(style, FixedColors.red)) }
             draft.note?.let { Text(it, style = skinText(style, FixedColors.red)) }
         }
         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.CenterEnd) {
@@ -181,9 +183,10 @@ fun PdfDraftSection(number: Int, draft: ScreenshotImport.Draft, funds: List<Fund
             RecordField(draft.cost, { onChange(draft.copy(cost = it)) }, "對帳單沒有，請填寫", unit = "元", number = true, tag = "pdf-draft-cost-$number")
         }
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val shares = draft.shareCount
-            val total = draft.totalCost
-            val average = draft.averageCost
+            val typed = draft.canonical()
+            val shares = typed.shareCount
+            val total = typed.totalCost
+            val average = typed.averageCost
             if (shares != null && total != null && average != null) {
                 Text("${decimal(shares)} 股 · 每股成本 ${priceText(average)} 元 · 總成本 ${money(total)} 元", style = skinText(SkinFont.Body(11f), p.sub))
                 val code = draft.symbol.trim().uppercase()

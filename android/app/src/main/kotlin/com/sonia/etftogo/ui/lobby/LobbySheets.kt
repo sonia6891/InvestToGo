@@ -48,12 +48,15 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sonia.etftogo.core.analytics.SellCosts
 import com.sonia.etftogo.core.game.DailyQuiz
 import com.sonia.etftogo.core.game.GameState
 import com.sonia.etftogo.core.game.QuickDCA
 import com.sonia.etftogo.core.game.QuizResult
 import com.sonia.etftogo.core.game.answerQuiz
 import com.sonia.etftogo.core.game.quizAnswer
+import com.sonia.etftogo.core.support.swiftTrimAll
+import com.sonia.etftogo.core.support.typedWhole
 import com.sonia.etftogo.data.QuickDCADraft
 import com.sonia.etftogo.data.logQuickDCA
 import com.sonia.etftogo.data.quickDCADraft
@@ -189,10 +192,11 @@ fun CoinInfoSheet(onClose: () -> Unit) {
 private val slashDate = DateTimeFormatter.ofPattern("yyyy/M/d", Locale.TAIWAN)
 
 /**
- * 記一筆定投 (iPhone `QuickDCASheet`): the code, amount, date, shares (estimated from the last close until edited) and
- * the broker (following the code until edited), then 「記好了」, saved through [logQuickDCA]. Where 會員＋AI's tools are
- * listed, 「用說的」 at the top opens 語音記帳 in this sheet ([com.sonia.etftogo.ui.ai.VoiceEntrySheet]); a save there closes
- * the sheet too.
+ * 記一筆定投 (iPhone `QuickDCASheet`): the code, the monthly budget, date, shares (estimated from the last close with the
+ * broker's fee paid out of the budget, until edited), 實際扣款 (those shares' price plus the fee, following the share count
+ * until edited; the buy's cost) and the broker (following the code until edited), then 「記好了」, saved through
+ * [logQuickDCA]. Where 會員＋AI's tools are listed, 「用說的」 at the top opens 語音記帳 in this sheet
+ * ([com.sonia.etftogo.ui.ai.VoiceEntrySheet]); a save there closes the sheet too.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -207,10 +211,12 @@ fun QuickDCASheet(onDone: () -> Unit) {
     var symbol by remember { mutableStateOf(start.symbol) }
     var amountText by remember { mutableStateOf(start.amount?.toString() ?: "") }
     var sharesText by remember { mutableStateOf(start.shares?.toString() ?: "") }
+    var debitText by remember { mutableStateOf(start.debit?.toString() ?: "") }
     var broker by remember { mutableStateOf(start.broker) }
     var date by remember { mutableStateOf(start.date) }
     var note by remember { mutableStateOf(start.closeNote) }
     var sharesEdited by remember { mutableStateOf(false) }
+    var debitEdited by remember { mutableStateOf(false) }
     var brokerEdited by remember { mutableStateOf(false) }
     var brokerCode by remember { mutableStateOf(start.symbol.trim().uppercase(Locale.ROOT)) }
     var saving by remember { mutableStateOf(false) }
@@ -221,27 +227,49 @@ fun QuickDCASheet(onDone: () -> Unit) {
     val access by store.membership.access.collectAsStateWithLifecycle()
 
     val code = symbol.trim().uppercase(Locale.ROOT)
-    val amount = amountText.trim().toLongOrNull()
-    val shares = sharesText.trim().toLongOrNull()
+    // Grouping is fine, read the way the phone's region writes it: "3.000" is 3,000 in de-DE (iPhone `amount`, `shares`, `debit`).
+    val amount = typedWhole(amountText)
+    val shares = typedWhole(sharesText)
+    val debit = typedWhole(debitText)
     val known = code.isNotEmpty() && data.quickDCAKnows(code)
-    val problem = QuickDCA.problem(known, shares, amount)
+    val problem = QuickDCA.problem(known, shares, amount, debit)
+    // Why 「記好了」 is off when a field has something typed that is not a whole number (iPhone `typedProblem`).
+    fun typed(text: String) = text.swiftTrimAll().isNotEmpty()
+    val typedProblem = when {
+        typed(amountText) && (amount ?: 0L) <= 0L -> "每月投入請輸入大於 0 的整數（元）"
+        typed(sharesText) && (shares ?: 0L) <= 0L -> "股數請輸入大於 0 的整數"
+        typed(debitText) && (debit ?: 0L) <= 0L -> "實際扣款請輸入大於 0 的整數（元）"
+        else -> null
+    }
 
+    // These read the fields' state when called, so a change handler sees the value it has just set.
+    fun codeNow() = symbol.trim().uppercase(Locale.ROOT)
+    /** The person's fee rate for the broker the buy goes to (設定 or a common online rate). */
+    fun rateNow() = SellCosts.rate(broker, data.settings)
+    /** The debit is the share count's price at the latest close plus the broker's fee, until the person types it. */
+    fun followDebit() {
+        if (debitEdited) return
+        debitText = QuickDCA.debit(typedWhole(sharesText), data.quote(codeNow())?.price, rateNow())?.toString() ?: ""
+    }
+    /** The code, the budget or the broker changed: shares follow the latest close and the fee, until set by hand. */
     fun estimate() {
-        if (sharesEdited) return
-        val latest = data.quote(code)
-        val e = QuickDCA.estimatedShares(amountText.trim().toLongOrNull(), latest?.price)
+        if (sharesEdited) { followDebit(); return }
+        val latest = data.quote(codeNow())
+        val e = QuickDCA.estimatedShares(typedWhole(amountText), latest?.price, rateNow())
         sharesText = e?.toString() ?: ""
         note = if (e == null) null else latest?.let { QuickDCA.closeNote(it.date) }
+        followDebit()
     }
     fun followBroker() {
-        if (brokerEdited || code == brokerCode) return
-        brokerCode = code
-        broker = QuickDCA.broker(code, portfolio) ?: ""
+        val now = codeNow()
+        if (brokerEdited || now == brokerCode) return
+        brokerCode = now
+        broker = QuickDCA.broker(now, portfolio) ?: ""
     }
     fun save() {
-        if (saving || problem != null || amount == null || shares == null) return
+        if (saving || problem != null || amount == null || shares == null || debit == null) return
         saving = true; saveError = null
-        val result = data.logQuickDCA(QuickDCADraft(code, amount, shares, date, broker, note))
+        val result = data.logQuickDCA(QuickDCADraft(code, amount, shares, debit, date, broker, note))
         if (result == null) {
             confirm(null)
             onDone()
@@ -265,15 +293,15 @@ fun QuickDCASheet(onDone: () -> Unit) {
             if (access.aiOnSale || access.hasAI) VoiceRow { voice = true }
             SheetSection(null, "記好後會出現在交易紀錄，之後可以編輯，或刪除並還原持有。") {
                 FormRow("ETF 代號") {
-                    OutlinedTextField(symbol, { symbol = it; saveError = null; estimate(); followBroker() }, Modifier.fillMaxWidth().testTag("quick-dca-symbol"),
+                    OutlinedTextField(symbol, { symbol = it; saveError = null; followBroker(); estimate() }, Modifier.fillMaxWidth().testTag("quick-dca-symbol"),
                         placeholder = { Text("例如 0050") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false))
                 }
                 if (code.isNotEmpty() && !known) ErrorLine("找不到這檔 ETF", "quick-dca-error")
                 SkinDivider(seed = 71uL)
-                FormRow("金額") {
-                    OutlinedTextField(amountText, { amountText = it.filter(Char::isDigit); saveError = null; estimate() },
-                        Modifier.fillMaxWidth().testTag("quick-dca-amount"), placeholder = { Text("每月投入") }, suffix = { Text("元") },
+                FormRow("每月投入") {
+                    OutlinedTextField(amountText, { amountText = it; saveError = null; estimate() },
+                        Modifier.fillMaxWidth().testTag("quick-dca-amount"), placeholder = { Text("例如 3000") }, suffix = { Text("元") },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 }
                 SkinDivider(seed = 72uL)
@@ -284,21 +312,29 @@ fun QuickDCASheet(onDone: () -> Unit) {
                 }
                 SkinDivider(seed = 73uL)
                 FormRow("股數") {
-                    OutlinedTextField(sharesText, { v -> val d = v.filter(Char::isDigit); if (d != sharesText) { sharesText = d; sharesEdited = true; saveError = null } },
+                    OutlinedTextField(sharesText, { v -> if (v != sharesText) { sharesText = v; sharesEdited = true; saveError = null; followDebit() } },
                         Modifier.fillMaxWidth().testTag("quick-dca-shares"), placeholder = { Text("成交股數") }, suffix = { Text("股") },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 }
                 if (note != null && !sharesEdited) Text(note!!, style = skinText(SkinFont.Body(11f), p.sub), modifier = Modifier.padding(bottom = 6.dp))
+                SkinDivider(seed = 75uL)
+                FormRow("實際扣款（含手續費）") {
+                    OutlinedTextField(debitText, { v -> if (v != debitText) { debitText = v; debitEdited = true; saveError = null } },
+                        Modifier.fillMaxWidth().testTag("quick-dca-debit"), placeholder = { Text("扣款金額") }, suffix = { Text("元") },
+                        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                }
+                if (!debitEdited) Text("請改成券商對帳單上的實際扣款", style = skinText(SkinFont.Body(11f), p.sub),
+                    modifier = Modifier.padding(bottom = 6.dp).testTag("quick-dca-debit-hint"))
                 SkinDivider(seed = 74uL)
                 FormRow("券商（選填）") {
-                    OutlinedTextField(broker, { v -> if (v != broker) { broker = v; brokerEdited = true; saveError = null } },
+                    OutlinedTextField(broker, { v -> if (v != broker) { broker = v; brokerEdited = true; saveError = null; estimate() } },
                         Modifier.fillMaxWidth().testTag("quick-dca-broker"), placeholder = { Text("例如 國泰證券") }, singleLine = true)
                 }
             }
         }
         Column(Modifier.fillMaxWidth().background(p.page).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            saveError?.let { ErrorLine(it, "quick-dca-save-error") }
+            saveError?.let { ErrorLine(it, "quick-dca-save-error") } ?: typedProblem?.let { ErrorLine(it, "quick-dca-typed-error") }
             SkinButton("記好了", onClick = ::save, stretch = true, enabled = problem == null && !saving, modifier = Modifier.testTag("quick-dca-save"))
         }
     }

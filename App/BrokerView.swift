@@ -233,7 +233,8 @@ struct BrokerView: View {
 
     private func previewDrafts() {
         do {
-            preview = try BrokerPreview.make(drafts: drafts, broker: broker, account: account, funds: store.funds)
+            // What was typed is read with the phone region's decimal separator ("17,5" is 17.5 in de-DE).
+            preview = try BrokerPreview.make(drafts: drafts.map { $0.canonical() }, broker: broker, account: account, funds: store.funds)
             costHint = nil; message = nil
         } catch { preview = nil; message = error.localizedDescription }
     }
@@ -343,7 +344,8 @@ struct BrokerView: View {
         return parts.joined(separator: " · ")
     }
     /// Shares, cost per share, total and, with a price, market value and gain: enough to see a wrong cost at once.
-    private func figures(_ draft: ScreenshotImport.Draft) -> String? {
+    private func figures(_ typed: ScreenshotImport.Draft) -> String? {
+        let draft = typed.canonical()
         guard let shares = draft.shareCount, let total = draft.totalCost, let average = draft.averageCost else { return nil }
         var parts = ["\(decimal(shares)) 股", "每股成本 \(priceText(average)) 元", "總成本 \(money(total)) 元"]
         if let latest = price(draft.symbol) {
@@ -353,7 +355,7 @@ struct BrokerView: View {
         return parts.joined(separator: " · ")
     }
     private func costWarning(_ draft: ScreenshotImport.Draft) -> String? {
-        draft.averageCost.flatMap { BrokerPreview.costWarning(average: $0, price: price(draft.symbol)) }
+        draft.canonical().averageCost.flatMap { BrokerPreview.costWarning(average: $0, price: price(draft.symbol)) }
     }
     /// The latest price: the viewer's own quote or the exchanges' last close.
     private func price(_ symbol: String) -> Double? {
@@ -393,7 +395,8 @@ struct BrokerView: View {
             } catch { failed += 1 }
         }
         let review = ScreenshotImport.review(pages)
-        drafts = review.rows.map { ScreenshotImport.Draft($0, price: price($0.symbol)) }; skipped = review.short
+        // The fields show the region's numbers; `canonical()` reads what is typed back for the import.
+        drafts = review.rows.map { ScreenshotImport.Draft($0, price: price($0.symbol)).regional() }; skipped = review.short
         // Screenshots show the whole inventory, so importing them again replaces what this account imported before
         // (same stable IDs), which also fixes costs an earlier version read wrongly.
         replace = true

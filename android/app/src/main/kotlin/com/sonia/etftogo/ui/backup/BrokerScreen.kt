@@ -124,7 +124,8 @@ fun BrokerScreen() {
                 try { pages.add(ScreenshotImport.parse(ScreenshotReader.lines(context, uri), listing)) } catch (_: Exception) { failed += 1 }
             }
             val review = ScreenshotImport.review(pages)
-            drafts = review.rows.map { ScreenshotImport.Draft.of(it, price(it.symbol)) }; skipped = review.short
+            // The fields show the region's numbers; `canonical()` reads what is typed back for the import.
+            drafts = review.rows.map { ScreenshotImport.Draft.of(it, price(it.symbol)).regional() }; skipped = review.short
             // Screenshots show the whole inventory, so importing them again replaces what this account imported before.
             replace = true
             message = ImportDraftText.readNotes(pages.size, drafts, skipped.size, failed)
@@ -209,7 +210,8 @@ fun BrokerScreen() {
                     modifier = Modifier.weight(1f).testTag("broker-draft-add"))
                 SkinButton("驗證並預覽", onClick = {
                     try {
-                        preview = BrokerPreview.make(drafts, broker, account, store.market.funds); costHint = null; message = null
+                        // What was typed is read with the phone region's decimal separator ("17,5" is 17.5 in de-DE).
+                        preview = BrokerPreview.make(drafts.map { it.canonical() }, broker, account, store.market.funds); costHint = null; message = null
                     } catch (e: Exception) { preview = null; message = e.message }
                 }, stretch = true, modifier = Modifier.weight(1f).testTag("broker-draft-preview"))
             }

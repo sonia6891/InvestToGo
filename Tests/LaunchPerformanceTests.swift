@@ -67,7 +67,7 @@ final class LaunchPerformanceTests: XCTestCase {
         XCTAssertNil(store.daily)
         await store.ensureSideFiles()
         XCTAssertEqual(store.quote("0050")?.price, 123.45)
-        XCTAssertEqual(store.quickDCADraft(defaults: defaults).shares, QuickDCA.estimatedShares(amount: 5000, close: 123.45))
+        XCTAssertEqual(store.quickDCADraft(defaults: defaults).shares, QuickDCA.estimatedShares(amount: 5000, close: 123.45, rate: SellCosts.standard))
     }
 
     /// A close a refresh already published is not replaced by the older cached one.

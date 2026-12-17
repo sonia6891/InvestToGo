@@ -25,6 +25,10 @@ import com.sonia.etftogo.core.models.PlanYear
 import com.sonia.etftogo.core.support.AppDataError
 import com.sonia.etftogo.core.support.decimal
 import com.sonia.etftogo.core.support.money
+import com.sonia.etftogo.core.support.plainNumber
+import com.sonia.etftogo.core.support.regionDecimalSeparator
+import com.sonia.etftogo.core.support.typedInt
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.ui.design.FixedColors
 import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.SkinButton
@@ -57,18 +61,21 @@ object PlanLogic {
     data class Fields(val principal: String, val monthly: String, val years: String, val returnPercent: String, val yieldPercent: String,
                       val deductionPercent: String, val reinvest: Boolean)
 
-    fun fields(plan: LegacyPlan) = Fields(plan.principal.toLong().toString(), plan.monthly.toLong().toString(), plan.years.toString(),
-        decimal(plan.totalReturn * 100), decimal(plan.distributionRate * 100), decimal(plan.deductionRate * 100), plan.reinvest > 0)
+    /** The fields for [plan]: plain numbers in the region's decimal mark, never display text (decimal(4.5) is "4,5" in de-DE). */
+    fun fields(plan: LegacyPlan, decimalSeparator: Char = regionDecimalSeparator()) = Fields(plan.principal.toLong().toString(),
+        plan.monthly.toLong().toString(), plan.years.toString(), plainNumber(plan.totalReturn * 100, 2, decimalSeparator),
+        plainNumber(plan.distributionRate * 100, 2, decimalSeparator), plainNumber(plan.deductionRate * 100, 2, decimalSeparator), plan.reinvest > 0)
 
-    /** 開始試算 (iPhone `PlanView.run`): the plan typed, or the error to show. */
-    fun plan(base: LegacyPlan, f: Fields, frequency: Int): Result<LegacyPlan> {
+    /** 開始試算 (iPhone `PlanView.run`): the plan typed, read with the region's decimal separator, or the error to show. */
+    fun plan(base: LegacyPlan, f: Fields, frequency: Int, decimalSeparator: Char = regionDecimalSeparator()): Result<LegacyPlan> {
+        fun number(text: String) = typedNumber(text, decimalSeparator)
         val next = base.copy(
-            principal = f.principal.replace(",", "").toDoubleOrNull() ?: -1.0,
-            monthly = f.monthly.replace(",", "").toDoubleOrNull() ?: -1.0,
-            years = f.years.toIntOrNull() ?: 0,
-            totalReturn = (f.returnPercent.toDoubleOrNull() ?: 0.0) / 100,
-            distributionRate = (f.yieldPercent.toDoubleOrNull() ?: 0.0) / 100,
-            deductionRate = (f.deductionPercent.toDoubleOrNull() ?: 0.0) / 100,
+            principal = number(f.principal) ?: -1.0,
+            monthly = number(f.monthly) ?: -1.0,
+            years = typedInt(f.years, decimalSeparator) ?: 0,
+            totalReturn = (number(f.returnPercent) ?: 0.0) / 100,
+            distributionRate = (number(f.yieldPercent) ?: 0.0) / 100,
+            deductionRate = (number(f.deductionPercent) ?: 0.0) / 100,
             frequency = frequency,
             reinvest = if (f.reinvest) 1.0 else 0.0,
         )

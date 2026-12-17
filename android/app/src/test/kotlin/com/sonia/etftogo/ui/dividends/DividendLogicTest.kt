@@ -176,7 +176,7 @@ class DividendLogicTest {
         val legacy = Dividend(symbol = "0050", date = now, amount = 1234.0, status = DividendStatus.PAID)
         val form = DividendFormState.of(legacy)
         assertTrue(form.legacy)
-        assertEquals("1234.0", form.total)
+        assertEquals("1234", form.total, "A plain number, as typedNumber reads it")
         assertEquals(1234.0, (form.build(legacy, null) as DividendFormState.Result.Ok).dividend.amount)
     }
 

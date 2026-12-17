@@ -64,13 +64,8 @@ struct BrokerFeeRows: View {
         if Self.number(discountText) != rate.discount { discountText = Self.plain(rate.discount) }
         if Self.number(minimumText) != rate.minimum { minimumText = Self.plain(rate.minimum) }
     }
-    static func number(_ text: String) -> Double? {
-        guard let value = Double(text.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)), value.isFinite else { return nil }
-        return value
-    }
-    /// 10 → "10", 2.8 → "2.8": no grouping, no trailing zeros.
-    static func plain(_ value: Double) -> String {
-        let whole: Bool = value == value.rounded() && abs(value) < 1e12
-        return whole ? String(Int(value)) : String(value)
-    }
+    /// A typed fee, read with the phone region's decimal separator ("2,8" is 2.8 in de-DE).
+    static func number(_ text: String) -> Double? { typedNumber(text) }
+    /// 10 → "10", 2.8 → "2.8" ("2,8" in de-DE): no grouping, no trailing zeros, read back by `number`.
+    static func plain(_ value: Double) -> String { plainNumber(value) }
 }

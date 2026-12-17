@@ -686,9 +686,11 @@ struct FeeEditor: View {
 
     private func save() {
         do {
-            if (!expense.isEmpty && Double(expense) == nil) || (!year.isEmpty && Int(year) == nil) { throw AppDataError("費用率及年度須為數字。") }
+            // Read with the phone region's decimal separator: "0,43" is 0.43 in de-DE.
+            let expenseValue = typedNumber(expense), yearValue = typedWhole(year)
+            if (!expense.isEmpty && expenseValue == nil) || (!year.isEmpty && yearValue == nil) { throw AppDataError("費用率及年度須為數字。") }
             try store.saveFee(FeeRecord(symbol: symbol, effectiveDate: DataChecks.day(date), management: management, custody: custody,
-                                        annualExpensePercent: Double(expense), expenseYear: Int(year), sourceURL: source, note: note))
+                                        annualExpensePercent: expenseValue, expenseYear: yearValue, sourceURL: source, note: note))
             dismiss()
         } catch { self.error = error.localizedDescription }
     }
@@ -697,7 +699,7 @@ struct FeeEditor: View {
         guard let value = store.data.fees?[symbol] else { return }
         date = DataChecks.date(value.effectiveDate) ?? Date()
         management = value.management; custody = value.custody
-        expense = value.annualExpensePercent.map { String($0) } ?? ""
+        expense = value.annualExpensePercent.map { plainNumber($0) } ?? ""
         year = value.expenseYear.map { String($0) } ?? ""
         source = value.sourceURL; note = value.note
     }

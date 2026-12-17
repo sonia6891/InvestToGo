@@ -1,5 +1,7 @@
 package com.sonia.etftogo.core.game
 
+import com.sonia.etftogo.core.analytics.FeeRate
+import com.sonia.etftogo.core.analytics.SellCosts
 import com.sonia.etftogo.core.models.Holding
 import com.sonia.etftogo.core.models.Portfolio
 import com.sonia.etftogo.core.models.Strategy
@@ -73,13 +75,35 @@ class QuickDCATests {
         assertEquals("", QuickDCA.defaults(null, "00919", 5000, p).broker)
     }
 
+    private val listPrice = SellCosts.standard
+    private val cathay = FeeRate(2.8, 1.0)
+
     @Test fun estimatedShares() {
-        assertEquals(45L, QuickDCA.estimatedShares(5000, 109.0))
-        assertEquals(50L, QuickDCA.estimatedShares(5000, 100.0))
-        assertNull(QuickDCA.estimatedShares(50, 109.0))
-        assertNull(QuickDCA.estimatedShares(5000, null))
-        assertNull(QuickDCA.estimatedShares(5000, 0.0))
-        assertNull(QuickDCA.estimatedShares(null, 109.0))
+        assertEquals(45L, QuickDCA.estimatedShares(5000, 109.0, listPrice))
+        assertEquals(24L, QuickDCA.estimatedShares(5000, 200.0, listPrice), "25 shares are 5,000 before the fee")
+        assertNull(QuickDCA.estimatedShares(50, 109.0, listPrice))
+        assertNull(QuickDCA.estimatedShares(5000, null, listPrice))
+        assertNull(QuickDCA.estimatedShares(5000, 0.0, listPrice))
+        assertNull(QuickDCA.estimatedShares(null, 109.0, listPrice))
+    }
+
+    /** The broker's 定期定額 debit includes the fee: shares × close + fee stays within the budget. */
+    @Test fun estimatedSharesLeaveRoomForTheFee() {
+        // 30 shares at 100 are the whole 3,000; the fee then needs 20 (the minimum) or 1 more.
+        assertEquals(29L, QuickDCA.estimatedShares(3000, 100.0, listPrice))
+        assertEquals(2920L, QuickDCA.debit(29, 100.0, listPrice), "2,900 and the 20 minimum, not 0.1425% of it (4)")
+        assertEquals(29L, QuickDCA.estimatedShares(3000, 100.0, cathay))
+        assertEquals(2901L, QuickDCA.debit(29, 100.0, cathay), "The discounted fee rounds down to 1, the minimum")
+        // Past the minimum the 0.1425% decides: 9,985 shares cost 998,500 + 1,422.
+        assertEquals(9985L, QuickDCA.estimatedShares(1_000_000, 100.0, listPrice))
+        assertEquals(999_922L, QuickDCA.debit(9985, 100.0, listPrice))
+        assertEquals(27L, QuickDCA.estimatedShares(3000, 109.15, FeeRate(6.0, 20.0)))
+        assertEquals(2967L, QuickDCA.debit(27, 109.15, FeeRate(6.0, 20.0)), "2,947.05 + 20, to the dollar")
+        assertEquals(50L, QuickDCA.estimatedShares(5000, 100.0, FeeRate(0.0, 0.0)), "No fee: the whole budget")
+        assertNull(QuickDCA.estimatedShares(105, 100.0, listPrice), "One share and the minimum fee are more than the budget")
+        assertNull(QuickDCA.debit(null, 100.0, listPrice))
+        assertNull(QuickDCA.debit(0, 100.0, listPrice))
+        assertNull(QuickDCA.debit(29, null, listPrice))
     }
 
     @Test fun closeNote() {
@@ -89,13 +113,16 @@ class QuickDCATests {
     }
 
     @Test fun problemOrder() {
-        assertEquals(QuickDCAProblem.UNKNOWN_FUND, QuickDCA.problem(known = false, shares = 45, amount = 5000))
+        assertEquals(QuickDCAProblem.UNKNOWN_FUND, QuickDCA.problem(known = false, shares = 45, amount = 5000, debit = 4925))
         assertEquals("找不到這檔 ETF", QuickDCAProblem.UNKNOWN_FUND.message)
-        assertEquals(QuickDCAProblem.INVALID_AMOUNT, QuickDCA.problem(known = true, shares = 45, amount = 0))
-        assertEquals(QuickDCAProblem.INVALID_SHARES, QuickDCA.problem(known = true, shares = null, amount = 5000))
-        assertEquals(QuickDCAProblem.INVALID_SHARES, QuickDCA.problem(known = true, shares = 0, amount = 5000))
-        assertNull(QuickDCA.problem(known = true, shares = 45, amount = 5000))
+        assertEquals(QuickDCAProblem.INVALID_AMOUNT, QuickDCA.problem(known = true, shares = 45, amount = 0, debit = 4925))
+        assertEquals(QuickDCAProblem.INVALID_SHARES, QuickDCA.problem(known = true, shares = null, amount = 5000, debit = 4925))
+        assertEquals(QuickDCAProblem.INVALID_SHARES, QuickDCA.problem(known = true, shares = 0, amount = 5000, debit = 4925))
+        assertEquals(QuickDCAProblem.INVALID_DEBIT, QuickDCA.problem(known = true, shares = 45, amount = 5000, debit = null))
+        assertEquals(QuickDCAProblem.INVALID_DEBIT, QuickDCA.problem(known = true, shares = 45, amount = 5000, debit = 0))
+        assertNull(QuickDCA.problem(known = true, shares = 45, amount = 5000, debit = 4925))
         assertNull(QuickDCAProblem.INVALID_SHARES.message)
+        assertNull(QuickDCAProblem.INVALID_DEBIT.message)
     }
 
     @Test fun amountText() {

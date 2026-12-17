@@ -151,7 +151,8 @@ fun HoldingsPdfScreen() {
                 }
                 locked = null; password = ""; wrongPassword = false
                 text = plain
-                drafts = PDFHoldings.drafts(rows)
+                // The fields show the region's numbers; `canonical()` reads what is typed back for the import.
+                drafts = PDFHoldings.drafts(rows).map { it.regional() }
                 unread = drafts.isEmpty()
                 message = HoldingsPdfText.read(drafts.size)
             } catch (e: PDFText.Failure) {
@@ -198,7 +199,7 @@ fun HoldingsPdfScreen() {
                 answer.usage?.let { usage = it }
                 if (text != asked) { working = false; return@launch }
                 val made = PDFHoldings.drafts(answer.output.lots) { code -> funds.any { it.id == code } }
-                drafts = made.drafts
+                drafts = made.drafts.map { it.regional() }
                 preview = null
                 message = HoldingsPdfText.ai(made, answer.output.notes)
             } catch (e: AIError) {
@@ -269,10 +270,12 @@ fun HoldingsPdfScreen() {
                 SkinButton("新增一筆", onClick = { setDrafts(drafts + ScreenshotImport.Draft()) }, primary = false, stretch = true,
                     modifier = Modifier.weight(1f).testTag("pdf-import-add"))
                 SkinButton("驗證並預覽", onClick = {
-                    val problem = PDFHoldings.problem(drafts)
+                    // What was typed is read with the phone region's decimal separator ("17,5" is 17.5 in de-DE).
+                    val typed = drafts.map { it.canonical() }
+                    val problem = PDFHoldings.problem(typed)
                     if (problem != null) { preview = null; message = problem }
                     else try {
-                        preview = BrokerPreview.make(drafts, broker, account, funds); message = null
+                        preview = BrokerPreview.make(typed, broker, account, funds); message = null
                     } catch (e: Exception) { preview = null; message = e.message }
                 }, stretch = true, enabled = drafts.isNotEmpty(), modifier = Modifier.weight(1f).testTag("pdf-import-check"))
             }

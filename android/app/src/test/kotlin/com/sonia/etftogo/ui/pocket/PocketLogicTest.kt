@@ -150,7 +150,7 @@ class PocketLogicTest {
             sourceAccount = "acct")
         val form = HoldingForm.of(old)
         assertEquals("1000", form.shares)
-        assertEquals("500123.0", form.total)
+        assertEquals("500123", form.total, "A plain number, as typedNumber reads it")
         val edited = (form.copy(shares = "2000").build(Fund.starters, Instant.EPOCH) as HoldingForm.Result.Ok).holding
         assertEquals(old.id, edited.id)
         assertEquals("2330", edited.symbol)

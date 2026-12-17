@@ -1,11 +1,11 @@
 package com.sonia.etftogo.ai
 
-import com.sonia.etftogo.core.importing.BrokerPreview
-import com.sonia.etftogo.core.importing.PDFHoldings
 import com.sonia.etftogo.core.models.Dividend
 import com.sonia.etftogo.core.models.DividendSource
 import com.sonia.etftogo.core.support.DataChecks
+import com.sonia.etftogo.core.support.plainNumber
 import com.sonia.etftogo.core.support.swiftRounded
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.data.QuickDCADraft
 import java.time.Instant
 import java.util.Locale
@@ -55,8 +55,8 @@ data class VoiceDraft(
         return total.toLong()
     }
 
-    /** The buy as 記一筆 saves it. */
-    fun quickDCA(broker: String): QuickDCADraft = QuickDCADraft(code, buyAmount, shareCount, date, broker, null)
+    /** The buy as 記一筆 saves it: what was paid in all is the debit (the buy's cost) and next time's amount. */
+    fun quickDCA(broker: String): QuickDCADraft = QuickDCADraft(code, buyAmount, shareCount, buyAmount, date, broker, null)
 
     /**
      * The dividend record: what was received (the amount said, else shares × per-share amount). With shares and the
@@ -101,9 +101,10 @@ data class VoiceDraft(
                 kind = kind,
                 sold = entry.kind == AIVoiceEntry.Action.SELL,
                 symbol = entry.code.uppercase(Locale.ROOT),
-                shares = if (entry.shares > 0) PDFHoldings.plain(entry.shares) else "",
-                price = if (entry.price > 0) PDFHoldings.plain(entry.price) else "",
-                amount = if (entry.amount > 0) PDFHoldings.plain(entry.amount) else "",
+                // Plain numbers in the region's decimal mark, read back by [number] (iPhone `VoiceDraft.plain`).
+                shares = if (entry.shares > 0) plainNumber(entry.shares) else "",
+                price = if (entry.price > 0) plainNumber(entry.price) else "",
+                amount = if (entry.amount > 0) plainNumber(entry.amount) else "",
                 date = day(entry.date, now, buy = kind == Kind.BUY),
                 note = entry.note,
             )
@@ -116,6 +117,7 @@ data class VoiceDraft(
             return if (buy && noon > now) now else noon
         }
 
-        fun number(text: String): Double? = BrokerPreview.number(text.trim())?.takeIf { it.isFinite() }
+        /** What is in a field, read with the phone region's decimal separator ("150,5" is 150.5 in de-DE). */
+        fun number(text: String): Double? = typedNumber(text)
     }
 }

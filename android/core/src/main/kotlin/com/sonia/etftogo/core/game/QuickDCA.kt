@@ -1,9 +1,12 @@
 package com.sonia.etftogo.core.game
 
+import com.sonia.etftogo.core.analytics.FeeRate
+import com.sonia.etftogo.core.analytics.SellCosts
 import com.sonia.etftogo.core.models.Portfolio
 import com.sonia.etftogo.core.models.TradeAction
 import com.sonia.etftogo.core.support.DataChecks
 import com.sonia.etftogo.core.support.charCount
+import com.sonia.etftogo.core.support.swiftRounded
 import com.sonia.etftogo.core.support.swiftTrimAll
 import kotlinx.serialization.Required
 import kotlinx.serialization.Serializable
@@ -23,7 +26,7 @@ data class QuickDCAPreset(
 data class QuickDCADefaults(val symbol: String?, val amount: Long?, val broker: String)
 
 enum class QuickDCAProblem {
-    UNKNOWN_FUND, INVALID_AMOUNT, INVALID_SHARES;
+    UNKNOWN_FUND, INVALID_AMOUNT, INVALID_SHARES, INVALID_DEBIT;
 
     val message: String? get() = if (this == UNKNOWN_FUND) "找不到這檔 ETF" else null
 }
@@ -56,12 +59,42 @@ object QuickDCA {
         return held.first().ifEmpty { null }
     }
 
-    fun estimatedShares(amount: Long?, close: Double?): Long? {
+    /**
+     * Whole shares the monthly budget [amount] buys at [close] once the broker's fee is paid out of it: the largest n
+     * with n × close + fee(n × close) ≤ budget. A Taiwan broker's 定期定額 debit includes the fee (成交金額＋手續費 stays
+     * within the amount set: KGI and Chang Hwa Bank securities FAQs), so the budget does not all go into shares. The fee
+     * is [SellCosts.fee] at the person's rate for the broker (0.1425% × their discount, at least their minimum).
+     */
+    fun estimatedShares(amount: Long?, close: Double?, rate: FeeRate): Long? {
         if (amount == null || close == null || !close.isFinite() || close <= 0) return null
-        val shares = floor(amount.toDouble() / close)
-        if (!shares.isFinite() || shares < 1 || shares > 1e10) return null
-        return shares.toLong()
+        val budget = amount.toDouble()
+        val valid = rate.valid
+        // What n shares cost with the fee only grows with n, so the most the budget covers is found by halving. Past
+        // 1e10 shares there is no estimate, so the search stops there and stays in exact whole numbers.
+        var low = 0.0
+        var high = minOf(floor(budget / close), 1e10 + 1)
+        if (!(high >= 1)) return null
+        while (low < high) {
+            val mid = floor((low + high + 1) / 2)
+            if (cost(mid, close, valid) <= budget + 1e-6) low = mid else high = mid - 1
+        }
+        if (low < 1 || low > 1e10) return null
+        return low.toLong()
     }
+
+    /**
+     * 實際扣款（含手續費） for [shares] at [close]: the price plus the broker's fee at [rate], to the dollar. The sheet
+     * starts from it; the person changes it to what the broker's statement says, and the buy's cost is what they keep.
+     */
+    fun debit(shares: Long?, close: Double?, rate: FeeRate): Long? {
+        if (shares == null || shares < 1 || close == null || !close.isFinite() || close <= 0) return null
+        val total = swiftRounded(cost(shares.toDouble(), close, rate.valid))
+        if (!total.isFinite() || total < 1 || total > 1e12) return null
+        return total.toLong()
+    }
+
+    /** The price of [shares] at [close] plus the broker's fee on it. */
+    private fun cost(shares: Double, close: Double, rate: FeeRate): Double = shares * close + SellCosts.fee(shares * close, rate)
 
     fun closeNote(day: String): String? {
         if (DataChecks.date(day) == null) return null
@@ -72,10 +105,15 @@ object QuickDCA {
         return "以 $month/$d 收盤價估算，可改成實際成交股數"
     }
 
-    fun problem(known: Boolean, shares: Long?, amount: Long?): QuickDCAProblem? {
+    /**
+     * What stops 「記好了」: an unknown code, then the budget ([amount], kept for next time), the share count, and the
+     * debit (the buy's cost), each a whole number above 0.
+     */
+    fun problem(known: Boolean, shares: Long?, amount: Long?, debit: Long?): QuickDCAProblem? {
         if (!known) return QuickDCAProblem.UNKNOWN_FUND
         if (amount == null || amount !in 1L..1_000_000_000_000L) return QuickDCAProblem.INVALID_AMOUNT
         if (shares == null || shares !in 1L..10_000_000_000L) return QuickDCAProblem.INVALID_SHARES
+        if (debit == null || debit !in 1L..1_000_000_000_000L) return QuickDCAProblem.INVALID_DEBIT
         return null
     }
 

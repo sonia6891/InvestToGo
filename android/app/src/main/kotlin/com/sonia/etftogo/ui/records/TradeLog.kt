@@ -5,6 +5,10 @@ import com.sonia.etftogo.core.models.Trade
 import com.sonia.etftogo.core.models.TradeAction
 import com.sonia.etftogo.core.support.decimal
 import com.sonia.etftogo.core.support.money
+import com.sonia.etftogo.core.support.plainNumber
+import com.sonia.etftogo.core.support.regionDecimalSeparator
+import com.sonia.etftogo.core.support.swiftRounded
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.data.undoable
 
 /** The words and rules of 交易紀錄, 交易明細 and the trade form (iPhone `TradesView`, `TradeDetailSheet`, `TradeFormView`). */
@@ -60,15 +64,22 @@ object TradeLog {
         return if (editing) "修改會先還原原本這筆對持有的變動，再依新的內容調整。$base" else base
     }
 
-    /** What an edited trade's fields start with (iPhone `TradeFormView.load`). */
-    fun sharesText(shares: Double): String = if (shares == Math.rint(shares)) shares.toLong().toString() else com.sonia.etftogo.core.support.swiftDescription(shares)
-    /** Swift's `String(Double)`: NT$10,000,000 reads 10000000.0, never Kotlin's 1.0E7. */
-    fun amountText(total: Double): String = com.sonia.etftogo.core.support.swiftDescription(com.sonia.etftogo.core.support.swiftRounded(total * 100) / 100)
+    /**
+     * What an edited trade's fields start with (iPhone `TradeFormView.load`): plain numbers in the region's decimal mark,
+     * never 1.0E7, that [parse] reads back.
+     */
+    fun sharesText(shares: Double, decimalSeparator: Char = regionDecimalSeparator()): String = plainNumber(shares, decimalSeparator = decimalSeparator)
+    /** The amount to the cent: NT$10,000,000 reads 10000000. */
+    fun amountText(total: Double, decimalSeparator: Char = regionDecimalSeparator()): String =
+        plainNumber(swiftRounded(total * 100) / 100, 2, decimalSeparator)
 
-    /** Shares and amount as numbers, commas allowed; null → 「請填寫股數與成交金額。」. */
-    fun parse(shares: String, amount: String): Pair<Double, Double>? {
-        val s = shares.replace(",", "").trim().toDoubleOrNull() ?: return null
-        val a = amount.replace(",", "").trim().toDoubleOrNull() ?: return null
+    /**
+     * Shares and amount as numbers, read with the phone region's decimal separator (grouping allowed); null →
+     * 「請填寫股數與成交金額。」.
+     */
+    fun parse(shares: String, amount: String, decimalSeparator: Char = regionDecimalSeparator()): Pair<Double, Double>? {
+        val s = typedNumber(shares, decimalSeparator) ?: return null
+        val a = typedNumber(amount, decimalSeparator) ?: return null
         return s to a
     }
     const val missingNumbers = "請填寫股數與成交金額。"

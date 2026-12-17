@@ -72,9 +72,9 @@ struct VoiceDraft: Equatable {
         return Int(total)
     }
 
-    /// The buy as 記一筆 saves it.
+    /// The buy as 記一筆 saves it: what was paid in all is the debit (the buy's cost) and next time's amount.
     func quickDCA(broker: String) -> QuickDCADraft {
-        QuickDCADraft(symbol: code, amount: buyAmount, shares: shareCount, date: date, broker: broker, closeNote: nil)
+        QuickDCADraft(symbol: code, amount: buyAmount, shares: shareCount, debit: buyAmount, date: date, broker: broker, closeNote: nil)
     }
 
     /// The dividend record: what was received (the amount said, else shares × per-share amount). With shares and the
@@ -116,14 +116,11 @@ struct VoiceDraft: Equatable {
         }
     }
 
-    static func number(_ text: String) -> Double? {
-        BrokerPreview.number(text.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isFinite ? $0 : nil }
-    }
+    /// What is in a field, read with the phone region's decimal separator ("150,5" is 150.5 in de-DE).
+    static func number(_ text: String) -> Double? { typedNumber(text) }
 
-    static func plain(_ value: Double) -> String {
-        let whole: Bool = value == value.rounded() && abs(value) < 1e15
-        return whole ? String(Int64(value)) : String(value)
-    }
+    /// What the app writes into a field: a plain number in the region's decimal mark, read back by `number`.
+    static func plain(_ value: Double) -> String { plainNumber(value) }
 }
 
 /// The request and what the screen says about it.

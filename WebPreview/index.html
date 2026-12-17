@@ -1530,7 +1530,7 @@ function planProject(p) {
   }
   return rows;
 }
-function projection(initial, monthly, years, annualPct) { const r = annualPct / 100 / 12; let t = initial; for (let i = 0; i < years * 12; i++) t = t * (1 + r) + monthly; return t; }
+function projection(initial, monthly, years, annualPct) { const r = Math.pow(1 + annualPct / 100, 1 / 12) - 1; let t = initial; for (let i = 0; i < years * 12; i++) t = t * (1 + r) + monthly; return t; }
 function comparisonSymbols(d) {
   const out = []; (d.comparison || []).forEach((s) => { if (out.length < 3 && !out.includes(s)) out.push(s); });
   ["0050", "00878", "00919", "0056", "006208"].forEach((s) => { if (out.length < 3 && !out.includes(s)) out.push(s); });
@@ -2908,7 +2908,7 @@ VIEWS.calc = () => ({
       ${fieldRow("c-years", "投資年期", 10, "年", ' min="1" max="40"')}
       ${fieldRow("c-rate", "預估年報酬率", 4, "%")}
     </form><div class="card" id="calc-out"></div>
-    <p class="note">假設報酬按月平均複利、每月底投入，不含稅費與通膨。這是情境試算，不是預測或保證；負報酬情境下可能虧損本金。</p>`,
+    <p class="note">假設年化報酬率換算月複利、每月底投入，不含稅費與通膨。這是情境試算，不是預測或保證；負報酬情境下可能虧損本金。</p>`,
 });
 function updateCalc() {
   if (!$("#calc-form")) return;

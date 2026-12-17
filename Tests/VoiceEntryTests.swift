@@ -74,7 +74,7 @@ final class VoiceEntryTests: XCTestCase {
         XCTAssertEqual(draft.shareCount, 100)
         XCTAssertEqual(draft.buyAmount, 15050, "Shares × price when no amount was said")
         XCTAssertEqual(draft.quickDCA(broker: "元大"),
-                       QuickDCADraft(symbol: "0050", amount: 15050, shares: 100, date: now, broker: "元大", closeNote: nil))
+                       QuickDCADraft(symbol: "0050", amount: 15050, shares: 100, debit: 15050, date: now, broker: "元大", closeNote: nil))
         draft.amount = "15,070"
         XCTAssertEqual(draft.buyAmount, 15070, "The amount said wins")
         draft.shares = "10.5"

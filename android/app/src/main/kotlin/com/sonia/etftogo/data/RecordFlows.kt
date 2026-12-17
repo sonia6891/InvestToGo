@@ -1,5 +1,6 @@
 package com.sonia.etftogo.data
 
+import com.sonia.etftogo.core.analytics.SellCosts
 import com.sonia.etftogo.core.game.DCAStreak
 import com.sonia.etftogo.core.game.GameState
 import com.sonia.etftogo.core.game.QuickDCA
@@ -317,8 +318,14 @@ private fun AppData.reverse(trade: Trade, p: Portfolio): Pair<Portfolio, Holding
 
 // MARK: 記一筆本月定投 (QuickDCA)
 
-/** What the 記一筆 sheet shows and edits before a quick DCA is saved (iPhone `QuickDCADraft`). */
-data class QuickDCADraft(val symbol: String, val amount: Long?, val shares: Long?, val date: Instant, val broker: String, val closeNote: String?)
+/**
+ * What the 記一筆 sheet shows and edits before a quick DCA is saved (iPhone `QuickDCADraft`). [amount] is the monthly
+ * budget (每月投入), kept as next time's preset and the basis of the estimate; [debit] is what the broker took for the
+ * buy, fee included (實際扣款), and is saved as the buy's cost.
+ */
+data class QuickDCADraft(
+    val symbol: String, val amount: Long?, val shares: Long?, val debit: Long?, val date: Instant, val broker: String, val closeNote: String?,
+)
 
 /** The freshest price for a code: the person's own saved quote, else the bundled last close when it is newer (iPhone `quote`). */
 fun AppData.quote(symbol: String): Quote? {
@@ -331,24 +338,34 @@ fun AppData.quote(symbol: String): Quote? {
 /** A code the app can name: in the fund list, or already held (iPhone `quickDCAKnows`). */
 fun AppData.quickDCAKnows(symbol: String): Boolean = funds.any { it.id == symbol } || portfolio.value.holdings.any { it.symbol == symbol }
 
-/** The sheet's starting values: the last quick DCA, else what onboarding asked, else the latest held buy (iPhone `quickDCADraft`). */
+/**
+ * The sheet's starting values: the last quick DCA, else what onboarding asked, else the latest held buy (iPhone
+ * `quickDCADraft`). Shares are estimated in whole shares from the latest close with the broker's fee paid out of the
+ * budget, and the debit is those shares' price plus the fee, at the person's rate for that broker.
+ */
 fun AppData.quickDCADraft(): QuickDCADraft {
     val monthly = settings.getString(AppSettings.Keys.monthly)?.toLongOrNull()?.takeIf { it > 0 }
     val start = QuickDCA.defaults(portfolio.value.quickDCA, settings.getString(AppSettings.Keys.symbol)?.takeIf { it.isNotEmpty() }, monthly, portfolio.value)
     val symbol = start.symbol ?: ""
     val latest = quote(symbol)
-    val shares = QuickDCA.estimatedShares(start.amount, latest?.price)
+    val rate = SellCosts.rate(start.broker, settings)
+    val shares = QuickDCA.estimatedShares(start.amount, latest?.price, rate)
+    val debit = QuickDCA.debit(shares, latest?.price, rate)
     val note = if (shares == null) null else latest?.let { QuickDCA.closeNote(it.date) }
-    return QuickDCADraft(symbol, start.amount, shares, now(), start.broker, note)
+    return QuickDCADraft(symbol, start.amount, shares, debit, now(), start.broker, note)
 }
 
-/** 記好了: the draft saved as a buy through [applyTrade] (merged into the holding, DCA month recorded) and kept as the preset. */
+/**
+ * 記好了: the draft saved as a buy through [applyTrade] (merged into the holding, DCA month recorded) and kept as the
+ * preset. The buy costs the debit (成交價金＋手續費, as brokers count cost); the budget is only the preset's amount.
+ */
 fun AppData.logQuickDCA(draft: QuickDCADraft): String? {
-    QuickDCA.problem(quickDCAKnows(draft.symbol), draft.shares, draft.amount)?.let { return it.message ?: "請填寫股數與成交金額。" }
+    QuickDCA.problem(quickDCAKnows(draft.symbol), draft.shares, draft.amount, draft.debit)?.let { return it.message ?: "請填寫股數與成交金額。" }
     val amount = draft.amount ?: return "請填寫股數與成交金額。"
     val shares = draft.shares ?: return "請填寫股數與成交金額。"
+    val debit = draft.debit ?: return "請填寫股數與成交金額。"
     val broker = draft.broker.swiftTrimAll()
-    return applyTrade(TradeAction.BUY, draft.symbol, draft.date, shares.toDouble(), amount.toDouble(), broker, logBuy = true,
+    return applyTrade(TradeAction.BUY, draft.symbol, draft.date, shares.toDouble(), debit.toDouble(), broker, logBuy = true,
         quickDCA = QuickDCAPreset(draft.symbol, amount, broker))
 }
 

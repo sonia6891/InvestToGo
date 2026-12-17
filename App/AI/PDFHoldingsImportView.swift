@@ -97,7 +97,8 @@ struct HoldingsPDFImportView: View {
                 }.value
                 locked = nil; password = ""; wrongPassword = false
                 text = outcome.text
-                drafts = PDFHoldings.drafts(outcome.rows)
+                // The fields show the region's numbers; `canonical()` reads what is typed back for the import.
+                drafts = PDFHoldings.drafts(outcome.rows).map { $0.regional() }
                 unread = drafts.isEmpty
                 message = drafts.isEmpty
                     ? "對帳單裡沒有讀到 ETF 名單中的代號與股數。可以請 AI 幫忙讀（會員＋AI），或按「新增一筆」自己填。"
@@ -138,7 +139,7 @@ struct HoldingsPDFImportView: View {
                 if let count = answer.usage { usage = count }
                 guard text == asked else { working = false; return }
                 let made = PDFHoldings.drafts(answer.output.lots, knows: { code in store.funds.contains { $0.id == code } })
-                drafts = made.drafts
+                drafts = made.drafts.map { $0.regional() }
                 let first: String = made.drafts.isEmpty
                     ? "AI 也沒有找到 ETF 的代號與股數，可以按「新增一筆」自己填。"
                     : "AI 讀出 \(made.drafts.count) 筆，請逐筆對照對帳單確認，並填入成本。"
@@ -158,12 +159,14 @@ struct HoldingsPDFImportView: View {
     // MARK: Preview and import (the broker import's path)
 
     private func check() {
-        if let problem = PDFHoldings.problem(drafts) {
+        // What was typed is read with the phone region's decimal separator ("17,5" is 17.5 in de-DE).
+        let typed = drafts.map { $0.canonical() }
+        if let problem = PDFHoldings.problem(typed) {
             preview = nil; message = problem
             return
         }
         do {
-            preview = try BrokerPreview.make(drafts: drafts, broker: broker, account: account, funds: store.funds)
+            preview = try BrokerPreview.make(drafts: typed, broker: broker, account: account, funds: store.funds)
             message = nil
         } catch { preview = nil; message = error.localizedDescription }
     }
@@ -332,7 +335,8 @@ private struct PDFDraftRow: View {
 
     private var notes: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let shares = draft.shareCount, let total = draft.totalCost, let average = draft.averageCost {
+            let typed = draft.canonical()
+            if let shares = typed.shareCount, let total = typed.totalCost, let average = typed.averageCost {
                 Text("\(decimal(shares)) 股 · 每股成本 \(priceText(average)) 元 · 總成本 \(money(total)) 元").skinForeground(\.sub)
                 if let warning = BrokerPreview.costWarning(average: average, price: price) {
                     Text(warning).foregroundStyle(Palette.red)

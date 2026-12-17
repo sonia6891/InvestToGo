@@ -24,6 +24,8 @@ import com.sonia.etftogo.core.models.DividendStatus
 import com.sonia.etftogo.core.support.KeyValueStore
 import com.sonia.etftogo.core.support.decimal
 import com.sonia.etftogo.core.support.money
+import com.sonia.etftogo.core.support.plainNumber
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.SkinBar
 import com.sonia.etftogo.ui.design.SkinButton
@@ -88,9 +90,10 @@ object GoalLogic {
      */
     fun apply(s: Saved, targetText: String, capitalText: String, yieldText: String): Pair<Saved, Boolean> {
         var next = s
-        targetText.replace(",", "").toDoubleOrNull()?.takeIf { it >= 0 && it <= 1e9 }?.let { next = next.copy(target = it) }
-        capitalText.replace(",", "").toDoubleOrNull()?.takeIf { it >= 0 && it <= 1e12 }?.let { next = next.copy(capital = it) }
-        val y = yieldText.toDoubleOrNull()?.takeIf { it > 0 && it <= 30 }
+        // Read with the phone region's decimal separator: "4,5" is 4.5 in de-DE.
+        typedNumber(targetText)?.takeIf { it >= 0 && it <= 1e9 }?.let { next = next.copy(target = it) }
+        typedNumber(capitalText)?.takeIf { it >= 0 && it <= 1e12 }?.let { next = next.copy(capital = it) }
+        val y = typedNumber(yieldText)?.takeIf { it > 0 && it <= 30 }
         return (if (y != null) next.copy(assumedYield = y) else next) to (y != null)
     }
 
@@ -115,7 +118,8 @@ fun GoalScreen() {
             saved = saved.copy(capital = portfolio.cost.roundToLong().toDouble())
             GoalLogic.write(store.data.settings, saved)
         }
-        targetText = ToolNumbers.wholeText(saved.target); capitalText = ToolNumbers.wholeText(maxOf(saved.capital, 0.0)); yieldText = decimal(saved.assumedYield)
+        // Plain numbers in the region's decimal mark: decimal(4.5) is display text, "4,5" in de-DE, which read back as 45.
+        targetText = ToolNumbers.wholeText(saved.target); capitalText = ToolNumbers.wholeText(maxOf(saved.capital, 0.0)); yieldText = plainNumber(saved.assumedYield, 2)
     }
     val f = GoalLogic.figures(saved)
     val paid = GoalLogic.lastYearPaid(portfolio.dividends)

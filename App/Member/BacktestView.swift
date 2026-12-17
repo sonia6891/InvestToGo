@@ -229,9 +229,10 @@ struct BacktestView: View {
     /// The form as numbers, or nil while something is missing: every weight above 0, 100% in all, a monthly amount.
     private var input: (legs: [(symbol: String, weight: Double)], monthly: Double)? {
         let codes = symbols
-        let weights = weightTexts.map { Double($0) ?? 0 }
+        // Weights are kept with "." (the list is comma-separated); the amount is read the region's way.
+        let weights = weightTexts.map { typedNumber($0, decimalSeparator: ".") ?? 0 }
         guard !codes.isEmpty, weights.allSatisfy({ $0 > 0 }), abs(weights.reduce(0, +) - 100) < 0.01,
-              let monthly = Double(monthlyText.replacingOccurrences(of: ",", with: "")), monthly > 0, monthly <= 10_000_000 else { return nil }
+              let monthly = typedNumber(monthlyText), monthly > 0, monthly <= 10_000_000 else { return nil }
         var legs: [(symbol: String, weight: Double)] = []
         for (i, code) in codes.enumerated() { legs.append((symbol: code, weight: weights[i] / 100)) }
         return (legs: legs, monthly: monthly)
@@ -384,7 +385,9 @@ struct BacktestView: View {
             set: { value in
                 var texts = weightTexts
                 guard index < texts.count else { return }
-                texts[index] = value.filter { "0123456789.".contains($0) }
+                // A percentage never needs grouping, so either mark is its decimal point (a "," keypad in de-DE);
+                // it is kept as "." because the saved list is comma-separated.
+                texts[index] = value.replacingOccurrences(of: ",", with: ".").filter { "0123456789.".contains($0) }
                 savedWeights = texts.joined(separator: ",")
             })
     }

@@ -27,7 +27,11 @@ import com.sonia.etftogo.core.sources.AnnualFeeCatalog
 import com.sonia.etftogo.core.sources.IssuerDirectory
 import com.sonia.etftogo.core.support.DataChecks
 import com.sonia.etftogo.core.support.decimal
+import com.sonia.etftogo.core.support.plainNumber
 import com.sonia.etftogo.core.support.priceText
+import com.sonia.etftogo.core.support.regionDecimalSeparator
+import com.sonia.etftogo.core.support.typedInt
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.data.market.slashDay
 import java.time.Instant
 import java.time.ZoneId
@@ -296,15 +300,18 @@ object FeeText {
     }
 
     /** 記錄費用資料's 儲存: the record, or the words to show (iPhone `FeeEditor.save`). */
-    fun record(symbol: String, day: String, management: String, custody: String, expense: String, year: String, source: String, note: String): Result<FeeRecord> {
-        val rate = expense.toDoubleOrNull()
-        val yearValue = year.toIntOrNull()
+    fun record(symbol: String, day: String, management: String, custody: String, expense: String, year: String, source: String, note: String,
+               decimalSeparator: Char = regionDecimalSeparator()): Result<FeeRecord> {
+        // Read with the phone region's decimal separator: "0,43" is 0.43 in de-DE.
+        val rate = typedNumber(expense, decimalSeparator)
+        val yearValue = typedInt(year, decimalSeparator)
         if ((expense.isNotEmpty() && rate == null) || (year.isNotEmpty() && yearValue == null)) return Result.failure(IllegalArgumentException(NOT_NUMBERS))
         return Result.success(FeeRecord(symbol, day, management, custody, rate, yearValue, source, note))
     }
 
-    /** A saved rate back in its field, as Swift's `String(Double)` writes it ("0.5", "1.0"). */
-    fun field(value: Double?): String = value?.toString() ?: ""
+    /** A saved rate back in its field as a plain number in the region's decimal mark ("0.5", "1"; "0,5" in de-DE). */
+    fun field(value: Double?, decimalSeparator: Char = regionDecimalSeparator()): String =
+        value?.let { plainNumber(it, decimalSeparator = decimalSeparator) } ?: ""
 }
 
 /** 歷史績效 (iPhone `HistoryContent`). */

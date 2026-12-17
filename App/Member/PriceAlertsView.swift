@@ -172,9 +172,9 @@ struct PriceAlertsView: View {
         }
     }
 
-    /// The price typed into the form, or what is wrong with it.
-    static func price(from text: String) throws -> Double {
-        guard let price = Double(text.replacingOccurrences(of: ",", with: "")), price > 0 else { throw AppDataError("請輸入大於 0 的價格。") }
+    /// The price typed into the form, read with the phone region's decimal separator, or what is wrong with it.
+    static func price(from text: String, decimalSeparator: String? = Locale.current.decimalSeparator) throws -> Double {
+        guard let price = typedNumber(text, decimalSeparator: decimalSeparator), price > 0 else { throw AppDataError("請輸入大於 0 的價格。") }
         guard price <= AlertEngine.maxPrice else { throw AppDataError("價格太大了，請確認後再試。") }
         return price
     }

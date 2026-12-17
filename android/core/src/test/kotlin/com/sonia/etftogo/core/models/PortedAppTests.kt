@@ -30,6 +30,12 @@ class PortedAppTests {
         assertTrue(Projection.value(100000.0, 0.0, 10, -5.0) < 100000)
     }
 
+    /** 6% a year is exactly 6% a year: the monthly rate is (1 + r)^(1/12) − 1, as in the other planners, not r / 12. */
+    @Test fun projectionCompoundsToTheAnnualRate() {
+        assertEquals(106000.0, Projection.value(100000.0, 0.0, 1, 6.0), 1e-6)
+        assertEquals(9_745_129.73, Projection.value(0.0, 10000.0, 30, 6.0), 0.01)
+    }
+
     @Test fun backupRejectsInvalidData() {
         val data = Samples.portfolio
         assertFailsWith<StoreError> { Portfolio.decodeBackup(data.copy(holdings = listOf(data.holdings[0].copy(shares = -1.0)) + data.holdings.drop(1)).encode()) }

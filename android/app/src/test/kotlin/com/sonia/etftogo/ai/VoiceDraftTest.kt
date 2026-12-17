@@ -64,7 +64,7 @@ class VoiceDraftTest {
         var draft = VoiceDraft(kind = VoiceDraft.Kind.BUY, symbol = " 0050 ", shares = "100", price = "150.5", date = now)
         assertEquals(100L, draft.shareCount)
         assertEquals(15050L, draft.buyAmount, "Shares × price when no amount was said")
-        assertEquals(QuickDCADraft("0050", 15050, 100, now, "元大", null), draft.quickDCA("元大"))
+        assertEquals(QuickDCADraft("0050", 15050, 100, 15050, now, "元大", null), draft.quickDCA("元大"))
         draft = draft.copy(amount = "15,070")
         assertEquals(15070L, draft.buyAmount, "The amount said wins")
         draft = draft.copy(shares = "10.5")

@@ -19,8 +19,9 @@ final class QuickDCAStoreTests: XCTestCase {
     private func holding(_ symbol: String = "0050", shares: Double = 1000) -> Holding {
         Holding(symbol: symbol, name: "元大台灣50", shares: shares, unitCost: 50, broker: "", strategy: .saving)
     }
-    private func draft(symbol: String = "0050", amount: Int? = 5000, shares: Int? = 50, now: Date = Date()) -> QuickDCADraft {
-        QuickDCADraft(symbol: symbol, amount: amount, shares: shares, date: now, broker: "", closeNote: nil)
+    /// 5,000 a month bought 50 shares, and the broker took 4,920 for them, fee included.
+    private func draft(symbol: String = "0050", amount: Int? = 5000, shares: Int? = 50, debit: Int? = 4920, now: Date = Date()) -> QuickDCADraft {
+        QuickDCADraft(symbol: symbol, amount: amount, shares: shares, debit: debit, date: now, broker: "", closeNote: nil)
     }
 
     @MainActor func testDraftFromPresetOnboardingOrLatestHolding() throws {
@@ -42,7 +43,7 @@ final class QuickDCAStoreTests: XCTestCase {
         XCTAssertEqual(d.amount, 3000)
         // The saved preset beats onboarding.
         try s.save(holding("006208"))
-        try s.logQuickDCA(draft(symbol: "006208", amount: 7000, shares: 70))
+        try s.logQuickDCA(draft(symbol: "006208", amount: 7000, shares: 70, debit: 6990))
         d = s.quickDCADraft(defaults: defaults)
         XCTAssertEqual(d.symbol, "006208")
         XCTAssertEqual(d.amount, 7000)
@@ -58,12 +59,19 @@ final class QuickDCAStoreTests: XCTestCase {
         defaults.set("0050", forKey: Onboarding.symbolKey)
         defaults.set(5000, forKey: Onboarding.monthlyKey)
         var d = s.quickDCADraft(now: now, defaults: defaults)
-        XCTAssertEqual(d.shares, 50)
+        XCTAssertEqual(d.shares, 49, "50 shares are the whole 5,000, with nothing left for the fee")
+        XCTAssertEqual(d.debit, 4920, "4,900 and the list price's 20 minimum fee")
         XCTAssertEqual(d.closeNote, "以 11/20 收盤價估算，可改成實際成交股數")
         XCTAssertEqual(d.date, now)
+        // The person's own default rate: 2.8 折, at least 1.
+        SellCosts.save(["": FeeRate(discount: 2.8, minimum: 1)], in: defaults)
+        d = s.quickDCADraft(now: now, defaults: defaults)
+        XCTAssertEqual(d.shares, 49)
+        XCTAssertEqual(d.debit, 4901)
         defaults.set(50, forKey: Onboarding.monthlyKey)
         d = s.quickDCADraft(now: now, defaults: defaults)
         XCTAssertNil(d.shares, "50 buys less than one share")
+        XCTAssertNil(d.debit)
         XCTAssertNil(d.closeNote)
     }
 
@@ -78,12 +86,20 @@ final class QuickDCAStoreTests: XCTestCase {
         XCTAssertEqual(s.data.holdings.first?.shares, 1050)
         let trade = try XCTUnwrap(s.data.trades?.last)
         XCTAssertEqual(trade.action, .buy)
-        XCTAssertEqual(trade.amount, 5000)
+        XCTAssertEqual(trade.amount, 4920, "The buy costs the debit, fee included, not the 5,000 budget")
         XCTAssertEqual(trade.shares, 50)
         let game = try XCTUnwrap(s.data.game)
         XCTAssertTrue(game.dcaMonths.contains(YearMonth(now)))
         XCTAssertEqual(game.xp - xp, 140, "+100 monthly DCA, +40 本月定投一次")
-        XCTAssertEqual(s.data.quickDCA, QuickDCAPreset(symbol: "0050", amount: 5000, broker: ""))
+        XCTAssertEqual(s.data.quickDCA, QuickDCAPreset(symbol: "0050", amount: 5000, broker: ""), "The budget stays next time's amount")
+    }
+
+    @MainActor func testNoDebitIsRefused() throws {
+        let s = store()
+        try s.save(holding())
+        XCTAssertThrowsError(try s.logQuickDCA(draft(debit: nil)))
+        XCTAssertThrowsError(try s.logQuickDCA(draft(debit: 0)))
+        XCTAssertEqual(s.data.trades?.count ?? 0, 0)
     }
 
     @MainActor func testSecondQuickDCAThisMonthEarnsNothingMore() throws {
