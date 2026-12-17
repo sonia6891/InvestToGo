@@ -35,6 +35,32 @@ targets:
         product: FacebookCore
       # The 連續定投 widget, embedded in the app.
       - target: ETFToGoWidget
+    # Meta's 19.0.1 dynamic XCFrameworks carry an arm64e slice; embedded in this arm64-only app they can stop it from
+    # launching on iOS 17 and 18 after an App Store update (dyld "could not register fairplay decryption", Meta's
+    # release notes for v19.0.1 and https://github.com/meta/facebook-ios-sdk/issues/3997, fixed in 19.1.0, not out on
+    # 2026-12-18). Meta's workaround: strip the slice in a build phase with `lipo -remove arm64e`. This runs after the
+    # frameworks are embedded and signs each changed one again with the build's identity (an archive is re-signed on
+    # export anyway). A device build only; simulator frameworks have no arm64e. testflight.yml checks the archive.
+    postBuildScripts:
+      - name: Strip arm64e from embedded frameworks
+        basedOnDependencyAnalysis: false
+        shell: /bin/bash
+        script: |
+          set -euo pipefail
+          [ "${PLATFORM_NAME:-}" = "iphoneos" ] || exit 0
+          dir="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
+          [ -d "$dir" ] || exit 0
+          for framework in "$dir"/*.framework; do
+            [ -d "$framework" ] || continue
+            binary="$framework/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$framework/Info.plist")"
+            if lipo -archs "$binary" | tr ' ' '\n' | grep -qx arm64e; then
+              lipo -remove arm64e "$binary" -output "$binary"
+              echo "Removed arm64e from $(basename "$framework")"
+              if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
+                codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --preserve-metadata=identifier,entitlements,flags --timestamp=none "$framework"
+              fi
+            fi
+          done
     # PocketCore's sources and data are compiled into the app; the same files form a SwiftPM package for Linux tests.
     sources:
       - App

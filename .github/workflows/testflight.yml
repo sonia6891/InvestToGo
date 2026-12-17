@@ -151,6 +151,17 @@ jobs:
             echo "Signed the widget and the app ad hoc with group.$ETF_BUNDLE_ID (and Sign in with Apple in the app) for the export to carry"
           fi
           python3 -c "import plistlib; from pathlib import Path; p=plistlib.loads(Path('build/ETFToGo.xcarchive/Products/Applications/ETFToGo.app/Info.plist').read_bytes()); assert p['UIDeviceFamily']==[1], p['UIDeviceFamily']; print('Verified iPhone-only archive', p['CFBundleShortVersionString'], p['CFBundleVersion'])"
+          # No embedded framework may keep an arm64e slice (project.yml's "Strip arm64e from embedded frameworks"):
+          # Meta's 19.0.1 one can stop the app from launching on iOS 17 and 18 after an App Store update.
+          shopt -s nullglob
+          for framework in "$APP_DIR"/Frameworks/*.framework; do
+            binary="$framework/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$framework/Info.plist")"
+            archs=$(lipo -archs "$binary")
+            if tr ' ' '\n' <<<"$archs" | grep -qx arm64e; then
+              echo "::error::$(basename "$framework") still has an arm64e slice ($archs)"; exit 1
+            fi
+            echo "Verified $(basename "$framework"): $archs"
+          done
           # The 連續定投 widget rides in the app: <id>.widget, the app's build number, and the App Group in both.
           python3 - "$APP_DIR/Info.plist" "$APPEX_DIR/Info.plist" "$ETF_BUNDLE_ID" <<'PY'
           import plistlib, sys
