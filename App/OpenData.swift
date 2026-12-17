@@ -52,5 +52,8 @@ extension PortfolioStore {
     func followMarket() async {
         await ensureSideFiles()
         await refreshDaily()
+        // ETF splits for 怪獸's 分割 question and the yields (at most once a day; quiet offline). Not waited for, so
+        // 到價提醒's check after this does not wait on 證交所.
+        Task { await RecentSplits.shared.refresh() }
     }
 }

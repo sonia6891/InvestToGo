@@ -301,10 +301,12 @@ private fun FundFacts(fund: Fund) {
     val p = LocalSkin.current.palette
     val portfolio by store.data.portfolio.collectAsStateWithLifecycle()
     val official by store.market.official.collectAsStateWithLifecycle()
+    val splits by store.market.splits.events.collectAsStateWithLifecycle()
     val fee = store.market.annualFees?.records?.get(fund.id)
     val snapshot = DexSnapshot.bundled
-    // This phone's own figure when it has the dividends and a quote, else the bundled 圖鑑 snapshot's.
-    val own = portfolio.quotes[fund.id]?.price?.takeIf { it > 0 }?.let { price -> official.trailingAmount(fund.id)?.let { it / price * 100 } }
+    // This phone's own figure when it has the dividends and a quote, else the bundled 圖鑑 snapshot's. Amounts announced
+    // before a split are per old unit: divided by the ratios since.
+    val own = portfolio.quotes[fund.id]?.price?.takeIf { it > 0 }?.let { price -> official.trailingAmount(fund.id, splits = splits)?.let { it / price * 100 } }
     val facts = FundFactsText.facts(fee, snapshot?.funds?.get(fund.id), own, official.frequency(fund.id), portfolio.components?.get(fund.id)?.components?.size)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         facts.chunked(2).forEach { pair ->
@@ -378,7 +380,11 @@ private fun FundDividends(fund: Fund) {
     val price: Pair<Double, String>? = if (quote != null && quote.isTWD && quote.price > 0) quote.price to quote.date
         else history?.bars?.maxByOrNull { it.date }?.takeIf { it.close > 0 }?.let { it.close to it.date }
     val listed = DividendText.listed(fund)
-    val rate = if (price != null && (history != null || coversYear)) DividendMetrics.payoutRate(events, price.first, price.second, today, listed) else null
+    // Splits: the ones read with the year's record, and the phone's list of the recent ones (amounts before a split are
+    // per old unit).
+    val recentSplits by store.market.splits.events.collectAsStateWithLifecycle()
+    val splits = (history?.splits ?: emptyList()) + recentSplits
+    val rate = if (price != null && (history != null || coversYear)) DividendMetrics.payoutRate(events, price.first, price.second, today, listed, splits) else null
     val young = DividendText.young(listed, today)
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {

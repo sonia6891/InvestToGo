@@ -341,9 +341,11 @@ extension PortfolioStore {
         guard sliced.points.count >= 20, let stats = try? PerformanceStats(sliced) else { return nil }
         return (stats.change, stats.volatility)
     }
-    /// Past-year official distributions per unit divided by the latest price.
+    /// Past-year official distributions per unit divided by the latest price; amounts announced before a split are per
+    /// old unit and are divided by the ratios since (`RecentSplits`).
     func trailingYield(_ symbol: String) -> Double? {
-        guard let price = data.quotes[symbol]?.price, price > 0, let amount = official.trailingAmount(symbol) else { return nil }
+        guard let price = data.quotes[symbol]?.price, price > 0,
+              let amount = official.trailingAmount(symbol, splits: RecentSplits.shared.events) else { return nil }
         return amount / price * 100
     }
 }

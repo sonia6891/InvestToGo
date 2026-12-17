@@ -412,7 +412,7 @@ fun ComboSettingsScreen() {
         monthly = c.monthly.toLong().toString()
         etfReturn = decimal(c.etfReturn)
         etfYield = decimal(c.etfYield ?: ComboLogic.defaultYield(store.comboLines(c), { store.market.quote(it)?.price },
-            { store.market.official.value.trailingAmount(it) }))
+            { store.market.official.value.trailingAmount(it, splits = store.market.splits.events.value) }))
         startOfMonth = c.startOfMonth; years = c.years; reinvest = c.reinvest; buyFee = c.buyFee
         scenario = ComboGate.preselected(c.scenario, member)
     }

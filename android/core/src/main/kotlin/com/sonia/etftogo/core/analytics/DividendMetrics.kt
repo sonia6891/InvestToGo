@@ -56,15 +56,19 @@ object DividendMetrics {
     /**
      * The year's distributions over [price]. A fund listed less than a year before [today] ([listed]) has no whole
      * year yet and gets null, like one with no distribution in the year or no price. Two lists may carry the same
-     * ex-date (an announcement and the result): each day counts once.
+     * ex-date (an announcement and the result): each day counts once. An amount paid before a split is per old unit, so
+     * it is divided by the ratios of the fund's [splits] after its ex-date and up to [today] (`SplitAdjust.units`).
      */
-    fun payoutRate(events: List<DividendEvent>, price: Double, priceDate: String, today: String, listed: String? = null): PayoutRate? {
+    fun payoutRate(events: List<DividendEvent>, price: Double, priceDate: String, today: String, listed: String? = null,
+                   splits: List<SplitEvent> = emptyList()): PayoutRate? {
         if (!(price > 0 && price.isFinite())) return null
         val start = yearBefore(today) ?: return null
         if (listed != null && listed > start) return null
         val byDay = mutableMapOf<String, Double>()
         for (event in events) {
-            if (event.exDate > start && event.exDate <= today && event.cash > 0 && event.cash.isFinite()) byDay[event.exDate] = event.cash
+            if (event.exDate > start && event.exDate <= today && event.cash > 0 && event.cash.isFinite()) {
+                byDay[event.exDate] = event.cash / SplitAdjust.units(event.symbol, event.exDate, splits, today)
+            }
         }
         if (byDay.isEmpty()) return null
         val total = byDay.values.fold(0.0) { a, b -> a + b }

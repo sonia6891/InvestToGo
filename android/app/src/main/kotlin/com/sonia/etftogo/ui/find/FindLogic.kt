@@ -223,11 +223,13 @@ object Discover {
 
     /**
      * Past-year official distributions per unit over the latest price, in % (iPhone `PortfolioStore.trailingYield`,
-     * App/ToolsView.swift); null without a price or without a whole year of notices.
+     * App/ToolsView.swift); null without a price or without a whole year of notices. Amounts announced before one of
+     * [splits] are per old unit and are divided by the ratios since.
      */
-    fun trailingYield(official: OfficialDividends, symbol: String, price: Double?, now: Instant = Instant.now()): Double? {
+    fun trailingYield(official: OfficialDividends, symbol: String, price: Double?, now: Instant = Instant.now(),
+                      splits: List<com.sonia.etftogo.core.sources.SplitEvent> = emptyList()): Double? {
         if (price == null || !(price > 0)) return null
-        val amount = official.trailingAmount(symbol, now) ?: return null
+        val amount = official.trailingAmount(symbol, now, splits) ?: return null
         return amount / price * 100
     }
 }

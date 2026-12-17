@@ -81,6 +81,9 @@ private fun events(list: List<DividendEvent>): JsonElement = JsonArray(list.map 
 })
 
 private fun JsonElement.record(): OfficialDividends = decode("record", OfficialDividends.serializer())
+/** Optional `splits` (absent: none). */
+private fun JsonElement.splitList(): List<SplitEvent> =
+    if (VectorIO.obj(this)["splits"] != null) decode("splits", ListSerializer(SplitEvent.serializer())) else emptyList()
 private fun JsonElement.html(): String = bytes().decodeToString()
 private fun JsonElement.sub(key: String): JsonElement = field(key)
 private val stringMap = MapSerializer(String.serializer(), String.serializer())
@@ -110,7 +113,7 @@ val sourceHandlers: Map<String, VectorHandler> = mapOf(
         val flag = VectorIO.obj(input)["frequency"]?.jsonPrimitive?.booleanOrNull ?: false
         dividendsOutput(input.record().merging(fresh, flag, input.at("now")))
     },
-    "OfficialDividends.trailingAmount" to { input -> num(input.record().trailingAmount(input.str("symbol"), input.at("now"))) },
+    "OfficialDividends.trailingAmount" to { input -> num(input.record().trailingAmount(input.str("symbol"), input.at("now"), input.splitList())) },
     "OfficialDividends.isNewer" to { input ->
         JsonPrimitive(OfficialDividends(sources = input.decode("a", stringMap)).isNewer(OfficialDividends(sources = input.decode("b", stringMap))))
     },

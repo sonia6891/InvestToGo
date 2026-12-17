@@ -27,6 +27,8 @@ struct HomeView: View {
             if holdings.isEmpty {
                 newbie.enterStagger(1)
             } else {
+                // A holding recorded before an ETF split: asked about here, one at a time.
+                SplitQuestionCard()
                 hero(summary, count: count).enterStagger(1)
                 list(summary).enterStagger(2)
                 more(holdings).enterStagger(3)

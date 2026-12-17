@@ -151,6 +151,94 @@
         "symbol" : "0050"
       },
       "name" : "unknown-symbol"
+    },
+    {
+      "expected" : 1.0787499999999999,
+      "input" : {
+        "now" : "2027-02-01T12:00:00+08:00",
+        "record" : {
+          "events" : {
+            "006208" : [
+              {
+                "amount" : 3.88,
+                "ex" : "2026-11-17",
+                "pay" : ""
+              },
+              {
+                "amount" : 4.75,
+                "ex" : "2026-07-16",
+                "pay" : "2026-08-11"
+              }
+            ]
+          },
+          "freq" : {
+            "006208" : "半年配"
+          },
+          "sources" : {
+            "since" : "2025-06-01",
+            "tpex" : "2027-01-29",
+            "twse" : "2027-01-29"
+          }
+        },
+        "splits" : [
+          {
+            "ratio" : 8,
+            "resumeDate" : "2027-01-20",
+            "symbol" : "006208"
+          },
+          {
+            "ratio" : 4,
+            "resumeDate" : "2026-12-01",
+            "symbol" : "0050"
+          }
+        ],
+        "symbol" : "006208"
+      },
+      "name" : "divides-amounts-before-a-split"
+    },
+    {
+      "expected" : 8.629999999999999,
+      "input" : {
+        "now" : "2026-12-17T12:00:00+08:00",
+        "record" : {
+          "events" : {
+            "006208" : [
+              {
+                "amount" : 3.88,
+                "ex" : "2026-11-17",
+                "pay" : ""
+              },
+              {
+                "amount" : 4.75,
+                "ex" : "2026-07-16",
+                "pay" : "2026-08-11"
+              }
+            ]
+          },
+          "freq" : {
+            "006208" : "半年配"
+          },
+          "sources" : {
+            "since" : "2025-06-01",
+            "tpex" : "2027-01-29",
+            "twse" : "2027-01-29"
+          }
+        },
+        "splits" : [
+          {
+            "ratio" : 8,
+            "resumeDate" : "2027-01-20",
+            "symbol" : "006208"
+          },
+          {
+            "ratio" : 4,
+            "resumeDate" : "2026-12-01",
+            "symbol" : "0050"
+          }
+        ],
+        "symbol" : "006208"
+      },
+      "name" : "split-after-now-changes-nothing"
     }
   ],
   "kind" : "OfficialDividends.trailingAmount"

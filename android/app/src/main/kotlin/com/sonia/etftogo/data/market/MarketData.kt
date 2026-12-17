@@ -108,6 +108,13 @@ class MarketData(
     val offline: StateFlow<Boolean> = _offline.asStateFlow()
     fun setOffline(value: Boolean) { if (!forcedOffline) _offline.value = value }
 
+    /**
+     * 證交所's ETF splits of about the last 400 days (iPhone `RecentSplits.shared`), cached beside the records as
+     * `portfolio.json.splits` and never synced: `splits.events`, `splits.of(symbol)`. AppStore refreshes it at launch and
+     * on every return to the front (at most once a day).
+     */
+    val splits = RecentSplits(http, side("splits"), clock, enabled = !testing, offline = { _offline.value })
+
     /** The bundled annual fee table (投信投顧公會). */
     val annualFees: AnnualFeeCatalog? get() = AnnualFeeCatalog.bundled
 

@@ -110,7 +110,7 @@ internal fun AppStore.onboardingMonthly(): Long? = data.settings.getString(AppSe
 
 /** Past-year official distributions per unit over the latest price, in % (iPhone `PortfolioStore.trailingYield`). */
 internal fun AppStore.trailingYield(symbol: String): Double? =
-    Discover.trailingYield(market.official.value, symbol, data.portfolio.value.quotes[symbol]?.price)
+    Discover.trailingYield(market.official.value, symbol, data.portfolio.value.quotes[symbol]?.price, splits = market.splits.events.value)
 
 /** Saves [plan] as the plan and finishes 設定第一筆定投 in the same write. */
 internal fun AppStore.savePlan(plan: LegacyPlan, now: Instant = data.now()): String? = data.update { p ->

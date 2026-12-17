@@ -33,7 +33,8 @@ extension PortfolioStore {
             }
             return weight > 0 ? total / weight : nil
         }
-        let etf = weighted(lines) { official.trailingAmount($0) ?? 0 }
+        let splits = RecentSplits.shared.events
+        let etf = weighted(lines) { official.trailingAmount($0, splits: splits) ?? 0 }
         return ((etf ?? 4) * 100).rounded() / 100
     }
     /// Copies the current holdings into the simulated mix, so it can be edited without touching real holdings.

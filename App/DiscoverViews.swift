@@ -966,6 +966,8 @@ struct FundDividends: View {
     /// For 「白話解讀」 (會員＋AI), listed only when it leads to the tool or to a plan on sale.
     @ObservedObject private var membership = MembershipStore.shared
     @StateObject private var record = DividendRecordLoader()
+    /// The phone's list of recent splits: amounts paid before one are per old unit (`rate`).
+    @ObservedObject private var splits = RecentSplits.shared
     let fund: Fund
     @AppStorage("hideAmounts") private var hidden = false
     var body: some View {
@@ -1025,7 +1027,8 @@ struct FundDividends: View {
     private var listed: String? { fund.listingDate.flatMap { DataChecks.date($0) }.map { DataChecks.day($0) } }
     private var rate: PayoutRate? {
         guard let price, record.record != nil || store.official.coversYear else { return nil }
-        return DividendMetrics.payoutRate(events, price: price.value, priceDate: price.day, today: DataChecks.day(), listed: listed)
+        return DividendMetrics.payoutRate(events, price: price.value, priceDate: price.day, today: DataChecks.day(), listed: listed,
+                                          splits: (record.record?.splits ?? []) + splits.events)
     }
     private var young: Bool {
         guard let listed, let start = DividendMetrics.yearBefore(DataChecks.day()) else { return false }

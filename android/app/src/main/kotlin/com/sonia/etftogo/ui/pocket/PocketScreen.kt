@@ -98,6 +98,8 @@ fun PocketScreen() {
             if (holdings.isEmpty()) {
                 Newbie(hasTrades = !portfolio.trades.isNullOrEmpty())
             } else {
+                // A holding recorded before an ETF split: asked about here, one at a time.
+                SplitQuestionCard()
                 Hero(summary, count, hidden)
                 Holdings(summary, hidden)
                 More(holdings)

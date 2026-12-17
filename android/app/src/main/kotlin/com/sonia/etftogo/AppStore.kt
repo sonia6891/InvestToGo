@@ -338,6 +338,8 @@ class AppStore(app: Application) : AndroidViewModel(app) {
             market.ensureSideFiles()
             market.refreshCatalog(automatic = true)
             market.refreshDaily()
+            // ETF splits for 怪獸's 分割 question and the yields (at most once a day; quiet offline).
+            market.splits.refresh()
         }
         if (!launch.testing) runCatching {
             val connectivity = app.getSystemService(ConnectivityManager::class.java)
@@ -425,6 +427,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         cloudSync.returned()
         // The latest closes on every return (iPhone `followMarket`).
         viewModelScope.launch { market.refreshDaily() }
+        viewModelScope.launch { market.splits.refresh() }
         viewModelScope.launch { developerAccess.refresh(account) }
     }
 }

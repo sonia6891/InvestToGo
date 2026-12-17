@@ -2,6 +2,7 @@
 
 package com.sonia.etftogo.core.sources
 
+import com.sonia.etftogo.core.analytics.SplitAdjust
 import com.sonia.etftogo.core.support.AppDataError
 import java.util.Locale
 import com.sonia.etftogo.core.support.CoreJson
@@ -52,13 +53,18 @@ data class OfficialDividends(
     /** Whether the record covers the past year (as of [now]), so counts and sums over it are whole. */
     fun coversYear(now: Instant = Instant.now()): Boolean = (since ?: "9999") <= DataChecks.day(yearBefore(now))
 
-    /** Sum of announced amounts per unit with an ex-dividend date in the past year; null until the record covers it. */
-    fun trailingAmount(symbol: String, now: Instant = Instant.now()): Double? {
+    /**
+     * Sum of announced amounts per unit with an ex-dividend date in the past year; null until the record covers it. An
+     * amount announced before one of [splits] is per old unit and is divided by the ratios since (`SplitAdjust.units`).
+     */
+    fun trailingAmount(symbol: String, now: Instant = Instant.now(), splits: List<SplitEvent> = emptyList()): Double? {
         if (!coversYear(now)) return null
         val from = DataChecks.day(yearBefore(now))
         val today = DataChecks.day(now)
         val items = list(symbol).filter { it.ex > from && it.ex <= today && (it.amount ?: 0.0) > 0 }
-        return if (items.isEmpty()) null else items.fold(0.0) { total, item -> total + (item.amount ?: 0.0) }
+        return if (items.isEmpty()) null else items.fold(0.0) { total, item ->
+            total + (item.amount ?: 0.0) / SplitAdjust.units(symbol, item.ex, splits, today)
+        }
     }
 
     /**

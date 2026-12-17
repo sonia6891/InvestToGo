@@ -36,14 +36,15 @@ enum DividendMetrics {
 
     /// The year's distributions over `price`. A fund listed less than a year before `today` (`listed`) has no whole
     /// year yet and gets nil, like one with no distribution in the year or no price. Two lists may carry the same
-    /// ex-date (an announcement and the result): each day counts once.
+    /// ex-date (an announcement and the result): each day counts once. An amount paid before a split is per old unit, so
+    /// it is divided by the ratios of the fund's `splits` after its ex-date and up to `today` (`SplitAdjust.units`).
     static func payoutRate(_ events: [DividendEvent], price: Double, priceDate: String, today: String,
-                           listed: String? = nil) -> PayoutRate? {
+                           listed: String? = nil, splits: [SplitEvent] = []) -> PayoutRate? {
         guard price > 0, price.isFinite, let start = yearBefore(today) else { return nil }
         if let listed, listed > start { return nil }
         var byDay: [String: Double] = [:]
         for event in events where event.exDate > start && event.exDate <= today && event.cash > 0 && event.cash.isFinite {
-            byDay[event.exDate] = event.cash
+            byDay[event.exDate] = event.cash / SplitAdjust.units(event.symbol, after: event.exDate, splits: splits, today: today)
         }
         guard !byDay.isEmpty else { return nil }
         let total = byDay.values.reduce(0, +)

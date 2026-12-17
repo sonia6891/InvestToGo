@@ -70,7 +70,10 @@ let sourceHandlers: [String: VectorHandler] = [
         let flag = (try VectorIO.object(input)["frequency"] as? Bool) ?? false
         return dividendsOutput(try dividendRecord(input).merging(fresh, frequency: flag, now: try at(input, "now")))
     },
-    "OfficialDividends.trailingAmount": { input in orNull(try dividendRecord(input).trailingAmount(try string(input, "symbol"), now: try at(input, "now"))) },
+    "OfficialDividends.trailingAmount": { input in
+        let splits = try VectorIO.decode([SplitEvent].self, try VectorIO.object(input)["splits"] ?? [])
+        return orNull(try dividendRecord(input).trailingAmount(try string(input, "symbol"), now: try at(input, "now"), splits: splits))
+    },
     "OfficialDividends.isNewer": { input in
         let a = try VectorIO.decode([String: String].self, try value(input, "a")), b = try VectorIO.decode([String: String].self, try value(input, "b"))
         return OfficialDividends(sources: a).isNewer(than: OfficialDividends(sources: b))

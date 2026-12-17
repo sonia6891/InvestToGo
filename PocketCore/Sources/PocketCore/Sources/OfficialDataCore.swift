@@ -32,12 +32,15 @@ struct OfficialDividends: Codable {
     var coversYear: Bool { coversYear(at: Date()) }
     /// `coversYear` as of `now`.
     func coversYear(at now: Date) -> Bool { (since ?? "9999") <= DataChecks.day(Calendar.phone.date(byAdding: .year, value: -1, to: now) ?? now) }
-    /// Sum of announced amounts per unit with an ex-dividend date in the past year; nil until the record covers it.
-    func trailingAmount(_ symbol: String, now: Date = Date()) -> Double? {
+    /// Sum of announced amounts per unit with an ex-dividend date in the past year; nil until the record covers it. An
+    /// amount announced before one of `splits` is per old unit and is divided by the ratios since (`SplitAdjust.units`).
+    func trailingAmount(_ symbol: String, now: Date = Date(), splits: [SplitEvent] = []) -> Double? {
         guard coversYear(at: now) else { return nil }
         let from = DataChecks.day(Calendar.phone.date(byAdding: .year, value: -1, to: now) ?? now), today = DataChecks.day(now)
         let items = list(symbol).filter { $0.ex > from && $0.ex <= today && ($0.amount ?? 0) > 0 }
-        return items.isEmpty ? nil : items.reduce(0) { $0 + ($1.amount ?? 0) }
+        return items.isEmpty ? nil : items.reduce(0.0) { total, item in
+            total + (item.amount ?? 0) / SplitAdjust.units(symbol, after: item.ex, splits: splits, today: today)
+        }
     }
     /// Distribution frequency from the number of ex-dividend dates in the past year.
     static func frequency(of list: [OfficialDistribution], now: Date = Date()) -> String? {
