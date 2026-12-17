@@ -1,11 +1,13 @@
 package com.sonia.etftogo.ui.pocket
 
+import com.sonia.etftogo.core.analytics.RealizedGains
 import com.sonia.etftogo.core.models.Dividend
 import com.sonia.etftogo.core.models.DividendStatus
 import com.sonia.etftogo.core.models.Fund
 import com.sonia.etftogo.core.models.Holding
 import com.sonia.etftogo.core.models.PriceHistory
 import com.sonia.etftogo.core.models.Quote
+import com.sonia.etftogo.core.models.Trade
 import com.sonia.etftogo.core.models.assetKind
 import com.sonia.etftogo.core.models.industry
 import com.sonia.etftogo.core.models.region
@@ -47,19 +49,38 @@ data class PocketSummary(
     }
 }
 
-/** 資產總覽's 報酬與配息 (iPhone `PortfolioSummary`). */
-data class PortfolioSummary(val cost: Double, val marketValue: Double?, val paidTotal: Double) {
+/**
+ * 資產總覽's 報酬與配息 (iPhone `PortfolioSummary`). [realized] and [soldCost] come from the 賣出 in the trade log
+ * ([RealizedGains]); with nothing sold every figure is the holdings' own.
+ */
+data class PortfolioSummary(
+    val cost: Double,
+    val marketValue: Double?,
+    val paidTotal: Double,
+    /** 已實現損益: what the 賣出 made over the cost of the shares sold. */
+    val realized: Double = 0.0,
+    /** The cost of the shares sold. */
+    val soldCost: Double = 0.0,
+    val sells: Int = 0,
+) {
     val unrealized: Double? get() = marketValue?.let { it - cost }
     val unrealizedPercent: Double? get() = unrealized?.let { if (cost > 0) it / cost * 100 else null }
-    val totalReturn: Double? get() = unrealized?.let { it + paidTotal }
-    val totalReturnPercent: Double? get() = totalReturn?.let { if (cost > 0) it / cost * 100 else null }
+    /** On the cost of the shares sold, in percent. */
+    val realizedPercent: Double? get() = if (soldCost > 0) realized / soldCost * 100 else null
+    /** 累計投入成本: the cost of the holdings now and of the shares sold. */
+    val investedCost: Double get() = cost + soldCost
+    /** 含息總報酬: 未實現 + 已實現 + 已領配息, on 累計投入成本. */
+    val totalReturn: Double? get() = unrealized?.let { it + realized + paidTotal }
+    val totalReturnPercent: Double? get() = totalReturn?.let { if (investedCost > 0) it / investedCost * 100 else null }
 
     companion object {
         /** 市值 only when every holding has one (iPhone `PortfolioStore.summary`). */
-        fun of(holdings: List<Holding>, dividends: List<Dividend>, value: (Holding) -> Double?): PortfolioSummary {
+        fun of(holdings: List<Holding>, dividends: List<Dividend>, trades: List<Trade> = emptyList(), value: (Holding) -> Double?): PortfolioSummary {
             val values = holdings.map(value)
             val market = if (holdings.isEmpty() || values.any { it == null }) null else values.sumOf { it ?: 0.0 }
-            return PortfolioSummary(holdings.sumOf { it.cost }, market, dividends.filter { it.status == DividendStatus.PAID }.sumOf { it.amount })
+            val gains = RealizedGains.of(holdings, trades)
+            return PortfolioSummary(holdings.sumOf { it.cost }, market, dividends.filter { it.status == DividendStatus.PAID }.sumOf { it.amount },
+                gains.realized, gains.soldCost, gains.sells)
         }
     }
 }

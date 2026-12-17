@@ -150,6 +150,8 @@ class AccountStore(
         else if (_phase.value == Phase.READY && ending != null) settings.putString(returningUserKey, ending.userID)
         settings.remove(syncedUserKey)
         forgetSync()
+        // Emptied here: nothing on this phone is that account's any more, so whoever signs in next is not asked about it.
+        if (clear) settings.remove(CloudSync.partedKey)
         vault.remove()
         _session.value = null
         _phase.value = Phase.SIGNED_OUT

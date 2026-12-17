@@ -66,7 +66,8 @@ class CloudSyncTest {
         val r = rig(FakeLocal(FakeLocal.with("0050")), MemorySyncBackend(FakeLocal.with("006208")) { clock })
         val ask = assertIs<FirstSyncStart.Ask>(r.sync.beginFirstSync())
         assertEquals(setOf("0050"), symbols(ask.question.phone))
-        assertEquals(setOf("006208"), symbols(ask.question.cloud.payload))
+        assertEquals(setOf("006208"), symbols(ask.question.cloud!!.payload))
+        assertEquals(false, ask.question.otherAccount)
         assertEquals(AccountStore.Phase.FIRST_SYNC, r.account.phase.value)
     }
 
@@ -331,12 +332,159 @@ class CloudSyncTest {
         // user-1 (FakeAuth) is not the account that signed out ("u"): its own cloud copy is not mixed in unasked.
         val other = rig(r.local, MemorySyncBackend(FakeLocal.with("006208")) { clock }, signedIn = false)
         other.account.signInWithGoogle { "token" }
-        assertIs<FirstSyncStart.Ask>(other.sync.beginFirstSync())
+        assertTrue(assertIs<FirstSyncStart.Ask>(other.sync.beginFirstSync()).question.otherAccount)
         // 取消，換一個帳號登入: the first account still carries on unasked.
         other.account.signOut(clear = false)
         val again = rig(r.local, r.cloud)
         assertEquals(FirstSyncStart.Done, again.sync.beginFirstSync())
         assertEquals(setOf("0050"), symbols(r.local.current))
+    }
+
+    // MARK: Another account's records on this phone
+
+    /** Account "u" signs out keeping its records; "user-1" (FakeAuth) signs in to a cloud of its own. */
+    private suspend fun TestScope.anotherAccount(cloud: MemorySyncBackend = MemorySyncBackend(now = { clock })): Rig {
+        val first = rig(FakeLocal(FakeLocal.with("0050")))
+        ready(first)
+        first.account.signOut(clear = false)
+        val other = rig(first.local, cloud, signedIn = false)
+        other.account.signInWithGoogle { "token" }
+        assertEquals(AccountStore.Phase.FIRST_SYNC, other.account.phase.value)
+        return other
+    }
+
+    @Test
+    fun anotherAccountsRecordsAreNeverUploadedUnasked() = runTest {
+        val r = anotherAccount()
+        val ask = assertIs<FirstSyncStart.Ask>(r.sync.beginFirstSync())
+        assertTrue(ask.question.otherAccount)
+        assertEquals(null, ask.question.cloud)
+        assertEquals(setOf("0050"), symbols(ask.question.phone))
+        assertEquals(0, r.cloud.saves, "nothing goes up before the answer")
+        assertEquals(AccountStore.Phase.FIRST_SYNC, r.account.phase.value)
+    }
+
+    @Test
+    fun takingThemInUploadsThem() = runTest {
+        val r = anotherAccount()
+        val ask = assertIs<FirstSyncStart.Ask>(r.sync.beginFirstSync())
+        r.sync.finishFirstSync(FirstSyncChoice.KEEP_PHONE, ask.question.cloud)
+        assertEquals(setOf("0050"), cloudSymbols(r.cloud))
+        assertEquals(setOf("0050"), symbols(r.local.current))
+        assertTrue(r.local.recoveries.isEmpty())
+        assertEquals(AccountStore.Phase.READY, r.account.phase.value)
+    }
+
+    @Test
+    fun startingEmptyKeepsARecoveryCopyAndUploadsNothingOfTheirs() = runTest {
+        val r = anotherAccount()
+        val ask = assertIs<FirstSyncStart.Ask>(r.sync.beginFirstSync())
+        r.sync.finishFirstSync(FirstSyncChoice.FRESH, ask.question.cloud)
+        assertEquals(listOf("cloud-sync"), r.local.recoveries.map { it.first })
+        assertEquals(setOf("0050"), r.local.recoveries.single().second.holdings.map { it.symbol }.toSet())
+        assertEquals(1, r.local.clears)
+        assertEquals(false, r.local.current.hasContent)
+        assertEquals(1, r.cloud.copy!!.first)
+        assertEquals(false, SyncPayload.decode(r.cloud.copy!!.second).hasContent, "this account's cloud starts empty")
+        assertEquals(AccountStore.Phase.READY, r.account.phase.value)
+        // Synced from here on as usual.
+        r.local.current = FakeLocal.with("00878")
+        r.sync.sync()
+        assertEquals(setOf("00878"), cloudSymbols(r.cloud))
+    }
+
+    @Test
+    fun withACloudCopyOfItsOwnStartingEmptyTakesThatCopy() = runTest {
+        val r = anotherAccount(MemorySyncBackend(FakeLocal.with("006208")) { clock })
+        val ask = assertIs<FirstSyncStart.Ask>(r.sync.beginFirstSync())
+        assertTrue(ask.question.otherAccount)
+        assertEquals(setOf("006208"), symbols(ask.question.cloud!!.payload))
+        r.sync.finishFirstSync(FirstSyncChoice.FRESH, ask.question.cloud)
+        assertEquals(setOf("006208"), symbols(r.local.current))
+        assertEquals(listOf("cloud-sync"), r.local.recoveries.map { it.first })
+        assertEquals(0, r.cloud.saves, "the cloud's copy is taken as it is")
+        assertEquals(AccountStore.Phase.READY, r.account.phase.value)
+    }
+
+    /** The same records on both sides would be merged without asking, but not when they are another account's. */
+    @Test
+    fun evenTheSameRecordsAreAsked() = runTest {
+        val first = rig(FakeLocal(FakeLocal.with("0050")))
+        ready(first)
+        first.account.signOut(clear = false)
+        val other = rig(first.local, MemorySyncBackend(first.local.current) { clock }, signedIn = false)
+        other.account.signInWithGoogle { "token" }
+        assertTrue(assertIs<FirstSyncStart.Ask>(other.sync.beginFirstSync()).question.otherAccount)
+    }
+
+    @Test
+    fun aSignInThatRanOutLeavesItsRecordsToItsOwnAccount() = runTest {
+        val first = rig(FakeLocal(FakeLocal.with("0050")))
+        ready(first)
+        // The sign-in ran out (refresh refused): the records and where the phone stood stay; then another account signs in.
+        val other = rig(first.local, MemorySyncBackend(now = { clock }), signedIn = false)
+        other.account.signInWithGoogle { "token" }
+        assertEquals(AccountStore.Phase.FIRST_SYNC, other.account.phase.value)
+        assertTrue(assertIs<FirstSyncStart.Ask>(other.sync.beginFirstSync()).question.otherAccount)
+    }
+
+    @Test
+    fun aNewcomerIsStillNotAsked() = runTest {
+        // Never synced with any account here: the records go up as before.
+        val newcomer = rig(FakeLocal(FakeLocal.with("0050")), signedIn = false)
+        newcomer.account.signInWithGoogle { "token" }
+        assertEquals(FirstSyncStart.Done, newcomer.sync.beginFirstSync())
+        assertEquals(setOf("0050"), cloudSymbols(newcomer.cloud))
+    }
+
+    @Test
+    fun aPhoneClearedAtSignOutHasNothingOfThatAccountsLeft() = runTest {
+        val first = rig(FakeLocal(FakeLocal.with("0056")))
+        first.account.clearPhone = { first.local.clear() }
+        ready(first)
+        first.account.signOut(clear = true)
+        assertEquals(null, settings.getString(CloudSync.partedKey))
+        // Records made afterwards, signed out, are nobody's: the next account takes them as before.
+        first.local.current = FakeLocal.with("00878")
+        val other = rig(first.local, signedIn = false)
+        other.account.signInWithGoogle { "token" }
+        assertEquals(FirstSyncStart.Done, other.sync.beginFirstSync())
+        assertEquals(setOf("00878"), cloudSymbols(other.cloud))
+    }
+
+    /**
+     * A keeps its records at 登出; B starts empty, adds its own and keeps them at 登出; A comes back: asked about B's,
+     * and starting empty brings back A's cloud copy without anything of B's.
+     */
+    @Test
+    fun twoAccountsTakingTurnsNeverMix() = runTest {
+        val cloudA = MemorySyncBackend(now = { clock })
+        val a = rig(FakeLocal(FakeLocal.with("0050")), cloudA)
+        ready(a)
+        a.account.signOut(clear = false)
+
+        val cloudB = MemorySyncBackend(now = { clock })
+        val b = rig(a.local, cloudB, signedIn = false)
+        b.account.signInWithGoogle { "token" }
+        val askB = assertIs<FirstSyncStart.Ask>(b.sync.beginFirstSync())
+        b.sync.finishFirstSync(FirstSyncChoice.FRESH, askB.question.cloud)
+        assertEquals(false, a.local.current.hasContent)
+        a.local.current = FakeLocal.with("00878")
+        b.sync.sync()
+        assertEquals(setOf("00878"), cloudSymbols(cloudB))
+        b.account.signOut(clear = false)
+
+        val again = rig(a.local, cloudA)
+        val askA = assertIs<FirstSyncStart.Ask>(again.sync.beginFirstSync())
+        assertTrue(askA.question.otherAccount)
+        assertEquals(setOf("0050"), symbols(askA.question.cloud!!.payload))
+        again.sync.finishFirstSync(FirstSyncChoice.FRESH, askA.question.cloud)
+        assertEquals(setOf("0050"), symbols(a.local.current))
+        assertEquals(setOf("0050"), cloudSymbols(cloudA))
+        assertEquals(setOf("00878"), cloudSymbols(cloudB))
+        assertEquals(setOf("0050"), a.local.recoveries.first().second.holdings.map { it.symbol }.toSet())
+        assertEquals(setOf("00878"), a.local.recoveries.last().second.holdings.map { it.symbol }.toSet())
+        assertEquals(AccountStore.Phase.READY, again.account.phase.value)
     }
 
     @Test

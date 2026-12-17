@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.dividends
 
+import com.sonia.etftogo.core.analytics.EligibleShares
 import com.sonia.etftogo.core.game.YearMonth
 import com.sonia.etftogo.core.models.Dividend
 import com.sonia.etftogo.core.models.DividendSource
@@ -8,6 +9,7 @@ import com.sonia.etftogo.core.models.Holding
 import com.sonia.etftogo.core.models.Portfolio
 import com.sonia.etftogo.core.sources.OfficialDistribution
 import com.sonia.etftogo.core.sources.OfficialDividends
+import com.sonia.etftogo.core.sources.SplitEvent
 import com.sonia.etftogo.core.support.DataChecks
 import com.sonia.etftogo.core.support.decimal
 import com.sonia.etftogo.core.support.money
@@ -55,6 +57,13 @@ fun dividendShares(p: Portfolio, symbol: String, holding: UUID?): Double {
     if (holding != null) p.holdings.firstOrNull { it.id == holding && it.symbol == symbol }?.let { return it.shares }
     return p.holdings.filter { it.symbol == symbol }.sumOf { it.shares }
 }
+
+/**
+ * 符合資格股數 for a record (iPhone `eligibleShares`): with its ex-date known ([exDay], a Taipei day), the shares held at
+ * the close before it ([EligibleShares]); without one, the shares held now ([dividendShares]).
+ */
+fun eligibleShares(p: Portfolio, symbol: String, holding: UUID?, exDay: String?, today: String, splits: List<SplitEvent> = emptyList()): Double =
+    if (exDay == null) dividendShares(p, symbol, holding) else EligibleShares.beforeExDate(p, symbol, exDay, today, holding, splits)
 
 /**
  * 配息's figures for the current year (iPhone `DividendYear`): received so far, in how many payments, the months that had
@@ -392,6 +401,10 @@ data class DividendFormState(
     val legacy: Boolean = false,
     /** 帶入 of an announcement without a payment day: the date is the viewer's to set. */
     val needsPayDate: Boolean = false,
+    /** The shares text the form filled in from the holdings (not typed): a later ex-date may fill it again. */
+    val filledShares: String? = null,
+    /** Whether [filledShares] was counted back to the day before the ex-date and differs from the shares held now. */
+    val countedBack: Boolean = false,
 ) {
     sealed interface Result {
         data class Ok(val dividend: Dividend) : Result
@@ -411,17 +424,42 @@ data class DividendFormState(
         return "應得股息 ${money(gross)} 元${if (ded > 0) " − 扣繳 ${money(ded)} 元" else ""} ＝ ${if (source == DividendSource.BROKER) "實際入帳" else "預計入帳"} ${money(gross - ded)} 元"
     }
 
-    /** 帶入: the amount, the days and the type from an announcement; shares from the holdings when still empty. */
-    fun apply(event: OfficialDistribution, today: String, held: Double): DividendFormState {
+    /** The ex-date as the Taipei day the records file it under, when the form has one. */
+    val exDay: String? get() = if (hasExDate) DataChecks.day(exDate) else null
+
+    /** The shares are still the form's own (empty, or as it filled them in), not the viewer's: they may be filled again. */
+    val sharesUntouched: Boolean get() = shares.isEmpty() || shares == filledShares
+
+    /** 「以除息日前一天持有的股數計算」 under the field: the shares shown are counted back and differ from those held now. */
+    val showsCountedBack: Boolean get() = countedBack && shares == filledShares
+
+    /**
+     * 帶入: the amount, the days and the type from an announcement; shares from the holdings while still the form's own:
+     * [held] at the close before the announced ex-date, [current] held now.
+     */
+    fun apply(event: OfficialDistribution, today: String, held: Double, current: Double = held): DividendFormState {
         var next = copy(perShare = event.amount?.let(::swiftDescription) ?: perShare, hasExDate = true, exDate = DataChecks.date(event.ex) ?: exDate)
         val pay = DataChecks.date(event.pay)
         next = if (pay != null) next.copy(date = pay, source = if (event.pay > today) DividendSource.ANNOUNCEMENT else DividendSource.BROKER)
             else next.copy(source = DividendSource.ANNOUNCEMENT, needsPayDate = true)
-        return if (next.shares.isEmpty()) next.fillShares(held) else next
+        return next.refill(held, current)
     }
 
-    /** The shares held (whole shares), when there are any. */
-    fun fillShares(held: Double): DividendFormState = if (held > 0) copy(shares = held.toLong().toString()) else this
+    /**
+     * The shares from the holdings (whole shares): [held] for the record (counted back to the day before the ex-date when
+     * there is one), [current] held now. Empty when neither has any (what the form filled in before is taken out); 0
+     * when the shares held now were all bought on or after the ex-date.
+     */
+    fun fillShares(held: Double, current: Double = held): DividendFormState {
+        if (!(held > 0) && !(current > 0)) {
+            return if (filledShares != null && shares == filledShares) copy(shares = "", filledShares = null, countedBack = false) else this
+        }
+        val text = held.toLong().toString()
+        return copy(shares = text, filledShares = text, countedBack = held.toLong() != current.toLong())
+    }
+
+    /** The ex-date changed (or came from 帶入): the shares follow it while they are still the form's own. */
+    fun refill(held: Double, current: Double): DividendFormState = if (sharesUntouched) fillShares(held, current) else this
 
     fun build(existing: Dividend?, holdingID: UUID?): Result {
         if (!DataChecks.code(code)) return Result.Error("請輸入正確的 ETF 代號。")

@@ -698,6 +698,10 @@ struct DividendFormView: View {
     @State private var loaded = false
     /// 帶入 of an announcement without a payment day (the open data has none): the date is the viewer's to set.
     @State private var needsPayDate = false
+    /// The shares text the form filled in from the holdings (not typed): a later ex-date may fill it again.
+    @State private var filledShares: String?
+    /// Whether `filledShares` was counted back to the day before the ex-date and differs from the shares held now.
+    @State private var countedBack = false
     private let officialEx: String?
     /// Recorded from one holding: its shares, not every holding of the code.
     private let holdingID: UUID?
@@ -719,6 +723,11 @@ struct DividendFormView: View {
             }
             SkinSection {
                 SkinFormRow("符合資格股數") { SkinField("股數", text: $shares, unit: "股", keyboard: .decimalPad, identifier: "dividend-shares") }
+                if countedBack, shares == filledShares {
+                    Text("以除息日前一天持有的股數計算").skinFont(.body(11)).skinForeground(\.sub)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4)
+                        .accessibilityIdentifier("dividend-shares-note")
+                }
                 if let one = holdingID.flatMap({ id in store.data.holdings.first { $0.id == id } }) {
                     Text("這筆持有：\(one.broker.isEmpty ? "未填券商" : one.broker) \(decimal(one.shares)) 股").skinFont(.body(11)).skinForeground(\.sub)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4)
@@ -728,8 +737,11 @@ struct DividendFormView: View {
                 SkinDivider(seed: 2)
                 SkinDateRow("發放日期", selection: $date, identifier: "dividend-date")
                 SkinDivider(seed: 3)
-                Toggle("有除息日", isOn: $hasExDate).toggleStyle(.skin).accessibilityIdentifier("dividend-has-ex")
-                if hasExDate { SkinDateRow("除息日", selection: $exDate, identifier: "dividend-ex-date") }
+                Toggle("有除息日", isOn: Binding(get: { hasExDate }, set: { hasExDate = $0; exDateChanged() }))
+                    .toggleStyle(.skin).accessibilityIdentifier("dividend-has-ex")
+                if hasExDate {
+                    SkinDateRow("除息日", selection: Binding(get: { exDate }, set: { exDate = $0; exDateChanged() }), identifier: "dividend-ex-date")
+                }
                 SkinDivider(seed: 4)
                 SkinFormRow("扣繳費用（可選）") { SkinField("0", text: $deduction, unit: "元", keyboard: .decimalPad, identifier: "dividend-deduction") }
                 if legacy {
@@ -794,16 +806,33 @@ struct DividendFormView: View {
         if let officialEx, let event = store.official.list(code).first(where: { $0.ex == officialEx }) { apply(event) }
         else if shares.isEmpty { fillShares() }
     }
+    /// The shares are still the form's own (empty, or as it filled them in), not the viewer's: they may be filled again.
+    private var sharesUntouched: Bool { shares.isEmpty || shares == filledShares }
+    /// The shares from the holdings (whole shares): counted back to the day before the ex-date when the form has one,
+    /// else those held now. Empty when neither has any (what the form filled in before is taken out); 0 when the shares
+    /// held now were all bought on or after the ex-date.
     private func fillShares() {
-        let held = store.dividendShares(code, holding: holdingID)
-        if held > 0 { shares = String(Int(held)) }
+        let current = store.dividendShares(code, holding: holdingID)
+        let held = store.eligibleShares(code, holding: holdingID, exDay: hasExDate ? DataChecks.day(exDate) : nil)
+        guard held > 0 || current > 0 else {
+            if filledShares != nil, shares == filledShares { shares = ""; filledShares = nil; countedBack = false }
+            return
+        }
+        shares = String(Int(held))
+        filledShares = shares
+        countedBack = Int(held) != Int(current)
+    }
+    /// A new record's shares follow its ex-date while they are still the ones the form filled in.
+    private func exDateChanged() {
+        if id == nil, sharesUntouched { fillShares() }
     }
     private func apply(_ event: OfficialDistribution) {
         if let amount = event.amount { perShare = String(amount) }
         hasExDate = true; exDate = DividendDay.shown(DataChecks.date(event.ex)) ?? exDate
         // Without a payment day (the open data has none) the date stays for the viewer, and it is an announcement.
         if let pay = DividendDay.shown(DataChecks.date(event.pay)) { date = pay; source = event.pay > DataChecks.day() ? .announcement : .broker } else { source = .announcement; needsPayDate = true }
-        if shares.isEmpty { fillShares() }
+        // The shares held the day before the announced ex-date, unless the viewer typed their own.
+        if sharesUntouched { fillShares() }
     }
     private func save() {
         error = nil

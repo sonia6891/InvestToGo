@@ -61,6 +61,8 @@ class FakeLocal(var current: SyncPayload = empty()) : SyncLocal {
     override fun payload(): SyncPayload = current
     override fun write(payload: SyncPayload) { writes += 1; current = payload }
     override fun saveRecoveryCopy(records: Portfolio, label: String) { recoveries += label to records }
+    var clears = 0
+    override fun clear() { clears += 1; current = empty() }
 
     companion object {
         fun empty() = SyncPayload.make(Portfolio(), emptyList(), emptyMap())

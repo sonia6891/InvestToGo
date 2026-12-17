@@ -138,6 +138,8 @@ extension PortfolioStore {
     }
 }
 
+/// 資產總覽's 報酬與配息. `realized` and `soldCost` come from the 賣出 in the trade log (`RealizedGains`); with nothing
+/// sold every figure is the holdings' own.
 struct PortfolioSummary {
     let cost: Double
     let marketValue: Double?
@@ -145,6 +147,11 @@ struct PortfolioSummary {
     let monthPaid: Double
     let monthPending: Double
     let symbolCount: Int
+    /// 已實現損益: what the 賣出 made over the cost of the shares sold.
+    let realized: Double
+    /// The cost of the shares sold.
+    let soldCost: Double
+    let sells: Int
     init(_ data: Portfolio, month: Date = Date(), marketValue: Double?) {
         let inMonth = data.dividends.filter { Calendar.phone.isDate($0.date, equalTo: month, toGranularity: .month) }
         cost = data.cost
@@ -153,16 +160,25 @@ struct PortfolioSummary {
         monthPaid = inMonth.filter { $0.status == .paid }.reduce(0) { $0 + $1.amount }
         monthPending = inMonth.filter { $0.status != .paid }.reduce(0) { $0 + $1.amount }
         symbolCount = Set(data.holdings.map(\.symbol)).count
+        let gains = RealizedGains.of(holdings: data.holdings, trades: data.trades ?? [])
+        realized = gains.realized
+        soldCost = gains.soldCost
+        sells = gains.sells
     }
     var unrealized: Double? { marketValue.map { $0 - cost } }
     var unrealizedPercent: Double? {
         guard let unrealized, cost > 0 else { return nil }
         return unrealized / cost * 100
     }
-    var totalReturn: Double? { unrealized.map { $0 + paidTotal } }
+    /// On the cost of the shares sold, in percent.
+    var realizedPercent: Double? { soldCost > 0 ? realized / soldCost * 100 : nil }
+    /// 累計投入成本: the cost of the holdings now and of the shares sold.
+    var investedCost: Double { cost + soldCost }
+    /// 含息總報酬: 未實現 + 已實現 + 已領配息, on 累計投入成本.
+    var totalReturn: Double? { unrealized.map { $0 + realized + paidTotal } }
     var totalReturnPercent: Double? {
-        guard let totalReturn, cost > 0 else { return nil }
-        return totalReturn / cost * 100
+        guard let totalReturn, investedCost > 0 else { return nil }
+        return totalReturn / investedCost * 100
     }
 }
 

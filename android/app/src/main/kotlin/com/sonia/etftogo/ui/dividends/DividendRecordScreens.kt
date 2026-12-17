@@ -310,14 +310,21 @@ fun DividendFormScreen(route: AppRoute.DividendForm) {
         val today = DataChecks.day(now)
         val start = DividendFormState(symbol = route.symbol ?: "", date = now, exDate = now)
         val p0 = store.data.portfolio.value
+        val held = dividendShares(p0, start.code, holdingID)
         val loaded = when {
             existing != null -> DividendFormState.of(existing)
             route.officialEx != null -> store.market.official.value.list(start.code).firstOrNull { it.ex == route.officialEx }
-                ?.let { start.apply(it, today, dividendShares(p0, start.code, holdingID)) }
-                ?: start.fillShares(dividendShares(p0, start.code, holdingID))
-            else -> start.fillShares(dividendShares(p0, start.code, holdingID))
+                ?.let { start.apply(it, today, eligibleShares(p0, start.code, holdingID, it.ex, today), held) }
+                ?: start.fillShares(held)
+            else -> start.fillShares(held)
         }
         mutableStateOf(loaded)
+    }
+    /** A new record's shares follow the ex-date while they are still the ones the form filled in (iPhone `exDateChanged`). */
+    fun exDateChanged(next: DividendFormState): DividendFormState {
+        if (existing != null) return next
+        val today = DataChecks.day(store.data.now())
+        return next.refill(eligibleShares(portfolio, next.code, holdingID, next.exDay, today), dividendShares(portfolio, next.code, holdingID))
     }
     var error by remember { mutableStateOf<String?>(null) }
     fun save() {
@@ -347,7 +354,9 @@ fun DividendFormScreen(route: AppRoute.DividendForm) {
                             SkinTag("官方公告")
                             Text(officialSummary(event, separator = "、"), style = skinText(SkinFont.Body(11f), p.ink), modifier = Modifier.weight(1f))
                             SkinButton("帶入", onClick = {
-                                form = form.apply(event, DataChecks.day(store.data.now()), dividendShares(portfolio, form.code, holdingID))
+                                val today = DataChecks.day(store.data.now())
+                                form = form.apply(event, today, eligibleShares(portfolio, form.code, holdingID, event.ex, today),
+                                    dividendShares(portfolio, form.code, holdingID))
                             }, primary = false, horizontal = 14.dp, modifier = Modifier.testTag("dividend-apply-official"))
                         }
                         if (event.pay.isEmpty()) Text("公告沒有發放日：帶入後請依投信公告填寫發放日期。", style = skinText(SkinFont.Body(11f), p.sub))
@@ -357,6 +366,10 @@ fun DividendFormScreen(route: AppRoute.DividendForm) {
         }
         SkinSection {
             SkinFormRow("符合資格股數") { RecordField(form.shares, { form = form.copy(shares = it) }, "股數", unit = "股", number = true, tag = "dividend-shares") }
+            if (form.showsCountedBack) {
+                Text("以除息日前一天持有的股數計算", style = skinText(SkinFont.Body(11f), p.sub),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).testTag("dividend-shares-note"))
+            }
             holdingID?.let { hid -> portfolio.holdings.firstOrNull { it.id == hid } }?.let { one ->
                 Text("這筆持有：${one.broker.ifEmpty { "未填券商" }} ${decimal(one.shares)} 股", style = skinText(SkinFont.Body(11f), p.sub),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp))
@@ -366,8 +379,8 @@ fun DividendFormScreen(route: AppRoute.DividendForm) {
             SkinDivider(seed = 2uL)
             RecordDateRow("發放日期", form.date, { form = form.copy(date = it, needsPayDate = false) }, "dividend-date")
             SkinDivider(seed = 3uL)
-            RecordToggleRow("有除息日", form.hasExDate, { form = form.copy(hasExDate = it) }, tag = "dividend-has-ex")
-            if (form.hasExDate) RecordDateRow("除息日", form.exDate, { form = form.copy(exDate = it) }, "dividend-ex-date")
+            RecordToggleRow("有除息日", form.hasExDate, { form = exDateChanged(form.copy(hasExDate = it)) }, tag = "dividend-has-ex")
+            if (form.hasExDate) RecordDateRow("除息日", form.exDate, { form = exDateChanged(form.copy(exDate = it)) }, "dividend-ex-date")
             SkinDivider(seed = 4uL)
             SkinFormRow("扣繳費用（可選）") { RecordField(form.deduction, { form = form.copy(deduction = it) }, "0", unit = "元", number = true, tag = "dividend-deduction") }
             if (form.legacy) {

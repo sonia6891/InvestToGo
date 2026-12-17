@@ -204,7 +204,9 @@ struct SignInPanel: View {
 }
 
 /// The first sync after signing in (§3 第一次登入): done without asking when one side is empty; otherwise the three
-/// answers, 合併 first. Offline or failed: 重試, or 換一個帳號.
+/// answers, 合併 first. Records another account left on this phone are always asked about: 放進這個帳號 or 從空白開始
+/// when this account's cloud is empty, else the three answers with none suggested (replacing this phone with the
+/// cloud's then leaves nothing of the other account's). Offline or failed: 重試, or 換一個帳號.
 struct FirstSyncScreen: View {
     @EnvironmentObject private var store: PortfolioStore
     @ObservedObject private var account = AccountStore.shared
@@ -245,18 +247,36 @@ struct FirstSyncScreen: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .task { await begin() }
-        .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+        .confirmationDialog(confirmWords.title, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
             if let choice = confirming {
-                Button(choice == .keepCloud ? "用雲端的取代" : "用這支手機的取代", role: .destructive) { Task { await finish(choice) } }
+                Button(confirmWords.button, role: .destructive) { Task { await finish(choice) } }
             }
             Button("取消", role: .cancel) { confirming = nil }
         } message: {
-            Text("被取代的那一份會先存成復原副本，之後仍可從「備份與雲端」找回。")
+            Text(confirmWords.message)
         }
     }
 
-    private var confirmTitle: String {
-        confirming == .keepCloud ? "用雲端的資料取代這支手機？" : "用這支手機的資料取代雲端？"
+    /// The question's words (Android `FirstSyncWords`).
+    static func title(otherAccount: Bool) -> String {
+        otherAccount ? "這支手機上有另一個帳號留下的紀錄" : "手機和雲端都有資料"
+    }
+    static func body(otherAccount: Bool, cloudHasRecords: Bool) -> String {
+        if !otherAccount { return "這個帳號在雲端已經有備份，這支手機上也有紀錄。要怎麼處理？" }
+        return cloudHasRecords ? "這支手機上的紀錄屬於之前登入的另一個帳號，這個帳號在雲端也已經有備份。要怎麼處理？"
+            : "這支手機上的紀錄屬於之前登入的另一個帳號，這個帳號的雲端還沒有資料。要把它們放進這個帳號嗎？"
+    }
+    /// Before replacing a side: what goes, and that a recovery copy is kept first.
+    static func confirm(_ choice: FirstSyncChoice, cloudHasRecords: Bool) -> (title: String, message: String, button: String) {
+        let kept = "被取代的那一份會先存成復原副本，之後仍可從「備份與雲端」找回。"
+        if choice == .fresh, !cloudHasRecords {
+            return ("從空白開始？", "這支手機上另一個帳號的紀錄會先存成復原副本，之後仍可從「備份與雲端」找回，然後清空。", "從空白開始")
+        }
+        if choice == .keepCloud || choice == .fresh { return ("用雲端的資料取代這支手機？", kept, "用雲端的取代") }
+        return ("用這支手機的資料取代雲端？", kept, "用這支手機的取代")
+    }
+    private var confirmWords: (title: String, message: String, button: String) {
+        Self.confirm(confirming ?? .keepPhone, cloudHasRecords: question?.cloud?.payload.hasContent == true)
     }
 
     private func choices(_ question: FirstSyncQuestion) -> some View {
@@ -274,34 +294,60 @@ struct FirstSyncScreen: View {
                 .accessibilityIdentifier("first-sync-close")
             }
             .padding(.bottom, -24)
+            let cloudCopy = question.cloud.flatMap { $0.payload.hasContent ? $0 : nil }
             VStack(alignment: .leading, spacing: 6) {
-                Text("手機和雲端都有資料").skinFont(.title(24)).foregroundStyle(skin.color(\.ink))
-                Text("這個帳號在雲端已經有備份，這支手機上也有紀錄。要怎麼處理？").skinFont(.body(14)).foregroundStyle(skin.color(\.sub))
+                Text(Self.title(otherAccount: question.otherAccount)).skinFont(.title(24)).foregroundStyle(skin.color(\.ink))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(Self.body(otherAccount: question.otherAccount, cloudHasRecords: cloudCopy != nil))
+                    .skinFont(.body(14)).foregroundStyle(skin.color(\.sub))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             HStack(spacing: 10) {
                 summary("這支手機", question.phone, updated: nil)
-                summary("雲端", question.cloud.payload, updated: question.cloud.updatedAt)
+                if let cloudCopy { summary("雲端", cloudCopy.payload, updated: cloudCopy.updatedAt) }
             }
             if let error {
                 Text(error).skinFont(.body(13)).foregroundStyle(skin.color(\.down)).fixedSize(horizontal: false, vertical: true)
             }
-            Button { Task { await finish(.merge) } } label: {
-                VStack(spacing: 2) {
-                    Text("合併兩邊（建議）")
-                    Text("兩邊的紀錄都保留，同一筆以手機上的為準").skinFont(.body(11)).opacity(0.8)
+            if cloudCopy == nil {
+                // Another account's records and nothing in this account's cloud: take them in, or start empty.
+                Button { Task { await finish(.keepPhone) } } label: {
+                    VStack(spacing: 2) {
+                        Text("放進這個帳號")
+                        Text("這些紀錄會上傳到這個帳號的雲端備份").skinFont(.body(11)).opacity(0.8)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
+                .buttonStyle(SkinButtonStyle(primary: false))
+                .accessibilityIdentifier("first-sync-adopt")
+                Button { confirming = .fresh } label: {
+                    VStack(spacing: 2) {
+                        Text("不要，從空白開始")
+                        Text("手機上的紀錄會先存成復原副本，再清空").skinFont(.body(11)).opacity(0.8)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SkinButtonStyle(primary: false))
+                .accessibilityIdentifier("first-sync-fresh")
+            } else {
+                Button { Task { await finish(.merge) } } label: {
+                    VStack(spacing: 2) {
+                        Text(question.otherAccount ? "合併兩邊" : "合併兩邊（建議）")
+                        Text("兩邊的紀錄都保留，同一筆以手機上的為準").skinFont(.body(11)).opacity(0.8)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SkinButtonStyle(primary: !question.otherAccount))
+                .accessibilityIdentifier("first-sync-merge")
+                // Another account's records: the cloud's copy comes in on an emptied phone (no settings of the other's stay).
+                Button { confirming = question.otherAccount ? .fresh : .keepCloud } label: { Text("用雲端的取代這支手機").frame(maxWidth: .infinity) }
+                    .buttonStyle(SkinButtonStyle(primary: false))
+                    .accessibilityIdentifier("first-sync-cloud")
+                Button { confirming = .keepPhone } label: { Text("用這支手機的取代雲端").frame(maxWidth: .infinity) }
+                    .buttonStyle(SkinButtonStyle(primary: false))
+                    .accessibilityIdentifier("first-sync-phone")
             }
-            .buttonStyle(SkinButtonStyle(primary: true))
-            .accessibilityIdentifier("first-sync-merge")
-            Button { confirming = .keepCloud } label: { Text("用雲端的取代這支手機").frame(maxWidth: .infinity) }
-                .buttonStyle(SkinButtonStyle(primary: false))
-                .accessibilityIdentifier("first-sync-cloud")
-            Button { confirming = .keepPhone } label: { Text("用這支手機的取代雲端").frame(maxWidth: .infinity) }
-                .buttonStyle(SkinButtonStyle(primary: false))
-                .accessibilityIdentifier("first-sync-phone")
             if working { ProgressView().tint(skin.color(\.ink)).frame(maxWidth: .infinity) }
             switchAccount
         }
