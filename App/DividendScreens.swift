@@ -813,7 +813,8 @@ struct DividendFormView: View {
     /// held now were all bought on or after the ex-date.
     private func fillShares() {
         let current = store.dividendShares(code, holding: holdingID)
-        let held = store.eligibleShares(code, holding: holdingID, exDay: hasExDate ? DataChecks.day(exDate) : nil)
+        let held = store.eligibleShares(code, holding: holdingID, exDay: hasExDate ? DataChecks.day(exDate) : nil,
+                                        splits: RecentSplits.shared.of(code))
         guard held > 0 || current > 0 else {
             if filledShares != nil, shares == filledShares { shares = ""; filledShares = nil; countedBack = false }
             return

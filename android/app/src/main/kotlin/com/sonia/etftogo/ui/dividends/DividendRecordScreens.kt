@@ -314,7 +314,7 @@ fun DividendFormScreen(route: AppRoute.DividendForm) {
         val loaded = when {
             existing != null -> DividendFormState.of(existing)
             route.officialEx != null -> store.market.official.value.list(start.code).firstOrNull { it.ex == route.officialEx }
-                ?.let { start.apply(it, today, eligibleShares(p0, start.code, holdingID, it.ex, today), held) }
+                ?.let { start.apply(it, today, eligibleShares(p0, start.code, holdingID, it.ex, today, store.market.splits.of(start.code)), held) }
                 ?: start.fillShares(held)
             else -> start.fillShares(held)
         }
@@ -324,7 +324,7 @@ fun DividendFormScreen(route: AppRoute.DividendForm) {
     fun exDateChanged(next: DividendFormState): DividendFormState {
         if (existing != null) return next
         val today = DataChecks.day(store.data.now())
-        return next.refill(eligibleShares(portfolio, next.code, holdingID, next.exDay, today), dividendShares(portfolio, next.code, holdingID))
+        return next.refill(eligibleShares(portfolio, next.code, holdingID, next.exDay, today, store.market.splits.of(next.code)), dividendShares(portfolio, next.code, holdingID))
     }
     var error by remember { mutableStateOf<String?>(null) }
     fun save() {
@@ -355,7 +355,7 @@ fun DividendFormScreen(route: AppRoute.DividendForm) {
                             Text(officialSummary(event, separator = "、"), style = skinText(SkinFont.Body(11f), p.ink), modifier = Modifier.weight(1f))
                             SkinButton("帶入", onClick = {
                                 val today = DataChecks.day(store.data.now())
-                                form = form.apply(event, today, eligibleShares(portfolio, form.code, holdingID, event.ex, today),
+                                form = form.apply(event, today, eligibleShares(portfolio, form.code, holdingID, event.ex, today, store.market.splits.of(form.code)),
                                     dividendShares(portfolio, form.code, holdingID))
                             }, primary = false, horizontal = 14.dp, modifier = Modifier.testTag("dividend-apply-official"))
                         }
