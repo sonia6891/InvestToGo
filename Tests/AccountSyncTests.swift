@@ -374,7 +374,7 @@ final class AccountSyncTests: XCTestCase {
         let sync = CloudSync(backend: cloud, defaults: suite())
         sync.attach(store)
         guard case .ask(let question) = try await sync.beginFirstSync() else { return XCTFail("Both have records: asked") }
-        XCTAssertEqual(question.cloud.payload.records.holdings.map(\.symbol), ["006208"])
+        XCTAssertEqual(question.cloud?.payload.records.holdings.map(\.symbol), ["006208"])
         try await sync.finishFirstSync(.merge, cloud: question.cloud)
         XCTAssertEqual(Set(store.data.holdings.map(\.symbol)), ["0050", "006208"])
     }
