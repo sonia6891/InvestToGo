@@ -139,7 +139,7 @@ def main(argv: list[str]) -> int:
             return 0
         check(s.post(f"{API}/{package}/edits/{edit}:commit"), "送出（edits.commit）")
         edit = None
-        print("已送出。開了控管型發布：審核通過後，要在 Play Console 的「發布總覽」按「發布」才會上線。")
+        print("已送出審查。控管型發布已關閉：Google 審核通過後會自動上線。")
         return 0
     finally:
         if edit:
