@@ -29,7 +29,7 @@ class MetaEventsTest {
 
     @Test
     fun thisBuildHasNoAppIdSoMetaStaysOff() {
-        // Nothing sets META_APP_ID for Android yet: Meta must stay off until 存股獸's Meta app has Android added.
+        // Only the release build type carries Meta's id: debug builds and the tests that run on them never report.
         assertNull(MetaEventsConfig.make(BuildConfig.META_APP_ID, BuildConfig.META_CLIENT_TOKEN, testing = false))
     }
 

@@ -44,10 +44,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
         buildConfigField("String", "PRIVACY_URL", "\"$privacyURL\"")
-        // Meta App Events (telemetry/MetaEvents.kt), the iPhone's META_APP_ID / META_CLIENT_TOKEN. Empty unless the build's
-        // environment sets them, and nothing sets them yet: Meta stays off until 存股獸's Meta app has Android added.
-        buildConfigField("String", "META_APP_ID", "\"${System.getenv("META_APP_ID").orEmpty().trim()}\"")
-        buildConfigField("String", "META_CLIENT_TOKEN", "\"${System.getenv("META_CLIENT_TOKEN").orEmpty().trim()}\"")
+        // Meta App Events (telemetry/MetaEvents.kt): empty here, so debug builds, unit tests and UI tests never report to Meta.
+        // The release build type below fills them in.
+        buildConfigField("String", "META_APP_ID", "\"\"")
+        buildConfigField("String", "META_CLIENT_TOKEN", "\"\"")
     }
 
     // The mascot's clips are WebP frames already: stored as they are, so they open as one mapped file.
@@ -76,6 +76,11 @@ android {
             // (support.google.com/googleplay/android-developer/answer/18852573). Our own keep rules: src/main/keepRules.
             optimization { enable = true }
             if (uploadKeystore != null) signingConfig = signingConfigs.getByName("upload")
+            // The same Meta app as the iPhone (存股獸, which has the Google Play package com.sonia.etftogo added): the Android
+            // release workflow passes the repository's META_APP_ID variable and META_CLIENT_TOKEN secret. Without them Meta
+            // stays off (MetaEventsConfig), and that workflow refuses to build a store bundle without them.
+            buildConfigField("String", "META_APP_ID", "\"${System.getenv("META_APP_ID").orEmpty().trim()}\"")
+            buildConfigField("String", "META_CLIENT_TOKEN", "\"${System.getenv("META_CLIENT_TOKEN").orEmpty().trim()}\"")
         }
     }
 

@@ -59,7 +59,7 @@ class SettingsPagesTest {
     }
 
     @Test fun privacyAndAboutWordsAreAndroidsAndTraditionalChineseOnly() {
-        val words = listOf(PrivacyPage.storage, PrivacyPage.battle, PrivacyPage.fugle, PrivacyPage.aiTitle) + PrivacyPage.ai +
+        val words = listOf(PrivacyPage.storage, PrivacyPage.battle, PrivacyPage.fugle, PrivacyPage.aiTitle, PrivacyPage.metaTitle) + PrivacyPage.ai + PrivacyPage.meta +
             AboutPage.guide + listOf(AboutPage.sources, AboutPage.more, AboutPage.disclaimer, SettingsPage.netOnFooter, SettingsPage.netOffFooter)
         words.forEach { w ->
             assertFalse("iPhone" in w || "iOS" in w || "App Store" in w || "Keychain" in w || "Apple" in w, w)
@@ -72,6 +72,10 @@ class SettingsPagesTest {
             .forEach { assertTrue(it in PrivacyPage.voice, it) }
         assertTrue("這支手機" in PrivacyPage.storage)
         assertFalse("當機回報" in PrivacyPage.storage, "Android sends no crash reports, so the page does not mention them")
+        // The Meta card shows only in a build that reports to Meta: release builds, never this debug build.
+        assertFalse(PrivacyPage.showsMeta())
+        assertTrue(PrivacyPage.showsMeta("3562977643885655", "token"))
+        assertTrue("不含內容" in PrivacyPage.meta.first() && "廣告 ID" in PrivacyPage.meta.last())
         assertEquals("版本 1.0", AboutPage.version("1.0"))
         assertEquals("https://data.gov.tw/license", AboutPage.licenseUrl)
     }

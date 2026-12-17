@@ -249,6 +249,16 @@ object PrivacyPage {
     )
     const val voice = "語音記帳只在你點一下之後才聽：手機能自己辨識時（Android 12 以上、手機有中文語音模型）就在手機上辨識，否則交給手機的系統語音辨識服務（多數手機是 Google 的）；不會錄下來存檔，也不會傳到我們的伺服器；按下「整理成一筆」時只送出辨識出的文字。App 不會在背景聆聽。"
     const val fugle = "使用 Android Keystore 加密保存，只傳給富果官方 API，不寫入備份。"
+    // Meta App Events (telemetry/MetaEvents.kt), iPhone's 「廣告成效（Meta）」 card in Android's terms. Shown only in a build that
+    // reports to Meta (release builds made by the Android release workflow), so debug builds never claim it.
+    const val metaTitle = "廣告成效（Meta）"
+    val meta = listOf(
+        "為了知道廣告帶來多少下載，App 會用 Meta（Facebook）的工具回報：安裝、開啟 App、第一次記下一筆紀錄（只回報有記，不含內容），以及購買會員時的方案、價格與幣別，連同工具運作所需的裝置基本資訊。",
+        "不會傳送：持股、投資金額、配息與交易紀錄，也不傳送你的帳號、電子郵件或姓名。",
+        "不收集手機的廣告 ID。",
+    )
+    fun showsMeta(appId: String = BuildConfig.META_APP_ID, clientToken: String = BuildConfig.META_CLIENT_TOKEN): Boolean =
+        com.sonia.etftogo.telemetry.MetaEventsConfig.make(appId, clientToken, testing = false) != null
 
     /** The AI card shows where the plan is offered or its tools are open (iPhone `showsAIPlan || showsAITools`, = on sale, held, or open). */
     fun showsAI(access: com.sonia.etftogo.billing.MemberAccess): Boolean = access.showsAIPlan || access.hasAI
@@ -270,6 +280,10 @@ fun PrivacyScreen() {
                 .clickable(role = Role.Button) { nav.push(AppRoute.Account) }.padding(top = 12.dp).testTag("privacy-account"))
         }
         // Android sends no crash reports and no usage statistics yet: those two iPhone cards would say what is not so.
+        if (PrivacyPage.showsMeta()) SkinCard(Modifier.testTag("privacy-meta")) {
+            Heading(PrivacyPage.metaTitle)
+            PrivacyPage.meta.forEach { Paragraph(it) }
+        }
         SkinCard(Modifier.testTag("privacy-battle")) { Heading("對戰與暱稱"); Paragraph(PrivacyPage.battle) }
         if (PrivacyPage.showsAI(access)) SkinCard(Modifier.testTag("privacy-ai")) {
             Heading(PrivacyPage.aiTitle)

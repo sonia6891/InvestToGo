@@ -44,6 +44,10 @@ object MetaEvents {
      * are Play's own, read off the plan bought. The product id and purchase token go along under the SDK's own keys
      * (`fb_iap_product_id`, `fb_iap_purchase_token`), its default keys for pairing a hand-sent purchase event with the
      * one it logged itself (InAppPurchaseDedupeConfig), so Meta can count the purchase once.
+     *
+     * In release builds this is the only purchase event: the SDK's own purchase logging finds Play Billing by class name
+     * (`InAppPurchaseUtils.getClass`, `Class.forName("com.android.billingclient.api.BillingClient")`), and R8 renames
+     * those classes (checked in the release mapping, 2026-12-18), so it finds nothing and logs nothing.
      */
     fun subscribe(price: BigDecimal, currency: String, productId: String, purchaseToken: String) {
         val log = logger ?: return

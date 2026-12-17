@@ -43,7 +43,17 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Tests, then the signed bundle
         working-directory: android
-        run: ./gradlew :core:test :app:testDebugUnitTest :app:bundleRelease
+        env:
+          # Meta App Events (app/telemetry/MetaEvents.kt), the same Meta app as the iPhone's TestFlight build. The owner,
+          # 2026-12-18: the Android build reports to Meta too, so the install ads can learn. Never build a store bundle without.
+          META_APP_ID: ${{ vars.META_APP_ID }}
+          META_CLIENT_TOKEN: ${{ secrets.META_CLIENT_TOKEN }}
+        run: |
+          if [ -z "$META_APP_ID" ] || [ -z "$META_CLIENT_TOKEN" ]; then
+            echo "::error::META_APP_ID (variable) and META_CLIENT_TOKEN (secret) must be set: without them the app never reports to Meta"
+            exit 1
+          fi
+          ./gradlew :core:test :app:testDebugUnitTest :app:bundleRelease
       - name: Check the bundle is signed with the upload key
         run: jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab | grep -q "jar verified"
       - uses: actions/upload-artifact@v4
