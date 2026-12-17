@@ -92,13 +92,21 @@ class AppData(
 
     // MARK: Writing
 
-    private inline fun write(block: () -> Unit): String? = try {
-        block()
-        _portfolio.value = store.data
-        if (store.lastUnlocks.isNotEmpty()) _pendingUnlocks.value = _pendingUnlocks.value + store.lastUnlocks
-        null
-    } catch (error: Exception) {
-        error.message ?: "無法儲存，請再試一次。"
+    /**
+     * One write at a time: the screens (main thread), the price refreshes and the background 到價提醒 run (other threads)
+     * share this object (see [ProcessRecords]), and each change is read from and saved over the records as they are.
+     */
+    private val writing = Any()
+
+    private inline fun write(block: () -> Unit): String? = synchronized(writing) {
+        try {
+            block()
+            _portfolio.value = store.data
+            if (store.lastUnlocks.isNotEmpty()) _pendingUnlocks.value = _pendingUnlocks.value + store.lastUnlocks
+            null
+        } catch (error: Exception) {
+            error.message ?: "無法儲存，請再試一次。"
+        }
     }
 
     /** Any change to the records in one write: `update { it.copy(...) }`. Prefer a named function when one exists. */
@@ -126,12 +134,14 @@ class AppData(
     fun removeDividend(dividend: Dividend): String? = update { p -> p.copy(dividends = p.dividends.filter { it.id != dividend.id }) }
 
     /** 到價提醒: the whole list, saved to its own file (iPhone `saveAlerts`). */
-    fun saveAlerts(list: List<PriceAlert>): String? = try {
-        store.saveAlerts(list)
-        _alerts.value = store.alerts
-        null
-    } catch (error: Exception) {
-        error.message ?: "無法儲存，請再試一次。"
+    fun saveAlerts(list: List<PriceAlert>): String? = synchronized(writing) {
+        try {
+            store.saveAlerts(list)
+            _alerts.value = store.alerts
+            null
+        } catch (error: Exception) {
+            error.message ?: "無法儲存，請再試一次。"
+        }
     }
 
     /** Game progress (`Portfolio.game`), saved with the records; achievements it unlocks go to [pendingUnlocks]. */
@@ -222,7 +232,7 @@ class AppData(
      * The records and the alerts become the cloud's (or the merge's); the caches already on this phone (quotes, price
      * histories, the holdings history) stay. Throws when they cannot be saved.
      */
-    fun replaceFromCloud(records: Portfolio) {
+    fun replaceFromCloud(records: Portfolio) = synchronized(writing) {
         val current = store.data
         val next = records.copy(quotes = current.quotes, histories = current.histories, componentHistory = current.componentHistory, alerts = null)
         val alerts = records.alerts.orEmpty()
@@ -236,7 +246,7 @@ class AppData(
     fun saveRecoveryCopy(records: Portfolio, label: String) { store.saveRecoveryCopy(records, label) }
 
     /** 登出 or 刪除帳號 with 「清除這支手機的資料」: the records and the alerts emptied (iPhone `clearAll`). */
-    fun clearAll() {
+    fun clearAll() = synchronized(writing) {
         store.commit(Portfolio(), clock())
         _portfolio.value = store.data
         if (store.alerts.isNotEmpty()) { store.saveAlerts(emptyList()); _alerts.value = store.alerts }

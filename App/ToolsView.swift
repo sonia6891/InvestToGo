@@ -335,7 +335,7 @@ extension PortfolioStore {
     /// Total change and annualised volatility over the past year of the adjusted history the user fetched.
     func yearStats(_ symbol: String) -> (change: Double, volatility: Double?)? {
         guard let history = data.histories?[symbol] else { return nil }
-        let from = DataChecks.day(Calendar.current.date(byAdding: .year, value: -1, to: Date()) ?? Date())
+        let from = DataChecks.day(Calendar.phone.date(byAdding: .year, value: -1, to: Date()) ?? Date())
         guard let first = history.points.first, first.date <= from else { return nil }
         var sliced = history; sliced.points = history.points.filter { $0.date >= from }
         guard sliced.points.count >= 20, let stats = try? PerformanceStats(sliced) else { return nil }
@@ -629,7 +629,7 @@ struct GoalView: View {
     @State private var capitalText = ""
     @State private var yieldText = ""
     private var lastYearPaid: Double {
-        let start = Calendar.current.date(byAdding: .month, value: -12, to: Date()) ?? Date()
+        let start = Calendar.phone.date(byAdding: .month, value: -12, to: Date()) ?? Date()
         return store.data.dividends.filter { $0.status == .paid && $0.date >= start && $0.date <= Date() }.reduce(0.0) { $0 + $1.amount }
     }
     var body: some View {
@@ -739,7 +739,7 @@ enum DividendReminders {
     static func content(symbol: String, status: DividendStatus, amount: Double, showAmount: Bool, locked: Bool) -> (title: String, body: String) {
         let tail = "預計今天入帳，確認後在配息明細按「我已確認入帳」。"
         if locked { return ("配息入帳提醒", "有一筆\(status.rawValue)配息\(tail)") }
-        if showAmount, amount > 0 { return ("配息入帳提醒：\(symbol)", "\(symbol) \(status.rawValue)配息 $\(money(amount)) \(tail)") }
+        if showAmount, amount > 0 { return ("配息入帳提醒：\(symbol)", "\(symbol) \(status.rawValue)配息 \(money(amount)) 元，\(tail)") }
         return ("配息入帳提醒：\(symbol)", "\(symbol) \(status.rawValue)配息\(tail)")
     }
 
@@ -764,15 +764,15 @@ enum DividendReminders {
         let cap = paymentLimit(exOn: ExDividendReminders.enabled(defaults))
         var scheduled = 0
         for item in dividends.filter({ $0.status != .paid }).sorted(by: { $0.date < $1.date }) where scheduled < cap {
-            var parts = Calendar.current.dateComponents([.year, .month, .day], from: item.date)
+            var parts = Calendar.phone.dateComponents([.year, .month, .day], from: item.date)
             parts.hour = 9
-            guard let fire = Calendar.current.date(from: parts), fire > now else { continue }
+            guard let fire = Calendar.phone.date(from: parts), fire > now else { continue }
             let text = content(symbol: item.symbol, status: item.status, amount: item.amount, showAmount: flags.showAmount, locked: flags.locked)
             let note = UNMutableNotificationContent()
             note.title = text.title
             note.body = text.body
             note.sound = .default
-            let request = UNNotificationRequest(identifier: prefix + item.id.uuidString, content: note, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
+            let request = UNNotificationRequest(identifier: prefix + item.id.uuidString, content: note, trigger: UNCalendarNotificationTrigger(dateMatching: parts.reading(in: .phone), repeats: false))
             do { try await center.add(request); scheduled += 1 } catch { continue }
         }
         return scheduled
@@ -812,7 +812,7 @@ struct ReminderCenterView: View {
     @AppStorage(DCAReminders.showAmountKey) private var dcaShowAmount = true
     @State private var dcaNote: String?
     private var upcoming: [Dividend] {
-        let today = Calendar.current.startOfDay(for: Date())
+        let today = Calendar.phone.startOfDay(for: Date())
         return store.data.dividends.filter { $0.status != .paid && $0.date >= today }.sorted { $0.date < $1.date }
     }
     var body: some View {

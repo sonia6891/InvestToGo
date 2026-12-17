@@ -248,7 +248,7 @@ enum StoreError: LocalizedError {
     case invalidHolding, unsupportedBackup, missingKey, invalidQuote, keychain(OSStatus), http(Int)
     var errorDescription: String? {
         switch self {
-        case .invalidHolding: return "請填寫代碼與名稱，股數須大於 0，成本不可為負數。"
+        case .invalidHolding: return "請填寫代號與名稱，股數須大於 0，成本不可為負數。"
         case .unsupportedBackup: return "備份格式不支援或資料不完整；現有資料未變更。"
         case .missingKey: return "請先在行情連線儲存你的富果 API Key。"
         case .invalidQuote: return "行情沒有有效成交價，請稍後再試。"

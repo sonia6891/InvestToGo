@@ -110,7 +110,7 @@ object Allocation {
         "依基金類型與名稱判斷投資地區。",
         "依報價的交易幣別；外幣級別不計入台幣市值。",
     )
-    val tabs = listOf("類型分類", "產業分佈", "持股透視")
+    val tabs = listOf("類型分類", "產業分布", "持股透視")
 
     /** The fund of a holding, or a bare one from the holding (iPhone `fund(for:)`). */
     fun fund(holding: Holding, funds: List<Fund>): Fund = funds.firstOrNull { it.id == holding.symbol } ?: Fund(holding.symbol, holding.name, holding.strategy)

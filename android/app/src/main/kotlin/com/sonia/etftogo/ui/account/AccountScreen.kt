@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.account
 
+import androidx.lifecycle.viewModelScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -112,7 +113,8 @@ fun AccountScreen() {
         deleting = false
         message = null
         working = true
-        scope.launch {
+        // In the store's scope: leaving this page mid-way must not stop it between deleting the cloud copy and signing out.
+        store.viewModelScope.launch {
             try {
                 store.account.deleteAccount(clear)
                 store.google.forget(context)

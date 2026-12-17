@@ -200,7 +200,7 @@ object Discover {
 
     /** The footer's lines: listing counts, the list's days, the last refresh's message (not after a failure). */
     fun footer(funds: List<Fund>, catalog: CatalogSnapshot?, message: String?, failed: Boolean): List<String> = buildList {
-        add("上市 ${funds.count { it.market == "TWSE" }} · 上櫃 ${funds.count { it.market == "TPEx" }} 個代碼。系列依名稱與基金類型歸類；配息頻率依近一年除息次數推算。")
+        add("上市 ${funds.count { it.market == "TWSE" }} · 上櫃 ${funds.count { it.market == "TPEx" }} 個代號。系列依名稱與基金類型歸類；配息頻率依近一年除息次數推算。")
         catalog?.let { add("上市資料日 ${it.listedDate} · 上櫃取得日 ${it.fetchedDay}") }
         if (message != null && !failed) add(message)
     }

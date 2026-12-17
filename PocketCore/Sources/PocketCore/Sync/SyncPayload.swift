@@ -178,10 +178,17 @@ enum SyncMerge {
         return sameRecords(phone, cloud) ? .merge : nil
     }
 
-    /// The same holdings, dividends and trades on both sides: the same ids, each record with the same content.
+    /// The same holdings, dividends and trades on both sides: the same ids, each record with the same content. With none
+    /// on either side any two accounts would match, so then the 自選 and the price alerts must be the same, and not both
+    /// empty (game progress alone tells nothing): another account's favourites, coins and cards are not put into this
+    /// one without asking.
     static func sameRecords(_ a: SyncPayload, _ b: SyncPayload) -> Bool {
-        same(a.records.holdings, b.records.holdings) && same(a.records.dividends, b.records.dividends)
-            && same(a.records.trades ?? [], b.records.trades ?? [])
+        guard same(a.records.holdings, b.records.holdings) && same(a.records.dividends, b.records.dividends)
+            && same(a.records.trades ?? [], b.records.trades ?? []) else { return false }
+        let none = a.records.holdings.isEmpty && a.records.dividends.isEmpty && (a.records.trades ?? []).isEmpty
+        let alerts = Set((a.records.alerts ?? []).map(\.id))
+        return !none || ((!a.records.favorites.isEmpty || !alerts.isEmpty) && a.records.favorites == b.records.favorites
+            && alerts == Set((b.records.alerts ?? []).map(\.id)))
     }
 
     private static func same<T: Encodable & Identifiable>(_ a: [T], _ b: [T]) -> Bool where T.ID == UUID {

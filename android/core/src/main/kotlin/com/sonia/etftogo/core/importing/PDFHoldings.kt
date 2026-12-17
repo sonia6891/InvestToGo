@@ -275,7 +275,7 @@ object PDFHoldings {
      * null when every draft is ready for `BrokerPreview.make`.
      */
     fun problem(drafts: List<ScreenshotImport.Draft>): String? {
-        if (drafts.isEmpty()) return "沒有要匯入的持有。"
+        if (drafts.isEmpty()) return "沒有可以匯入的持股。"
         for ((offset, draft) in drafts.withIndex()) {
             val code = draft.symbol.trim().uppercase()
             val place = "第 ${offset + 1} 筆"

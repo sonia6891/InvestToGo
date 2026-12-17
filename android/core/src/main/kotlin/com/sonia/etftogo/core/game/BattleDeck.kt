@@ -41,7 +41,7 @@ object BattleText {
     const val f2fAgain = "再打一場"
     const val f2fPracticeAgain = "再練一場"
     const val f2fLeave = "離開"
-    const val f2fPracticeNote = "練習賽不算獎勵"
+    const val f2fPracticeNote = "練習賽不會得到獎勵"
     const val f2fTitle = "面對面對戰"
     const val f2fHost = "開房間"
     const val f2fJoin = "加入"
@@ -49,7 +49,7 @@ object BattleText {
     const val f2fFriendTitle = "和旁邊的朋友對戰"
     const val f2fFriendSubtitle = "一人開房間、一人加入，用藍牙連線，不用登入、不用連網"
     const val f2fPracticeTitle = "練習"
-    const val f2fPracticeSubtitle = "跟小存打一場，不用藍牙；練習賽不算獎勵"
+    const val f2fPracticeSubtitle = "跟小存打一場，不用藍牙；練習賽不會得到獎勵"
     const val f2fRoomNumber = "房號"
     const val f2fWaitingFriend = "等朋友加入…"
     const val f2fPracticeJoining = "小存加入中…"
@@ -81,7 +81,7 @@ object BattleText {
         "集滿 ${Battle.deckSize} 張卡，就能組牌組、發挑戰碼給朋友",
         "排好出場順序：第 1 張打第 1 回合，以此類推",
         "先贏 ${Battle.winsNeeded} 回合的一方獲勝",
-        "速快的先打，雙方輪流攻擊，每張最多打 5 下",
+        "速度快的先打，雙方輪流攻擊，每張最多打 5 下",
         "打倒對方，或打完時體力剩得比較多，就贏這回合",
         "系列會相剋：剋到對方傷害 ×1.5，被剋 ×0.75",
         "用訓練點幫卡升級，Lv5 招式變強，Lv10 再選一項",

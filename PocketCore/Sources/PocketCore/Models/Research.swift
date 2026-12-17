@@ -15,12 +15,12 @@ struct ComponentSnapshot: Codable, Equatable {
     func validate() throws {
         guard DataChecks.code(symbol), DataChecks.date(date) != nil, date <= DataChecks.day(), !components.isEmpty, components.count <= 1000,
               Set(components.map(\.symbol)).count == components.count, totalWeight > 0, totalWeight <= 101,
-              components.allSatisfy({ !$0.symbol.isEmpty && $0.symbol.count <= 40 && ($0.name?.count ?? 0) <= 120 && $0.weight.isFinite && (0...100).contains($0.weight) }) else { throw AppDataError("成分資料日期、代碼或權重不正確。") }
+              components.allSatisfy({ !$0.symbol.isEmpty && $0.symbol.count <= 40 && ($0.name?.count ?? 0) <= 120 && $0.weight.isFinite && (0...100).contains($0.weight) }) else { throw AppDataError("成分資料日期、代號或權重不正確。") }
     }
     static func imported(_ bytes: Data, symbol: String) throws -> Self {
         guard bytes.count <= 1_000_000 else { throw AppDataError("成分檔不可超過 1 MB。") }
         var value = try JSONDecoder().decode(Self.self, from: bytes)
-        guard value.symbol == symbol else { throw AppDataError("成分檔與這檔 ETF 的代碼不同。") }
+        guard value.symbol == symbol else { throw AppDataError("成分檔與這檔 ETF 的代號不同。") }
         value.source = "使用者匯入；原來源：" + (value.source ?? "未提供")
         try value.validate(); return value
     }
@@ -123,7 +123,7 @@ struct FeeRecord: Codable {
             guard let url = URL(string: sourceURL), url.scheme == "https", url.host != nil, url.user == nil, url.password == nil else { throw AppDataError("參考網址須為 https 開頭。") }
         }
         if let rate = annualExpensePercent {
-            guard rate.isFinite, (0...100).contains(rate), let year = expenseYear, (1990...Calendar.current.component(.year, from: Date())).contains(year) else { throw AppDataError("總費用率須附統計年度，且數值應為 0～100%。") }
+            guard rate.isFinite, (0...100).contains(rate), let year = expenseYear, (1990...Calendar.phone.component(.year, from: Date())).contains(year) else { throw AppDataError("總費用率須附統計年度，且數值應為 0～100%。") }
         } else if expenseYear != nil { throw AppDataError("費用年度與總費用率須一起填寫。") }
     }
 }

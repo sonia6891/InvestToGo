@@ -56,7 +56,7 @@ struct HarvestSection: View {
                             .lineLimit(1).minimumScaleFactor(0.5)
                     }
                     harvestBar(report.milestoneFraction)
-                    Text("再領約 NT$ \(shown(money(report.milestoneShortfall), hidden: hidden)) 元配息，收成就到 NT$ \(money(report.nextMilestone)) 元。")
+                    Text("再領約 \(shown(money(report.milestoneShortfall), hidden: hidden)) 元配息，收成就到 \(money(report.nextMilestone)) 元。")
                         .skinFont(.body(12)).skinForeground(\.sub)
                         .fixedSize(horizontal: false, vertical: true)
                     if !report.contributions.isEmpty {
@@ -102,6 +102,6 @@ struct HarvestSection: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.symbol)，累積收成 NT$ \(money(item.amount)) 元，比例 \(Int((item.fraction * 100).rounded()))%")
+        .accessibilityLabel("\(item.symbol)，累積收成 \(money(item.amount)) 元，比例 \(Int((item.fraction * 100).rounded()))%")
     }
 }

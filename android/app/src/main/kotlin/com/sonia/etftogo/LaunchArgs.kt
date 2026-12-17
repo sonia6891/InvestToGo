@@ -14,9 +14,13 @@ import java.time.ZonedDateTime
  * "args" (a string array, or one string split on spaces):
  * `adb shell am start -n com.sonia.etftogo.debug/com.sonia.etftogo.MainActivity --esa args --ui-testing,--open,member`.
  * As on iPhone, everything but `--open <feature>` needs `--ui-testing`.
+ *
+ * `--ui-testing` counts only in debug builds ([allowsTesting]). MainActivity is exported (it is the launcher), so any
+ * other app on the phone can start it with these extras: in a release build they would give 會員 for free
+ * (`--demo-member`), skip sign-in and touch the real settings. A release build keeps only `--open member|skins`.
  */
-class LaunchArgs(val list: List<String>) {
-    val testing: Boolean get() = "--ui-testing" in list
+class LaunchArgs(val list: List<String>, private val allowsTesting: Boolean = BuildConfig.DEBUG) {
+    val testing: Boolean get() = allowsTesting && "--ui-testing" in list
     fun has(flag: String): Boolean = testing && flag in list
     fun value(flag: String): String? = list.indexOf(flag).takeIf { it >= 0 }?.let { list.getOrNull(it + 1) }
 
@@ -101,8 +105,9 @@ class LaunchArgs(val list: List<String>) {
 
     companion object {
         fun from(intent: Intent?): LaunchArgs {
+            // Read as a string only when it is not an array: getStringExtra on an array logs a ClassCastException.
             val array = intent?.getStringArrayExtra("args")?.toList()
-            val text = intent?.getStringExtra("args")?.split(' ')?.filter { it.isNotBlank() }
+            val text = if (array == null) intent?.getStringExtra("args")?.split(' ')?.filter { it.isNotBlank() } else null
             return LaunchArgs(array ?: text ?: emptyList())
         }
     }

@@ -508,7 +508,7 @@ struct AppLockSettingsCard: View {
                     .labelsHidden().tint(Palette.blue)
                     .accessibilityIdentifier("lock-toggle")
             }
-            Text("開啟後，每次打開 App，或離開超過 1 分鐘再回來，都要先解鎖（6 位數密碼，或在「快速登入」開啟的 Face ID、圖案密碼）；切到背景時，畫面會先遮住。")
+            Text("開啟後，每次打開 App，或離開超過 1 分鐘再回來，都要先解鎖（6 位數密碼，或在「快速登入」開啟的\(lock.biometry != .none ? " \(lock.biometry.name)、" : "")圖案密碼）；切到背景時，畫面會先遮住。")
                 .font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6)
             if lock.isOn {
                 Divider().padding(.vertical, 10)
@@ -524,7 +524,7 @@ struct AppLockSettingsCard: View {
                 .accessibilityIdentifier("lock-change")
             }
             if let note { Text(note).font(.caption).foregroundStyle(Palette.red).padding(.top, 8) }
-            Text("密碼本身不會被儲存：只把加鹽雜湊放在這支 iPhone 的 Keychain，不寫入備份或匯出，匯入備份也不會改變上鎖。忘記密碼時，先用 iPhone 本身的密碼或 Face ID 確認是你，就能設定新密碼，紀錄都會保留。")
+            Text("密碼本身不會被儲存：只把加鹽雜湊放在這支 iPhone 的 Keychain，不寫入備份或匯出，匯入備份也不會改變上鎖。忘記密碼時，先用這台裝置本身的密碼\(lock.biometry != .none ? "或 \(lock.biometry.name)" : "")確認是你，就能設定新密碼，紀錄都會保留。")
                 .font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
         }
         .sheet(item: $flow) { flow in

@@ -21,7 +21,7 @@ import com.sonia.etftogo.core.game.GameState
 import com.sonia.etftogo.core.game.MonsterGrowth
 import com.sonia.etftogo.core.models.Fund
 import com.sonia.etftogo.core.models.Holding
-import com.sonia.etftogo.core.models.assetKind
+import com.sonia.etftogo.core.models.taxExemptBond
 import com.sonia.etftogo.ui.shell.LocalAppStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,7 +37,7 @@ fun AppStore.dexMarketValue(holding: Holding): Double? {
     val gross = quote.price * holding.shares
     if (!SellCosts.enabled(data.settings)) return gross
     val fund = market.fund(holding.symbol) ?: Fund(holding.symbol, holding.name, holding.strategy)
-    return SellCosts.net(gross, stock = !market.isETF(holding.symbol), bond = fund.assetKind == "債券",
+    return SellCosts.net(gross, stock = !market.isETF(holding.symbol), bond = fund.taxExemptBond,
         rate = SellCosts.rate(holding.broker, data.settings))
 }
 

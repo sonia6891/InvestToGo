@@ -48,7 +48,7 @@ enum AITool: String, CaseIterable, Identifiable {
     /// (`AIDocTool`), so the plan names every tool it opens.
     static var planLine: String {
         // Typed up front so the chained `+` has one overload to pick.
-        let names: [String] = ["怪獸會員全部"] + allCases.map(\.short) + AIDocTool.allCases.map(\.short)
+        let names: [String] = ["怪獸會員全部功能"] + allCases.map(\.short) + AIDocTool.allCases.map(\.short)
         return names.joined(separator: MemberTools.separator)
     }
 }

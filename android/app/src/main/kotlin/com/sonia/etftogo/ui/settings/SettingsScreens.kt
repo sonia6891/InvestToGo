@@ -84,7 +84,7 @@ data class SyncRow(val text: String, val tone: Tone) {
 
 /** 設定's words and choices, kept apart from the drawing so they are unit-tested (iPhone `SettingsView`). */
 object SettingsPage {
-    const val netOnFooter = "市值＝股數 × 收盤價 − 預估賣出手續費（0.1425% × 折扣，無條件捨去，不低於最低手續費）− 證交稅（ETF 0.1%、債券 ETF 免稅）。國泰、永豐金、元大、富邦、凱基、群益先帶入常見的電子下單優惠，其他券商用原價（不打折、最低 20 元）；每個帳戶的優惠不同，請改成你自己的折扣。融資部位用同一家券商的折扣。"
+    const val netOnFooter = "市值＝股數 × 收盤價 − 預估賣出手續費（0.1425% × 折扣，無條件捨去，不低於最低手續費）− 證交稅（ETF 0.1%；被動式債券 ETF 2026 年底前免稅，主動式、槓桿、反向型除外）。國泰、永豐金、元大、富邦、凱基、群益先帶入常見的電子下單優惠，其他券商用原價（不打折、最低 20 元）；每個帳戶的優惠不同，請改成你自己的折扣。融資部位用同一家券商的折扣。"
     const val netOffFooter = "市值＝股數 × 收盤價，不扣賣出手續費與證交稅。"
     const val noBroker = "還沒選，第一次按「打開我的券商」時會問你"
 

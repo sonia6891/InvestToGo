@@ -317,7 +317,7 @@ struct DiscoverView: View {
     }
     @ViewBuilder private var footer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("上市 \(store.funds.filter { $0.market == "TWSE" }.count) · 上櫃 \(store.funds.filter { $0.market == "TPEx" }.count) 個代碼。系列依名稱與基金類型歸類；配息頻率依近一年除息次數推算。")
+            Text("上市 \(store.funds.filter { $0.market == "TWSE" }.count) · 上櫃 \(store.funds.filter { $0.market == "TPEx" }.count) 個代號。系列依名稱與基金類型歸類；配息頻率依近一年除息次數推算。")
             if let catalog = store.catalog { Text("上市資料日 \(catalog.listedDate) · 上櫃取得日 \(catalog.fetchedDay)") }
             if let message = store.catalogMessage, !store.catalogFailed { Text(message) }
         }

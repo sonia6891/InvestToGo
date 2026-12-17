@@ -29,14 +29,14 @@ data class ComponentSnapshot(
         val ok = DataChecks.code(symbol) && DataChecks.date(date) != null && date <= DataChecks.day() && components.isNotEmpty() &&
             components.size <= 1000 && components.map { it.symbol }.toSet().size == components.size && totalWeight > 0 && totalWeight <= 101 &&
             components.all { it.symbol.isNotEmpty() && it.symbol.charCount <= 40 && (it.name?.charCount ?: 0) <= 120 && it.weight.isFinite() && it.weight in 0.0..100.0 }
-        if (!ok) throw AppDataError("成分資料日期、代碼或權重不正確。")
+        if (!ok) throw AppDataError("成分資料日期、代號或權重不正確。")
     }
 
     companion object {
         fun imported(bytes: ByteArray, symbol: String): ComponentSnapshot {
             if (bytes.size > 1_000_000) throw AppDataError("成分檔不可超過 1 MB。")
             var value = CoreJson.decode(serializer(), bytes)
-            if (value.symbol != symbol) throw AppDataError("成分檔與這檔 ETF 的代碼不同。")
+            if (value.symbol != symbol) throw AppDataError("成分檔與這檔 ETF 的代號不同。")
             value = value.copy(source = "使用者匯入；原來源：" + (value.source ?: "未提供"))
             value.validate()
             return value

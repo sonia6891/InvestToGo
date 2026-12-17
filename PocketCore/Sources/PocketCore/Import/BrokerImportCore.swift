@@ -95,7 +95,7 @@ struct BrokerPreview {
     /// times its shares; lots of one code and kind (現股 or 融資) become one holding with the shares and totals
     /// added up, so the average cost is total ÷ shares.
     static func make(drafts: [ScreenshotImport.Draft], broker: String, account: String, funds: [Fund]) throws -> Self {
-        guard !drafts.isEmpty else { throw AppDataError("沒有要匯入的持有。") }
+        guard !drafts.isEmpty else { throw AppDataError("沒有可以匯入的持股。") }
         var entries: [Entry] = []
         for (offset, draft) in drafts.enumerated() {
             let code = draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(), place = "第 \(offset + 1) 筆"

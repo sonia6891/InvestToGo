@@ -402,11 +402,12 @@ data class DividendFormState(
 
     /** 「應得股息 1,350 元 − 扣繳 10 元 ＝ 實際入帳 1,340 元」, once shares and the amount per unit are in. */
     val preview: String? get() {
-        val s = swiftDouble(shares) ?: return null
+        // Commas as 儲存 reads them ([build]): 「1,000」 股 shows its preview too.
+        val s = swiftDouble(shares.replace(",", "")) ?: return null
         val p = swiftDouble(perShare) ?: return null
         if (!(s > 0 && p > 0)) return null
         val gross = swiftRounded(s * p)
-        val ded = swiftDouble(deduction) ?: 0.0
+        val ded = swiftDouble(deduction.replace(",", "")) ?: 0.0
         return "應得股息 ${money(gross)} 元${if (ded > 0) " − 扣繳 ${money(ded)} 元" else ""} ＝ ${if (source == DividendSource.BROKER) "實際入帳" else "預計入帳"} ${money(gross - ded)} 元"
     }
 

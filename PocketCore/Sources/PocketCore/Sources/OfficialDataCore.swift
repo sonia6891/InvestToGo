@@ -31,17 +31,17 @@ struct OfficialDividends: Codable {
     /// Whether the record covers the past year, so counts and sums over it are whole.
     var coversYear: Bool { coversYear(at: Date()) }
     /// `coversYear` as of `now`.
-    func coversYear(at now: Date) -> Bool { (since ?? "9999") <= DataChecks.day(Calendar.current.date(byAdding: .year, value: -1, to: now) ?? now) }
+    func coversYear(at now: Date) -> Bool { (since ?? "9999") <= DataChecks.day(Calendar.phone.date(byAdding: .year, value: -1, to: now) ?? now) }
     /// Sum of announced amounts per unit with an ex-dividend date in the past year; nil until the record covers it.
     func trailingAmount(_ symbol: String, now: Date = Date()) -> Double? {
         guard coversYear(at: now) else { return nil }
-        let from = DataChecks.day(Calendar.current.date(byAdding: .year, value: -1, to: now) ?? now), today = DataChecks.day(now)
+        let from = DataChecks.day(Calendar.phone.date(byAdding: .year, value: -1, to: now) ?? now), today = DataChecks.day(now)
         let items = list(symbol).filter { $0.ex > from && $0.ex <= today && ($0.amount ?? 0) > 0 }
         return items.isEmpty ? nil : items.reduce(0) { $0 + ($1.amount ?? 0) }
     }
     /// Distribution frequency from the number of ex-dividend dates in the past year.
     static func frequency(of list: [OfficialDistribution], now: Date = Date()) -> String? {
-        let from = DataChecks.day(Calendar.current.date(byAdding: .year, value: -1, to: now) ?? now), today = DataChecks.day(now)
+        let from = DataChecks.day(Calendar.phone.date(byAdding: .year, value: -1, to: now) ?? now), today = DataChecks.day(now)
         let n = list.filter { $0.ex > from && $0.ex <= today }.count
         switch n {
         case 9...: return "月配"

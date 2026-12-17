@@ -324,7 +324,7 @@ object DexCardText {
         if (growth.valueShortfall > 0) paths += "市值再累積約 ${money(growth.valueShortfall)} 元"
         if (growth.dividendsShortfall > 0) paths += "再領約 ${money(growth.dividendsShortfall)} 元配息"
         if (paths.isEmpty()) return "就差一點點了。"
-        return paths.joinToString("，或") + "，就進化成${next.label}。"
+        return paths.joinToString("，或") + "，就進化到「${next.label}」階段。"
     }
 
     const val grownFully = "已是完全體：這隻怪獸被你存到最大了。"

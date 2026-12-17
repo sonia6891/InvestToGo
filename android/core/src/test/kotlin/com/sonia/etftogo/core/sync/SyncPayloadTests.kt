@@ -151,6 +151,13 @@ class SyncPayloadTests {
         assertNull(SyncMerge.automaticChoice(full, SyncPayload.make(Portfolio(holdings = listOf(holding("0056"))), emptyList(), emptyMap())))
         val edited = some.copy(holdings = some.holdings.map { it.copy(shares = it.shares + 1) })
         assertNull(SyncMerge.automaticChoice(full, SyncPayload.make(edited, emptyList(), emptyMap())))
+        // No records on either side: only the same 自選 is the same account; another account's favourites ask first.
+        val mine = SyncPayload.make(Portfolio(favorites = setOf("0050")), emptyList(), emptyMap())
+        assertEquals(FirstSyncChoice.MERGE, SyncMerge.automaticChoice(mine, mine))
+        assertNull(SyncMerge.automaticChoice(mine, SyncPayload.make(Portfolio(favorites = setOf("00878")), emptyList(), emptyMap())))
+        // Only game progress on both sides: nothing shows it is the same account.
+        val played = SyncPayload.make(Portfolio(game = com.sonia.etftogo.core.game.GameState(xp = 30)), emptyList(), emptyMap())
+        assertNull(SyncMerge.automaticChoice(played, played))
     }
 
     @Test fun mergeKeepsEveryRecordAndPhoneWinsTies() {

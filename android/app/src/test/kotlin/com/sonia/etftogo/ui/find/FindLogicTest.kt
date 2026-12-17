@@ -221,7 +221,7 @@ class FindLogicTest {
     fun footerCountsListingsAndHidesAFailedMessage() {
         val catalog = CatalogSnapshot(funds = all, listedDate = "2026-12-10", fetchedDay = "2026-12-11", sources = emptyList())
         val lines = Discover.footer(all, catalog, "已更新上市與上櫃 ETF 名單。", failed = false)
-        assertEquals("上市 6 · 上櫃 1 個代碼。系列依名稱與基金類型歸類；配息頻率依近一年除息次數推算。", lines[0])
+        assertEquals("上市 6 · 上櫃 1 個代號。系列依名稱與基金類型歸類；配息頻率依近一年除息次數推算。", lines[0])
         assertEquals("上市資料日 2026-12-10 · 上櫃取得日 2026-12-11", lines[1])
         assertEquals("已更新上市與上櫃 ETF 名單。", lines[2])
         assertEquals(2, Discover.footer(all, catalog, "失敗", failed = true).size)

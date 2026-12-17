@@ -123,4 +123,17 @@ class PocketLogicTest {
         assertEquals(HoldingForm.Result.Error("目前只支援 ETF，請輸入 ETF 名單中的代號。"), form.copy(symbol = "2317").build(Fund.starters, Instant.EPOCH))
         assertEquals("1.5", HoldingForm.of(old.copy(shares = 1.5)).shares)
     }
+
+    /** iPhone `save()`: an undated holding stays undated unless the date is changed; untouched numbers keep the exact cost. */
+    @Test
+    fun editingAnUndatedHoldingDoesNotStampToday() {
+        val old = Holding(symbol = "0050", name = "元大台灣50", shares = 3.0, unitCost = 100.0 / 3, broker = "", strategy = Strategy.SAVING)
+        val opened = Instant.parse("2026-12-17T02:00:00Z")
+        val form = HoldingForm.of(old).copy(broker = "國泰")
+        val kept = (form.build(Fund.starters, opened, opened) as HoldingForm.Result.Ok).holding
+        assertNull(kept.purchaseDate)
+        assertEquals(100.0 / 3, kept.unitCost, 0.0)
+        val dated = (form.build(Fund.starters, Instant.parse("2026-11-03T02:00:00Z"), opened) as HoldingForm.Result.Ok).holding
+        assertEquals(Instant.parse("2026-11-03T02:00:00Z"), dated.purchaseDate)
+    }
 }

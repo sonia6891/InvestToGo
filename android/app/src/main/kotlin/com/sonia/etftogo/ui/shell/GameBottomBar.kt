@@ -67,6 +67,8 @@ fun BoxScope.GameBottomBar(title: String, onLobby: () -> Unit, onPick: (Feature)
     val skin = LocalSkin.current
     val p = skin.palette
     var open by rememberSaveable { mutableStateOf(false) }
+    // The system back closes the quick pick first, instead of leaving the page under it.
+    androidx.activity.compose.BackHandler(enabled = open) { open = false }
     AnimatedVisibility(open, Modifier.matchParentSize(), enter = fadeIn(), exit = fadeOut()) {
         QuickPick(onClose = { open = false }) { open = false; onPick(it) }
     }

@@ -16,7 +16,7 @@ struct AnnualExpense: Codable {
     enum CodingKeys: String, CodingKey { case symbol, fundID, fundName, year, commission, tax, subscriptionOffset, management, custody, guarantee, other, total }
     func validate() throws {
         guard DataChecks.code(symbol), fundID.range(of: "^[0-9]{8}$", options: .regularExpression) != nil,
-              !fundName.isEmpty, year >= 1990, year < Calendar.current.component(.year, from: Date()),
+              !fundName.isEmpty, year >= 1990, year < Calendar.phone.component(.year, from: Date()),
               [commission,tax,subscriptionOffset,management,custody,guarantee,other,total].allSatisfy({ $0.isFinite && (0...100).contains($0) }) else { throw AppDataError("年度費用資料格式不正確。") }
     }
 }

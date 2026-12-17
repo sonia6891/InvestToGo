@@ -38,7 +38,7 @@ final class FaceToFaceUITests: XCTestCase {
         play(app)
     }
 
-    /// 跟小存練習 the whole way: the result says 「練習賽不算獎勵」, pays nothing, and 對戰紀錄 stays without it. Recorded on
+    /// 跟小存練習 the whole way: the result says 「練習賽不會得到獎勵」, pays nothing, and 對戰紀錄 stays without it. Recorded on
     /// CI as the practice video (native-ui.yml), so the replay plays out instead of being skipped.
     func testPracticeGivesNoReward() {
         let app = launch(["--demo-cards", "--demo-nickname"])

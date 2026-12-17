@@ -106,6 +106,10 @@ class MemberToolsTest {
         assertEquals("23.4%", rows[3].second)
         assertEquals("已含在還原價", BacktestForm.rows(result, fromFugle = true)[1].second)
         assertEquals("年化報酬不適用", BacktestForm.rows(result.copy(xirr = null), false)[2].second)
+        val months = (1..3).map { com.sonia.etftogo.core.analytics.CurvePoint(YearMonth(2026, it), 1000.0 * it, 1000.0 * it) }
+        assertEquals(BacktestForm.SHORT_SPAN, BacktestForm.rows(result.copy(curve = months), false)[2].second)
+        val year = (1..12).map { com.sonia.etftogo.core.analytics.CurvePoint(YearMonth(2026, it), 1000.0 * it, 1000.0 * it) }
+        assertEquals("+11.8%", BacktestForm.rows(result.copy(curve = year), false)[2].second)
         assertEquals(listOf("說明", BacktestForm.FUGLE_NOTE), BacktestForm.notes(result, true))
         assertEquals(BacktestForm.SOURCE_IDLE, BacktestForm.sourceLine(false, true))
         assertEquals(BacktestForm.SOURCE_FUGLE, BacktestForm.sourceLine(true, true))

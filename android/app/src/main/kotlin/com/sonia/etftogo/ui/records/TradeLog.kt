@@ -61,8 +61,9 @@ object TradeLog {
     }
 
     /** What an edited trade's fields start with (iPhone `TradeFormView.load`). */
-    fun sharesText(shares: Double): String = if (shares == Math.rint(shares)) shares.toLong().toString() else shares.toString()
-    fun amountText(total: Double): String = (com.sonia.etftogo.core.support.swiftRounded(total * 100) / 100).toString()
+    fun sharesText(shares: Double): String = if (shares == Math.rint(shares)) shares.toLong().toString() else com.sonia.etftogo.core.support.swiftDescription(shares)
+    /** Swift's `String(Double)`: NT$10,000,000 reads 10000000.0, never Kotlin's 1.0E7. */
+    fun amountText(total: Double): String = com.sonia.etftogo.core.support.swiftDescription(com.sonia.etftogo.core.support.swiftRounded(total * 100) / 100)
 
     /** Shares and amount as numbers, commas allowed; null → 「請填寫股數與成交金額。」. */
     fun parse(shares: String, amount: String): Pair<Double, Double>? {

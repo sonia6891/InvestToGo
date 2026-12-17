@@ -162,6 +162,13 @@ class BillingRepository(
         val details = _products.value[productId] ?: return false
         val offer = offerTokens[productId] ?: details.subscriptionOfferDetails?.firstOrNull()?.offerToken ?: return false
         val change = PlanChange.replacement(_entitlement.value, productId)
+        // A plan is held but its purchase token is unknown (the kept answer while Play has not answered): buying now
+        // would start a second subscription instead of replacing the one held. Ask Play again and wait for it.
+        if (change == null && PlanChange.heldWithoutToken(_entitlement.value, productId)) {
+            _message.value = MemberPage.planNotConfirmed
+            scope.launch { refresh() }
+            return false
+        }
         val product = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details).setOfferToken(offer)
         if (change != null) {
             product.setSubscriptionProductReplacementParams(

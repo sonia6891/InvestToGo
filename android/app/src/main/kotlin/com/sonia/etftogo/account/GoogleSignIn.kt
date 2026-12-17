@@ -39,8 +39,9 @@ class CredentialManagerGoogle(private val webClientId: String = CloudConfig.goog
             throw AuthError.Cancelled
         } catch (_: NoCredentialException) {
             throw AuthError.Refused("這支手機沒有可用的 Google 帳號")
-        } catch (error: GetCredentialException) {
-            throw AuthError.Refused(error.errorMessage?.toString() ?: "Google 沒有回傳登入憑證")
+        } catch (_: GetCredentialException) {
+            // Credential Manager's own text is in the system's words (often English): a fixed sentence instead.
+            throw AuthError.Refused("Google 登入沒有完成，請稍後再試一次。")
         }
         val credential = result.credential
         if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {

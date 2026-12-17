@@ -238,13 +238,14 @@ fun HoldingFormScreen(route: AppRoute.HoldingForm) {
     var shares by remember { mutableStateOf(start.shares) }
     var total by remember { mutableStateOf(start.total) }
     var broker by remember { mutableStateOf(start.broker) }
-    var date by remember { mutableStateOf(existing?.purchaseDate ?: store.data.now()) }
+    val openedDate = remember { existing?.purchaseDate ?: store.data.now() }
+    var date by remember { mutableStateOf(openedDate) }
     var rate by remember { mutableStateOf(SellCosts.rate(start.broker, store.data.settings)) }
     var error by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
     val form = HoldingForm(symbol, name, shares, total, broker, existing)
     fun save() {
-        when (val result = form.build(store.data.funds, date)) {
+        when (val result = form.build(store.data.funds, date, openedDate)) {
             is HoldingForm.Result.Error -> error = result.text
             is HoldingForm.Result.Ok -> {
                 SellCosts.remember(rate, broker, store.data.settings)

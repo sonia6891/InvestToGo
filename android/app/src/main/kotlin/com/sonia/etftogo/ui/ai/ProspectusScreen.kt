@@ -127,7 +127,7 @@ private fun ProspectusContent() {
                 if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
             }
             if (size != null && size > PDFText.fileLimit) throw PDFText.Failure(PDFText.Problem.UNREADABLE)
-            val bytes = resolver.openInputStream(uri)!!.use { it.readBytes() }
+            val bytes = (resolver.openInputStream(uri) ?: throw com.sonia.etftogo.core.support.AppDataError("無法讀取這個檔案，請重新選擇。")).use { it.readBytes() }
             if (bytes.size > PDFText.fileLimit) throw PDFText.Failure(PDFText.Problem.UNREADABLE)
             extract = null; result = null; showText = false
             fileName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->

@@ -50,8 +50,14 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="false"
         android:theme="@style/Theme.ETFToGo">
+        <!-- configChanges: the screen turning, a window resized (split screen, foldables), dark mode, font size and display
+             size are handled by Compose in place instead of recreating the activity, which dropped what was typed in a
+             form and an AI answer already paid for (developer.android.com/guide/topics/resources/runtime-changes: "In
+             modern Compose-only apps ... it's recommended to handle the configuration change directly"). The app has no
+             night or size-specific resources. Locale is left out: it still recreates. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">

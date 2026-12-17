@@ -122,6 +122,12 @@ final class SyncPayloadTests: XCTestCase {
         // The same holding with a different number of shares is not the same.
         var edited = some; edited.holdings[0].shares += 1
         XCTAssertNil(SyncMerge.automaticChoice(phone: full, cloud: SyncPayload.make(records: edited, alerts: [], settings: [:])))
+        // No records on either side: only the same 自選 is the same account; another account's favourites ask first.
+        var liked = Portfolio(); liked.favorites = ["0050"]
+        let mine = SyncPayload.make(records: liked, alerts: [], settings: [:])
+        XCTAssertEqual(SyncMerge.automaticChoice(phone: mine, cloud: mine), .merge)
+        var others = Portfolio(); others.favorites = ["00878"]
+        XCTAssertNil(SyncMerge.automaticChoice(phone: mine, cloud: SyncPayload.make(records: others, alerts: [], settings: [:])))
     }
 
     func testMergeKeepsEveryRecordAndPhoneWinsTies() {

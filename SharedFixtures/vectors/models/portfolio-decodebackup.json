@@ -616,7 +616,7 @@
     },
     {
       "expected" : {
-        "error" : "請填寫代碼與名稱，股數須大於 0，成本不可為負數。"
+        "error" : "請填寫代號與名稱，股數須大於 0，成本不可為負數。"
       },
       "input" : {
         "text" : "{\"schema\": 1, \"holdings\": [{\"id\": \"5FEF0885-6A6B-555C-8BEC-451862548983\", \"symbol\": \"0050\", \"name\": \"元大台灣50\", \"shares\": -1, \"unitCost\": 50, \"broker\": \"富邦證券\", \"strategy\": \"存錢筒\"}], \"dividends\": [], \"favorites\": [], \"quotes\": {}}"
@@ -625,7 +625,7 @@
     },
     {
       "expected" : {
-        "error" : "請填寫代碼與名稱，股數須大於 0，成本不可為負數。"
+        "error" : "請填寫代號與名稱，股數須大於 0，成本不可為負數。"
       },
       "input" : {
         "text" : "{\"schema\": 1, \"holdings\": [{\"id\": \"5FEF0885-6A6B-555C-8BEC-451862548983\", \"symbol\": \"0050\", \"name\": \"元大台灣50\", \"shares\": 0, \"unitCost\": 50, \"broker\": \"富邦證券\", \"strategy\": \"存錢筒\"}], \"dividends\": [], \"favorites\": [], \"quotes\": {}}"
@@ -670,7 +670,7 @@
     },
     {
       "expected" : {
-        "error" : "請填寫代碼與名稱，股數須大於 0，成本不可為負數。"
+        "error" : "請填寫代號與名稱，股數須大於 0，成本不可為負數。"
       },
       "input" : {
         "text" : "{\"schema\": 1, \"holdings\": [{\"id\": \"5FEF0885-6A6B-555C-8BEC-451862548983\", \"symbol\": \"000000000000000000000\", \"name\": \"元大台灣50\", \"shares\": 2000, \"unitCost\": 50, \"broker\": \"富邦證券\", \"strategy\": \"存錢筒\"}], \"dividends\": [], \"favorites\": [], \"quotes\": {}}"
@@ -902,7 +902,7 @@
     },
     {
       "expected" : {
-        "error" : "成分資料日期、代碼或權重不正確。"
+        "error" : "成分資料日期、代號或權重不正確。"
       },
       "input" : {
         "text" : "{\"schema\": 1, \"holdings\": [], \"dividends\": [], \"favorites\": [], \"quotes\": {}, \"components\": {\"0050\": {\"symbol\": \"0050\", \"date\": \"2026-09-01\", \"components\": [{\"symbol\": \"2330\", \"name\": \"台積電\", \"weight\": 180}], \"source\": \"test\"}}}"

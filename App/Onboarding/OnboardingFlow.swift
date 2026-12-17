@@ -128,7 +128,7 @@ struct OnboardingFlow: View {
     @State private var otherSymbol = ""
     @State private var day: Int?
     @State private var remind = false
-    @State private var remindTime = Calendar.current.date(from: DateComponents(hour: 9, minute: 0)) ?? Date()
+    @State private var remindTime = Calendar.phone.date(from: DateComponents(hour: 9, minute: 0)) ?? Date()
     @State private var remindEve = false
     @State private var note: String?
 
@@ -285,9 +285,9 @@ struct OnboardingFlow: View {
             }
             if searchingOther {
                 // Suggestions from the ETF list as the code is typed (ONBOARDING-SYMBOL); a pick fills the code.
-                FundPickerField(text: $otherSymbol, prompt: "輸入代碼，例：00919", identifier: "etf-other-field") { otherSymbol = $0.id }
+                FundPickerField(text: $otherSymbol, prompt: "輸入代號，例：00919", identifier: "etf-other-field") { otherSymbol = $0.id }
                 if otherUnknown {
-                    Text("找不到這個代碼").skinFont(.body(13)).foregroundStyle(Palette.red)
+                    Text("找不到這個代號").skinFont(.body(13)).foregroundStyle(Palette.red)
                         .accessibilityIdentifier("etf-other-unknown")
                 }
             }
@@ -398,7 +398,7 @@ struct OnboardingFlow: View {
         if let amount { defaults.set(amount, forKey: Onboarding.monthlyKey) }
         if let code = chosenSymbol { defaults.set(code, forKey: Onboarding.symbolKey) }
         if let day { defaults.set(day, forKey: Onboarding.dayKey) }
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: remindTime)
+        let parts = Calendar.phone.dateComponents([.hour, .minute], from: remindTime)
         let minutes = (parts.hour ?? 9) * 60 + (parts.minute ?? 0)
         defaults.set(remind && day != nil, forKey: Onboarding.remindKey)
         defaults.set(minutes, forKey: Onboarding.remindMinutesKey)
@@ -422,10 +422,10 @@ enum DCAReminders {
     }
     /// Minutes after midnight as today's time, for a time picker.
     static func time(_ minutes: Int) -> Date {
-        Calendar.current.date(from: DateComponents(hour: minutes / 60, minute: minutes % 60)) ?? Date()
+        Calendar.phone.date(from: DateComponents(hour: minutes / 60, minute: minutes % 60)) ?? Date()
     }
     static func minutes(_ date: Date) -> Int {
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        let parts = Calendar.phone.dateComponents([.hour, .minute], from: date)
         return (parts.hour ?? 9) * 60 + (parts.minute ?? 0)
     }
 

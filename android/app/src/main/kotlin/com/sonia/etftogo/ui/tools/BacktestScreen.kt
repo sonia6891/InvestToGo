@@ -297,11 +297,19 @@ object BacktestForm {
 
     fun reinvestNote(on: Boolean): String = if (on) "配息在除息日以收盤價買回。" else "配息領現金，計入期末市值。"
 
+    /** Under 12 months a yearly rate overstates (3.9% in a few weeks would read 36.6%): not given (iPhone `annualText`). */
+    const val SHORT_SPAN = "未滿一年，不換算年化"
+
+    fun annualText(result: BacktestResult): String = when {
+        result.curve.isNotEmpty() && result.curve.size < 12 -> SHORT_SPAN
+        else -> result.xirr?.let { percentText(it * 100) } ?: "年化報酬不適用"
+    }
+
     /** The result card's rows (iPhone `resultCard`). */
     fun rows(result: BacktestResult, fromFugle: Boolean): List<Pair<String, String>> = listOf(
         "投入總額" to "${money(result.invested)} 元",
         "累計領息" to if (fromFugle) "已含在還原價" else "${money(result.dividends)} 元",
-        "年化報酬" to (result.xirr?.let { percentText(it * 100) } ?: "年化報酬不適用"),
+        "年化報酬" to annualText(result),
         "最大回落" to "${decimal(result.maxDrawdown * 100)}%",
     )
 

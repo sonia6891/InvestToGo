@@ -30,7 +30,7 @@ extension PortfolioStore {
     /// Official announcements for held ETFs (ex-dividend from a week ago onwards) not yet in the user's records, one per
     /// holding with its own shares: 現股 and 融資 (or two brokers) of the same code are separate holdings.
     func officialForHoldings() -> [(symbol: String, event: OfficialDistribution, shares: Double, holding: Holding)] {
-        let from = DataChecks.day(Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date())
+        let from = DataChecks.day(Calendar.phone.date(byAdding: .day, value: -7, to: Date()) ?? Date())
         var result: [(symbol: String, event: OfficialDistribution, shares: Double, holding: Holding)] = []
         for holding in data.holdings.sorted(by: { ($0.symbol, $0.broker) < ($1.symbol, $1.broker) }) {
             for event in official.list(holding.symbol) where event.ex >= from {

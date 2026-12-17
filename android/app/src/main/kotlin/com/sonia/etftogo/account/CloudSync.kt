@@ -190,6 +190,9 @@ class CloudSync(
      * Where this phone stands, for the account it was last synced with. [known]: the ids of the holdings, dividends and
      * trades in the copy last synced (one the records no longer have was deleted on this phone, `SyncMerge.deletions`);
      * null until the first sync with a version that keeps them. [deleted]: that copy's deletions, sent again next time.
+     * [baseline]: the SHA-256 of that copy (canonical JSON, see `fingerprint`), so a change made before this launch's
+     * first sync (signed out after the session ran out, or the app closed within the 2-second wait) is still found
+     * and sent; null until the first sync with a version that keeps it.
      */
     @Serializable
     data class Saved(
@@ -198,13 +201,14 @@ class CloudSync(
         val lastSynced: Long? = null,
         val known: Set<SwiftUUID>? = null,
         val deleted: List<SyncDeletion>? = null,
+        val baseline: String? = null,
     ) {
         /** [payload] is now the copy this phone and the cloud share. */
         fun remembering(payload: SyncPayload) = copy(known = SyncMerge.recordIDs(payload.records), deleted = payload.deleted)
     }
 
     private var saved: Saved? = settings.getString(savedKey)?.let { runCatching { CoreJson.json.decodeFromString(Saved.serializer(), it) }.getOrNull() }
-    /** The payload as last sent or written back, canonical JSON: a change is anything that differs from it. */
+    /** The payload as last sent or written back ([fingerprint]): a change is anything that differs from it. Kept in [Saved]. */
     private var baseline: String? = null
     private var debounce: Job? = null
     private var running = false
@@ -219,7 +223,11 @@ class CloudSync(
 
     private val current: Saved? get() = saved?.takeIf { it.user == account.session.value?.userID }
 
+    private fun parted(): Saved? =
+        settings.getString(partedKey)?.let { runCatching { CoreJson.json.decodeFromString(Saved.serializer(), it) }.getOrNull() }
+
     private fun persist(next: Saved?) {
+        @Suppress("NAME_SHADOWING") val next = next?.copy(baseline = baseline ?: next.baseline)
         saved = next
         if (next != null) settings.putString(savedKey, CoreJson.json.encodeToString(Saved.serializer(), next)) else settings.remove(savedKey)
         _lastSynced.value = next?.lastSynced
@@ -228,6 +236,9 @@ class CloudSync(
 
     /** The deletions are left out: they are not a change of this phone's records, only a record of earlier ones. */
     private fun canonical(payload: SyncPayload): String = CoreJson.json.encodeToString(SyncPayload.serializer(), payload.copy(deleted = null))
+
+    /** The canonical JSON's SHA-256: what [baseline] holds, small enough to keep in the settings. */
+    private fun fingerprint(payload: SyncPayload): String = AuthCrypto.sha256Hex(canonical(payload))
 
     // MARK: Following the phone's changes
 
@@ -268,8 +279,9 @@ class CloudSync(
     suspend fun sync(check: Boolean = false) {
         if (account.phase.value != AccountStore.Phase.READY || !local.readable) return
         var state = current ?: return
-        val bytes = canonical(local.payload())
-        if (baseline == null) baseline = bytes
+        val bytes = fingerprint(local.payload())
+        // This launch's first round: the copy last synced, as kept; else the records as they are now.
+        if (baseline == null) baseline = state.baseline ?: bytes
         if (bytes != baseline && !state.state.pending) {
             state = state.copy(state = state.state.copy(pending = true))
             persist(state)
@@ -316,7 +328,7 @@ class CloudSync(
             // merge: the cloud's copy is never written over it.
             // Saved at once, as sync() does: if this round's upload loses to another phone, the next round must still merge
             // rather than download over the change.
-            if (baseline != null && canonical(here) != baseline && !state.state.pending) {
+            if (baseline != null && fingerprint(here) != baseline && !state.state.pending) {
                 state = state.copy(state = state.state.copy(pending = true))
                 persist(state)
             }
@@ -351,8 +363,8 @@ class CloudSync(
     private suspend fun upload(payload: SyncPayload, base: Int, state: Saved): Boolean {
         val (ok, version) = authorized { backend.save(it, base, payload, device) }
         if (!ok) return false
+        baseline = fingerprint(payload)
         persist(state.copy(state = SyncState(version, false), lastSynced = now()).remembering(payload))
-        baseline = canonical(payload)
         return true
     }
 
@@ -370,7 +382,7 @@ class CloudSync(
         applying = true
         try {
             local.write(payload)
-            baseline = canonical(local.payload())
+            baseline = fingerprint(local.payload())
         } finally {
             applying = false
         }
@@ -381,10 +393,23 @@ class CloudSync(
     /** Right after signing in, on a phone that has not synced with this account (§3 第一次登入). */
     suspend fun beginFirstSync(): FirstSyncStart {
         if (!local.readable) return FirstSyncStart.Skipped
+        // The account that signed out here and kept its records signs in again (owner 2026-12-17: not asked every time):
+        // this phone carries on from where it stood at 登出, as if it had only been offline. The usual sync then takes
+        // the cloud's newer copy, sends what changed here meanwhile, or puts both together keeping what was deleted
+        // deleted; a stale phone's copy never wins over what another device changed meanwhile.
+        val user = account.session.value?.userID
+        if (account.isReturning) parted()?.takeIf { it.user == user }?.let { kept ->
+            baseline = kept.baseline
+            // Kept by a version without the fingerprint: anything here may be new, so it is put together, never replaced.
+            persist(if (kept.baseline == null) kept.copy(state = kept.state.copy(pending = true)) else kept)
+            settings.remove(partedKey)
+            account.firstSyncDone()
+            sync(check = true)
+            return FirstSyncStart.Done
+        }
         val cloud = authorized { backend.fetch(it) }
         val phone = local.payload()
-        // The account that signed out here and kept its records signs in again: put together, as 合併 would, unasked.
-        (SyncMerge.automaticChoice(phone, cloud?.payload) ?: if (account.isReturning) FirstSyncChoice.MERGE else null)?.let { choice ->
+        SyncMerge.automaticChoice(phone, cloud?.payload)?.let { choice ->
             finishFirstSync(choice, cloud)
             return FirstSyncStart.Done
         }
@@ -403,8 +428,8 @@ class CloudSync(
         if (choice != FirstSyncChoice.KEEP_PHONE) write(result)
         val fresh = Saved(user, SyncState())
         if (choice == FirstSyncChoice.KEEP_CLOUD && cloud != null) {
+            baseline = fingerprint(local.payload())
             persist(fresh.copy(state = SyncState(cloud.version, false), lastSynced = now()).remembering(cloud.payload))
-            baseline = canonical(local.payload())
         } else if (!upload(result, cloud?.version ?: 0, fresh)) {
             throw SyncTransportError.Server("另一支手機剛剛同步過，請再試一次")
         }
@@ -414,10 +439,19 @@ class CloudSync(
 
     // MARK: Leaving
 
-    /** 登出: this phone forgets where it stood with the account (signing in again asks again, nothing lost). */
+    /**
+     * 登出: this phone stops syncing. Where it stood is put aside ([partedKey]): the same account signing in again
+     * carries on from it ([beginFirstSync]); any other account starts afresh.
+     */
     fun forget() {
         debounce?.cancel()
         debounce = null
+        // Leaving from the first-sync question (nothing synced yet) keeps what was put aside before, as
+        // [AccountStore.signOut] keeps the returning account.
+        saved?.let { last ->
+            val kept = last.copy(baseline = baseline ?: last.baseline)
+            settings.putString(partedKey, CoreJson.json.encodeToString(Saved.serializer(), kept))
+        }
         baseline = null
         persist(null)
         _status.value = Status.Idle
@@ -430,6 +464,8 @@ class CloudSync(
 
     companion object {
         const val savedKey = "cloudSync.saved"
+        /** Where this phone stood with the account that signed out last, kept for that account signing in again. */
+        const val partedKey = "cloudSync.parted"
         const val debounceMillis = 2_000L
 
         /** Whether coming back online starts a sync: something waits. */

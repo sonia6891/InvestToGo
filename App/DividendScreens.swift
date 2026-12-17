@@ -21,7 +21,7 @@ func dividendStatusTone(_ status: DividendStatus) -> KeyPath<SkinColors, UInt32>
 }
 /// "2026年11月配息".
 private func dividendMonthTitle(_ date: Date) -> String {
-    "\(String(Calendar.current.component(.year, from: date)))年\(Calendar.current.component(.month, from: date))月配息"
+    "\(String(Calendar.phone.component(.year, from: date)))年\(Calendar.phone.component(.month, from: date))月配息"
 }
 /// A dividend record as a row of the lists (配息紀錄, 近期配息, 年度配息統計): code and name, the day and what
 /// happened, its status as the skin's tag and the amount, on the skin's card.
@@ -61,7 +61,7 @@ struct DividendYear: Equatable {
     /// Received from 1 January to this day, a year ago.
     var previous: Double = 0
 
-    static func of(_ dividends: [Dividend], now: Date, calendar: Calendar = .current) -> DividendYear {
+    static func of(_ dividends: [Dividend], now: Date, calendar: Calendar = .phone) -> DividendYear {
         let year = calendar.component(.year, from: now)
         let paid = dividends.filter { $0.status == .paid }
         let thisYear = paid.filter { calendar.component(.year, from: $0.date) == year }
@@ -188,7 +188,7 @@ struct DividendsView: View {
         let year = DividendYear.of(store.data.dividends, now: now)
         let newbie = store.data.dividends.isEmpty && store.data.holdings.isEmpty
         Page {
-            Text("\(String(Calendar.current.component(.year, from: now))) 年").skinFont(.body(12)).skinForeground(\.sub)
+            Text("\(String(Calendar.phone.component(.year, from: now))) 年").skinFont(.body(12)).skinForeground(\.sub)
                 .enterStagger(0)
             hero(year, newbie: newbie).enterStagger(1)
             if store.officialFailed || connectivity.offline {
@@ -259,7 +259,7 @@ struct DividendsView: View {
 
     /// Twelve checks: a month with a received dividend is ticked; this month's number is underlined.
     private func months(_ year: DividendYear, now: Date) -> some View {
-        let current = Calendar.current.component(.month, from: now)
+        let current = Calendar.phone.component(.month, from: now)
         return HStack(spacing: 0) {
             ForEach(1...12, id: \.self) { month in
                 let done = year.months.contains(month), isNow = month == current
@@ -479,7 +479,7 @@ struct RecentDividendsView: View {
     @State private var tab = 0
     @AppStorage("hideAmounts") private var hidden = false
     var body: some View {
-        let from = Calendar.current.date(byAdding: .day, value: -45, to: Calendar.current.startOfDay(for: Date())) ?? Date()
+        let from = Calendar.phone.date(byAdding: .day, value: -45, to: Calendar.phone.startOfDay(for: Date())) ?? Date()
         let all = store.data.dividends.filter { $0.date >= from }.sorted { $0.date < $1.date }
         let groups: [[Dividend]] = [all, all.filter { $0.status == .paid }, all.filter { $0.status == .announced }, all.filter { $0.status == .estimated }]
         let official = store.officialForHoldings()
@@ -511,8 +511,9 @@ struct RecentDividendsView: View {
         let date = DataChecks.date(event.pay.isEmpty ? event.ex : event.pay) ?? Date()
         return HStack(spacing: 10) {
             VStack(spacing: 1) {
-                Text(monthDay(date)).skinFont(.mono(14)).skinForeground(\.ink)
-                Text(weekdayText(date)).skinFont(.body(10)).skinForeground(\.sub)
+                // An announced day is a Taiwan date: read in Taipei time, it is the same day abroad.
+                Text(monthDay(date, in: GameRules.taipei)).skinFont(.mono(14)).skinForeground(\.ink)
+                Text(weekdayText(date, in: GameRules.taipei)).skinFont(.body(10)).skinForeground(\.sub)
             }
             .frame(width: 48)
             .accessibilityElement(children: .combine)
@@ -813,7 +814,7 @@ struct DividendFormView: View {
             error = "公告沒有發放日，請確認上面的發放日期；日期正確的話，再按一次「儲存紀錄」。"; return
         }
         // 證券帳務 is money already received: not on a day still to come (that is 投信公告 or 自行預估).
-        if source == .broker, Calendar.current.startOfDay(for: date) > Calendar.current.startOfDay(for: Date()) {
+        if source == .broker, Calendar.phone.startOfDay(for: date) > Calendar.phone.startOfDay(for: Date()) {
             error = "證券帳務是已入帳的配息，發放日期要是今天或之前；還沒發放的請選「投信公告」或「自行預估」。"; return
         }
         let ded = Double(deduction.replacingOccurrences(of: ",", with: "")) ?? 0
@@ -845,11 +846,11 @@ struct DividendFormView: View {
 struct YearDividendsView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.skin) private var skin
-    @State private var year = Calendar.current.component(.year, from: Date())
+    @State private var year = Calendar.phone.component(.year, from: Date())
     @State private var exportURL: URL?
     @AppStorage("hideAmounts") private var hidden = false
     var body: some View {
-        let calendar = Calendar.current, now = Date()
+        let calendar = Calendar.phone, now = Date()
         let paid = store.data.dividends.filter { $0.status == .paid }
         let inYear = paid.filter { calendar.component(.year, from: $0.date) == year }.sorted { $0.date > $1.date }
         let total = inYear.reduce(0) { $0 + $1.amount }

@@ -397,7 +397,7 @@ import SwiftUI
     /// code, paid recently, once per code and payment month, three a month). Editing a record earns nothing, except an
     /// edit that turns it into a received one (紀錄類型 證券帳務), which is logging it (`rewardPaid`).
     func saveDividend(_ dividend: Dividend, rewardNew: Bool = false, now: Date = Date()) throws {
-        guard !dividend.symbol.isEmpty, dividend.amount.isFinite, dividend.amount > 0, dividend.detailsValid else { throw AppDataError("請填寫代碼、股數與每股配息；扣繳後的入帳金額必須大於 0。") }
+        guard !dividend.symbol.isEmpty, dividend.amount.isFinite, dividend.amount > 0, dividend.detailsValid else { throw AppDataError("請填寫代號、股數與每股配息；扣繳後的入帳金額必須大於 0。") }
         var next = data
         var earned = 0
         if let i = next.dividends.firstIndex(where: { $0.id == dividend.id }) {
@@ -420,7 +420,7 @@ import SwiftUI
         let wasPaid = next.dividends[i].status == .paid
         next.dividends[i].status = .paid
         next.dividends[i].source = DividendSource.broker.rawValue
-        if next.dividends[i].date > now { next.dividends[i].date = Calendar.current.startOfDay(for: now) }
+        if next.dividends[i].date > now { next.dividends[i].date = Calendar.phone.startOfDay(for: now) }
         let earned = wasPaid ? 0 : rewardPaid(next.dividends[i], in: &next, now: now)
         withDividendSeason(&next, now: now)
         try commit(next)
@@ -478,9 +478,25 @@ import SwiftUI
     /// 交易明細's 「刪除紀錄」. With `restoreHolding` (「同時還原持有」), a 買進 or 賣出 is undone on the holdings in the
     /// same write (`reverse`); 調整, 移除 and 匯入 only ever leave the log. Nothing changes in the game: a month's DCA
     /// that was logged stays logged, as deleting a holding never took one back either.
+    /// A 賣出 of the same ETF and broker logged after `buy` (a later day, or later in the log on the same day). Taking
+    /// the 買進 out of the holding then, or changing its shares or amount, would leave the average cost wrong: that 賣出
+    /// took its cost at the average the 買進 was part of (buy 1,000 @100 and 1,000 @120, sell 500, then undo the second
+    /// buy: 500 @90 instead of 500 @100).
+    nonisolated static func hasLaterSell(_ buy: Trade, in trades: [Trade]) -> Bool {
+        guard buy.action == .buy else { return false }
+        let at = trades.firstIndex { $0.id == buy.id } ?? -1
+        return trades.enumerated().contains { i, t in
+            t.id != buy.id && t.action == .sell && t.symbol == buy.symbol && t.broker == buy.broker
+                && (t.date > buy.date || (t.date == buy.date && i > at))
+        }
+    }
+    nonisolated static let laterSellUndo = "這筆買進之後還有同一檔的賣出紀錄，自動還原會讓平均成本不準。請選「只刪除紀錄」，再到持有明細修改股數與成本。"
+    nonisolated static let laterSellEdit = "這筆買進之後還有同一檔的賣出紀錄，改股數、金額或代號會讓平均成本不準。請刪除這筆紀錄（不還原持有）後重新記一筆，再到持有明細修改成本。"
+
     func removeTrade(_ trade: Trade, restoreHolding: Bool = false) throws {
         var next = data
         let stored = next.trades?.first { $0.id == trade.id } ?? trade
+        if restoreHolding, Self.hasLaterSell(stored, in: next.trades ?? []) { throw AppDataError(Self.laterSellUndo) }
         if restoreHolding { try reverse(stored, in: &next) }
         next.trades?.removeAll { $0.id == trade.id }
         try commit(next)
@@ -491,6 +507,10 @@ import SwiftUI
         guard Self.undoable(old.action), Self.undoable(action) else { throw AppDataError("只有買進與賣出可以編輯。") }
         var next = data
         guard let index = next.trades?.firstIndex(where: { $0.id == old.id }), let stored = next.trades?[index] else { throw AppDataError("找不到這筆交易紀錄，可能已刪除。") }
+        // Only the date (or nothing) changed: the holding's shares and cost stay as they are.
+        let sameAmounts = action == stored.action && symbol == stored.symbol && broker == stored.broker
+            && shares == stored.shares && abs(amount - stored.total) < 0.005
+        if !sameAmounts, Self.hasLaterSell(stored, in: next.trades ?? []) { throw AppDataError(Self.laterSellEdit) }
         let removed = try reverse(stored, in: &next)
         next.trades?.remove(at: index)
         let before = Set(next.holdings.map(\.id))
@@ -505,7 +525,7 @@ import SwiftUI
             next.holdings[i].name = removed.name
             next.holdings[i].strategy = removed.strategy
             next.holdings[i].sourceAccount = removed.sourceAccount
-            if let kept = removed.purchaseDate, !Calendar.current.isDate(kept, inSameDayAs: stored.date) {
+            if let kept = removed.purchaseDate, !Calendar.phone.isDate(kept, inSameDayAs: stored.date) {
                 next.holdings[i].purchaseDate = kept
             }
         }

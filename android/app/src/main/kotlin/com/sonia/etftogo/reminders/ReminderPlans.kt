@@ -78,7 +78,7 @@ object DividendReminders {
     fun content(symbol: String, status: DividendStatus, amount: Double, showAmount: Boolean, locked: Boolean): Pair<String, String> {
         val tail = "預計今天入帳，確認後在配息明細按「我已確認入帳」。"
         if (locked) return "配息入帳提醒" to "有一筆${status.rawValue}配息$tail"
-        if (showAmount && amount > 0) return "配息入帳提醒：$symbol" to "$symbol ${status.rawValue}配息 \$${money(amount)} $tail"
+        if (showAmount && amount > 0) return "配息入帳提醒：$symbol" to "$symbol ${status.rawValue}配息 ${money(amount)} 元，$tail"
         return "配息入帳提醒：$symbol" to "$symbol ${status.rawValue}配息$tail"
     }
 

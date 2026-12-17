@@ -25,7 +25,12 @@ data class HoldingForm(val symbol: String, val name: String, val shares: String,
         return if (s > 0 && t > 0) "平均成本 ${priceText(t / s)} 元／股" else null
     }
 
-    fun build(funds: List<Fund>, date: Instant): Result {
+    /**
+     * [openedDate]: the date the form opened with. A holding with no purchase date (imported, or brought back by undoing a
+     * 賣出) keeps none unless the date was changed, and one whose shares and total were left alone keeps its exact average
+     * cost (the field shows it to the cent) — iPhone `save()`.
+     */
+    fun build(funds: List<Fund>, date: Instant, openedDate: Instant? = null): Result {
         val code = symbol.trim().uppercase()
         val s = number(shares) ?: 0.0
         val t = number(total) ?: -1.0
@@ -44,11 +49,11 @@ data class HoldingForm(val symbol: String, val name: String, val shares: String,
                 symbol = code,
                 name = typed.ifEmpty { fund?.name ?: existing?.name ?: "" },
                 shares = s,
-                unitCost = t / s,
+                unitCost = existing?.takeIf { it.shares == s && total == of(it).total }?.unitCost ?: (t / s),
                 broker = broker.trim(),
                 strategy = strategy,
                 sourceAccount = existing?.sourceAccount,
-                purchaseDate = date,
+                purchaseDate = if (existing != null && existing.purchaseDate == null && date == openedDate) null else date,
             )
         )
     }

@@ -41,4 +41,14 @@ class FundFacetsTests {
         assertEquals("商品", Fund("00635U", "期元大S&P黃金", Strategy.UNCLASSIFIED).assetKind)
         assertEquals("科技", Fund("00891", "中信關鍵半導體", Strategy.UNCLASSIFIED).industry)
     }
+
+    /** 證券交易稅條例 第2-1條: leveraged and inverse bond ETFs are not exempt. */
+    @Test fun onlyPlainBondETFsAreTaxExempt() {
+        assertTrue(Fund("00679B", "元大美債20年", Strategy.INCOME, "TPEx", null, "國外債券成分證券ETF").taxExemptBond)
+        kotlin.test.assertFalse(Fund("00680L", "元大美債20正2", Strategy.RISK).taxExemptBond)
+        kotlin.test.assertFalse(Fund("00681R", "元大美債20反1", Strategy.RISK).taxExemptBond)
+        kotlin.test.assertFalse(Fund("0050", "元大台灣50", Strategy.SAVING).taxExemptBond)
+        // Actively managed: not a bond 指數股票型基金, so the law's stop does not cover it.
+        kotlin.test.assertFalse(Fund("00986D", "主動復華金融債息", Strategy.INCOME).taxExemptBond)
+    }
 }

@@ -137,7 +137,7 @@ fun BrokerScreen() {
         if (uri == null) return@rememberLauncherForActivityResult
         preview = null; table = null; drafts = emptyList(); skipped = emptyList(); message = null; replace = false
         try {
-            val value = CSVTable.parse(context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
+            val value = CSVTable.parse((context.contentResolver.openInputStream(uri) ?: throw com.sonia.etftogo.core.support.AppDataError("無法讀取這個檔案，請重新選擇。")).use { it.readBytes() })
             table = value; mapping = BrokerMapping.guessing(value)
         } catch (e: Exception) { message = e.message }
     }

@@ -79,8 +79,20 @@ object MascotLiveCamera {
  * tests, the lobby off screen). [fallback] (the pre-rendered frames) shows until the model is drawn, and for good if it
  * fails to load or the phone can't draw it.
  */
+/**
+ * The Android emulator: its software GPU (SwiftShader) cannot compile Filament's FXAA program, and Filament then aborts
+ * the whole app a few seconds into the lobby (API 36 emulator, 2026-12-17: 「OpenGL program fxaa failed to link or
+ * compile」). There the pre-rendered frames stay; phones draw the 3D as before.
+ */
+internal val emulatorGpu: Boolean by lazy {
+    android.os.Build.HARDWARE in setOf("ranchu", "goldfish") || android.os.Build.FINGERPRINT.startsWith("generic") ||
+        android.os.Build.PRODUCT.startsWith("sdk_gphone")
+}
+
 @Composable
 fun MascotLive(modifier: Modifier = Modifier, active: Boolean = true, fallback: @Composable () -> Unit) {
+    // `--mascot-live` still draws it on an emulator, for checking the 3D on one with the host's GPU.
+    if (emulatorGpu && !LocalLiveMascotInTests.current) { Box(modifier.clearAndSetSemantics { }) { fallback() }; return }
     // The 3D engine starts after the lobby's first frames are up (it takes the main thread a second or two), so the
     // lobby opens as fast as before, on the pre-rendered frames.
     var started by remember { mutableStateOf(false) }

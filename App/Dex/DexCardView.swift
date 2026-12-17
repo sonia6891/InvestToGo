@@ -287,7 +287,7 @@ struct DexCardView: View {
         if growth.valueShortfall > 0 { paths.append("市值再累積約 \(money(growth.valueShortfall)) 元") }
         if growth.dividendsShortfall > 0 { paths.append("再領約 \(money(growth.dividendsShortfall)) 元配息") }
         guard !paths.isEmpty else { return "就差一點點了。" }
-        return paths.joined(separator: "，或") + "，就進化成\(next.label)。"
+        return paths.joined(separator: "，或") + "，就進化到「\(next.label)」階段。"
     }
 
     // MARK: Actions

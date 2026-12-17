@@ -68,6 +68,10 @@ extension Fund {
         if matches("反1|反向|-1") || id.hasSuffix("R") { return "反向型" }
         return "一般型"
     }
+    /// A bond ETF whose sale is free of the securities transaction tax (SellCosts): 證券交易稅條例 第2-1條 stops it only
+    /// for bond 指數股票型基金 and leaves leveraged and inverse ones out (law.moj.gov.tw pcode G0340078, read
+    /// 2026-12-17), so 00680L, 00681R and the actively managed 00980D–00987D pay 0.1%.
+    var taxExemptBond: Bool { assetKind == "債券" && structure == "一般型" && !isActive }
     var industry: String? {
         guard assetKind == "股票" else { return nil }
         if matches("半導體|科技|電子|5G|AI|晶片|IC|通訊|網通|資安|雲端|電動車|機器人|元宇宙|智能|創新|未來|數位|網路") { return "科技" }
@@ -142,7 +146,7 @@ struct PortfolioSummary {
     let monthPending: Double
     let symbolCount: Int
     init(_ data: Portfolio, month: Date = Date(), marketValue: Double?) {
-        let inMonth = data.dividends.filter { Calendar.current.isDate($0.date, equalTo: month, toGranularity: .month) }
+        let inMonth = data.dividends.filter { Calendar.phone.isDate($0.date, equalTo: month, toGranularity: .month) }
         cost = data.cost
         self.marketValue = marketValue
         paidTotal = data.dividends.filter { $0.status == .paid }.reduce(0) { $0 + $1.amount }
@@ -171,7 +175,7 @@ enum ChartRange: String, CaseIterable, Identifiable {
     case week = "1週", month = "1月", quarter = "3月", year = "1年", threeYears = "3年", fiveYears = "5年", all = "全部"
     var id: String { rawValue }
     func start(from end: Date) -> Date? {
-        let calendar = Calendar.current
+        let calendar = Calendar.phone
         switch self {
         case .week: return calendar.date(byAdding: .day, value: -7, to: end)
         case .month: return calendar.date(byAdding: .month, value: -1, to: end)

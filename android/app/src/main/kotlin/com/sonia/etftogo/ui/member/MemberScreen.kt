@@ -316,7 +316,7 @@ private fun PlanCard(
             .padding(14.dp).testTag("member-plan-${item.rawValue}"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (held) SkinTag("目前方案") else if (item == MemberPage.Plan.POCKET && paired) SkinTag("最多人選")
+        if (held) SkinTag("目前方案") else if (item == MemberPage.Plan.POCKET && paired) SkinTag("推薦")
         Text(item.title, style = skinText(SkinFont.Title(15f), text))
         if (quote != null) {
             // The list price is a label while Play is asked; Play's own text replaces it.

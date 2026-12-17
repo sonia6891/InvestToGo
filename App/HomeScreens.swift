@@ -239,7 +239,7 @@ struct AppNotice: Identifiable {
 
     /// Built from the user's dividend records, official announcements for held ETFs and app news.
     @MainActor static func all(_ store: PortfolioStore) -> [AppNotice] {
-        let calendar = Calendar.current, today = calendar.startOfDay(for: Date()), todayText = DataChecks.day()
+        let calendar = Calendar.phone, today = calendar.startOfDay(for: Date()), todayText = DataChecks.day()
         let past = calendar.date(byAdding: .day, value: -60, to: today) ?? today, soon = calendar.date(byAdding: .day, value: 14, to: today) ?? today
         var items: [AppNotice] = []
         for x in store.data.dividends where x.status == .paid && x.date >= past && x.date <= Date() {
@@ -338,7 +338,7 @@ struct NoticesView: View {
                 HStack {
                     Text(notice.kind).skinFont(.title(14)).skinForeground(\.ink)
                     Spacer()
-                    Text(DataChecks.date(notice.day).map(monthDay) ?? "").skinFont(.mono(11)).monospacedDigit().skinForeground(\.sub)
+                    Text(DataChecks.date(notice.day).map { monthDay($0, in: GameRules.taipei) } ?? "").skinFont(.mono(11)).monospacedDigit().skinForeground(\.sub)
                 }
                 Text(notice.text).skinFont(.body(12)).skinForeground(\.sub).multilineTextAlignment(.leading)
             }
@@ -498,12 +498,12 @@ struct MonthDividendsView: View {
     @State private var tab: Int
     @AppStorage("hideAmounts") private var hidden = false
     init(startNextMonth: Bool) {
-        let calendar = Calendar.current, start = calendar.date(from: calendar.dateComponents([.year, .month], from: Date())) ?? Date()
+        let calendar = Calendar.phone, start = calendar.date(from: calendar.dateComponents([.year, .month], from: Date())) ?? Date()
         _month = State(initialValue: startNextMonth ? (calendar.date(byAdding: .month, value: 1, to: start) ?? start) : start)
         _tab = State(initialValue: startNextMonth ? 1 : 0)
     }
     var body: some View {
-        let calendar = Calendar.current
+        let calendar = Calendar.phone
         let entries = store.data.dividends.filter { calendar.isDate($0.date, equalTo: month, toGranularity: .month) }.sorted { $0.date < $1.date }
         let paid = entries.filter { $0.status == .paid }, pending = entries.filter { $0.status != .paid }
         let history = store.data.dividends.filter { $0.status == .paid && $0.date < month }.sorted { $0.date > $1.date }.prefix(3)
@@ -554,13 +554,13 @@ struct MonthSwitcher: View {
     var body: some View {
         HStack(spacing: 18) {
             Button { change(-1) } label: { Image(systemName: "chevron.left").padding(8).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("上一個月")
-            Text("\(String(Calendar.current.component(.year, from: month)))年 \(Calendar.current.component(.month, from: month))月").skinFont(.title(18)).monospacedDigit().skinForeground(\.ink).frame(minWidth: 130)
+            Text("\(String(Calendar.phone.component(.year, from: month)))年 \(Calendar.phone.component(.month, from: month))月").skinFont(.title(18)).monospacedDigit().skinForeground(\.ink).frame(minWidth: 130)
             Button { change(1) } label: { Image(systemName: "chevron.right").padding(8).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("下一個月")
         }
         .skinForeground(\.accent)
         .frame(maxWidth: .infinity)
     }
-    private func change(_ amount: Int) { month = Calendar.current.date(byAdding: .month, value: amount, to: month) ?? month }
+    private func change(_ amount: Int) { month = Calendar.phone.date(byAdding: .month, value: amount, to: month) ?? month }
 }
 /// Date box, ETF, status and amount: the design's dividend list row.
 struct DividendDateRow: View {
@@ -676,7 +676,7 @@ struct SettingsView: View {
         // The brokers in the holdings, then a default for any other.
         let keys: [String] = Set(store.data.holdings.map { SellCosts.brokerKey($0.broker) }).filter { !$0.isEmpty }.sorted()
         let brokers: [String] = keys + [""]
-        return SkinSection(footer: netValue ? "市值＝股數 × 收盤價 − 預估賣出手續費（0.1425% × 折扣，無條件捨去，不低於最低手續費）− 證交稅（ETF 0.1%、債券 ETF 免稅）。國泰、永豐金、元大、富邦、凱基、群益先帶入常見的電子下單優惠，其他券商用原價（不打折、最低 20 元）；每個帳戶的優惠不同，請改成你自己的折扣。融資部位用同一家券商的折扣。"
+        return SkinSection(footer: netValue ? "市值＝股數 × 收盤價 − 預估賣出手續費（0.1425% × 折扣，無條件捨去，不低於最低手續費）− 證交稅（ETF 0.1%；被動式債券 ETF 2026 年底前免稅，主動式、槓桿、反向型除外）。國泰、永豐金、元大、富邦、凱基、群益先帶入常見的電子下單優惠，其他券商用原價（不打折、最低 20 元）；每個帳戶的優惠不同，請改成你自己的折扣。融資部位用同一家券商的折扣。"
                            : "市值＝股數 × 收盤價，不扣賣出手續費與證交稅。") {
             SkinFormRow("市值扣除預估賣出費用") {
                 Toggle("市值扣除預估賣出費用", isOn: $netValue).toggleStyle(SkinToggleStyle(showsLabel: false)).accessibilityIdentifier("settings-net-value")
@@ -792,7 +792,7 @@ struct SourcesView: View {
                     Button(store.officialRefreshing ? "更新中…" : "立即更新") { Task { await store.refreshOfficial() } }.disabled(store.officialRefreshing)
                 }
                 SkinDivider(seed: 33)
-                row("list.bullet.rectangle", "ETF 名單", status: "官方名單", tint: Palette.green, lines: ["上市資料日 \(store.catalog?.listedDate ?? "—")・上櫃取得日 \(store.catalog?.fetchedDay ?? "—")", "共 \(store.catalog?.funds.count ?? 0) 個代碼"]) {
+                row("list.bullet.rectangle", "ETF 名單", status: "官方名單", tint: Palette.green, lines: ["上市資料日 \(store.catalog?.listedDate ?? "—")・上櫃取得日 \(store.catalog?.fetchedDay ?? "—")", "共 \(store.catalog?.funds.count ?? 0) 個代號"]) {
                     Button(store.catalogRefreshing ? "更新中…" : "立即更新") { Task { await store.refreshCatalog() } }.disabled(store.catalogRefreshing)
                 }
                 SkinDivider(seed: 34)
@@ -875,6 +875,16 @@ struct PrivacyView: View {
                 }.skinFont(.body(13)).skinForeground(\.sub).padding(.top, 6)
             }
             .accessibilityIdentifier("privacy-crash-reports")
+            // Meta App Events (App/Telemetry/MetaEvents.swift, on in release builds): said here in words, as Sentry is.
+            Card {
+                heading("廣告成效（Meta）")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("為了知道廣告帶來多少下載，App 會用 Meta（Facebook）的工具回報：安裝、開啟 App，以及購買會員時的方案價格與幣別，連同工具運作所需的裝置基本資訊。")
+                    Text("不會傳送：持股、投資金額、配息與交易紀錄，也不傳送你的帳號、電子郵件或姓名。")
+                    Text("不收集廣告識別碼，所以不會跳出「允許追蹤」的詢問。")
+                }.skinFont(.body(13)).skinForeground(\.sub).padding(.top, 6)
+            }
+            .accessibilityIdentifier("privacy-meta")
             // Battles keep a nickname and the five cards in the cloud (backend package B): said here in words.
             Card {
                 heading("對戰與暱稱")

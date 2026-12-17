@@ -34,7 +34,7 @@ enum YearlyRenewalReminder {
 
     /// 09:00 on the day 7 days before the renewal, in `calendar`; nil when there is no yearly renewal or that time has
     /// passed (a renewal less than 7 days away gets no late note).
-    static func plan(_ renewal: Renewal?, now: Date, calendar: Calendar = .current) -> Request? {
+    static func plan(_ renewal: Renewal?, now: Date, calendar: Calendar = .phone) -> Request? {
         guard let renewal, MembershipProducts.yearly.contains(renewal.product),
               let day = calendar.date(byAdding: .day, value: -daysBefore, to: renewal.date) else { return nil }
         var fire = calendar.dateComponents([.year, .month, .day], from: day)
@@ -77,7 +77,7 @@ enum YearlyRenewalReminder {
         content.body = request.body
         content.sound = .default
         content.userInfo = userInfo
-        let trigger = UNCalendarNotificationTrigger(dateMatching: request.fire, repeats: false)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: request.fire.reading(in: .phone), repeats: false)
         try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 }

@@ -321,7 +321,7 @@ object MemberOpenCopy {
     val day1Title = "前 ${MemberOpenInfo.days} 天，全部功能都打開"
     fun day1Ends(end: String): String = "到 $end 結束"
     const val noPayment = "不用綁卡、不會自動扣款。"
-    val day1Lead = "這 ${MemberOpenInfo.days} 天，所有功能、怪獸會員工具和全部外觀主題都能用。"
+    val day1Lead = "這 ${MemberOpenInfo.days} 天，所有功能、怪獸會員工具和全部外觀主題都能用（AI 工具除外）。"
     val day1After = "${MemberOpenInfo.days} 天後要訂閱才能繼續使用；你記下的紀錄和做好的設定都會留著。"
     // The last day's note.
     const val lastDayTitle = "今天是全部功能打開的最後一天"

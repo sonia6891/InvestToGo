@@ -248,7 +248,7 @@ enum PDFHoldings {
     /// What to fix before the preview, in a statement's words (the broker import's own messages speak of
     /// screenshots); nil when every draft is ready for `BrokerPreview.make`.
     static func problem(_ drafts: [ScreenshotImport.Draft]) -> String? {
-        guard !drafts.isEmpty else { return "沒有要匯入的持有。" }
+        guard !drafts.isEmpty else { return "沒有可以匯入的持股。" }
         for (offset, draft) in drafts.enumerated() {
             let code = draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
             let place = "第 \(offset + 1) 筆"

@@ -12,7 +12,7 @@ extension PortfolioStore {
         guard let quote = quote(holding.symbol), quote.isTWD else { return nil }
         let gross = quote.price * holding.shares
         guard SellCosts.enabled else { return gross }
-        return SellCosts.net(gross, stock: !isETF(holding.symbol), bond: fund(for: holding).assetKind == "債券", rate: SellCosts.rate(for: holding.broker))
+        return SellCosts.net(gross, stock: !isETF(holding.symbol), bond: fund(for: holding).taxExemptBond, rate: SellCosts.rate(for: holding.broker))
     }
 }
 /* ---------- 怪獸 pieces (spec 5.7) ---------- */
@@ -385,7 +385,7 @@ struct AllocationSection: View {
         let bySymbol = makeSlices(store.data.holdings, key: { $0.symbol }, value: value)
         let topTwo = total > 0 ? bySymbol.prefix(2).reduce(0.0) { $0 + $1.amount } / total * 100 : 0
         VStack(alignment: .leading, spacing: 14) {
-            SegmentBar(items: ["類型分類", "產業分佈", "持股透視"], selection: $tab, pill: true)
+            SegmentBar(items: ["類型分類", "產業分布", "持股透視"], selection: $tab, pill: true)
             Card { chart(value: value, total: total, useValue: useValue) }
             if bySymbol.count >= 3 && topTwo >= 60 { concentration(topTwo) }
             brokers
@@ -579,7 +579,7 @@ struct HoldingDetailView: View {
     }
     private func dividendRow(_ item: Dividend) -> some View {
         HStack(spacing: 8) {
-            Text("\(String(Calendar.current.component(.year, from: item.date)))/\(String(format: "%02d", Calendar.current.component(.month, from: item.date)))")
+            Text("\(String(Calendar.phone.component(.year, from: item.date)))/\(String(format: "%02d", Calendar.phone.component(.month, from: item.date)))")
                 .skinFont(.mono(13)).frame(width: 72, alignment: .leading)
             Text("現金股利").skinFont(.body(13))
             SkinTag(item.status.rawValue, tint: skin.color(dividendStatusTone(item.status)))

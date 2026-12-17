@@ -253,7 +253,7 @@
     },
     {
       "expected" : {
-        "error" : "沒有要匯入的持有。"
+        "error" : "沒有可以匯入的持股。"
       },
       "input" : {
         "account" : "主要",

@@ -221,7 +221,7 @@ private fun More(holdings: List<com.sonia.etftogo.core.models.Holding>) {
             Line()
             SkinLinkRow("交易紀錄", "買進、賣出、調整與匯入", { nav.push(AppRoute.Trades) }, Modifier.testTag("holdings-trades"))
             Line()
-            SkinLinkRow("資產配置", "類型、產業分佈與券商帳戶", { nav.push(AppRoute.Allocation) }, Modifier.testTag("holdings-allocation"))
+            SkinLinkRow("資產配置", "類型、產業分布與券商帳戶", { nav.push(AppRoute.Allocation) }, Modifier.testTag("holdings-allocation"))
             Line()
             SkinLinkRow("ETF 組合試算", "3、5、10 年資產預估", { nav.push(AppRoute.Combo) }, Modifier.testTag("home-combo"))
             Line()

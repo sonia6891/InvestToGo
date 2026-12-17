@@ -75,6 +75,65 @@ class RecordFlowsTest {
         assertEquals("只有買進與賣出可以編輯。", app.replaceTrade(trades.first().copy(action = TradeAction.ADJUST), TradeAction.BUY, "0050", dec, 1.0, 1.0, ""))
     }
 
+    /** iPhone `replaceTrade`: editing the only 買進 keeps the holding (id, name, 策略, account) so its 配息 stay on it. */
+    @Test
+    fun editingTheOnlyBuyKeepsTheHoldingAndItsDividends() {
+        val app = data()
+        app.update { it.copy(holdings = listOf(Holding(symbol = "2330", name = "台積電", shares = 10.0, unitCost = 500.0, broker = "國泰",
+            strategy = Strategy.RISK, sourceAccount = "主帳戶", purchaseDate = Instant.parse("2026-01-05T02:00:00Z")))) }
+        val holding = app.portfolio.value.holdings.single()
+        app.update { it.copy(trades = listOf(com.sonia.etftogo.core.models.Trade.amount(Instant.parse("2026-01-05T02:00:00Z"), TradeAction.BUY,
+            "2330", "台積電", 10.0, 5000.0, "國泰", null))) }
+        app.update { it.copy(dividends = listOf(Dividend(symbol = "2330", date = dec, amount = 40.0, status = DividendStatus.PAID, holdingID = holding.id))) }
+        val buy = app.portfolio.value.trades!!.single()
+        // 2330 is not on the bundled ETF list: the edit takes the name from the holding it replaces.
+        assertNull(app.replaceTrade(buy, TradeAction.BUY, "2330", Instant.parse("2026-01-06T02:00:00Z"), 12.0, 6000.0, "國泰"))
+        val edited = app.portfolio.value.holdings.single()
+        assertEquals(holding.id, edited.id)
+        assertEquals("台積電", edited.name)
+        assertEquals(Strategy.RISK, edited.strategy)
+        assertEquals("主帳戶", edited.sourceAccount)
+        assertEquals(12.0, edited.shares)
+        assertEquals(Instant.parse("2026-01-06T02:00:00Z"), edited.purchaseDate, "the purchase date was the buy's: it follows the edit")
+        // A purchase date of its own (not the buy's day) stays.
+        app.update { p -> p.copy(holdings = p.holdings.map { it.copy(purchaseDate = Instant.parse("2025-12-20T02:00:00Z")) }) }
+        assertNull(app.replaceTrade(app.portfolio.value.trades!!.single(), TradeAction.BUY, "2330", Instant.parse("2026-01-07T02:00:00Z"), 12.0, 6000.0, "國泰"))
+        assertEquals(Instant.parse("2025-12-20T02:00:00Z"), app.portfolio.value.holdings.single().purchaseDate)
+        assertEquals(holding.id, app.portfolio.value.holdings.single().id)
+    }
+
+    /** Undoing (or re-pricing) a 買進 a later 賣出 followed would leave the average cost wrong: refused, the way out said. */
+    @Test
+    fun aBuyALaterSellFollowedIsNotUndoneOnTheHolding() {
+        val app = data()
+        app.applyTrade(TradeAction.BUY, "0050", Instant.parse("2026-01-05T02:00:00Z"), 1000.0, 100_000.0, "國泰")
+        app.applyTrade(TradeAction.BUY, "0050", Instant.parse("2026-02-05T02:00:00Z"), 1000.0, 120_000.0, "國泰")
+        app.applyTrade(TradeAction.SELL, "0050", Instant.parse("2026-03-05T02:00:00Z"), 500.0, 70_000.0, "國泰")
+        val before = app.portfolio.value.holdings.single()
+        val second = app.portfolio.value.trades!!.first { it.total == 120_000.0 }
+        assertEquals(laterSellUndo, app.removeTrade(second, restoreHolding = true))
+        assertEquals(laterSellEdit, app.replaceTrade(second, TradeAction.BUY, "0050", second.date, 1000.0, 121_000.0, "國泰"))
+        assertEquals(before, app.portfolio.value.holdings.single(), "the holding is left as it was")
+        // Only the date: nothing about the cost changes, so it is allowed.
+        assertNull(app.replaceTrade(second, TradeAction.BUY, "0050", Instant.parse("2026-02-06T02:00:00Z"), 1000.0, 120_000.0, "國泰"))
+        assertEquals(1500.0, app.portfolio.value.holdings.single().shares)
+        // 「只刪除紀錄」 (the holding left alone) always works.
+        assertNull(app.removeTrade(app.portfolio.value.trades!!.first { it.total == 120_000.0 }))
+        assertEquals(2, app.portfolio.value.trades!!.size)
+    }
+
+    @Test
+    fun undoingAFullSellBringsTheHoldingBackUnderItsOldId() {
+        val app = data()
+        app.applyTrade(TradeAction.BUY, "0050", dec, 10.0, 2000.0, "")
+        val id = app.portfolio.value.holdings.single().id
+        app.update { it.copy(dividends = listOf(Dividend(symbol = "0050", date = dec, amount = 30.0, status = DividendStatus.PAID, holdingID = id))) }
+        app.applyTrade(TradeAction.SELL, "0050", dec, 10.0, 2500.0, "")
+        assertTrue(app.portfolio.value.holdings.isEmpty())
+        assertNull(app.removeTrade(app.portfolio.value.trades!!.last(), restoreHolding = true))
+        assertEquals(id, app.portfolio.value.holdings.single().id)
+    }
+
     @Test
     fun quickDCAStartsFromOnboardingAndTheLastCloseThenSavesABuyAndThePreset() {
         settings.putString(AppSettings.Keys.symbol, "0050")
@@ -144,7 +203,7 @@ class RecordFlowsTest {
         assertFalse(Achievements.exDividendSkinID in (app.portfolio.value.game ?: GameState()).unlocked)
         assertNull(app.recordDividend(Dividend(symbol = "0056", date = Instant.parse("2026-08-15T02:00:00Z"), amount = 500.0, status = DividendStatus.PAID)))
         assertTrue(Achievements.exDividendSkinID in app.portfolio.value.game!!.unlocked)
-        assertEquals("請填寫代碼、股數與每股配息；扣繳後的入帳金額必須大於 0。", app.saveDividend(announced.copy(amount = 0.0)))
+        assertEquals("請填寫代號、股數與每股配息；扣繳後的入帳金額必須大於 0。", app.saveDividend(announced.copy(amount = 0.0)))
     }
 
     @Test

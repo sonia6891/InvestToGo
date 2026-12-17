@@ -56,6 +56,13 @@ object PlanChange {
         return Replacement(held, token, mode(held, target) ?: return null)
     }
 
+    /** A plan other than [target] is held, but Play has not given its purchase token (no [replacement] can be made). */
+    fun heldWithoutToken(owned: Entitlement, target: String): Boolean {
+        if (target in owned.owned) return false
+        val held = heldProduct(owned.owned) ?: return false
+        return owned.tokens[held] == null
+    }
+
     /** The plan this account holds, to open the page on (iPhone `MemberPage.heldProduct`). */
     fun heldProduct(owned: Set<String>): String? =
         listOf(MembershipProducts.aiYearly, MembershipProducts.aiMonthly, MembershipProducts.pocketYearly, MembershipProducts.pocketMonthly)

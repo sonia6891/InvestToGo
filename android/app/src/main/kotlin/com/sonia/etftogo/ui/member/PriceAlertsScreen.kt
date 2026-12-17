@@ -75,7 +75,7 @@ object PriceAlertText {
 
     /** The price typed into the form, or what is wrong with it. */
     fun price(text: String): Double {
-        val price = text.replace(",", "").toDoubleOrNull()
+        val price = text.replace(",", "").trim().toDoubleOrNull()
         if (price == null || !(price > 0)) throw AppDataError("請輸入大於 0 的價格。")
         if (price > AlertEngine.maxPrice) throw AppDataError("價格太大了，請確認後再試。")
         return price

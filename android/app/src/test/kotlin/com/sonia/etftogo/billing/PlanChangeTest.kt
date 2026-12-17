@@ -44,6 +44,17 @@ class PlanChangeTest {
         assertNull(PlanChange.replacement(held(pocketYearly), pocketYearly))
     }
 
+    /** The kept answer has the plans but no purchase tokens: a plan change must wait for Play, never start a second plan. */
+    @Test
+    fun aHeldPlanWithoutItsTokenBlocksAPlanChange() {
+        val kept = Entitlement(owned = setOf(pocketMonthly), cached = true)
+        assertNull(PlanChange.replacement(kept, aiYearly))
+        assertTrue(PlanChange.heldWithoutToken(kept, aiYearly))
+        assertFalse(PlanChange.heldWithoutToken(kept, pocketMonthly), "the plan held: nothing is bought")
+        assertFalse(PlanChange.heldWithoutToken(held(pocketMonthly), aiYearly), "Play's answer has the token")
+        assertFalse(PlanChange.heldWithoutToken(Entitlement(answered = true), aiYearly), "a new member")
+    }
+
     @Test
     fun theHeldPlanIsTheMostImportantOne() {
         assertEquals(aiYearly, PlanChange.heldProduct(setOf(pocketMonthly, aiYearly)))

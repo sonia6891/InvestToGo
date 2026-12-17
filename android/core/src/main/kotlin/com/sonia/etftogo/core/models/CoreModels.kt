@@ -324,7 +324,7 @@ data class Portfolio(
 
 /** PocketCore `StoreError`: each case's text is what the person reads. */
 sealed class StoreError(text: String) : AppDataError(text) {
-    data object InvalidHolding : StoreError("請填寫代碼與名稱，股數須大於 0，成本不可為負數。")
+    data object InvalidHolding : StoreError("請填寫代號與名稱，股數須大於 0，成本不可為負數。")
     data object UnsupportedBackup : StoreError("備份格式不支援或資料不完整；現有資料未變更。")
     data object MissingKey : StoreError("請先在行情連線儲存你的富果 API Key。")
     data object InvalidQuote : StoreError("行情沒有有效成交價，請稍後再試。")

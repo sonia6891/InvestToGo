@@ -193,7 +193,7 @@ struct HomeView: View {
                     NavigationLink(value: AppRoute.trades) { SkinLinkRow(title: "交易紀錄", subtitle: "買進、賣出、調整與匯入") }
                         .buttonStyle(.plain).accessibilityIdentifier("holdings-trades")
                     divider
-                    NavigationLink(value: AppRoute.allocation) { SkinLinkRow(title: "資產配置", subtitle: "類型、產業分佈與券商帳戶") }
+                    NavigationLink(value: AppRoute.allocation) { SkinLinkRow(title: "資產配置", subtitle: "類型、產業分布與券商帳戶") }
                         .buttonStyle(.plain).accessibilityIdentifier("holdings-allocation")
                     divider
                     NavigationLink(value: AppRoute.combo) { SkinLinkRow(title: "ETF 組合試算", subtitle: "3、5、10 年資產預估") }

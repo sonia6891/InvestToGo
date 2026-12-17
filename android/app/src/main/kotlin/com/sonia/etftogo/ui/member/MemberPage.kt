@@ -47,6 +47,8 @@ object MemberPage {
     const val pendingMessage = "購買等待確認中，完成後會自動解鎖。"
     const val purchaseFailed = "購買沒有完成，請稍後再試一次。"
     const val restoreFailed = "恢復購買沒有完成，請稍後再試一次。"
+    /** A plan is held but Play has not answered yet (only the kept answer): changing plans waits for it. */
+    const val planNotConfirmed = "還在向 Google Play 確認你目前的方案，請稍後再試一次。"
     const val nothingToRestore = "這個 Google 帳號沒有可恢復的會員方案。"
 
     /** The site's pages (iPhone `MemberView.privacy`). The iPhone uses Apple's standard EULA for 條款; Android needs the
@@ -190,7 +192,7 @@ object MemberPage {
     }
 
     /** 會員＋AI's line (iPhone `AITool.planLine`). */
-    const val aiPlanLine = "怪獸會員全部・問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳"
+    const val aiPlanLine = "怪獸會員全部功能・問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳"
 }
 
 /** The 怪獸會員 tools and where each opens (iPhone `MemberTools`). */

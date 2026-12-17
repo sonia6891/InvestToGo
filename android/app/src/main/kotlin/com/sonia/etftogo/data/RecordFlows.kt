@@ -30,6 +30,7 @@ import com.sonia.etftogo.core.support.swiftTrimAll
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.max
+import kotlin.math.abs
 import kotlin.math.min
 
 // The reward-carrying flows of iPhone `PortfolioStore` (App/Models.swift, App/Harvest.swift, App/Lobby/QuickDCADraft.swift),
@@ -102,7 +103,7 @@ fun AppData.markPaid(dividend: Dividend): String? {
  */
 fun AppData.saveDividend(dividend: Dividend, rewardNew: Boolean = false): String? {
     if (dividend.symbol.isEmpty() || !dividend.amount.isFinite() || dividend.amount <= 0 || !dividend.detailsValid) {
-        return "請填寫代碼、股數與每股配息；扣繳後的入帳金額必須大於 0。"
+        return "請填寫代號、股數與每股配息；扣繳後的入帳金額必須大於 0。"
     }
     var earned = 0
     val now = now()
@@ -167,10 +168,29 @@ fun AppData.applyTrade(
     }
 }
 
+/**
+ * A 賣出 of the same ETF and broker logged after [buy] (a later day, or later in the log on the same day). Taking the
+ * 買進 out of the holding then, or changing its shares or amount, would leave the average cost wrong: that 賣出 took
+ * its cost at the average the 買進 was part of (buy 1,000 @100 and 1,000 @120, sell 500, then undo the second buy:
+ * 500 @90 instead of 500 @100). iPhone `hasLaterSell`.
+ */
+internal fun hasLaterSell(buy: Trade, trades: List<Trade>): Boolean {
+    if (buy.action != TradeAction.BUY) return false
+    val at = trades.indexOfFirst { it.id == buy.id }
+    return trades.withIndex().any { (i, t) ->
+        t.id != buy.id && t.action == TradeAction.SELL && t.symbol == buy.symbol && t.broker == buy.broker &&
+            (t.date > buy.date || (t.date == buy.date && i > at))
+    }
+}
+
+const val laterSellUndo = "這筆買進之後還有同一檔的賣出紀錄，自動還原會讓平均成本不準。請選「只刪除紀錄」，再到持有明細修改股數與成本。"
+const val laterSellEdit = "這筆買進之後還有同一檔的賣出紀錄，改股數、金額或代號會讓平均成本不準。請刪除這筆紀錄（不還原持有）後重新記一筆，再到持有明細修改成本。"
+
 /** 交易明細's 「刪除紀錄」; with [restoreHolding] a 買進 or 賣出 is undone on the holdings in the same write. No game change. */
 fun AppData.removeTrade(trade: Trade, restoreHolding: Boolean = false): String? = update { p ->
     val stored = p.trades?.firstOrNull { it.id == trade.id } ?: trade
-    val next = if (restoreHolding) reverse(stored, p) else p
+    if (restoreHolding && hasLaterSell(stored, p.trades.orEmpty())) throw AppDataError(laterSellUndo)
+    val next = if (restoreHolding) reverse(stored, p).first else p
     next.copy(trades = next.trades?.filter { it.id != trade.id })
 }
 
@@ -181,17 +201,39 @@ fun AppData.replaceTrade(old: Trade, action: TradeAction, symbol: String, date: 
         val index = p.trades?.indexOfFirst { it.id == old.id } ?: -1
         if (index < 0) throw AppDataError("找不到這筆交易紀錄，可能已刪除。")
         val stored = p.trades!![index]
-        var next = reverse(stored, p)
-        next = next.copy(trades = next.trades!!.toMutableList().also { it.removeAt(index) })
-        val (applied, trade) = applied(action, symbol, date, shares, amount, broker, next)
+        // Only the date (or nothing) changed: the holding's shares and cost stay as they are.
+        val sameAmounts = action == stored.action && symbol == stored.symbol && broker == stored.broker &&
+            shares == stored.shares && abs(amount - stored.total) < 0.005
+        if (!sameAmounts && hasLaterSell(stored, p.trades!!)) throw AppDataError(laterSellEdit)
+        val (reversed, removed) = reverse(stored, p)
+        val next = reversed.copy(trades = reversed.trades!!.toMutableList().also { it.removeAt(index) })
+        val before = next.holdings.map { it.id }.toSet()
+        val (applied, trade) = applied(action, symbol, date, shares, amount, broker, next,
+            fallbackName = removed?.takeIf { it.symbol == symbol }?.name)
+        // Editing the only 買進 of a holding takes the holding away and makes it again: it stays the same holding (its id,
+        // so its 配息 stay on it; its name, 策略, account and purchase date, the date following the edited 買進's) (iPhone).
+        var holdings = applied.holdings
+        val made = holdings.indexOfFirst { it.id !in before }
+        if (removed != null && made >= 0 && holdings[made].symbol == removed.symbol && holdings[made].broker == removed.broker) {
+            val zone = ZoneId.systemDefault()
+            val kept = removed.purchaseDate?.takeIf { it.atZone(zone).toLocalDate() != stored.date.atZone(zone).toLocalDate() }
+            holdings = holdings.toMutableList().also {
+                it[made] = it[made].copy(id = removed.id, name = removed.name, strategy = removed.strategy,
+                    sourceAccount = removed.sourceAccount, purchaseDate = kept ?: it[made].purchaseDate)
+            }
+        }
         val list = (applied.trades ?: emptyList()).toMutableList()
         list.add(min(index, list.size), trade.copy(id = stored.id))
-        applied.copy(trades = list)
+        applied.copy(holdings = holdings, trades = list)
     }
 }
 
-/** Applies a 買進 or 賣出 to the holdings of [p] and returns them with the trade to log (iPhone `applied`). */
-private fun AppData.applied(action: TradeAction, symbol: String, date: Instant, shares: Double, amount: Double, broker: String, p: Portfolio): Pair<Portfolio, Trade> {
+/**
+ * Applies a 買進 or 賣出 to the holdings of [p] and returns them with the trade to log (iPhone `applied`).
+ * [fallbackName]: the name of the holding an edit took away, for a code no longer on the list (an older non-ETF one).
+ */
+private fun AppData.applied(action: TradeAction, symbol: String, date: Instant, shares: Double, amount: Double, broker: String, p: Portfolio,
+                            fallbackName: String? = null): Pair<Portfolio, Trade> {
     if (action != TradeAction.BUY && action != TradeAction.SELL) throw AppDataError("只有買進與賣出會改動持有。")
     if (!DataChecks.code(symbol)) throw AppDataError("請輸入正確的 ETF 代號。")
     if (!(shares.isFinite() && shares > 0 && shares <= 1e10 && amount.isFinite() && amount >= 0 && amount <= 1e12)) throw AppDataError("請填寫股數與成交金額。")
@@ -199,7 +241,7 @@ private fun AppData.applied(action: TradeAction, symbol: String, date: Instant, 
     val same = held.indices.filter { held[it].symbol == symbol }
     val target: Int? = if (broker.isEmpty()) (if (same.size == 1) same.first() else same.firstOrNull { held[it].broker.isEmpty() })
         else same.firstOrNull { held[it].broker == broker }
-    val fundName = funds.firstOrNull { it.id == symbol }?.name
+    val fundName = funds.firstOrNull { it.id == symbol }?.name ?: fallbackName
     val holdings = held.toMutableList()
     var realized: Double? = null
     if (action == TradeAction.BUY) {
@@ -228,18 +270,22 @@ private fun AppData.applied(action: TradeAction, symbol: String, date: Instant, 
 /** Swift `.rounded()`: half away from zero. */
 private fun Double.roundHalfAway(): Double = if (this >= 0) Math.floor(this + 0.5) else -Math.floor(-this + 0.5)
 
-/** Undoes a logged trade on the holdings (iPhone `reverse`); other kinds change nothing. */
-private fun AppData.reverse(trade: Trade, p: Portfolio): Portfolio {
+/**
+ * Undoes a logged trade on the holdings (iPhone `reverse`); other kinds change nothing. Also returns the holding a
+ * reversed 買進 took away (nothing left of it), so an edit can give it back.
+ */
+private fun AppData.reverse(trade: Trade, p: Portfolio): Pair<Portfolio, Holding?> {
     val held = p.holdings
     val same = held.indices.filter { held[it].symbol == trade.symbol }
     val target: Int? = same.firstOrNull { held[it].broker == trade.broker } ?: if (trade.broker.isEmpty() && same.size == 1) same.first() else null
     val holdings = held.toMutableList()
+    var removed: Holding? = null
     when (trade.action) {
         TradeAction.BUY -> {
             if (target == null) throw AppDataError("找不到這筆買進的持有，可能已賣出或刪除；可以只刪除紀錄。")
             val left = holdings[target].shares - trade.shares
             if (left < -1e-6) throw AppDataError("目前持有比這筆買進少，可能已部分賣出；可以只刪除紀錄，或到持有明細修改。")
-            if (left <= 1e-6) holdings.removeAt(target)
+            if (left <= 1e-6) removed = holdings.removeAt(target)
             else {
                 val cost = max(holdings[target].cost - trade.total, 0.0)
                 holdings[target] = holdings[target].copy(shares = left, unitCost = cost / left)
@@ -255,13 +301,18 @@ private fun AppData.reverse(trade: Trade, p: Portfolio): Portfolio {
             } else {
                 val strategy = funds.firstOrNull { it.id == trade.symbol }?.strategy ?: Strategy.UNCLASSIFIED
                 val unit = if (trade.shares > 0) max(basis, 0.0) / trade.shares else 0.0
-                holdings += Holding(symbol = trade.symbol, name = trade.name.ifEmpty { trade.symbol }, shares = trade.shares, unitCost = unit,
+                var holding = Holding(symbol = trade.symbol, name = trade.name.ifEmpty { trade.symbol }, shares = trade.shares, unitCost = unit,
                     broker = trade.broker, strategy = strategy)
+                // The sale had taken the whole holding: its 配息 still point at it, so the one brought back takes its id.
+                val ids = held.map { it.id }.toSet()
+                p.dividends.firstOrNull { it.symbol == trade.symbol && it.holdingID != null && it.holdingID !in ids }?.holdingID
+                    ?.let { holding = holding.copy(id = it) }
+                holdings += holding
             }
         }
-        TradeAction.ADJUST, TradeAction.REMOVE, TradeAction.BROKER_IMPORT -> return p
+        TradeAction.ADJUST, TradeAction.REMOVE, TradeAction.BROKER_IMPORT -> return p to null
     }
-    return p.copy(holdings = holdings)
+    return p.copy(holdings = holdings) to removed
 }
 
 // MARK: 記一筆本月定投 (QuickDCA)

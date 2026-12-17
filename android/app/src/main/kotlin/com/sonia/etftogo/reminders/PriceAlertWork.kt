@@ -18,8 +18,8 @@ import com.sonia.etftogo.core.models.MemberFeature
 import com.sonia.etftogo.core.models.MemberOpenDays
 import com.sonia.etftogo.core.models.PriceAlert
 import com.sonia.etftogo.data.AppData
+import com.sonia.etftogo.data.ProcessRecords
 import com.sonia.etftogo.data.AppSettings
-import com.sonia.etftogo.data.MarketCloses
 import com.sonia.etftogo.data.market.FileFugleKeyStore
 import com.sonia.etftogo.data.market.MarketData
 import com.sonia.etftogo.data.market.MarketSnapshot
@@ -106,12 +106,12 @@ class PriceAlertWorker(context: Context, params: WorkerParameters) : CoroutineWo
             PriceAlertMonitor.check(app, lent.data, lent.market, lent.membership)
             return Result.success()
         }
-        // No app in this process: its records, prices and membership are opened for this run only.
+        // No app in this process: prices and membership are opened for this run only. The records are the process's one
+        // copy (ProcessRecords), so an app opened during the run saves into the same records instead of beside them.
         val scope = CoroutineScope(SupervisorJob())
         try {
             val settings = AppSettings(app)
-            val data = AppData(app.filesDir, settings,
-                closesLoader = { runCatching { MarketCloses(app.assets.open("market-data.json").use { it.readBytes() }) }.getOrNull() })
+            val data = ProcessRecords.get(app)
             val snapshot = runCatching { app.assets.open("market-data.json").use { MarketSnapshot(it.readBytes()) } }.getOrNull()
             val market = MarketData(app.filesDir, PublicHttp(HttpClient()),
                 FileFugleKeyStore(File(app.noBackupFilesDir, "fugle/key.bin"), KeystoreCipher("etftogo.fugle.key")), data, bundled = snapshot)
@@ -124,9 +124,14 @@ class PriceAlertWorker(context: Context, params: WorkerParameters) : CoroutineWo
             withTimeoutOrNull(PriceAlertWork.answerWait.toMillis()) {
                 combine(billing.entitlement, billing.gaveUp) { e, gaveUp -> e.answered || gaveUp }.first { it }
             }
+            // The access is derived on the scope: wait until it carries that answer before judging with it.
+            withTimeoutOrNull(2_000) { membership.access.first { it.entitlement == billing.entitlement.value } }
             PriceAlertMonitor.check(app, data, market, membership)
-            // A fired alert is switched off; with nothing left to watch (or the membership gone) the request is taken back.
-            if (!PriceAlertWork.wanted(data.alerts.value, membership.access.value.has(MemberFeature.PRICE_ALERTS))) {
+            // A fired alert is switched off; with nothing left to watch (or the membership gone) the request is taken
+            // back. Only on Play's own answer: a run that never heard it (or an account with 開發者帳號, not known here)
+            // keeps the request, and the app sets it again on its next launch either way.
+            if (billing.entitlement.value.answered &&
+                !PriceAlertWork.wanted(data.alerts.value, membership.access.value.has(MemberFeature.PRICE_ALERTS))) {
                 PriceAlertWork.schedule(app, false)
             }
             return Result.success()

@@ -1,4 +1,5 @@
 import Combine
+import CryptoKit
 import Foundation
 import UIKit
 
@@ -161,8 +162,9 @@ enum FirstSyncStart {
     private weak var store: PortfolioStore?
     private let defaults: UserDefaults
     private var observers: Set<AnyCancellable> = []
-    /// The payload as last sent or written back, sorted-keys JSON: a change is anything that differs from it.
-    private var baseline: Data?
+    /// The payload as last sent or written back (the SHA-256 of its sorted-keys JSON): a change is anything that differs
+    /// from it. Kept in `Saved` too, so a change made before the first sync of a launch is still seen as one.
+    private var baseline: String?
     private var debounce: Task<Void, Never>?
     private var running = false
     private var runAgain = false
@@ -180,6 +182,8 @@ enum FirstSyncStart {
         var known: Set<UUID>? = nil
         /// That copy's deletions, sent again with this phone's next copy.
         var deleted: [SyncDeletion]? = nil
+        /// The fingerprint of the copy last synced (`baseline`). Nil from a version that did not keep it.
+        var baseline: String? = nil
 
         /// `payload` is now the copy this phone and the cloud share.
         mutating func remember(_ payload: SyncPayload) {
@@ -188,7 +192,10 @@ enum FirstSyncStart {
         }
     }
     static let savedKey = "cloudSync.saved"
+    /// Where this phone stood with the account that signed out last, kept for that account signing in again.
+    static let partedKey = "cloudSync.parted"
     private var saved: Saved?
+    private var parted: Saved? { defaults.data(forKey: Self.partedKey).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } }
 
     /// `--cloud-has-data` (with `--ui-testing`): the in-memory cloud starts with another phone's copy (one 006208
     /// holding), so signing in on a phone with records of its own asks the first-sync question (LOGIN-TESTS).
@@ -204,7 +211,10 @@ enum FirstSyncStart {
         self.defaults = defaults
         // A simulated launch starts with an empty in-memory cloud: a state saved by an earlier test run would read as
         // "deleted on another phone" and sign the app out.
-        if backend == nil, AccountStore.simulatedLaunch() { defaults.removeObject(forKey: Self.savedKey) }
+        if backend == nil, AccountStore.simulatedLaunch() {
+            defaults.removeObject(forKey: Self.savedKey)
+            defaults.removeObject(forKey: Self.partedKey)
+        }
         saved = defaults.data(forKey: Self.savedKey).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
         lastSynced = saved?.lastSynced
         pending = saved?.state.pending ?? false
@@ -219,6 +229,8 @@ enum FirstSyncStart {
     }
 
     private func persist(_ next: Saved?) {
+        var next = next
+        if let baseline { next?.baseline = baseline }
         saved = next
         if let next, let bytes = try? JSONEncoder().encode(next) { defaults.set(bytes, forKey: Self.savedKey) } else { defaults.removeObject(forKey: Self.savedKey) }
         lastSynced = next?.lastSynced
@@ -280,6 +292,11 @@ enum FirstSyncStart {
         return (try? encoder.encode(payload)) ?? Data()
     }
 
+    /// What `baseline` keeps: the SHA-256 of the canonical JSON, small enough to save with the sync state.
+    private static func fingerprint(_ payload: SyncPayload) -> String {
+        SHA256.hash(data: canonical(payload)).map { String(format: "%02x", $0) }.joined()
+    }
+
     /// Nothing is read, sent or written while the records cannot be trusted: a locked phone (they read as empty) or a
     /// damaged file. Sending them would put an empty copy over the cloud's.
     private func readable(_ store: PortfolioStore) -> Bool {
@@ -292,8 +309,10 @@ enum FirstSyncStart {
     /// otherwise the network is used only when there is something to send.
     func sync(check: Bool = false) async {
         guard let store, account.phase == .ready, var saved = current, readable(store) else { return }
-        let bytes = Self.canonical(localPayload(store))
-        if baseline == nil { baseline = bytes }
+        let bytes = Self.fingerprint(localPayload(store))
+        // After a relaunch the copy last synced is the saved one: a change made since, before this first sync, is
+        // still sent (and merged with another phone's), never downloaded over.
+        if baseline == nil { baseline = saved.baseline ?? bytes }
         if bytes != baseline, !saved.state.pending {
             saved.state.pending = true
             persist(saved)
@@ -370,7 +389,7 @@ enum FirstSyncStart {
             // a merge: the cloud's copy is never written over it.
             // Saved at once, as `sync` does: if this round's upload loses to another phone, the next round must still
             // merge rather than download over the change.
-            if let baseline, Self.canonical(local) != baseline, !saved.state.pending {
+            if let baseline, Self.fingerprint(local) != baseline, !saved.state.pending {
                 saved.state.pending = true
                 persist(saved)
             }
@@ -415,8 +434,8 @@ enum FirstSyncStart {
         saved.state = SyncState(version: answer.version, pending: false)
         saved.lastSynced = Date()
         saved.remember(payload)
+        baseline = Self.fingerprint(payload)
         persist(saved)
-        baseline = Self.canonical(payload)
         return true
     }
 
@@ -456,7 +475,7 @@ enum FirstSyncStart {
         if let sound = defaults.object(forKey: SkinStore.soundKey) as? Bool, sound != skins.soundOn { skins.soundOn = sound }
         // The lobby shows the numbers as they now are, without replaying them (as after a backup import).
         LobbyShownStore().reset()
-        baseline = Self.canonical(localPayload(store))
+        baseline = Self.fingerprint(localPayload(store))
         // 配息提醒 and 除息提醒 may have come on with the other phone's settings: their reminders are made on this
         // phone too (GOAL-PERSIST). Nothing is scheduled while a switch is off.
         let dividends = store.data.dividends
@@ -471,11 +490,23 @@ enum FirstSyncStart {
     func beginFirstSync() async throws -> FirstSyncStart {
         guard let store else { return .skipped }
         guard readable(store) else { return .skipped }
+        // The account that signed out here and kept its records signs in again (owner 2026-12-17: not asked every
+        // time): this phone carries on from where it stood at 登出, as if it had only been offline. The usual sync then
+        // takes the cloud's newer copy, sends what changed here meanwhile, or puts both together keeping what was
+        // deleted deleted; a stale phone's copy never wins over what another device changed meanwhile.
+        if account.isReturning, var kept = parted, kept.user == account.session?.userID {
+            // Kept by a version without the fingerprint: anything here may be new, so it is put together, never replaced.
+            if kept.baseline == nil { kept.state.pending = true }
+            baseline = kept.baseline
+            persist(kept)
+            defaults.removeObject(forKey: Self.partedKey)
+            account.firstSyncDone()
+            await sync(check: true)
+            return .done
+        }
         let cloud = try await authorized { try await self.backend.fetch(token: $0) }
         let phone = localPayload(store)
-        // The account that signed out here and kept its records signs in again: the two copies are put together, as
-        // 合併 would, without asking again.
-        if let choice = SyncMerge.automaticChoice(phone: phone, cloud: cloud?.payload) ?? (account.isReturning ? .merge : nil) {
+        if let choice = SyncMerge.automaticChoice(phone: phone, cloud: cloud?.payload) {
             try await finishFirstSync(choice, cloud: cloud)
             return .done
         }
@@ -496,8 +527,8 @@ enum FirstSyncStart {
             next.state = SyncState(version: cloud.version, pending: false)
             next.lastSynced = Date()
             next.remember(cloud.payload)
+            baseline = Self.fingerprint(localPayload(store))
             persist(next)
-            baseline = Self.canonical(localPayload(store))
         } else {
             guard try await upload(result, base: cloud?.version ?? 0, saved: &next) else {
                 throw SyncTransportError.server("另一支手機剛剛同步過，請再試一次")
@@ -509,10 +540,17 @@ enum FirstSyncStart {
 
     // MARK: Leaving
 
-    /// 登出: this phone forgets where it stood with the account (signing in again asks again, nothing lost).
+    /// 登出: this phone stops syncing. Where it stood is put aside (`partedKey`): the same account signing in again
+    /// carries on from it (`beginFirstSync`); any other account starts afresh.
     func forget() {
         debounce?.cancel()
         debounce = nil
+        // Leaving from the first-sync question (nothing synced yet) keeps what was put aside before, as
+        // `AccountStore.signOut` keeps the returning account.
+        if var last = saved {
+            if let baseline { last.baseline = baseline }
+            if let bytes = try? JSONEncoder().encode(last) { defaults.set(bytes, forKey: Self.partedKey) }
+        }
         baseline = nil
         persist(nil)
         status = .idle

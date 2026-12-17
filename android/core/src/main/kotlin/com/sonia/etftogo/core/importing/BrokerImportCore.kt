@@ -159,7 +159,7 @@ data class BrokerPreview(
          * shares; lots of one code and kind (現股 or 融資) become one holding with the shares and totals added up.
          */
         fun make(drafts: List<ScreenshotImport.Draft>, broker: String, account: String, funds: List<Fund>): BrokerPreview {
-            if (drafts.isEmpty()) throw AppDataError("沒有要匯入的持有。")
+            if (drafts.isEmpty()) throw AppDataError("沒有可以匯入的持股。")
             val entries = mutableListOf<Entry>()
             for ((offset, draft) in drafts.withIndex()) {
                 val code = draft.symbol.swiftTrimAll().uppercase()

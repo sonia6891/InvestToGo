@@ -126,14 +126,14 @@ internal fun HarvestSection(dividends: List<Dividend>, hidden: Boolean) {
                     Text("NT$ ${shown(money(report.totalReceived), hidden)}", style = skinText(SkinFont.Big(28f), p.ink), maxLines = 1)
                 }
                 HarvestBar(report.milestoneFraction, p)
-                Text("再領約 NT$ ${shown(money(report.milestoneShortfall), hidden)} 元配息，收成就到 NT$ ${money(report.nextMilestone)} 元。",
+                Text("再領約 ${shown(money(report.milestoneShortfall), hidden)} 元配息，收成就到 ${money(report.nextMilestone)} 元。",
                     style = skinText(SkinFont.Body(12f), p.sub))
                 if (report.contributions.isNotEmpty()) {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(p.line).clearAndSetSemantics {})
                     report.contributions.forEach { item ->
                         val percent = (item.fraction * 100).roundToInt()
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clearAndSetSemantics {
-                            contentDescription = "${item.symbol}，累積收成 NT$ ${money(item.amount)} 元，比例 $percent%"
+                            contentDescription = "${item.symbol}，累積收成 ${money(item.amount)} 元，比例 $percent%"
                         }, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(item.symbol, style = skinText(SkinFont.Big(15f), p.ink), maxLines = 1)

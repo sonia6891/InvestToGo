@@ -386,6 +386,8 @@ enum PlanPrice {
     }
 
     func restore() async {
+        // An earlier purchase's message would otherwise hide this restore's answer.
+        message = nil
         do {
             AppLock.shared.beginSystemPrompt()
             defer { AppLock.shared.endSystemPrompt() }
@@ -831,7 +833,7 @@ struct MemberView: View {
         let detail = selected ? skin.onFill(skin.colors.accent) : skin.color(\.sub)
         return Button { plan = item; picked = true; Haptics.tick() } label: {
             VStack(alignment: .leading, spacing: 6) {
-                if held { SkinTag("目前方案") } else if item == .pocket && paired { SkinTag("最多人選") }
+                if held { SkinTag("目前方案") } else if item == .pocket && paired { SkinTag("推薦") }
                 Text(item.title).skinFont(.title(15)).foregroundStyle(text)
                 if let offerCopy {
                     introPrice(offerCopy).foregroundStyle(text)

@@ -66,8 +66,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun DiscoverScreen() {
     var mode by rememberSaveable { mutableStateOf(0) }
-    // Kept here, as on iPhone, so 反查股票 and back finds the search, series and filter as they were.
-    val state = remember { FinderState() }
+    // Kept for the whole run, as on iPhone: 反查股票, a fund's page and back (or a rotation) find the search, series and
+    // filter as they were. A plain remember here was dropped each time a fund's page opened over this one.
+    val state = FinderState.kept
     FindPage {
         DiscoverHeader()
         SkinSegmented(listOf(0, 1), mode, { mode = it }, { if (it == 0) "找 ETF" else "反查股票" }, tag = { "discover-mode-$it" })
@@ -77,6 +78,7 @@ fun DiscoverScreen() {
 
 /** 找 ETF's choices: the typed text, the series chip (null 全部), 更多條件, and whether its sheet is open. */
 private class FinderState {
+    companion object { val kept = FinderState() }
     var query by mutableStateOf("")
     var series by mutableStateOf<DexSeries?>(null)
     var filter by mutableStateOf(FundFilter())

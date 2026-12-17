@@ -160,7 +160,9 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         }
         lock = makeLock(app, settings, launch)
         startAppVersion(settings, launch)
-        data = AppData(root, settings, closesLoader = { runCatching { MarketCloses(app.assets.open("market-data.json").use { it.readBytes() }) }.getOrNull() })
+        // The real records are the process's one copy, shared with the background 到價提醒 run (data/ProcessRecords.kt).
+        data = if (launch.testing) AppData(root, settings, closesLoader = { runCatching { MarketCloses(app.assets.open("market-data.json").use { it.readBytes() }) }.getOrNull() })
+            else com.sonia.etftogo.data.ProcessRecords.get(app)
         launch.value("--skin")?.takeIf { launch.testing }?.let(data::selectSkin)
         // Records already on the phone mean the person has started (iPhone `Onboarding.adoptExisting`).
         val p = data.portfolio.value
@@ -280,7 +282,7 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         val backend = if (simulated) MemorySyncBackend(if (launch.has("--cloud-has-data")) uiTestCloud() else null) else SupabaseSyncBackend(http)
         // A simulated launch starts with an empty in-memory cloud: a state kept by an earlier test run would read as
         // "deleted on another phone" and sign the app out.
-        if (simulated) settings.remove(CloudSync.savedKey)
+        if (simulated) { settings.remove(CloudSync.savedKey); settings.remove(CloudSync.partedKey) }
         val local = AppDataSyncLocal(data)
         cloudSync = CloudSync(backend, account, local, settings, viewModelScope, "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}".take(80))
         account.forgetSync = cloudSync::forget

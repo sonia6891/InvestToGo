@@ -102,7 +102,7 @@ struct SignInPanel: View {
                 if working { ProgressView().tint(onFilm ? .white : skin.color(\.ink)) }
                 if AccountStore.skipAllowed() { later }
                 VStack(spacing: 6) {
-                    Text("我們只用登入取得一組帳號代號與信箱，用來把你的資料備份到你自己的雲端空間；不會取得你的密碼，也不會發文或寄信。")
+                    Text("我們只用登入取得一組帳號代號與信箱，用來把你的資料備份到存股獸的雲端、跟你的帳號綁在一起；不會取得你的密碼，也不會發文或寄信。")
                     Link("隱私權政策", destination: MemberView.privacy).bold()
                 }
                 .skinFont(.body(onFilm ? 11 : 12)).foregroundStyle(subColor)

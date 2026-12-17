@@ -140,7 +140,7 @@ enum DemoArguments {
         for day in activeSample { try? store.saveComponents(day) }
     }
 
-    @MainActor static func seedPocket(_ store: PortfolioStore, args: [String], now: Date, calendar: Calendar = .current) {
+    @MainActor static func seedPocket(_ store: PortfolioStore, args: [String], now: Date, calendar: Calendar = .phone) {
         guard has("--demo-pocket", in: args), store.data.holdings.isEmpty else { return }
         for item in pocketSample {
             let price = store.quote(item.symbol)?.price ?? 100

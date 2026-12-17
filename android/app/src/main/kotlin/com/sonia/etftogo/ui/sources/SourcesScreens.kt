@@ -74,7 +74,7 @@ data class QuoteFeedStatus(val status: String, val tone: Tone, /** The feed's ow
 
     /** ETF 名單's lines. */
         fun catalogLines(catalog: CatalogSnapshot?): List<String> =
-            listOf("上市資料日 ${catalog?.listedDate ?: "—"}・上櫃取得日 ${catalog?.fetchedDay ?: "—"}", "共 ${catalog?.funds?.size ?: 0} 個代碼")
+            listOf("上市資料日 ${catalog?.listedDate ?: "—"}・上櫃取得日 ${catalog?.fetchedDay ?: "—"}", "共 ${catalog?.funds?.size ?: 0} 個代號")
     }
 }
 

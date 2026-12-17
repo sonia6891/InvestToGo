@@ -25,7 +25,7 @@ struct HoldingDividendsView: View {
     }
 
     /// `records` by year of the payment date, newest year first, each year's records newest first.
-    static func byYear(_ records: [Dividend], calendar: Calendar = .current) -> [Year] {
+    static func byYear(_ records: [Dividend], calendar: Calendar = .phone) -> [Year] {
         let grouped = Dictionary(grouping: records) { calendar.component(.year, from: $0.date) }
         return grouped.keys.sorted(by: >).map { year in
             Year(year: year, items: (grouped[year] ?? []).sorted { $0.date > $1.date })

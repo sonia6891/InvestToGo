@@ -24,7 +24,7 @@ import com.sonia.etftogo.core.analytics.SellCosts
 import com.sonia.etftogo.core.models.Holding
 import com.sonia.etftogo.core.models.MemberFeature
 import com.sonia.etftogo.core.models.ResearchMath
-import com.sonia.etftogo.core.models.assetKind
+import com.sonia.etftogo.core.models.taxExemptBond
 import com.sonia.etftogo.core.sources.ValuationCore
 import com.sonia.etftogo.data.market.failureText
 import com.sonia.etftogo.ui.design.LocalSkin
@@ -124,6 +124,6 @@ internal fun AppStore.marketValue(holding: Holding): Double? {
     val gross = quote.price * holding.shares
     if (!SellCosts.enabled(data.settings)) return gross
     val fund = market.fund(holding.symbol)
-    val bond = (fund?.assetKind ?: com.sonia.etftogo.core.models.Fund(holding.symbol, holding.name, holding.strategy).assetKind) == "債券"
+    val bond = (fund ?: com.sonia.etftogo.core.models.Fund(holding.symbol, holding.name, holding.strategy)).taxExemptBond
     return SellCosts.net(gross, stock = !market.isETF(holding.symbol), bond = bond, rate = SellCosts.rate(holding.broker, data.settings))
 }

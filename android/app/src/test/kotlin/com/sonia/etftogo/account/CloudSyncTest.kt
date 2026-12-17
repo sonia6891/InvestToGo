@@ -1,5 +1,6 @@
 package com.sonia.etftogo.account
 
+import com.sonia.etftogo.core.models.Portfolio
 import com.sonia.etftogo.core.models.Trade
 import com.sonia.etftogo.core.models.TradeAction
 import com.sonia.etftogo.core.support.MemoryKeyValueStore
@@ -233,6 +234,23 @@ class CloudSyncTest {
         assertEquals(setOf("0050", "00878"), cloudSymbols(r.cloud))
     }
 
+    /**
+     * A change saved before this launch's first sync (the app closed within the 2-second wait, or made while signed out
+     * after the session ran out) is found against the kept fingerprint: merged with another phone's, never downloaded over.
+     */
+    @Test
+    fun aChangeFromBeforeThisLaunchIsStillSentAndNeverDownloadedOver() = runTest {
+        val r = rig(FakeLocal(FakeLocal.with("0050")))
+        ready(r)
+        r.local.current = FakeLocal.with("0050", "00878") // saved; the app closed before the 2-second wait ended
+        r.cloud.save("t", 1, FakeLocal.with("0050", "0056"), "iPhone") // another phone uploads meanwhile
+        val nextLaunch = CloudSync(r.cloud, r.account, r.local, settings, backgroundScope, "x") { clock }
+        nextLaunch.sync(check = true)
+        assertEquals(setOf("0050", "00878", "0056"), symbols(r.local.current), "this phone's change stays")
+        assertEquals(setOf("0050", "00878", "0056"), cloudSymbols(r.cloud))
+        assertEquals(false, nextLaunch.pending.value)
+    }
+
     @Test
     fun aCopyDeletedOnAnotherPhoneSignsThisOneOut() = runTest {
         val r = rig(FakeLocal(FakeLocal.with("0050")))
@@ -268,6 +286,57 @@ class CloudSyncTest {
         r.account.signOut(clear = false)
         assertEquals(null, settings.getString(CloudSync.savedKey))
         assertEquals(CloudSync.Status.Idle, r.sync.status.value)
+    }
+
+    /** The same account signing in again after 登出: no question, and another device's newer copy is not overwritten. */
+    @Test
+    fun signingInAgainTakesTheNewerCloudCopyOverAnUnchangedPhone() = runTest {
+        val r = rig(FakeLocal(FakeLocal.with("0050")))
+        ready(r)
+        val held = r.local.current.records.holdings.single()
+        r.account.signOut(clear = false)
+        // Signed out here; on the iPad the 0050 is half sold and 0056 bought.
+        val newer = SyncPayload.make(Portfolio(holdings = listOf(held.copy(shares = 0.5), FakeLocal.holding("0056"))), emptyList(), emptyMap())
+        r.cloud.save("t", 1, newer, "iPad")
+        val again = rig(r.local, r.cloud)
+        assertEquals(FirstSyncStart.Done, again.sync.beginFirstSync())
+        assertEquals(AccountStore.Phase.READY, again.account.phase.value)
+        assertEquals(setOf("0050", "0056"), symbols(r.local.current))
+        assertEquals(0.5, r.local.current.records.holdings.single { it.symbol == "0050" }.shares, "the iPad's change, not the stale phone's")
+        assertEquals(0.5, SyncPayload.decode(r.cloud.copy!!.second).records.holdings.single { it.symbol == "0050" }.shares)
+        assertEquals(null, settings.getString(CloudSync.partedKey))
+    }
+
+    @Test
+    fun signingInAgainPutsTogetherWhatChangedOnBothSidesKeepingDeletions() = runTest {
+        val r = rig(FakeLocal(FakeLocal.with("0050", "006208")))
+        ready(r)
+        val (a, b) = r.local.current.records.holdings
+        r.account.signOut(clear = false)
+        // While signed out: 006208 deleted and 00878 added here; 0056 added on another phone.
+        r.local.current = SyncPayload.make(Portfolio(holdings = listOf(a, FakeLocal.holding("00878"))), emptyList(), emptyMap())
+        r.cloud.save("t", 1, SyncPayload.make(Portfolio(holdings = listOf(a, b, FakeLocal.holding("0056"))), emptyList(), emptyMap()), "iPhone")
+        val again = rig(r.local, r.cloud)
+        assertEquals(FirstSyncStart.Done, again.sync.beginFirstSync())
+        assertEquals(listOf("0050", "0056", "00878"), r.local.current.records.holdings.map { it.symbol }.sorted())
+        assertEquals(setOf("0050", "0056", "00878"), cloudSymbols(r.cloud))
+        assertEquals(false, again.sync.pending.value)
+    }
+
+    @Test
+    fun anotherAccountAfterSigningOutIsStillAsked() = runTest {
+        val r = rig(FakeLocal(FakeLocal.with("0050")))
+        ready(r)
+        r.account.signOut(clear = false)
+        // user-1 (FakeAuth) is not the account that signed out ("u"): its own cloud copy is not mixed in unasked.
+        val other = rig(r.local, MemorySyncBackend(FakeLocal.with("006208")) { clock }, signedIn = false)
+        other.account.signInWithGoogle { "token" }
+        assertIs<FirstSyncStart.Ask>(other.sync.beginFirstSync())
+        // 取消，換一個帳號登入: the first account still carries on unasked.
+        other.account.signOut(clear = false)
+        val again = rig(r.local, r.cloud)
+        assertEquals(FirstSyncStart.Done, again.sync.beginFirstSync())
+        assertEquals(setOf("0050"), symbols(r.local.current))
     }
 
     @Test

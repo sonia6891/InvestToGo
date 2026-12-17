@@ -395,14 +395,19 @@ private fun TopBar(game: GameState, hero: LobbyHero, display: LobbyDisplay?, fla
     val fraction = display?.fraction ?: LobbyReplayPlan.fraction(game.xp).toFloat()
     val coins = display?.coins ?: game.coins
     val flashScale by animateFloatAsState(if (flashing) 1.6f else 1f, label = "flash")
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // 4 between the plates (was 6): on a 411-wide phone 「存股新手」 was cut to 「存股」 (emulator, 2026-12-17).
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.weight(1f, fill = false)) {
             LobbyPlate(strong = true, seed = 11uL, modifier = Modifier.clickable(role = Role.Button, onClick = onLevel)
                 .semantics { contentDescription = "等級說明，等級 $level" }.testTag("lobby-level")) {
                 Row(Modifier.padding(start = 2.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     LobbyMedal(44.dp) { MedalLevel(display?.level ?: level, 17f) }
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(LevelTitle.of(display?.level ?: level), style = skinText(SkinFont.Title(12f), p.ink), maxLines = 1)
+                        // As on iPhone: a little smaller when tight (minimumScaleFactor 0.8), then 「…」 rather than cut.
+                        val titleStyle = skinText(SkinFont.Title(12f), p.ink)
+                        androidx.compose.foundation.text.BasicText(LevelTitle.of(display?.level ?: level), style = titleStyle, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = titleStyle.fontSize * 0.8f, maxFontSize = titleStyle.fontSize))
                         Box(Modifier.widthIn(min = 40.dp, max = 84.dp).fillMaxWidth().height(6.dp).scale(1f, flashScale).clip(RoundedCornerShape(50))
                             .background(p.sub.copy(alpha = 0.4f)).semantics { contentDescription = "經驗"; stateDescription = "${game.xp} 經驗" }.testTag("lobby-xp")) {
                             Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).background(p.accent))

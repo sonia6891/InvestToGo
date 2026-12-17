@@ -440,7 +440,7 @@ fun ComboSettingsScreen() {
                 }
             }
             SkinDivider(seed = 4uL)
-            Labeled("費用與稅務假設") { SkinSegmented(listOf(false, true), buyFee, { buyFee = it }, title = { if (it) "計入買進手續費" else "本例未計費稅" }) }
+            Labeled("費用與稅務假設") { SkinSegmented(listOf(false, true), buyFee, { buyFee = it }, title = { if (it) "計入買進手續費" else "不計手續費與稅" }) }
         }
         SkinSection("4 情境設定", subtitle = "情境假設，非機率區間") {
             Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

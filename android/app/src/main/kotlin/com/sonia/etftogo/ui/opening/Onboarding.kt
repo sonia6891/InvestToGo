@@ -4,6 +4,7 @@ import com.sonia.etftogo.lock.launchExpecting
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -183,6 +184,8 @@ fun OnboardingFlow(data: AppData, startPage: Int = 1, onFinish: () -> Unit) {
         onFinish()
     }
 
+    // The system back gesture goes to the previous page, as 「‹ 返回」 does; on the first page it leaves as usual.
+    BackHandler(enabled = page > 1) { page -= 1 }
     Column(Modifier.fillMaxSize().background(p.page).safeDrawingPadding().testTag("onboarding")) {
         // Header: 「‹ 返回」 and the progress capsules.
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -219,7 +222,7 @@ fun OnboardingFlow(data: AppData, startPage: Int = 1, onFinish: () -> Unit) {
                         } + ChipSpec("搜尋其他", searchingOther, "etf-other", null) { searchingOther = true })
                         if (searchingOther) {
                             OutlinedTextField(otherSymbol, { otherSymbol = it }, Modifier.fillMaxWidth().testTag("etf-other-field"),
-                                placeholder = { Text("輸入代碼，例：00919") }, singleLine = true,
+                                placeholder = { Text("輸入代號，例：00919") }, singleLine = true,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
                             // Suggestions from the ETF list as the code is typed; a pick fills the code.
                             val typed = Onboarding.typedCode(otherSymbol)
@@ -229,7 +232,7 @@ fun OnboardingFlow(data: AppData, startPage: Int = 1, onFinish: () -> Unit) {
                                         .clickable { otherSymbol = fund.id }.padding(vertical = 10.dp).testTag("etf-suggestion-${fund.id}"))
                                 }
                             }
-                            if (otherUnknown) Text("找不到這個代碼", style = skinText(SkinFont.Body(13f), FixedColors.red), modifier = Modifier.testTag("etf-other-unknown"))
+                            if (otherUnknown) Text("找不到這個代號", style = skinText(SkinFont.Body(13f), FixedColors.red), modifier = Modifier.testTag("etf-other-unknown"))
                         }
                         chosen?.let { code -> data.funds.firstOrNull { it.id == code } }?.let { fund ->
                             Text("${fund.id} ${fund.name}", style = skinText(SkinFont.Body(14f), p.sub))

@@ -74,6 +74,7 @@ class RecordsBatchOneTest {
         assertTrue(TradeLog.detailNote(TradeAction.ADJUST).startsWith("調整、移除與匯入"))
         assertEquals("10", TradeLog.sharesText(10.0)); assertEquals("10.5", TradeLog.sharesText(10.5))
         assertEquals("2000.0", TradeLog.amountText(2000.0)); assertEquals("1234.57", TradeLog.amountText(1234.565))
+        assertEquals("10000000.0", TradeLog.amountText(1e7))
         assertEquals(1000.0 to 2500.0, TradeLog.parse("1,000", " 2500 "))
         assertNull(TradeLog.parse("", "1"))
         assertTrue(TradeLog.formNote(sell = false, editing = true).startsWith("修改會先還原"))

@@ -58,6 +58,15 @@ val Fund.structure: String get() = when {
     else -> "一般型"
 }
 
+/**
+ * A bond ETF whose sale is free of the securities transaction tax ([com.sonia.etftogo.core.analytics.SellCosts]):
+ * 證券交易稅條例 第2-1條 (law.moj.gov.tw pcode G0340078, read 2026-12-17) stops the tax only for bond 指數股票型基金
+ * (index ETFs), leaving leveraged and inverse ones out (「槓桿型及反向型之債券指數股票型基金受益憑證，不適用之」): so
+ * 00680L, 00681R and the actively managed bond ETFs (00980D–00987D) pay the 0.1% like other ETFs. A bill adding the
+ * active ones from 2027 was in the Legislative Yuan in 2026-11; its passage was not confirmed when this was written.
+ */
+val Fund.taxExemptBond: Boolean get() = assetKind == "債券" && structure == "一般型" && !isActive
+
 val Fund.industry: String? get() = when {
     assetKind != "股票" -> null
     matches("半導體|科技|電子|5G|AI|晶片|IC|通訊|網通|資安|雲端|電動車|機器人|元宇宙|智能|創新|未來|數位|網路") -> "科技"

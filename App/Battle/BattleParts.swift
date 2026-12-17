@@ -41,7 +41,7 @@ enum BattleText {
     static let f2fAgain = "再打一場"
     static let f2fPracticeAgain = "再練一場"
     static let f2fLeave = "離開"
-    static let f2fPracticeNote = "練習賽不算獎勵"
+    static let f2fPracticeNote = "練習賽不會得到獎勵"
     /// 面對面對戰's own screens (design 2026-12-08 §5.1 and §5.9; their words where the design has them).
     static let f2fTitle = "面對面對戰"
     static let f2fHost = "開房間"
@@ -50,7 +50,7 @@ enum BattleText {
     static let f2fFriendTitle = "和旁邊的朋友對戰"
     static let f2fFriendSubtitle = "一人開房間、一人加入，用藍牙連線，不用登入、不用連網"
     static let f2fPracticeTitle = "練習"
-    static let f2fPracticeSubtitle = "跟小存打一場，不用藍牙；練習賽不算獎勵"
+    static let f2fPracticeSubtitle = "跟小存打一場，不用藍牙；練習賽不會得到獎勵"
     static let f2fRoomNumber = "房號"
     static let f2fWaitingFriend = "等朋友加入…"
     /// 跟小存練習 before 小存 is in: no room number, 小存 is on its way.

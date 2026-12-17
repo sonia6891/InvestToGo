@@ -263,10 +263,20 @@ object SyncMerge {
         return if (sameRecords(phone, cloud)) FirstSyncChoice.MERGE else null
     }
 
-    /** The same holdings, dividends and trades on both sides: the same ids, each record with the same content. */
-    fun sameRecords(a: SyncPayload, b: SyncPayload): Boolean =
-        same(a.records.holdings, b.records.holdings, { it.id }) && same(a.records.dividends, b.records.dividends, { it.id }) &&
-            same(a.records.trades.orEmpty(), b.records.trades.orEmpty(), { it.id })
+    /**
+     * The same holdings, dividends and trades on both sides: the same ids, each record with the same content. With none
+     * on either side any two accounts would match, so then the 自選 and the price alerts must be the same, and not both
+     * empty (game progress alone tells nothing): another account's favourites, coins and cards are not put into this
+     * one without asking.
+     */
+    fun sameRecords(a: SyncPayload, b: SyncPayload): Boolean {
+        if (!(same(a.records.holdings, b.records.holdings, { it.id }) && same(a.records.dividends, b.records.dividends, { it.id }) &&
+                same(a.records.trades.orEmpty(), b.records.trades.orEmpty(), { it.id }))) return false
+        val none = a.records.holdings.isEmpty() && a.records.dividends.isEmpty() && a.records.trades.orEmpty().isEmpty()
+        val alerts = a.records.alerts.orEmpty().map { it.id }.toSet()
+        return !none || ((a.records.favorites.isNotEmpty() || alerts.isNotEmpty()) && a.records.favorites == b.records.favorites &&
+            alerts == b.records.alerts.orEmpty().map { it.id }.toSet())
+    }
 
     private fun <T> same(a: List<T>, b: List<T>, id: (T) -> Any): Boolean {
         if (a.size != b.size) return false

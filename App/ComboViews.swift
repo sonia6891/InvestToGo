@@ -370,7 +370,7 @@ struct ComboSettingsView: View {
             SkinDivider(seed: 4)
             VStack(alignment: .leading, spacing: 8) {
                 Text("費用與稅務假設").skinFont(.body(15)).skinForeground(\.ink)
-                SkinSegmented([false, true], selection: $buyFee, look: .plain, title: { $0 ? "計入買進手續費" : "本例未計費稅" })
+                SkinSegmented([false, true], selection: $buyFee, look: .plain, title: { $0 ? "計入買進手續費" : "不計手續費與稅" })
             }
             .padding(.vertical, 8)
         }

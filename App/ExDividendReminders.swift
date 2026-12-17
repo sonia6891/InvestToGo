@@ -64,7 +64,7 @@ enum ExDividendReminders {
 
     /// One request per ex-day, fired the day before at 09:00; days whose time has passed are left out, and at most
     /// `limit` are planned (the nearest first).
-    static func plan(_ events: [ExDividendEvent], now: Date, calendar: Calendar = .current, showAmount: Bool, locked: Bool,
+    static func plan(_ events: [ExDividendEvent], now: Date, calendar: Calendar = .phone, showAmount: Bool, locked: Bool,
                      limit: Int = ExDividendReminders.limit) -> [ExDividendReminderRequest] {
         let days = Dictionary(grouping: events, by: \.ex)
         var result: [ExDividendReminderRequest] = []
@@ -79,7 +79,7 @@ enum ExDividendReminders {
     }
 
     /// The day before `ex` at 09:00, as calendar parts; nil for a day that does not parse.
-    static func fireParts(ex: String, calendar: Calendar = .current) -> DateComponents? {
+    static func fireParts(ex: String, calendar: Calendar = .phone) -> DateComponents? {
         let parts = ex.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         guard let day = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
@@ -170,7 +170,7 @@ enum ExDividendReminders {
             content.sound = .default
             content.userInfo = userInfo
             let request = UNNotificationRequest(identifier: item.id, content: content,
-                                                trigger: UNCalendarNotificationTrigger(dateMatching: item.fire, repeats: false))
+                                                trigger: UNCalendarNotificationTrigger(dateMatching: item.fire.reading(in: .phone), repeats: false))
             do { try await center.add(request); added += 1 } catch { continue }
         }
         return added

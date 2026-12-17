@@ -88,7 +88,7 @@ fun BackupScreen() {
         if (uri == null) return@rememberLauncherForActivityResult
         pending = null; preview = null; message = ""
         try {
-            val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+            val bytes = (context.contentResolver.openInputStream(uri) ?: throw com.sonia.etftogo.core.support.AppDataError("無法讀取這個檔案，請重新選擇。")).use { it.readBytes() }
             preview = decodeBackupFile(bytes); pending = bytes
         } catch (e: Exception) { message = e.message ?: "無法讀取這份備份。" }
     }
