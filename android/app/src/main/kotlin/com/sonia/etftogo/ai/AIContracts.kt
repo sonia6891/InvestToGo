@@ -34,7 +34,7 @@ import kotlin.math.abs
 import kotlin.math.min
 
 // Port of iPhone App/AI/AIContracts.swift: the JSON the app and the Edge Function `etftogo-ai` exchange (keys camelCase on
-// both sides) and the lines each screen shows under 「會送出的資料」. Like the iPhone's JSONEncoder, a missing optional is left
+// both sides) and the lines each screen shows under 「我只看這幾行喔」. Like the iPhone's JSONEncoder, a missing optional is left
 // out (never null) and a whole number is written without a decimal point. Every output decodes leniently.
 
 // MARK: - How much is sent
@@ -58,7 +58,7 @@ object AIText {
         return low
     }
 
-    /** The line 「會送出的資料」 shows when `fitted` left funds out. */
+    /** The line 「我只看這幾行喔」 shows when `fitted` left funds out. */
     fun leftOutLine(count: Int): String = "另有 $count 檔占比較小的持股沒有送出（資料太長）"
 }
 
@@ -110,7 +110,7 @@ data class AIChatMessage(val role: Role, val content: String, val id: UUID = UUI
 }
 
 /**
- * What 問怪獸 (and 組合體檢) sends about the pocket: exactly what the screen lists under 「會送出的資料」. Without amounts no
+ * What 問怪獸 (and 組合體檢) sends about the pocket: exactly what the screen lists under 「我只看這幾行喔」. Without amounts no
  * dollar figure is in it, only codes, names, shares and shares of the whole.
  */
 data class AIPocketContext(
@@ -151,7 +151,7 @@ data class AIPocketContext(
         fundsLeftOut?.let { put("fundsLeftOut", it) }
     }
 
-    /** The lines 「會送出的資料」 shows: one per fund, the series, the dividends. Nothing is sent that is not here. */
+    /** The lines 「我只看這幾行喔」 shows: one per fund, the series, the dividends. Nothing is sent that is not here. */
     val lines: List<String> get() {
         val out = funds.map { f ->
             var line = "${f.code} ${f.name}（${f.series}）${AIFormat.shares(f.shares)} 股，占 ${AIFormat.percent(f.weight)}"
@@ -318,7 +318,7 @@ data class AICheckupFacts(
         fundsLeftOut?.let { put("fundsLeftOut", it) }
     }
 
-    /** The lines 「會送出的資料」 shows. */
+    /** The lines 「我只看這幾行喔」 shows. */
     val lines: List<String> get() {
         val out = funds.map { f ->
             var line = "${f.code} ${f.name}（${f.series}）占 ${AIFormat.percent(f.weight)}"
@@ -525,10 +525,10 @@ object ProspectusInput {
         return counts.entries.maxByOrNull { it.value }?.key
     }
 
-    /** 「會送出的資料」. */
+    /** 「我只看這幾行喔」. */
     fun lines(file: String, code: String, name: String, text: String, pages: Int, readPages: Int, clipped: Boolean): List<String> {
         val lines = mutableListOf("從「$file」讀出的文字：第 1 到 $readPages 頁，共 ${PDFHoldings.characters(text)} 字（只有文字，不傳檔案本身）")
-        if (clipped) lines.add("說明書很長，只送前 $readPages 頁（全份 $pages 頁）；後面的內容不會整理到")
+        if (clipped) lines.add("只送前 $readPages 頁（全份 $pages 頁），後面的不會整理到")
         lines.add(if (code.isEmpty()) "ETF 代號：沒有填" else "ETF 代號與名稱：$code $name")
         lines.add("不會送出：檔案、你的持股與金額、帳號名稱與 e-mail")
         return lines
@@ -614,7 +614,7 @@ object VoiceEntry {
         return AIVoiceInput(words, DataChecks.day(now), funds)
     }
 
-    /** 「會送出的資料」. */
+    /** 「我只看這幾行喔」. */
     fun lines(input: AIVoiceInput): List<String> = listOf(
         if (input.transcript.isEmpty()) "你說的內容（轉成的文字）：還沒有" else "你說的內容（轉成的文字）：「${input.transcript}」",
         "今天的日期：${input.today}",

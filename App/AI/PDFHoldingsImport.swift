@@ -256,17 +256,17 @@ enum PDFHoldings {
             if code.isEmpty { return "\(place)還沒有代號，請填入或刪除這一筆。" }
             guard let count = draft.shareCount, count > 0 else { return "\(place) \(code) 還沒有股數，請對照對帳單填入。" }
             guard let cost = draft.costValue, cost >= 0 else {
-                return "\(place) \(code) 還沒有成本。集保對帳單不會寫成本，請填入你買進的\(draft.perShare ? "每股價格" : "總成本")。"
+                return "\(place) \(code) 還沒有成本，請填入你買進的\(draft.perShare ? "每股價格" : "總成本")。"
             }
         }
         return nil
     }
 
-    /// 「會送出的資料」 for the AI reading.
+    /// 「我只看這幾行喔」 for the AI reading.
     static func lines(file: String, characters: Int, sent: Int? = nil) -> [String] {
         var lines = ["從「\(file)」讀出的文字，共 \(characters) 字（只有文字，不傳檔案本身）"]
-        if let sent, sent < characters { lines.append("對帳單很長，只送前 \(sent) 字；後面的內容不會讀到") }
-        lines.append("送出是為了找出 ETF 代號與股數，交給你逐筆確認")
+        if let sent, sent < characters { lines.append("只送前 \(sent) 字，後面的不會讀到") }
+        lines.append("用來找出 ETF 代號和股數，讓你逐筆確認")
         lines.append("不會送出：檔案、PDF 密碼、你的帳號名稱與 e-mail")
         return lines
     }

@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// 組合體檢 (會員＋AI): the phone works out the pocket's shares, published fees, overlaps and ex-dividend months
-/// (`AICheckupFacts`), shows them under 「會送出的資料」, and the model turns them into plain observations by topic. No
+/// (`AICheckupFacts`), shows them under 「我只看這幾行喔」, and the model turns them into plain observations by topic. No
 /// score, no ranking, no 「該調整成…」. A finished checkup counts toward 體檢完成.
 struct CheckupView: View {
     var body: some View {
         Page {
-            ToolPageHeader(code: "AI×CHECK", title: "組合體檢", subtitle: "集中度、成分重疊、費用和配息月份，一次看懂")
+            ToolPageHeader(code: "AI×CHECK", title: "組合體檢")
             AIGate(.checkup) { CheckupContent() }
             AIDisclaimer()
         }
@@ -38,7 +38,7 @@ private struct CheckupContent: View {
         let facts = self.facts
         VStack(alignment: .leading, spacing: 16) {
             if facts.funds.isEmpty {
-                Text("先在怪獸記下持有的 ETF，就能做組合體檢。").skinFont(.body(13)).skinForeground(\.sub)
+                Text("先記下持有的 ETF，才能體檢。").skinFont(.body(13)).skinForeground(\.sub)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 if let result { CheckupResultView(result: result) }

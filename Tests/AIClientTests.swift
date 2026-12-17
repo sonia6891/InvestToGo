@@ -2,7 +2,7 @@ import XCTest
 @testable import ETFToGo
 
 /// 會員＋AI on the phone: what `AIClient` sends to `etftogo-ai`, how the server's answers and refusals reach the
-/// screen, and the figures each screen builds and lists under 「會送出的資料」. No network: the transport is a fake.
+/// screen, and the figures each screen builds and lists under 「我只看這幾行喔」. No network: the transport is a fake.
 final class AIClientTests: XCTestCase {
     /// What the fake transport was handed.
     private final class Recorder {
@@ -54,7 +54,7 @@ final class AIClientTests: XCTestCase {
         XCTAssertEqual(AIKind.allCases.map(\.rawValue),
                        ["ask", "checkup", "explain_dividend", "narrative", "prospectus", "pdf_holdings", "voice_entry"])
         XCTAssertEqual(AIClient.path, "functions/v1/etftogo-ai")
-        XCTAssertEqual(AICopy.disclaimer, "內容僅供參考，不構成投資建議")
+        XCTAssertEqual(AICopy.disclaimer, "我說的僅供參考，不是投資建議喔")
     }
 
     func testAnAnswerComesBackWithThisMonthsCount() async throws {
@@ -124,8 +124,19 @@ final class AIClientTests: XCTestCase {
 
         XCTAssertTrue(AIError.notMember.leadsToPlan)
         XCTAssertFalse(AIError.failed.leadsToPlan)
-        XCTAssertEqual(AIError.limitReached(cap: 20).errorDescription, "這個月的次數用完了（每月 20 次），下個月 1 號會重新計算。")
-        XCTAssertEqual(AIError.limitReached(cap: nil).errorDescription, "這個月的次數用完了，下個月 1 號會重新計算。")
+        XCTAssertEqual(AIError.limitReached(cap: 20).errorDescription, "這個月的 20 次用完了，下個月 1 號再來找我！")
+        XCTAssertEqual(AIError.limitReached(cap: nil).errorDescription, "這個月的次數用完了，下個月 1 號再來找我！")
+    }
+
+    /// The usage line says nothing while plenty is left (the owner, 2026-12-18: no counts for their own sake).
+    func testUsageLineOnlyWhenFewAreLeft() {
+        XCTAssertNil(AIUsageCopy.line(used: 3, cap: 200))
+        XCTAssertNil(AIUsageCopy.line(used: 179, cap: 200))
+        XCTAssertEqual(AIUsageCopy.line(used: 180, cap: 200), "這個月還剩 20 次")
+        XCTAssertNil(AIUsageCopy.line(used: 16, cap: 20))
+        XCTAssertEqual(AIUsageCopy.line(used: 17, cap: 20), "這個月還剩 3 次")
+        XCTAssertEqual(AIUsageCopy.line(used: 20, cap: 20), "這個月用完了")
+        XCTAssertNil(AIUsageCopy.line(used: 0, cap: 0))
     }
 
     func testWithoutTheSubscriptionNothingIsSent() async {

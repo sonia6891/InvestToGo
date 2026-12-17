@@ -149,7 +149,7 @@ final class PDFHoldingsParseTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("PDF 密碼") }, "Says the password is not sent")
         XCTAssertFalse(lines.contains { $0.contains("只送前") }, "All of it is sent")
         let cut = PDFHoldings.lines(file: "對帳單.pdf", characters: 12_345, sent: 9_990)
-        XCTAssertTrue(cut.contains("對帳單很長，只送前 9990 字；後面的內容不會讀到"))
+        XCTAssertTrue(cut.contains("只送前 9990 字，後面的不會讀到"))
         XCTAssertEqual(PDFHoldings.plain(1000), "1000")
         XCTAssertEqual(PDFHoldings.plain(18.5), "18.5")
     }

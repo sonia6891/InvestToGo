@@ -423,7 +423,7 @@ struct LobbyView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(notice.title)，\(notice.line)")
-                .accessibilityHint("打開怪獸會員")
+                .accessibilityHint("打開訂閱方案")
                 .accessibilityIdentifier("lobby-xmas")
                 Button {
                     holidayDismissed = HolidayIntroNotice.campaign

@@ -41,7 +41,7 @@ enum CoinShop {
     /// The purchase question's button and words.
     static func buyTitle(_ item: CosmeticItem) -> String { "用 \(item.price) 枚金幣買下" }
     static func question(_ item: CosmeticItem) -> String {
-        "「\(item.name)」要 \(item.price) 枚金幣，買下後馬上換上。造型只改變外觀，買了不能退回金幣。"
+        "「\(item.name)」要 \(item.price) 枚金幣，買了馬上換上，不能退回金幣。"
     }
 
     /// What the preview says it shows.
@@ -186,7 +186,7 @@ struct CoinShopEmpty: View {
         SkinCard {
             HStack(alignment: .top, spacing: 12) {
                 SkinImage(.badge).frame(width: 40, height: 40).accessibilityHidden(true)
-                Text("還沒有金幣也沒關係！記下每月定投、完成任務，金幣就會慢慢存起來，存夠了再來逛逛。")
+                Text("還沒有金幣。記下定投、完成任務就能拿到。")
                     .skinFont(.body(13)).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -329,7 +329,7 @@ struct CoinShopFramePreview: View {
         } else {
             VStack(spacing: 10) {
                 CardPlaceholder().cardFrame(look, seed: CardPlaceholder.seed)
-                Text("還沒有收集圖鑑卡，先用空白卡試穿；在 ETF 頁面收進第一張卡後，就能看到自己的卡穿上它。")
+                Text("還沒有圖鑑卡，先用空白卡試穿")
                     .skinFont(.body(11)).skinForeground(\.sub)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

@@ -110,9 +110,9 @@ class BackupBatchTest {
     }
 
     @Test fun brokerWords() {
-        assertEquals("總成本會除以股數，轉成每股成本。", BrokerText.columnsFooter(true))
-        assertEquals("只新增或更新本檔部位；檔案未列出的舊部位保留。", BrokerText.replaceNote(false, true))
-        assertEquals("會移除這個帳戶先前匯入、但本次檔案已沒有的部位。其他帳戶與手動紀錄保留。略過列上的代號保留上次匯入的庫存。", BrokerText.replaceNote(true, true))
+        assertEquals("只新增或更新，這次沒有的舊部位保留。", BrokerText.replaceNote(false, true))
+        assertEquals("會刪掉這個帳戶上次匯入、這次沒有的部位；其他帳戶和手動紀錄不動。略過的代號保留上次的庫存。", BrokerText.replaceNote(true, true))
+        assertEquals("會刪掉這個帳戶上次匯入、這次沒有的部位；其他帳戶和手動紀錄不動。", BrokerText.replaceNote(true, false))
         assertEquals("2. 股數", BrokerText.column(listOf("代號", "股數"), 1))
         assertEquals("未選擇", BrokerText.column(listOf("代號"), -1))
     }

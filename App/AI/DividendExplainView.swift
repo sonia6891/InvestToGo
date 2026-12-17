@@ -8,7 +8,7 @@ struct DividendExplainView: View {
 
     var body: some View {
         Page {
-            ToolPageHeader(code: "AI×DIV", title: "配息白話解讀", subtitle: "把官方配息公告說成白話")
+            ToolPageHeader(code: "AI×DIV", title: "配息白話解讀")
             AIGate(.explainDividend) { DividendExplainContent(code: code) }
             AIDisclaimer()
         }
@@ -44,7 +44,7 @@ private struct DividendExplainContent: View {
                 AISendPreview(lines: input.lines)
                 AIUsageLine(usage: usage, kind: .explainDividend)
             } else {
-                Text("這檔還沒有官方配息公告可以解讀。").skinFont(.body(13)).skinForeground(\.sub)
+                Text("這檔還沒有配息公告。").skinFont(.body(13)).skinForeground(\.sub)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

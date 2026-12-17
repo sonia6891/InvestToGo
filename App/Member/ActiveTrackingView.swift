@@ -90,7 +90,7 @@ struct ActiveTrackingView: View {
     static let supported = "目前支援元大、國泰、富邦、群益、復華、中信六家投信。"
     /// The companies with active ETFs whose pages are not read, and the way round it (ACTIVE-ISSUERS: none of their
     /// pages could be checked well enough to read them yet).
-    static let unsupportedNote = "統一、野村、安聯、摩根、聯博、凱基、第一金、永豐、台新、兆豐等投信暫不支援；在設定的「富果行情連線」存自己的金鑰，就能讀到它們的成分股。"
+    static let unsupportedNote = "統一、野村等其他投信暫不支援；在設定的「富果行情連線」存自己的金鑰就能讀到。"
     private static let testing = ProcessInfo.processInfo.arguments.contains("--ui-testing")
 
     /// Whether opening the screen refreshes the list by itself: for a member, online, and never in a UI test (whose
@@ -99,14 +99,14 @@ struct ActiveTrackingView: View {
 
     var body: some View {
         Page {
-            ToolPageHeader(code: "ACTIVE", title: "主動式追蹤", subtitle: "主動式 ETF 前後兩次持股的變化")
+            ToolPageHeader(code: "ACTIVE", title: "主動式追蹤")
             MemberLock(.activeTracking) { tracking } preview: { preview }
             // Outside the lock: a member and someone looking at the preview both read which companies are covered.
             VStack(alignment: .leading, spacing: 4) {
                 Text(Self.supported).accessibilityIdentifier("active-tracking-supported")
                 Text(Self.unsupportedNote).fixedSize(horizontal: false, vertical: true)
                 Text("資料來自各投信官網公開的持股，更新時間依投信而定。")
-                Text("這裡只整理公開持股的變動，不是投資建議。")
+                Text("僅供參考，不是投資建議。")
             }
             .skinFont(.body(11)).foregroundStyle(skin.color(\.sub))
         }
@@ -128,9 +128,8 @@ struct ActiveTrackingView: View {
         if funds.isEmpty {
             SkinCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("你持有或收藏的 ETF 裡還沒有主動式 ETF。").skinFont(.title(15)).foregroundStyle(skin.color(\.ink))
+                    Text("持有和收藏裡還沒有主動式 ETF。").skinFont(.title(15)).foregroundStyle(skin.color(\.ink))
                         .accessibilityIdentifier("active-tracking-empty")
-                    Text("把主動式 ETF 加進收藏或持有，就會出現在這裡。").skinFont(.body(12)).foregroundStyle(skin.color(\.sub))
                     SkinButton("去找主動式 ETF", primary: false) { navigation.open(.find) }
                         .accessibilityIdentifier("active-tracking-find")
                 }
@@ -141,7 +140,6 @@ struct ActiveTrackingView: View {
                     SkinButton(busy ? "更新中…" : "更新") { task?.cancel(); task = Task { await refresh(funds.map(\.id), quiet: false) } }
                         .disabled(busy)
                         .accessibilityIdentifier("active-tracking-refresh")
-                    Text("每檔一天更新一次；變化是最新兩次持股的比較。").skinFont(.body(11)).foregroundStyle(skin.color(\.sub))
                 }
             }
             ForEach(funds) { card($0) }
@@ -254,7 +252,7 @@ struct HoldingChangesSection: View {
                 Button { navigation.push(.member) } label: {
                     HStack(spacing: 8) {
                         MemberCrown().frame(width: 18, height: 18)
-                        Text("怪獸會員可以看前後兩次持股的變化").skinFont(.body(14)).foregroundStyle(skin.color(\.ink))
+                        Text("怪獸會員可以看持股變化").skinFont(.body(14)).foregroundStyle(skin.color(\.ink))
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                         Text("›").skinFont(.title(17)).foregroundStyle(skin.color(\.sub)).accessibilityHidden(true)

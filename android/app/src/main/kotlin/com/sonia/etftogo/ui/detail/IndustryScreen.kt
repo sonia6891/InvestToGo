@@ -96,7 +96,7 @@ private fun IndustryBreakdownContent() {
                 SkinSection("產業分布", subtitle = IndustryText.subtitle(industries != null, loading)) {
                     shares.forEach { IndustryRow(it.name, it.value / total, it.stocks) }
                 }
-                SubText(IndustryText.footer(IndustryExposure.unknown), 11f)
+                SubText(IndustryText.FOOTER, 11f)
             }
         }
         error?.let { ErrorText(it) }

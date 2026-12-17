@@ -75,7 +75,7 @@ data class ToolEntry(
     val tile: String,
     val art: SkinArtName,
     val plan: ToolPlan = ToolPlan.OPEN,
-    /** 會員・外觀主題 用主色。 */
+    /** 訂閱方案・外觀主題 用主色。 */
     val highlight: Boolean = false,
 ) {
     val crowned: Boolean get() = plan != ToolPlan.OPEN
@@ -127,18 +127,18 @@ object ToolCatalog {
     }
 
     val simulate: ToolSection get() = ToolSection("SIMULATE", "試算", entries = listOf(
-        ToolEntry("定期定額試算", "每月投多少，十年後多少", AppRoute.Calculator, "tool-dca", "Dock/tile_calc", SkinArtName.CALC),
-        ToolEntry("領息目標試算", "每月想領多少，要準備多少", AppRoute.Goal, "tool-goal", "Dock/tile_goal", SkinArtName.GOAL),
+        ToolEntry("定期定額試算", "每月固定投入", AppRoute.Calculator, "tool-dca", "Dock/tile_calc", SkinArtName.CALC),
+        ToolEntry("領息目標試算", "要準備多少本金", AppRoute.Goal, "tool-goal", "Dock/tile_goal", SkinArtName.GOAL),
         ToolEntry("ETF 組合試算", "3、5、10 年資產預估", AppRoute.Combo, "tool-combo", "Dock/tile_combo", SkinArtName.CALC),
-        ToolEntry("股息複利試算", "配息再投入的長期試算", AppRoute.Plan, "tool-plan", "Dock/tile_dividends", SkinArtName.DIVIDENDS),
-        ToolEntry(MemberFeature.GOAL_PLANNER.title, "目標金額換算每月投入", AppRoute.GoalPlanner, "tool-goal-planner",
+        ToolEntry("股息複利試算", "配息再投入", AppRoute.Plan, "tool-plan", "Dock/tile_dividends", SkinArtName.DIVIDENDS),
+        ToolEntry(MemberFeature.GOAL_PLANNER.title, "每月要投多少", AppRoute.GoalPlanner, "tool-goal-planner",
             "Dock/tile_pocket", SkinArtName.POCKET, ToolPlan.MEMBER),
-        ToolEntry(MemberFeature.BACKTEST.title, "幾年前開始每月投，現在是多少", AppRoute.Backtest, "tool-backtest",
+        ToolEntry(MemberFeature.BACKTEST.title, "過去每月買的結果", AppRoute.Backtest, "tool-backtest",
             "Dock/tile_compare", SkinArtName.FEES, ToolPlan.MEMBER),
     ))
 
     val research: ToolSection get() = ToolSection("RESEARCH", "研究比較", entries = listOf(
-        ToolEntry("三檔比較", "費用、殖利率、重疊一次看", AppRoute.Comparison, "tool-fees", "Dock/tile_compare", SkinArtName.FEES),
+        ToolEntry("三檔比較", "費用、殖利率與重疊", AppRoute.Comparison, "tool-fees", "Dock/tile_compare", SkinArtName.FEES),
         ToolEntry(MemberFeature.VALUE_ANALYSIS.title, MemberFeature.VALUE_ANALYSIS.pitch, AppRoute.ValueAnalysis, "tool-value",
             "Dock/tile_dex", SkinArtName.BADGE, ToolPlan.MEMBER),
         ToolEntry("持股透視", "成分與集中度", AppRoute.Exposure, "tool-exposure", "Dock/tile_combo", SkinArtName.FIND),
@@ -146,22 +146,22 @@ object ToolCatalog {
             "Dock/tile_achievements", SkinArtName.ACHIEVEMENTS, ToolPlan.MEMBER),
         ToolEntry(MemberFeature.REVERSE_LOOKUP.title, MemberFeature.REVERSE_LOOKUP.pitch, AppRoute.StockLookup, "tool-stock-lookup",
             "Dock/tile_find", SkinArtName.FIND, ToolPlan.MEMBER),
-        ToolEntry(MemberFeature.ACTIVE_TRACKING.title, "主動式 ETF 新增、剔除了哪些持股", AppRoute.ActiveTracking, "tool-active-tracking",
+        ToolEntry(MemberFeature.ACTIVE_TRACKING.title, "持股增減", AppRoute.ActiveTracking, "tool-active-tracking",
             "Dock/tile_import_doc", SkinArtName.IMPORT_DOC, ToolPlan.MEMBER),
-        ToolEntry("我的自選", "收藏的 ETF 一次看", AppRoute.Watchlist, "tool-watchlist", "Dock/tile_pocket", SkinArtName.POCKET),
+        ToolEntry("我的自選", "收藏的 ETF", AppRoute.Watchlist, "tool-watchlist", "Dock/tile_pocket", SkinArtName.POCKET),
     ))
 
     val records: ToolSection get() = ToolSection("RECORDS", "提醒與紀錄", entries = listOf(
-        ToolEntry("提醒中心", "除息、入帳、扣款日通知你", AppRoute.Reminders, "tool-reminders", "Dock/tile_reminder", SkinArtName.REMINDER),
-        ToolEntry(MemberFeature.PRICE_ALERTS.title, "價格到了你設定的數字就通知", AppRoute.PriceAlerts, "tool-price-alerts",
+        ToolEntry("提醒中心", "除息、入帳、扣款日", AppRoute.Reminders, "tool-reminders", "Dock/tile_reminder", SkinArtName.REMINDER),
+        ToolEntry(MemberFeature.PRICE_ALERTS.title, "價格到了就通知", AppRoute.PriceAlerts, "tool-price-alerts",
             "Dock/tile_goal", SkinArtName.GOAL, ToolPlan.MEMBER),
-        ToolEntry(MemberFeature.REPORT.title, "領息與習慣整理成一張可分享的卡", AppRoute.Report, "tool-report",
+        ToolEntry(MemberFeature.REPORT.title, "可分享的報告卡", AppRoute.Report, "tool-report",
             "Dock/tile_divcal", SkinArtName.ACHIEVEMENTS, ToolPlan.MEMBER),
         ToolEntry("券商持有資料", "匯入券商庫存 CSV", AppRoute.Broker, "tool-broker", "Dock/tile_import_doc", SkinArtName.IMPORT_DOC),
-        ToolEntry("交易紀錄", "買進、賣出的每一筆", AppRoute.Trades, "tool-trades", "Dock/tile_dividends", SkinArtName.DIVIDENDS),
+        ToolEntry("交易紀錄", "買進與賣出", AppRoute.Trades, "tool-trades", "Dock/tile_dividends", SkinArtName.DIVIDENDS),
         ToolEntry("通知中心", "配息、除息與 App 消息", AppRoute.Notices, "tool-notices", "Dock/tile_reminder", SkinArtName.REMINDER),
         // 大廳金幣面板用的金幣圖（金幣商店）。
-        ToolEntry("金幣商店", "用遊戲金幣（不是錢）換卡框、卡背和大廳裝飾", AppRoute.CoinShop, "tool-coin-shop", "Dock/tile_shop", SkinArtName.DIVIDENDS),
+        ToolEntry("金幣商店", "用遊戲金幣（不是錢）換裝飾", AppRoute.CoinShop, "tool-coin-shop", "Dock/tile_shop", SkinArtName.DIVIDENDS),
     ))
 
     /**
@@ -184,21 +184,19 @@ object ToolCatalog {
     }
 
     val data: ToolSection get() = ToolSection("DATA", "資料與設定", entries = listOf(
-        ToolEntry("備份與雲端", "雲端同步、備份檔與復原副本", AppRoute.Backup, "tool-backup", "Dock/tile_backup", SkinArtName.IMPORT_DOC),
+        ToolEntry("備份與雲端", "雲端同步與備份檔", AppRoute.Backup, "tool-backup", "Dock/tile_backup", SkinArtName.IMPORT_DOC),
         // 與備份與雲端裡的同一個畫面：集保對帳單涵蓋每家券商的帳戶。
-        ToolEntry("集保 PDF 匯入", "從集保對帳單讀出 ETF 股數，逐筆確認後匯入持有", AppRoute.HoldingsPDF, "tool-holdings-pdf",
+        ToolEntry("集保 PDF 匯入", "從集保對帳單匯入持有", AppRoute.HoldingsPDF, "tool-holdings-pdf",
             "Dock/tile_import_doc", SkinArtName.IMPORT_DOC),
         ToolEntry("行情連線", "富果金鑰與盤中報價", AppRoute.Connection, "tool-connection", "Dock/tile_compare", SkinArtName.FEES),
         ToolEntry("設定", "帳號、App 上鎖與外觀", AppRoute.Settings, "tool-settings", "Dock/tile_skin", SkinArtName.TOOLS),
-        ToolEntry("會員・外觀主題", themePhrase(), AppRoute.Member, "tool-member", "Dock/tile_crown", SkinArtName.CROWN, highlight = true),
+        ToolEntry("訂閱方案・外觀主題", themePhrase(), AppRoute.Member, "tool-member", "Dock/tile_crown", SkinArtName.CROWN, highlight = true),
     ))
-
-    const val FOOTNOTE = "試算都是情境假設，不是預測或保證；比較與透視使用你取得的實際資料。"
 }
 
 /**
  * 工具箱（iPhone `ToolsView`，2026-12-13 改版）：每個工具都是圖示，一排三個，分在五個標題下；怪獸會員與會員＋AI 的
- * 工具在圖示右上角戴小皇冠。最後一個「會員・外觀主題」用主色。
+ * 工具在圖示右上角戴小皇冠。最後一個「訂閱方案・外觀主題」用主色。
  */
 @Composable
 fun ToolsScreen() {
@@ -211,11 +209,9 @@ fun ToolsScreen() {
     val perRow = ToolCatalog.columns(LocalDensity.current.fontScale)
     SkinPage(testTag = "tools") {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("試算・研究・紀錄", style = skinText(SkinFont.Body(12f), p.sub))
             Text("工具箱", style = skinText(SkinFont.Title(34f), p.ink), modifier = Modifier.semantics { heading() })
         }
         sections.forEach { section -> SectionView(section, perRow) { nav.push(it) } }
-        Text(ToolCatalog.FOOTNOTE, style = skinText(SkinFont.Body(12f), p.sub))
     }
 }
 

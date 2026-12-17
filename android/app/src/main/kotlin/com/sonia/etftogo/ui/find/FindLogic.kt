@@ -359,12 +359,11 @@ object StockLookupText {
             (keySaved || IssuerDirectory.issuer(name(code)) != null)
     }
 
-    fun coverage(count: Int): String =
-        if (count == 0) "手機上還沒有任何 ETF 的成分股。" else "以手機上 $count 檔 ETF 的成分股反查：你持有、自選或打開過「持股」的 ETF。"
+    fun coverage(count: Int): String = if (count == 0) "還沒有任何 ETF 的成分股" else "已取得 $count 檔 ETF 的成分股"
 
     fun fetchTitle(busy: Boolean, count: Int): String = if (busy) "取得中…" else "取得持有與自選的 $count 檔 ETF 成分股"
 
-    fun noMatch(query: String): String = "手機上的成分股裡沒有「$query」。只查得到已取得成分股的 ETF。"
+    fun noMatch(query: String): String = "已取得的成分股裡沒有「$query」"
 
     fun holderLine(name: String, date: String): String = "$name・資料日 $date"
 }

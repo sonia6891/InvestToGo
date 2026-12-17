@@ -80,12 +80,12 @@ private tailrec fun Context.activity(): Activity? = when (this) {
 }
 
 /**
- * 會員 (iPhone `MemberView`, feature guide 7.2–7.6): the mascot and 怪獸會員, 前 7 天全開 while it runs, 怪獸會員幫你做什麼,
+ * 訂閱方案 (iPhone `MemberView`, feature guide 7.2–7.6): the mascot and 怪獸會員, 前 7 天全開 while it runs, 怪獸會員，我能幫你做這些,
  * 月繳／年繳, the plan cards with Google Play's prices, the table of what each plan has, the tools, and the main button
  * with the renewal line, 恢復購買, 管理訂閱, 條款 and 隱私權 fixed at the bottom.
  *
- * [lockedOut] is the paywall (iPhone `MemberView(lockedOut: true)`): the paywall card on top (「7 天全開結束了」, or
- * 「會員已到期」 for a lapsed member: 挽回), no banner, no tools, no way into 外觀主題, and 「帳號與資料」 with [onAccount] and
+ * [lockedOut] is the paywall (iPhone `MemberView(lockedOut: true)`): the paywall card on top (「嗚…免費 7 天結束了」, or
+ * 「嗚…會員到期了」 for a lapsed member: 挽回), no banner, no tools, no way into 外觀主題, and 「帳號與資料」 with [onAccount] and
  * [onBackup]. [onOpen] opens a route from the page (外觀主題, a tool); ignored when locked out.
  */
 @Composable
@@ -156,6 +156,7 @@ fun MemberScreen(
                 Header(access.isMember, access.entitlement.isAIMember)
                 if (lockedOut) PaywallCard(membership.wasMember, showsAI) else OpenBanner()
                 Perks(lockedOut, onOpen)
+                if (showsAI) AIPerks()
                 // 月繳／年繳 and the plans.
                 if (showsPeriods) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
@@ -272,22 +273,35 @@ private fun PaywallCard(wasMember: Boolean, ai: Boolean) {
 @Composable
 private fun Perks(lockedOut: Boolean, onOpen: (AppRoute) -> Unit) {
     val skin = LocalSkin.current
-    val p = skin.palette
     SkinSectionHeading(MemberPage.perksTitle)
     MemberPage.perks(AppSkins.all.size).forEach { perk ->
         val opens = perk.id == MemberPage.skinsPerk && !lockedOut
         val tag = if (opens) "member-skins" else "member-perk-${perk.id}"
-        SkinCard(Modifier.testTag(tag).then(if (opens) Modifier.clickable(role = Role.Button) { onOpen(AppRoute.Skins) } else Modifier)
-            .semantics(mergeDescendants = true) {}) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(perk.title, style = skinText(SkinFont.Title(15f), p.ink))
-                    Text(perk.line, style = skinText(SkinFont.Body(12f), p.sub))
-                }
-                if (opens) {
-                    Text("目前：${skin.name}", style = skinText(SkinFont.Body(11f), p.sub))
-                    Text(" ›", style = skinText(SkinFont.Title(18f), p.sub))
-                }
+        PerkCard(perk, tag, onClick = if (opens) { { onOpen(AppRoute.Skins) } } else null, trailing = if (opens) "目前：${skin.name}" else null)
+    }
+}
+
+/** 會員＋AI 還多了這些 (iPhone `aiPerks`): every AI tool, in the same cards as 怪獸會員's perks ([MemberPage.aiPerks]). */
+@Composable
+private fun AIPerks() {
+    SkinSectionHeading(MemberPage.aiPerksTitle)
+    MemberPage.aiPerks().forEach { perk -> PerkCard(perk, "member-ai-perk-${perk.id}") }
+}
+
+/** One perk: its title and line, and for 外觀 the skin worn now and a way to 外觀主題 ([onClick], [trailing]). */
+@Composable
+private fun PerkCard(perk: MemberPage.Perk, tag: String, onClick: (() -> Unit)? = null, trailing: String? = null) {
+    val p = LocalSkin.current.palette
+    SkinCard(Modifier.testTag(tag).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+        .semantics(mergeDescendants = true) {}) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(perk.title, style = skinText(SkinFont.Title(15f), p.ink))
+                Text(perk.line, style = skinText(SkinFont.Body(12f), p.sub))
+            }
+            if (trailing != null) {
+                Text(trailing, style = skinText(SkinFont.Body(11f), p.sub))
+                Text(" ›", style = skinText(SkinFont.Title(18f), p.sub))
             }
         }
     }
@@ -338,7 +352,7 @@ private fun PlanCard(
             if (live && quote.period == "年") MemberPage.perMonth(quote)?.let { Text(it, style = skinText(SkinFont.Body(11f), detail)) }
         } else {
             Text(if (loading) "…" else "—", style = skinText(SkinFont.Big(24f), text),
-                modifier = Modifier.clearAndSetSemantics { contentDescription = if (loading) "價格讀取中" else "價格暫時無法取得" })
+                modifier = Modifier.clearAndSetSemantics { contentDescription = if (loading) "價格讀取中" else "價格暫時讀不到" })
         }
     }
 }
@@ -408,7 +422,7 @@ private fun AIToolList(hasAI: Boolean, onOpen: (AppRoute) -> Unit) {
     val p = LocalSkin.current.palette
     SkinSectionHeading("會員＋AI 工具")
     SkinCard(Modifier.testTag("member-ai-tools")) {
-        Text(if (hasAI) "點一下就打開" else "訂閱會員＋AI 後就能使用", style = skinText(SkinFont.Body(12f), p.sub))
+        Text(if (hasAI) "點一下就打開" else "訂閱會員＋AI 就能用", style = skinText(SkinFont.Body(12f), p.sub))
         AITools.all.forEachIndexed { index, tool ->
             SkinDivider(seed = (index + 20).toULong())
             val route = tool.route
@@ -421,19 +435,25 @@ private fun AIToolList(hasAI: Boolean, onOpen: (AppRoute) -> Unit) {
     }
 }
 
-/** The AI tools as the 會員 page lists them (iPhone `AITool` then `AIDocTool`). */
+/**
+ * The AI tools as the 會員 page lists them (iPhone `AITool` then `AIDocTool`). Each [Tool.pitch] is the tool's one line
+ * everywhere: its lock card, the lists and 會員＋AI 還多了這些 ([pitch]).
+ */
 object AITools {
     data class Tool(val id: String, val title: String, val pitch: String, val route: AppRoute?)
+
+    /** The line of the tool with this [Tool.id]. */
+    fun pitch(id: String): String = all.single { it.id == id }.pitch
 
     val all: List<Tool> get() {
         val month = java.time.YearMonth.now(java.time.ZoneId.of("Asia/Taipei")).minusMonths(1)
         return listOf(
-            Tool("ask", "問怪獸", "直接用問的，看懂自己的持股、類型占比與配息", AppRoute.AskPocket),
-            Tool("checkup", "組合體檢", "看看集中度、成分重疊、費用與配息月份", AppRoute.Checkup),
-            Tool("explainDividend", "配息公告白話解讀", "把官方配息公告說成白話，用語一併解釋", null),
-            Tool("narrative", "怪獸戰報", "存股獸把這個月的怪獸月報寫成一段小故事", AppRoute.PocketNarrative("%04d-%02d".format(month.year, month.monthValue))),
-            Tool("prospectus", "說明書重點", "選一份公開說明書 PDF，整理出投資目標、費用、配息與風險", AppRoute.Prospectus),
-            Tool("voice", "語音記帳", "用說的記一筆買進或配息，你確認後才記下", AppRoute.VoiceEntry),
+            Tool("ask", "問怪獸", "持股、配息有什麼不懂，直接問我", AppRoute.AskPocket),
+            Tool("checkup", "組合體檢", "幫你看買得會不會太集中、有沒有重複", AppRoute.Checkup),
+            Tool("explainDividend", "配息公告白話解讀", "配息公告講成你聽得懂的話", null),
+            Tool("narrative", "怪獸戰報", "每個月幫你寫一篇存股小故事", AppRoute.PocketNarrative("%04d-%02d".format(month.year, month.monthValue))),
+            Tool("prospectus", "說明書重點", "公開說明書太長，我幫你挑重點", AppRoute.Prospectus),
+            Tool("voice", "語音記帳", "用講的記帳，不用一格一格填", AppRoute.VoiceEntry),
         )
     }
 }

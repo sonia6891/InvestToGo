@@ -562,7 +562,7 @@ struct WatchlistView: View {
             VStack(spacing: 12) {
                 SkinImage(.find).frame(width: 80, height: 80).accessibilityHidden(true)
                 Text("還沒有自選").skinFont(.title(18)).skinForeground(\.ink)
-                Text("在找 ETF 的清單或詳情頁點 ☆，就能把 ETF 加入自選。").skinFont(.body(13)).skinForeground(\.sub)
+                Text("點 ETF 旁的 ☆ 加入").skinFont(.body(13)).skinForeground(\.sub)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 Button("去找 ETF") { navigation.open(.find) }
                     .buttonStyle(SkinButtonStyle(primary: true, horizontal: 24, seed: SkinSeed.of("去找 ETF")))

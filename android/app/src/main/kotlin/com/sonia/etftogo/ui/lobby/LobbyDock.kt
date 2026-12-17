@@ -106,7 +106,7 @@ enum class DockItem(val raw: String, val title: String) {
     FIND("find", "找 ETF"), DIVIDENDS("dividends", "配息"), POCKET("pocket", "怪獸"), TOOLS("tools", "工具"),
     COMPARE("compare", "三檔比較"), REMINDERS("reminders", "提醒中心"), GOAL("goal", "領息目標"), COMBO("combo", "組合試算"),
     DIVCAL("divcal", "配息行事曆"), CALC("calc", "定期定額"), DEX("dex", "圖鑑"), ACHIEVEMENTS("achievements", "成就"),
-    BATTLE("battle", "對戰"), SHOP("shop", "金幣商店"), AI("ai", "AI 助手"), MEMBER("member", "會員"),
+    BATTLE("battle", "對戰"), SHOP("shop", "金幣商店"), AI("ai", "AI 助手"), MEMBER("member", "訂閱"),
     SKINS("skins", "外觀主題"), BACKUP("backup", "備份");
 
     /** The black-gold skin's 3D object, standing on its own with no tile behind it (使用者 2026-12-13: every icon 3D; later the same day: take the frames off). */

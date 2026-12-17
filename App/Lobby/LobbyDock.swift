@@ -31,7 +31,7 @@ enum DockItem: String, CaseIterable, Hashable, Identifiable {
         case .battle: return "對戰"
         case .shop: return "金幣商店"
         case .ai: return "AI 助手"
-        case .member: return "會員"
+        case .member: return "訂閱"
         case .skins: return "外觀主題"
         case .backup: return "備份"
         }

@@ -1,5 +1,6 @@
 package com.sonia.etftogo.ui.member
 
+import com.sonia.etftogo.ai.AIKind
 import com.sonia.etftogo.billing.MembershipProducts
 import com.sonia.etftogo.billing.IntroPrice
 import com.sonia.etftogo.billing.PlanQuote
@@ -30,7 +31,7 @@ object MemberPage {
         val detail: String get() = if (this == POCKET) MemberTools.planLine else aiPlanLine
     }
 
-    const val subtitle = "讓存股看得懂、算得準、回得了頭"
+    const val subtitle = "讓我幫你把存股顧好！"
 
     const val dataTitle = "帳號與資料"
     const val accountRow = "帳號"
@@ -39,17 +40,17 @@ object MemberPage {
     const val backupLine = "把你的紀錄存成備份檔"
 
     /** iPhone `MemberOpenCopy.renews`, with Google Play in place of the App Store (feature guide §10). */
-    const val renews = "訂閱會自動續訂，可隨時在 Google Play 的訂閱設定取消；價格以 Google Play 顯示為準。"
+    const val renews = "訂閱會自動續訂，不想用了隨時到 Google Play 的訂閱設定取消。價格以 Google Play 顯示的為準。"
     /** A subscription is the store's: one bought on iPhone does not carry over (feature guide §10). */
     const val iPhoneNote = "在 iPhone 上訂閱的方案只在 iPhone 有效；在 Android 上請用 Google Play 訂閱。"
 
     // Messages (iPhone `MembershipStore.message`, store named as Google Play).
-    const val pendingMessage = "購買等待確認中，完成後會自動解鎖。"
-    const val purchaseFailed = "購買沒有完成，請稍後再試一次。"
-    const val restoreFailed = "恢復購買沒有完成，請稍後再試一次。"
+    const val pendingMessage = "購買還在等確認，好了我就自動幫你打開。"
+    const val purchaseFailed = "這次沒買成，等一下再試一次。"
+    const val restoreFailed = "恢復購買沒成功，等一下再試一次。"
     /** A plan is held but Play has not answered yet (only the kept answer): changing plans waits for it. */
     const val planNotConfirmed = "還在向 Google Play 確認你目前的方案，請稍後再試一次。"
-    const val nothingToRestore = "這個 Google 帳號沒有可恢復的會員方案。"
+    const val nothingToRestore = "這個 Google 帳號沒有找到會員方案喔。"
 
     /** The site's pages (iPhone `MemberView.privacy`). The iPhone uses Apple's standard EULA for 條款; Android needs the
      *  site's own terms page, which is not online yet (2026-12-12: /terms/ answers 404, docs/promo/store-listing.md). */
@@ -101,10 +102,10 @@ object MemberPage {
     fun periodTitle(period: Period, save: Int?): String =
         if (period == Period.YEARLY && save != null) "${period.title} 省 $save%" else period.title
 
-    /** 「一年，約每月 108 元」 in Taiwan dollars; the product's own price text otherwise is not attempted (null). */
+    /** 「一年付一次，平均每月 108 元」 in Taiwan dollars; the product's own price text otherwise is not attempted (null). */
     fun perMonth(quote: PlanQuote): String? {
         if (quote.currency != "TWD") return null
-        return "一年，約每月 ${(quote.price / 12).roundToInt()} 元"
+        return "一年付一次，平均每月 ${(quote.price / 12).roundToInt()} 元"
     }
 
     fun buyTitle(plan: String, yearly: Boolean, owned: Boolean, pending: Boolean = false): String {
@@ -118,7 +119,7 @@ object MemberPage {
         if (bought in owned || owned.isEmpty() || bought !in MembershipProducts.all) return null
         val plan = if (bought in MembershipProducts.ai) "會員＋AI" else "怪獸會員"
         val period = if (bought in MembershipProducts.yearly) Period.YEARLY.title else Period.MONTHLY.title
-        return "已改成$plan・$period，下一期開始生效；這一期照舊。"
+        return "改好了！下一期開始換成$plan・$period，這一期照舊。"
     }
 
     fun finePrint(plan: String, price: String?): String = if (price == null) renews else "$plan $price。$renews"
@@ -131,35 +132,61 @@ object MemberPage {
 
     fun openBanner(info: MemberOpenInfo, open: Boolean, member: Boolean, demoMember: Boolean, answered: Boolean): String? {
         if (!open || !info.active || info.daysLeft <= 0 || member || demoMember || !answered) return null
-        return "新朋友前 ${MemberOpenInfo.days} 天，全部功能打開・還剩 ${info.daysLeft} 天"
+        return "新朋友前 ${MemberOpenInfo.days} 天我全部打開・還剩 ${info.daysLeft} 天"
     }
 
-    fun openEnds(end: String): String = "到 $end 結束；不用綁卡，到期後要訂閱才能繼續使用。"
+    fun openEnds(end: String): String = "可以用到 $end。不用綁卡，時間到要訂閱才能繼續用喔。"
 
     /** The line under 怪獸會員 (iPhone `MemberView.tag`). */
     fun tag(member: Boolean, ai: Boolean): String = when {
-        member && ai -> "你是會員＋AI・全部外觀主題已解鎖"
-        member -> "你是會員・全部外觀主題已解鎖"
+        member && ai -> "你是會員＋AI！外觀主題隨你換"
+        member -> "你是怪獸會員！外觀主題隨你換"
         else -> "看懂・規劃・回顧"
     }
 
-    /** The paywall card's title: 「會員已到期」 for someone who was a member on this phone (挽回), else the 7 days'. */
+    /** The paywall card's title: 「嗚…會員到期了」 for someone who was a member on this phone (挽回), else the 7 days'. */
     fun paywallTitle(wasMember: Boolean): String = if (wasMember) MemberOpenCopy.paywallLapsedTitle else MemberOpenCopy.paywallTitle
 
-    // 怪獸會員幫你做什麼
+    // 怪獸會員，我能幫你做這些
 
-    const val perksTitle = "怪獸會員幫你做什麼"
+    const val perksTitle = "怪獸會員，我能幫你做這些"
     const val skinsPerk = "skins"
 
     data class Perk(val id: String, val title: String, val line: String)
 
     fun perks(themes: Int): List<Perk> = listOf(
-        Perk("understand", "看懂", "過去每月定投，現在會有多少（回測）"),
-        Perk("plan", "規劃", "存到目標，每月要投多少（目標反推）"),
-        Perk("review", "回顧", "每月、每年自動整理成績單（月報年報）"),
-        Perk("alerts", "提醒", "到價通知；看成分重疊、產業分布"),
-        Perk(skinsPerk, "外觀", "$themes 款主題全部解鎖"),
+        Perk("understand", "看懂", "如果以前就每月定投，現在會有多少？（回測）"),
+        Perk("plan", "規劃", "想存到目標，每月該投多少？（目標反推）"),
+        Perk("review", "回顧", "每月、每年我幫你整理成績單（月報年報）"),
+        Perk("alerts", "提醒", "到價了我叫你，還能看成分重疊、產業分布"),
+        Perk(skinsPerk, "外觀", "$themes 款外觀隨你換"),
     )
+
+    // 會員＋AI 還多了這些
+
+    /**
+     * 會員＋AI's own perks (iPhone `MemberPage.aiPerksTitle` and `aiPerks`; the owner, 2026-12-18: 「AI 的功能列出來的太弱了」):
+     * every AI tool once, in the same cards as 怪獸會員's perks, each with the tool's own line ([AITools]). Shown wherever
+     * the page offers 會員＋AI.
+     */
+    const val aiPerksTitle = "會員＋AI 還多了這些"
+
+    /** 集保 PDF 幫讀 is the import's AI reading, so it has no pitch of its own. */
+    const val pdfPerkLine = "集保對帳單匯不進來時，我幫你讀"
+
+    /** One per AI kind, its id the service's kind ([AIKind.raw]). */
+    fun aiPerks(): List<Perk> {
+        fun tool(kind: AIKind, id: String) = AITools.all.single { it.id == id }.let { Perk(kind.raw, it.title, it.pitch) }
+        return listOf(
+            tool(AIKind.ASK, "ask"),
+            tool(AIKind.CHECKUP, "checkup"),
+            tool(AIKind.VOICE_ENTRY, "voice"),
+            tool(AIKind.EXPLAIN_DIVIDEND, "explainDividend"),
+            tool(AIKind.PROSPECTUS, "prospectus"),
+            Perk(AIKind.PDF_HOLDINGS.raw, "集保 PDF 幫讀", pdfPerkLine),
+            tool(AIKind.NARRATIVE, "narrative"),
+        )
+    }
 
     // What each plan has
 
@@ -175,7 +202,7 @@ object MemberPage {
             listOf(MemberFeature.ACTIVE_TRACKING, MemberFeature.SCENARIOS, MemberFeature.VALUE_ANALYSIS, MemberFeature.REVERSE_LOOKUP),
             "主動式追蹤・多情境試算・價值分析・成分股反查"),
         CompareRow("全部外觀主題", true, true, emptyList()),
-        CompareRow("AI 問怪獸・白話解讀・語音記帳", false, true, emptyList()),
+        CompareRow("AI 工具 7 種", false, true, emptyList(), "問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳・PDF 幫讀"),
     )
 
     fun rows(showsAI: Boolean): List<CompareRow> = if (showsAI) compareRows else compareRows.filter { it.pocket }

@@ -96,9 +96,9 @@ struct PocketReportView: View {
 
     var body: some View {
         Page {
-            ToolPageHeader(code: "REPORT", title: "怪獸月報／年報", subtitle: "這段時間領了多少息、做到哪些習慣")
+            ToolPageHeader(code: "REPORT", title: "怪獸月報／年報")
             MemberLock(.report) { report } preview: { preview }
-            Text("只整理你記下的領息與習慣，不含市值與損益。圖片在手機上產生，不會上傳。")
+            Text("只整理你記下的領息與習慣。")
                 .skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("report-note")
         }
@@ -126,8 +126,6 @@ struct PocketReportView: View {
             Toggle("顯示領息金額", isOn: $showDividends)
                 .toggleStyle(.skin)
                 .accessibilityIdentifier("report-show-dividends")
-            Text("關掉後，畫面上的卡片和分享的圖片都不會出現領息金額與筆數。").skinFont(.body(11)).foregroundStyle(skin.color(\.sub))
-                .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
             share(drawn).padding(.vertical, 12)
         }
         // Drawn again whenever what the card shows changes.

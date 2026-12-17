@@ -15,7 +15,7 @@ import com.android.billingclient.api.BillingFlowParams.ProductDetailsParams.Subs
  * - 怪獸會員 → 會員＋AI, other period: on at once, the new plan's full price charged now and the unused time of the old plan
  *   credited: `CHARGE_FULL_PRICE` (Google's example usage: "Upgrade from shorter to longer billing period"); the
  *   billing date has to move with the period, which `CHARGE_PRORATED_PRICE` would keep.
- * - 月繳 ↔ 年繳 of the same plan, and 會員＋AI → 怪獸會員: at the next renewal, as on iPhone (「下一期開始生效；這一期照舊」):
+ * - 月繳 ↔ 年繳 of the same plan, and 會員＋AI → 怪獸會員: at the next renewal, as on iPhone (「下一期開始換成…，這一期照舊」):
  *   `DEFERRED` (Google's recommendation for "downgrading to a less expensive tier": the person keeps what was paid for
  *   until the next billing date).
  * The four plans are separate subscriptions, so the same-subscription limits (only CHARGE_FULL_PRICE or

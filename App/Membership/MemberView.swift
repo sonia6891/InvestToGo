@@ -157,7 +157,7 @@ enum PlanPrice {
     /// switch it on for their own store).
     var checksWornSkin = !ProcessInfo.processInfo.arguments.contains("--ui-testing")
         && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
-    static let lapseNotice = "會員已到期，已換回黑金"
+    static let lapseNotice = "會員到期了，我先把外觀換回黑金囉"
 
     // MARK: 前 7 天全開，到期鎖住 (docs/superpowers/specs/2026-12-08-three-days-then-paywall-design.md)
 
@@ -375,13 +375,13 @@ enum PlanPrice {
                 // A change that starts at the next renewal leaves the old plan held: say it went through.
                 if let notice = MemberPage.changeNotice(bought: id, owned: owned) { message = notice }
             case .success(.unverified):
-                message = "購買未能驗證，請稍後按「恢復購買」再試一次。"
-            case .pending: message = "購買等待確認中，完成後會自動解鎖。"
+                message = "這筆購買我還沒確認到，等一下按「恢復購買」再試一次。"
+            case .pending: message = "購買還在等確認，好了我就自動幫你打開。"
             case .userCancelled: break
             @unknown default: break
             }
         } catch {
-            message = "購買沒有完成，請稍後再試一次。"
+            message = "這次沒買成，等一下再試一次。"
         }
     }
 
@@ -395,10 +395,10 @@ enum PlanPrice {
         } catch StoreKitError.userCancelled {
             return  // The person closed the App Store sign-in themselves: nothing to report.
         } catch {
-            message = "恢復購買沒有完成，請稍後再試一次。"
+            message = "恢復購買沒成功，等一下再試一次。"
         }
         await refreshMembership()
-        if !isMember && message == nil { message = "這個 Apple ID 沒有可恢復的會員方案。" }
+        if !isMember && message == nil { message = "這個 Apple ID 沒有找到會員方案喔。" }
     }
 }
 
@@ -535,6 +535,7 @@ struct MemberView: View {
             header
             if lockedOut { paywallCard } else { openBanner }
             perks
+            if membership.showsAIPlan { aiPerks }
             VStack(alignment: .leading, spacing: 12) {
                 if showsPeriods { periodSwitch }
                 planCards
@@ -605,8 +606,8 @@ struct MemberView: View {
     /// The line under 怪獸會員 for a member (the 7 days have their own banner): a member's, the 7 days' while they run
     /// (前 7 天全開), else the plan's own.
     static func tag(member: Bool, open: MemberOpenInfo?, ai: Bool = false) -> String {
-        if member && ai { return "你是會員＋AI・全部外觀主題已解鎖" }
-        if member { return "你是會員・全部外觀主題已解鎖" }
+        if member && ai { return "你是會員＋AI！外觀主題隨你換" }
+        if member { return "你是怪獸會員！外觀主題隨你換" }
         if let end = open?.end { return "全開中・\(MemberOpenCopy.endText(end)) 結束" }
         return "看懂・規劃・回顧"
     }
@@ -690,6 +691,20 @@ struct MemberView: View {
             }
             .frame(minHeight: 36)
         }
+    }
+
+    /// 會員＋AI 還多了這些: every AI tool in one plain line, on the same cards as 怪獸會員's perks.
+    private var aiPerks: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeading(title: MemberPage.aiPerksTitle)
+            ForEach(MemberPage.aiPerks()) { perk in
+                perkRow(perk, trailing: nil)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("member-ai-perk-\(perk.id)")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("member-ai-perks")
     }
 
     /// 外觀: the way to 外觀主題, with the skin worn now.
@@ -866,7 +881,7 @@ struct MemberView: View {
         } else {
             Text(PlanPrice.text(product: nil, loading: membership.loading, demoStore: false))
                 .skinFont(.big(24))
-                .accessibilityLabel(membership.loading ? "價格讀取中" : "價格暫時無法取得")
+                .accessibilityLabel(membership.loading ? "價格讀取中" : "價格暫時讀不到")
         }
     }
 
@@ -1016,7 +1031,7 @@ struct MemberView: View {
     /// 會員＋AI 工具: each tool with its pitch; one with a screen opens it (to its lock card for a non-subscriber), and
     /// 白話解讀 says where it lives. 說明書重點 and 語音記帳 (`AIDocTool`) follow, as on the plan line.
     private var aiToolList: some View {
-        SkinSection("會員＋AI 工具", subtitle: membership.hasAI ? "點一下就打開" : "訂閱會員＋AI 後就能使用") {
+        SkinSection("會員＋AI 工具", subtitle: membership.hasAI ? "點一下就打開" : "訂閱會員＋AI 就能用") {
             ForEach(Array(AITool.allCases.enumerated()), id: \.element) { index, tool in
                 if index > 0 { SkinDivider(seed: UInt64(index + 20)) }
                 aiToolRow(tool)

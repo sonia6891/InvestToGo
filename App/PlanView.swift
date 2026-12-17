@@ -19,7 +19,7 @@ struct PlanView: View {
     @State private var loaded = false
     var body: some View {
         Page {
-            ToolPageHeader(code: "PLAN", title: "股息複利試算", subtitle: "模擬長期投入與股息再投入的複利效果")
+            ToolPageHeader(code: "PLAN", title: "股息複利試算")
             form
             advancedSection
             Button("開始試算") { run() }
@@ -31,7 +31,7 @@ struct PlanView: View {
                 Text("輸入超出範圍，請檢查金額、年數（1–50 年）與比率。").skinFont(.body(13)).foregroundStyle(Palette.red)
             }
             if let message { Text(message).skinFont(.body(12)).skinForeground(\.sub) }
-            Text("年化報酬率換算月複利，配息從投資部位扣除，扣費後依設定再投入或保留現金，每月底追加投入。配息不是額外報酬；這是情境試算，不是歷史績效或保證收益。")
+            Text("配息不是額外報酬。僅供參考，不是投資建議。")
                 .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
         .navigationTitle("股息複利試算").navigationBarTitleDisplayMode(.inline)
@@ -105,8 +105,10 @@ struct PlanView: View {
                 ToolValueRow("累積股息", value: money(last.dividends))
                 ToolValueRow("報酬率（年化）", value: "\(decimal(plan.totalReturn * 100))%")
                 chart(rows)
-                Text(plan.reinvest > 0 ? "股息全部再投入。" : "股息不再投入，期末累計保留現金 \(money(last.cash)) 元已含在最終資產中。")
-                    .skinFont(.body(12)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+                if !(plan.reinvest > 0) {
+                    Text("最終資產含保留現金 \(money(last.cash)) 元。")
+                        .skinFont(.body(12)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }

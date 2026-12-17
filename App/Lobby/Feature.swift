@@ -113,7 +113,7 @@ extension AppRoute {
         case .reminders: return "提醒中心"
         case .notices: return "通知中心"
         case .report: return "怪獸月報"
-        case .member: return "會員"
+        case .member: return "訂閱方案"
         case .skins: return "外觀主題"
         case .settings: return "設定"
         case .dcaHistory: return "定投紀錄"

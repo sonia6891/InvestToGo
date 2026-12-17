@@ -115,14 +115,14 @@ final class MemberPageTests: XCTestCase {
     /// 「一年，約每月 N 元」: a year's price over 12, to the dollar.
     func testPerMonthLine() {
         let pocket = MemberPage.Quote(display: "NT$1,290", price: 1290, currency: "TWD", period: "年")
-        XCTAssertEqual(MemberPage.perMonth(pocket), "一年，約每月 108 元", "107.5 rounds to 108")
+        XCTAssertEqual(MemberPage.perMonth(pocket), "一年付一次，平均每月 108 元", "107.5 rounds to 108")
         let ai = MemberPage.Quote(display: "NT$2,990", price: 2990, currency: "TWD", period: "年")
-        XCTAssertEqual(MemberPage.perMonth(ai), "一年，約每月 249 元")
+        XCTAssertEqual(MemberPage.perMonth(ai), "一年付一次，平均每月 249 元")
         let dollars = MemberPage.Quote(display: "$29.99", price: Decimal(string: "29.99")!, currency: "USD", period: "年")
         XCTAssertNil(MemberPage.perMonth(dollars), "Another currency needs its own format")
         var formatted = dollars
         formatted.format = { "US$\($0)" }
-        XCTAssertEqual(MemberPage.perMonth(formatted)?.hasPrefix("一年，約每月 US$2.49"), true)
+        XCTAssertEqual(MemberPage.perMonth(formatted)?.hasPrefix("一年付一次，平均每月 US$2.49"), true)
     }
 
     /// The store pictures' prices are the ones set for Taiwan, and match the price slots used before.
@@ -142,7 +142,7 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(saveAI, 36)
         XCTAssertEqual(quotes[MembershipProducts.pocketMonthly]?.slot, "NT$150 / 月")
         XCTAssertEqual(quotes[MembershipProducts.pocketYearly]?.slot, "NT$1,290 / 年")
-        XCTAssertEqual(quotes[MembershipProducts.pocketYearly].flatMap(MemberPage.perMonth), "一年，約每月 108 元")
+        XCTAssertEqual(quotes[MembershipProducts.pocketYearly].flatMap(MemberPage.perMonth), "一年付一次，平均每月 108 元")
     }
 
     // MARK: The button and its fine print
@@ -164,11 +164,11 @@ final class MemberPageTests: XCTestCase {
     /// purchase: the page says the change went through. A new member, an upgrade, or the plan already held: nothing.
     func testChangeNotice() {
         XCTAssertEqual(MemberPage.changeNotice(bought: MembershipProducts.pocketYearly, owned: [MembershipProducts.pocketMonthly]),
-                       "已改成怪獸會員・年繳，下一期開始生效；這一期照舊。")
+                       "改好了！下一期開始換成怪獸會員・年繳，這一期照舊。")
         XCTAssertEqual(MemberPage.changeNotice(bought: MembershipProducts.aiMonthly, owned: [MembershipProducts.aiYearly]),
-                       "已改成會員＋AI・月繳，下一期開始生效；這一期照舊。")
+                       "改好了！下一期開始換成會員＋AI・月繳，這一期照舊。")
         XCTAssertEqual(MemberPage.changeNotice(bought: MembershipProducts.pocketMonthly, owned: [MembershipProducts.aiMonthly]),
-                       "已改成怪獸會員・月繳，下一期開始生效；這一期照舊。")
+                       "改好了！下一期開始換成怪獸會員・月繳，這一期照舊。")
         XCTAssertNil(MemberPage.changeNotice(bought: MembershipProducts.pocketYearly, owned: []), "A new member")
         XCTAssertNil(MemberPage.changeNotice(bought: MembershipProducts.aiMonthly, owned: [MembershipProducts.aiMonthly]),
                      "An upgrade is held at once")
@@ -310,7 +310,7 @@ final class MemberPageTests: XCTestCase {
     func testOpenBannerSaysTheRealDaysLeft() {
         let day2 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 2, daysLeft: 6)
         XCTAssertEqual(MemberPage.openBanner(day2, open: true, member: false, demoMember: false, answered: true),
-                       "新朋友前 7 天，全部功能打開・還剩 6 天")
+                       "新朋友前 7 天我全部打開・還剩 6 天")
         let day7 = MemberOpenInfo(start: Date(), active: true, ended: false, day: 7, daysLeft: 1)
         XCTAssertEqual(MemberPage.openBanner(day7, open: true, member: false, demoMember: false, answered: true)?.hasSuffix("還剩 1 天"), true)
         XCTAssertNil(MemberPage.openBanner(day2, open: true, member: true, demoMember: false, answered: true), "Not for members")
@@ -321,24 +321,39 @@ final class MemberPageTests: XCTestCase {
         let banner = MemberPage.openBanner(day2, open: true, member: false, demoMember: false, answered: true) ?? ""
         XCTAssertFalse(banner.contains("試用"), "It is not an App Store trial")
         XCTAssertFalse(banner.contains("免費"), "There is no free version to name")
-        XCTAssertEqual(MemberPage.openEnds("12/14 20:00"), "到 12/14 20:00 結束；不用綁卡，到期後要訂閱才能繼續使用。",
+        XCTAssertEqual(MemberPage.openEnds("12/14 20:00"), "可以用到 12/14 20:00。不用綁卡，時間到要訂閱才能繼續用喔。",
                        "No card, and a plan is needed afterwards")
     }
 
     // MARK: 怪獸會員幫你做什麼
 
     @MainActor func testPerks() {
-        XCTAssertEqual(MemberPage.perksTitle, "怪獸會員幫你做什麼", "No free version to compare with: not 會員多了什麼")
+        XCTAssertEqual(MemberPage.perksTitle, "怪獸會員，我能幫你做這些", "No free version to compare with: not 會員多了什麼")
         let perks = MemberPage.perks(themes: 5)
         XCTAssertEqual(perks.map(\.title), ["看懂", "規劃", "回顧", "提醒", "外觀"])
         XCTAssertEqual(Set(perks.map(\.id)).count, perks.count)
         XCTAssertEqual(perks.last?.id, MemberPage.skinsPerk, "外觀 is the row that opens 外觀主題")
-        XCTAssertEqual(perks.last?.line, "5 款主題全部解鎖")
+        XCTAssertEqual(perks.last?.line, "5 款外觀隨你換")
         // The same name as the table's row and the tool list: 成分重疊, not the mock's 持股重疊.
-        XCTAssertEqual(perks.first { $0.id == "alerts" }?.line, "到價通知；看成分重疊、產業分布")
+        XCTAssertEqual(perks.first { $0.id == "alerts" }?.line, "到價了我叫你，還能看成分重疊、產業分布")
         XCTAssertTrue(MemberPage.compareRows.contains { $0.title.contains(MemberTools.short(.overlap)) })
         XCTAssertFalse(perks.contains { $0.line.contains("持股重疊") })
         XCTAssertTrue(perks.allSatisfy { !$0.symbol.isEmpty && !$0.line.isEmpty })
+    }
+
+    /// 會員＋AI 還多了這些 (the owner 2026-12-18: the AI tools were listed too weakly; then no monthly counts): every AI
+    /// tool once, each in its own pitch, and nothing it does not do.
+    @MainActor func testAIPerksListEveryTool() {
+        let perks = MemberPage.aiPerks()
+        XCTAssertEqual(MemberPage.aiPerksTitle, "會員＋AI 還多了這些")
+        XCTAssertEqual(perks.count, AIKind.allCases.count)
+        XCTAssertEqual(Set(perks.map(\.id)), Set(AIKind.allCases.map(\.rawValue)), "Every AI tool, once")
+        XCTAssertEqual(perks.map(\.title), ["問怪獸", "組合體檢", "語音記帳", "配息公告白話解讀", "說明書重點", "集保 PDF 幫讀", "怪獸戰報"])
+        XCTAssertEqual(perks.first?.line, "持股、配息有什麼不懂，直接問我")
+        XCTAssertEqual(perks.first { $0.id == AIKind.checkup.rawValue }?.line, AITool.checkup.pitch, "The card says what the tool's own pitch says")
+        XCTAssertTrue(perks.allSatisfy { !$0.symbol.isEmpty && !$0.line.isEmpty })
+        XCTAssertFalse(perks.contains { $0.line.contains("推薦") || $0.line.contains("建議") }, "No tool picks what to buy")
+        XCTAssertFalse(perks.contains { $0.line.contains("每月") }, "No monthly counts on the cards")
     }
 
     // MARK: What each plan has (no free plan)
@@ -390,12 +405,12 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(MemberPage.speech(row, showsAI: true), "回測・目標反推：怪獸會員有，會員＋AI 有")
         XCTAssertEqual(MemberPage.speech(row, showsAI: false), "回測・目標反推：怪獸會員有")
         let aiOnly = MemberPage.compareRows[MemberPage.compareRows.count - 1]
-        XCTAssertEqual(MemberPage.speech(aiOnly, showsAI: true), "AI 問怪獸・白話解讀・語音記帳：怪獸會員沒有，會員＋AI 有")
+        XCTAssertEqual(MemberPage.speech(aiOnly, showsAI: true), "AI 工具 7 種，問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳・PDF 幫讀：怪獸會員沒有，會員＋AI 有")
     }
 
     /// After the 7 days there is no free version: the page never names one.
     func testNoFreePlanIsNamed() {
-        XCTAssertEqual(MemberPage.subtitle, "讓存股看得懂、算得準、回得了頭")
+        XCTAssertEqual(MemberPage.subtitle, "讓我幫你把存股顧好！")
         for showsAI in [true, false] {
             XCTAssertFalse(MemberPage.columns(showsAI: showsAI).contains { $0.contains("免費") })
             XCTAssertFalse(MemberPage.compareTitle(showsAI: showsAI).contains("免費"))

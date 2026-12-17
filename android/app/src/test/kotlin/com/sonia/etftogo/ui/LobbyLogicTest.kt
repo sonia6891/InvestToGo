@@ -54,7 +54,7 @@ class LobbyLogicTest {
         assertEquals("通知中心，3 則未讀", LobbyShortcut.spoken(LobbyShortcut.NOTICES, 3))
         assertEquals("卡牌對戰，2 場新對戰", LobbyShortcut.spoken(LobbyShortcut.BATTLE, 2))
         assertEquals("我的圖鑑，1 個新項目", LobbyShortcut.spoken(LobbyShortcut.DEX, 1))
-        assertEquals("會員・外觀主題", LobbyShortcut.spoken(LobbyShortcut.MEMBER, 0))
+        assertEquals("訂閱方案・外觀主題", LobbyShortcut.spoken(LobbyShortcut.MEMBER, 0))
         assertNull(LobbyShortcut.badgeText(0))
         assertEquals("9", LobbyShortcut.badgeText(9))
         assertEquals("9+", LobbyShortcut.badgeText(10))
@@ -72,7 +72,7 @@ class LobbyLogicTest {
         assertEquals(bar.size, bar.toSet().size)
         assertEquals(DockItem.entries.size, bar.size)
         assertEquals(listOf("找 ETF", "配息", "怪獸", "工具", "三檔比較", "提醒中心", "領息目標", "組合試算", "配息行事曆", "定期定額",
-            "圖鑑", "成就", "對戰", "金幣商店", "AI 助手", "會員", "外觀主題", "備份"), bar.map { it.title })
+            "圖鑑", "成就", "對戰", "金幣商店", "AI 助手", "訂閱", "外觀主題", "備份"), bar.map { it.title })
     }
 
     @Test

@@ -201,7 +201,7 @@ final class BacktestClientTests: XCTestCase {
 
     @MainActor func testEstimateWords() {
         XCTAssertEqual(BacktestModel.estimateText(seconds: 40, fugle: false), "下載不到 1 分鐘，離開這頁會停止。")
-        XCTAssertEqual(BacktestModel.estimateText(seconds: 250, fugle: false), "第一次下載大約需要 5 分鐘（之後會快很多），離開這頁會停止。")
+        XCTAssertEqual(BacktestModel.estimateText(seconds: 250, fugle: false), "第一次下載約 5 分鐘，離開這頁會停止。")
         XCTAssertEqual(BacktestModel.estimateText(seconds: 0, fugle: false), "歷史資料已經在手機裡，不用再下載。")
         XCTAssertNil(BacktestModel.estimateText(seconds: nil, fugle: false))
     }

@@ -27,22 +27,22 @@ enum class AIKind(val raw: String) {
 
 /** iPhone `AIError`, the same words. */
 sealed class AIError(message: String) : Exception(message) {
-    data object NotSignedIn : AIError("請先登入帳號，才能使用 AI 助手。")
-    data object NotMember : AIError("這是會員＋AI 的功能，訂閱後就能使用。")
+    data object NotSignedIn : AIError("先登入帳號，我才能幫你喔。")
+    data object NotMember : AIError("這是會員＋AI 才有的功能，訂閱就能用！")
     data class LimitReached(val cap: Int?) : AIError(
-        if (cap != null) "這個月的次數用完了（每月 $cap 次），下個月 1 號會重新計算。" else "這個月的次數用完了，下個月 1 號會重新計算。")
-    data object Shared : AIError("這個訂閱這個月已在太多帳號使用，請用原本的帳號登入。")
-    data object NotOpen : AIError("AI 服務還沒開放，請稍後再試。")
-    data object Offline : AIError("需要網路才能使用 AI 助手，請連上網路後重試。")
+        if (cap != null) "這個月的 $cap 次用完了，下個月 1 號再來找我！" else "這個月的次數用完了，下個月 1 號再來找我！")
+    data object Shared : AIError("這個訂閱這個月登入太多帳號了，換回原本的帳號就能用。")
+    data object NotOpen : AIError("AI 還沒開放，晚點再來試試。")
+    data object Offline : AIError("要連上網路我才能幫你想喔。")
     /**
      * The request went, then the connection timed out or broke: the server may have counted the use (iPhone
      * `interrupted`), so the words neither blame the network nor promise nothing was counted.
      */
-    data object Interrupted : AIError("等候太久或連線中斷，沒有收到 AI 的回覆，這一次可能已經計入次數。請稍後再試。")
-    data object Refused : AIError("這個問題 AI 不方便回答，換個問法試試。")
-    data object TooLarge : AIError("內容太長了，請縮短一點再試。")
-    data object BadRequest : AIError("資料格式不對，請更新 App 後再試。")
-    data object Failed : AIError("AI 暫時沒有回應，請稍後再試。")
+    data object Interrupted : AIError("等太久或斷線了，我沒收到回答。這次可能已經算一次，等一下再試試。")
+    data object Refused : AIError("這題我不方便回答，換個問法試試？")
+    data object TooLarge : AIError("太長了我看不完，縮短一點再試試。")
+    data object BadRequest : AIError("資料格式不對，更新一下 App 再試試。")
+    data object Failed : AIError("AI 暫時沒回應，等一下再試試。")
 
     /** The screen offers 「再試一次」 (iPhone `AIErrorCard`: notOpen, offline, failed). */
     val retries: Boolean get() = this == NotOpen || this == Offline || this == Interrupted || this == Failed

@@ -12,7 +12,7 @@ enum LobbyShortcut: String, CaseIterable, Hashable {
         switch self {
         case .dex: return "圖鑑"
         case .notices: return "通知"
-        case .member: return "會員"
+        case .member: return "訂閱"
         case .battle: return "對戰"
         }
     }
@@ -22,7 +22,7 @@ enum LobbyShortcut: String, CaseIterable, Hashable {
         switch self {
         case .dex: return "我的圖鑑"
         case .notices: return "通知中心"
-        case .member: return "會員・外觀主題"
+        case .member: return "訂閱方案・外觀主題"
         case .battle: return "卡牌對戰"
         }
     }

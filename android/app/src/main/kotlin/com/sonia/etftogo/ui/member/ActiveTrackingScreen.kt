@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 /** 主動式追蹤's rules and words (iPhone `ActiveTrackingView` statics, `trackedActiveFunds`). */
 object ActiveTracking {
     const val supported = "目前支援元大、國泰、富邦、群益、復華、中信六家投信。"
-    const val unsupportedNote = "統一、野村、安聯、摩根、聯博、凱基、第一金、永豐、台新、兆豐等投信暫不支援；在設定的「富果行情連線」存自己的金鑰，就能讀到它們的成分股。"
+    const val unsupportedNote = "統一、野村等其他投信暫不支援；在設定的「富果行情連線」存自己的金鑰就能讀到。"
 
     fun refreshesOnAppear(member: Boolean, testing: Boolean, offline: Boolean) = member && !testing && !offline
 
@@ -145,7 +145,7 @@ fun ActiveTrackingScreen() {
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
 
     SkinPage(testTag = "active-tracking") {
-        ToolPageHeader("ACTIVE", "主動式追蹤", "主動式 ETF 前後兩次持股的變化")
+        ToolPageHeader("ACTIVE", "主動式追蹤")
         MemberLock(MemberFeature.ACTIVE_TRACKING, preview = {
             SkinCard {
                 Row(Modifier.fillMaxWidth()) {
@@ -161,8 +161,7 @@ fun ActiveTrackingScreen() {
             if (funds.isEmpty()) {
                 SkinCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("你持有或收藏的 ETF 裡還沒有主動式 ETF。", style = skinText(SkinFont.Title(15f), p.ink), modifier = Modifier.testTag("active-tracking-empty"))
-                        Text("把主動式 ETF 加進收藏或持有，就會出現在這裡。", style = skinText(SkinFont.Body(12f), p.sub))
+                        Text("持有和收藏裡還沒有主動式 ETF。", style = skinText(SkinFont.Title(15f), p.ink), modifier = Modifier.testTag("active-tracking-empty"))
                         SkinButton("去找主動式 ETF", onClick = { nav.open(Feature.FIND) }, primary = false, modifier = Modifier.testTag("active-tracking-find"))
                     }
                 }
@@ -171,7 +170,6 @@ fun ActiveTrackingScreen() {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SkinButton(if (busy) "更新中…" else "更新", onClick = { refresh(funds.map { it.id }, false) }, enabled = !busy,
                             modifier = Modifier.testTag("active-tracking-refresh"))
-                        Text("每檔一天更新一次；變化是最新兩次持股的比較。", style = skinText(SkinFont.Body(11f), p.sub))
                     }
                 }
                 funds.forEach { fund -> FundCard(store, portfolio, fund, errors[fund.id]) }
@@ -182,7 +180,7 @@ fun ActiveTrackingScreen() {
             Text(ActiveTracking.supported, style = style, modifier = Modifier.testTag("active-tracking-supported"))
             Text(ActiveTracking.unsupportedNote, style = style)
             Text("資料來自各投信官網公開的持股，更新時間依投信而定。", style = style)
-            Text("這裡只整理公開持股的變動，不是投資建議。", style = style)
+            Text("僅供參考，不是投資建議。", style = style)
         }
     }
 }

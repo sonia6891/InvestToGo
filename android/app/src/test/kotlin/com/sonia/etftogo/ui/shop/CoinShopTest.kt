@@ -37,7 +37,7 @@ class CoinShopTest {
 
     @Test fun wordsAndTheShownLook() {
         assertEquals("用 300 枚金幣買下", CoinShop.buyTitle(dots))
-        assertEquals("「點點框」要 300 枚金幣，買下後馬上換上。造型只改變外觀，買了不能退回金幣。", CoinShop.question(dots))
+        assertEquals("「點點框」要 300 枚金幣，買了馬上換上，不能退回金幣。", CoinShop.question(dots))
         assertEquals("試穿：點點框", CoinShop.caption(dots))
         assertEquals("目前：預設樣式", CoinShop.caption(null))
         assertEquals("造型只改變外觀：不會讓卡片變強，也不能換成錢或訓練點。", CoinShop.note)

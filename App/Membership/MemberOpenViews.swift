@@ -47,7 +47,7 @@ struct MemberOpenBanner: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(text)
-            .accessibilityHint("打開怪獸會員")
+            .accessibilityHint("打開訂閱方案")
             .accessibilityIdentifier("member-open-banner")
         }
     }

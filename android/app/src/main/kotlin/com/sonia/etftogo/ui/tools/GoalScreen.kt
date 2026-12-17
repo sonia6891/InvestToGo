@@ -51,7 +51,7 @@ object GoalLogic {
     const val TARGET_KEY = "goalMonthlyIncome"
     const val YIELD_KEY = "goalAssumedYield"
     const val CAPITAL_KEY = "goalCapital"
-    const val DISCLAIMER = "所需本金以固定殖利率估算；配息率不等於報酬率，配息也可能來自本金。這是假設試算，不代表未來報酬。"
+    const val DISCLAIMER = "配息可能來自本金。僅供參考，不是投資建議。"
     const val BAD_YIELD = "請輸入 0–30% 之間的殖利率。"
 
     data class Saved(val target: Double, val assumedYield: Double, val capital: Double)
@@ -73,7 +73,7 @@ object GoalLogic {
     fun rateText(rate: Double): String = "${decimal(minOf(rate, 9.99) * 100)}%"
 
     fun gapText(gap: Double, target: Double): String =
-        if (gap > 0) "再投入 ${money(gap)} 元，預期每月領息可達 ${money(target)} 元" else "目前資金已可達成每月 ${money(target)} 元的目標"
+        if (gap > 0) "再投入 ${money(gap)} 元可達每月 ${money(target)} 元" else "目前資金已達每月 ${money(target)} 元"
 
     /** Paid dividends of the past 12 months (device calendar, as iPhone `Calendar.current`). */
     fun lastYearPaid(dividends: List<Dividend>, now: ZonedDateTime = ZonedDateTime.now(ZoneId.systemDefault())): Double {
@@ -124,7 +124,7 @@ fun GoalScreen() {
     val f = GoalLogic.figures(saved)
     val paid = GoalLogic.lastYearPaid(portfolio.dividends)
     SkinPage(testTag = "goal") {
-        ToolPageHeader("GOAL", "領息目標試算", "設定每月領息目標，試算所需資金")
+        ToolPageHeader("GOAL", "領息目標試算")
         SkinSection {
             SkinFormRow("每月期望領息") { ToolField("目標", targetText, { targetText = it }, unit = "元", keyboard = KeyboardType.Number) }
             SkinDivider(seed = 1uL)
@@ -141,8 +141,7 @@ fun GoalScreen() {
         SkinCard {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("假設試算結果", style = skinText(SkinFont.Title(16f), p.ink), modifier = Modifier.weight(1f))
-                    Text("不代表未來報酬", style = skinText(SkinFont.Body(11f), p.sub))
+                    Text("試算結果", style = skinText(SkinFont.Title(16f), p.ink), modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("預期每月領息" to "${money(f.monthly)} 元", "預期每年領息" to "${money(f.yearly)} 元", "達成率" to GoalLogic.rateText(f.rate))

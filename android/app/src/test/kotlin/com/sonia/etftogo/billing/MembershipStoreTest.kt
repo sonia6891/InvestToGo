@@ -54,7 +54,7 @@ class MembershipStoreTest {
         assertTrue(store.paywalled.value)
         billing.entitlement.value = Entitlement.from(listOf(OwnedPurchase(listOf(MembershipProducts.pocketYearly), true, true, "t")))
         assertFalse(store.paywalled.value)
-        // Kept on the record: a later lapse shows 「會員已到期」 (挽回).
+        // Kept on the record: a later lapse shows 「嗚…會員到期了」 (挽回).
         assertTrue(store.wasMember)
         billing.entitlement.value = Entitlement(answered = true)
         assertTrue(store.paywalled.value)

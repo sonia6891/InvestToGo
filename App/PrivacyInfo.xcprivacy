@@ -82,7 +82,7 @@
 <key>NSPrivacyCollectedDataTypePurposes</key><array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 </dict>
 <!-- 會員＋AI (App/AI, Backend/supabase/functions/etftogo-ai): when the person presses 送出, what the screen lists under
-     「會送出的資料」 (a question, the pocket's codes, shares and shares of the whole, optionally amounts, a fund's
+     「我只看這幾行喔」 (a question, the pocket's codes, shares and shares of the whole, optionally amounts, a fund's
      dividend notices, a month's report figures, text read from a prospectus, a statement or a screenshot, a spoken
      sentence as text) goes through our server to the AI service (Anthropic) to write the answer. Neither keeps it for
      the app: nothing is stored, logged or used for training, and no account id, e-mail or name goes to the AI service.

@@ -177,7 +177,7 @@ fun ConnectionScreen() {
     var message by remember { mutableStateOf("") }
     fun open(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     SkinPage(testTag = "connection") {
-        ToolPageHeader("MARKET DATA", "行情連線", "富果金鑰與盤中報價")
+        ToolPageHeader("MARKET DATA", "行情連線")
         SkinSection("富果金鑰") {
             SkinFormRow(if (hasKey) "已儲存金鑰" else "尚未設定金鑰") { Text(if (hasKey) "🔑" else "—", style = skinText(SkinFont.Body(15f), if (hasKey) p.accent else p.sub)) }
             SkinDivider(seed = 1uL)
@@ -194,15 +194,15 @@ fun ConnectionScreen() {
                     }
                 },
             )
-            SkinButton("安全儲存金鑰", stretch = true, modifier = Modifier.padding(bottom = 10.dp).testTag("connection-save"), onClick = {
+            SkinButton("儲存金鑰", stretch = true, modifier = Modifier.padding(bottom = 10.dp).testTag("connection-save"), onClick = {
                 message = try {
-                    if (key.isBlank()) "請先輸入金鑰。" else { market.keys.save(key); key = ""; market.live?.restart(); "已存入這支手機，以 Android Keystore 加密保存；尚未驗證行情權限。" }
+                    if (key.isBlank()) "請先輸入金鑰。" else { market.keys.save(key); key = ""; market.live?.restart(); "已存在這支手機，還沒驗證。" }
                 } catch (error: Exception) { failureText(error) }
             })
         }
         SkinSection("驗證") {
             Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SkinButton(if (refreshing) "連線中…" else "驗證連線並取得 0050 報價", primary = false, stretch = true, enabled = hasKey && !refreshing,
+                SkinButton(if (refreshing) "連線中…" else "用 0050 驗證連線", primary = false, stretch = true, enabled = hasKey && !refreshing,
                     modifier = Modifier.testTag("connection-verify"), onClick = {
                         scope.launch {
                             market.refresh(listOf("0050"))
@@ -218,7 +218,7 @@ fun ConnectionScreen() {
         SkinSection("說明") {
             Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Link("申請或管理富果行情金鑰") { open("https://developer.fugle.tw/docs/key/") }
-                Text("沒有金鑰時顯示每個交易日的開盤與收盤價，收盤後更新。想看盤中即時價，請向富果申請你自己的個人金鑰貼在上方；金鑰只供你本人使用，請勿分享給他人。金鑰只傳送給富果官方 API，且不寫入備份；可用商品與請求額度依你的富果方案而定。",
+                Text("沒有金鑰時顯示每個交易日的開盤與收盤價，收盤後更新。要看盤中即時價，向富果申請個人金鑰貼在上面。金鑰只給你本人用，只傳給富果，不寫入備份。",
                     style = skinText(SkinFont.Body(13f), p.sub))
                 Link("查看富果行情 API 說明") { open("https://developer.fugle.tw/docs/data/http-api/getting-started/") }
             }

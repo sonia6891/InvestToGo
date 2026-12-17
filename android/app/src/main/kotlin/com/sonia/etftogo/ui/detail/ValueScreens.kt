@@ -129,7 +129,6 @@ private fun FundValueContent(fund: Fund) {
                     when {
                         store.isBondFund(fund.id) -> Text(ValueText.bondNote(), style = skinText(SkinFont.Body(13f), p.sub))
                         supported -> {
-                            Text("先取得投信公開的持股，再用證交所、櫃買中心的個股資料加權。", style = skinText(SkinFont.Body(13f), p.sub))
                             SkinButton(if (fetchingHoldings) "取得中…" else "取得成分股", enabled = !fetchingHoldings, onClick = {
                                 scope.launch {
                                     fetchingHoldings = true; error = null
@@ -156,17 +155,11 @@ private fun FundValueContent(fund: Fund) {
                         SubText(ValueText.POSITION_LOADING)
                     }
                     else -> {
-                        Text(ValueText.POSITION_INTRO, style = skinText(SkinFont.Body(13f), p.sub))
                         OfficialPriceHistory.waitText(estimate)?.let { SubText(it, 11f) }
                         SkinButton("計算殖利率歷史位置", onClick = { record.start(fund.id, fund, ValueText.HISTORY_YEARS) }, primary = false)
                         recordError?.let { ErrorText(it) }
                     }
                 }
-            }
-        }
-        SkinSection("沒有顯示的項目") {
-            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ValueText.NOT_SHOWN.forEach { SubText(it) }
             }
         }
     }
@@ -176,7 +169,7 @@ private fun FundValueContent(fund: Fund) {
 private fun Weighted(snapshot: ComponentSnapshot, tables: ValuationClient.Tables?, loading: Boolean) {
     val value = tables?.let { ValueMetrics.fund(snapshot, it.stocks) }
     val disclosed = maxOf(snapshot.totalWeight, 0.000001)
-    SkinSection("成分股加權", subtitle = ValueText.weightedSubtitle(snapshot),
+    SkinSection("成分股加權",
         footer = ValueText.footnote(snapshot, tables?.twseDate, tables?.tpexDate, tables?.missing, tables != null)) {
         FigureRow("本益比", value?.pe, " 倍", disclosed, tables != null, loading)
         SkinDivider(seed = 1uL)
@@ -226,12 +219,10 @@ private fun PositionResult(history: SymbolHistory) {
 fun ValueAnalysisScreen() {
     val store = LocalAppStore.current
     val nav = LocalNavigator.current
-    val p = LocalSkin.current.palette
     val portfolio by store.data.portfolio.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf(false) }
     val codes = ValueText.pickerCodes(portfolio.holdings.map { it.symbol }, portfolio.favorites)
     SkinPage {
-        Text(ValueText.PICKER_INTRO, style = skinText(SkinFont.Body(13f), p.sub))
         if (codes.isNotEmpty()) {
             SkinSection("持有與自選") {
                 codes.forEachIndexed { index, code ->

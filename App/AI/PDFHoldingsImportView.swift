@@ -32,9 +32,9 @@ struct HoldingsPDFImportView: View {
 
     var body: some View {
         Page {
-            ToolPageHeader(code: "TDCC", title: "集保 PDF 匯入", subtitle: "讀出集保對帳單上的 ETF 股數，逐筆確認後匯入")
+            ToolPageHeader(code: "TDCC", title: "集保 PDF 匯入")
             PDFImportSource(broker: $broker, account: $account, reading: reading) { picking = true }
-            if reading { LoadingFloat(art: .tools, text: "讀取中・正在讀 PDF 的文字").frame(maxWidth: .infinity) }
+            if reading { LoadingFloat(art: .tools).frame(maxWidth: .infinity) }
             if locked != nil {
                 PDFPasswordCard(password: $password, failed: wrongPassword, unlock: unlock, cancel: cancelPassword)
             }
@@ -101,8 +101,8 @@ struct HoldingsPDFImportView: View {
                 drafts = PDFHoldings.drafts(outcome.rows).map { $0.regional() }
                 unread = drafts.isEmpty
                 message = drafts.isEmpty
-                    ? "對帳單裡沒有讀到 ETF 名單中的代號與股數。可以請 AI 幫忙讀（會員＋AI），或按「新增一筆」自己填。"
-                    : "已從對帳單讀出 \(drafts.count) 檔 ETF 的股數，請逐筆對照確認。集保對帳單不會寫成本，請填入每一筆的總成本或每股價格。"
+                    ? "對帳單裡沒讀到 ETF 的代號和股數。"
+                    : "讀出 \(drafts.count) 檔 ETF。對帳單沒有成本，請逐筆填入。"
             } catch PDFText.Problem.locked {
                 locked = data; wrongPassword = false
             } catch PDFText.Problem.wrongPassword {
@@ -141,8 +141,8 @@ struct HoldingsPDFImportView: View {
                 let made = PDFHoldings.drafts(answer.output.lots, knows: { code in store.funds.contains { $0.id == code } })
                 drafts = made.drafts.map { $0.regional() }
                 let first: String = made.drafts.isEmpty
-                    ? "AI 也沒有找到 ETF 的代號與股數，可以按「新增一筆」自己填。"
-                    : "AI 讀出 \(made.drafts.count) 筆，請逐筆對照對帳單確認，並填入成本。"
+                    ? "AI 也沒找到 ETF 的代號和股數。"
+                    : "AI 讀出 \(made.drafts.count) 筆，請對照對帳單確認並填入成本。"
                 var notes: [String] = [first]
                 if made.left > 0 { notes.append("另有 \(made.left) 筆不在 ETF 名單，沒有列出。") }
                 notes += answer.output.notes.map { (note: String) -> String in "AI 的提醒：" + note }
@@ -191,10 +191,6 @@ private struct PDFImportSource: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SkinSection("集保對帳單", footer: "同券商同暱稱會更新同一組庫存；請勿輸入完整帳號或密碼。") {
-                Text("選集保的電子對帳單 PDF，存股獸會在手機上讀出 ETF 代號與股數。對帳單不會寫買進成本，讀出後請逐筆填入。")
-                    .skinFont(.body(13)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 8)
-                SkinDivider(seed: 1)
                 SkinFormRow("券商名稱") { SkinField("例如 國泰證券", text: $broker, identifier: "pdf-import-broker") }
                 SkinDivider(seed: 2)
                 SkinFormRow("帳戶暱稱") { SkinField("例如 集保帳戶", text: $account, identifier: "pdf-import-account") }
@@ -203,7 +199,7 @@ private struct PDFImportSource: View {
                 .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("選擇集保對帳單 PDF"), stretch: true))
                 .disabled(reading)
                 .accessibilityIdentifier("pdf-import-pick")
-            Text("檔案只在這支手機上讀取，不會上傳。").skinFont(.body(11)).skinForeground(\.sub)
+            Text("檔案只在手機上讀，不會上傳。").skinFont(.body(11)).skinForeground(\.sub)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -238,7 +234,7 @@ private struct PDFAIFallback: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 6) {
                         MemberCrown().frame(width: 18, height: 18)
-                        Text("格式認不出來的對帳單，會員＋AI 可以幫你讀。").skinFont(.body(13)).skinForeground(\.ink)
+                        Text("讀不出來的對帳單，會員＋AI 可以幫你讀。").skinFont(.body(13)).skinForeground(\.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     NavigationLink(value: AppRoute.memberAI) { Text("看看會員＋AI") }
@@ -258,7 +254,7 @@ private struct PDFDraftList: View {
         VStack(alignment: .leading, spacing: 12) {
             if !drafts.isEmpty {
                 SkinSection("對照對帳單確認 · \(drafts.count) 筆",
-                            footer: "股數以股為單位（1 張 = 1,000 股）。成本填含手續費的台幣金額；同一檔的多筆會合併，平均成本＝總成本÷總股數。") {
+                            footer: "股數填股（1 張 = 1,000 股），成本填含手續費的台幣金額。") {
                     VStack(spacing: 8) {
                         Button("成本全部當作每股價格") { for i in drafts.indices { drafts[i].perShare = true } }
                             .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("成本全部當作每股價格"), stretch: true))
@@ -305,7 +301,7 @@ private struct PDFDraftRow: View {
     var body: some View {
         SkinSection("第 \(number) 筆 · \(title)") {
             SkinFormRow("代號") {
-                SkinField("例如 0050 或 00878", text: $draft.symbol, identifier: "pdf-draft-symbol-\(number)")
+                SkinField("例如 0050", text: $draft.symbol, identifier: "pdf-draft-symbol-\(number)")
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
             }
@@ -388,7 +384,7 @@ private struct PDFImportPreview: View {
             SkinCard {
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle("替換此帳戶先前匯入的庫存", isOn: $replace).toggleStyle(.skin)
-                    Text(replace ? "對帳單列出的是這個帳戶的全部庫存：會移除這個帳戶先前匯入、但這次沒有的部位。其他帳戶與手動紀錄保留。"
+                    Text(replace ? "會移除這個帳戶先前匯入、這次沒有的部位。其他帳戶與手動紀錄保留。"
                                  : "只新增或更新這次的部位；沒列出的舊部位保留。")
                         .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
                 }

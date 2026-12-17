@@ -63,7 +63,7 @@ class MembershipStore(
     private var turn: Job? = null
 
     init {
-        // A plan held: kept on the record, so a later lapse reads as 「會員已到期」 (挽回) and never as the 7 days' end.
+        // A plan held: kept on the record, so a later lapse reads as 「嗚…會員到期了」 (挽回) and never as the 7 days' end.
         scope.launch { billing.entitlement.collect { if (it.isMember) days?.quietForMember() } }
     }
 

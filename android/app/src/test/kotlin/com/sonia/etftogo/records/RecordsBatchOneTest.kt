@@ -71,7 +71,6 @@ class RecordsBatchOneTest {
         val buy = Trade.amount(at(2026, 12, 3), TradeAction.BUY, "0050", "x", 10.0, 2000.0, "國泰")
         assertEquals("還原持有會從這個券商的 0050 扣回 10 股與 2,000 元成本；持有因此歸零時一併移除。", TradeLog.restoreNote(buy))
         assertEquals("只會刪除這筆紀錄，目前的持有不會改變。", TradeLog.restoreNote(buy.copy(action = TradeAction.BROKER_IMPORT)))
-        assertTrue(TradeLog.detailNote(TradeAction.ADJUST).startsWith("調整、移除與匯入"))
         assertEquals("10", TradeLog.sharesText(10.0)); assertEquals("10.5", TradeLog.sharesText(10.5))
         assertEquals("2000", TradeLog.amountText(2000.0)); assertEquals("1234.57", TradeLog.amountText(1234.565))
         assertEquals("10000000", TradeLog.amountText(1e7))
@@ -82,7 +81,8 @@ class RecordsBatchOneTest {
         assertEquals(1000.0 to 2500.5, TradeLog.parse("1.000", "2.500,5", ','))
         assertEquals(10.5 to 1234.57, TradeLog.parse(TradeLog.sharesText(10.5, ','), TradeLog.amountText(1234.565, ','), ','))
         assertNull(TradeLog.parse("", "1"))
-        assertTrue(TradeLog.formNote(sell = false, editing = true).startsWith("修改會先還原"))
+        assertEquals("買進會加進同一券商的這檔持有。", TradeLog.formNote(sell = false))
+        assertEquals("賣出會從同一券商的持有扣掉股數，扣到 0 股就移除這筆持有。", TradeLog.formNote(sell = true))
         assertEquals("成交金額（扣除費用後）", TradeLog.amountTitle(true))
     }
 
@@ -240,9 +240,10 @@ class RecordsBatchOneTest {
     // MARK: 提醒中心 words
 
     @Test fun reminderCenterWords() {
-        assertEquals("已排程 2 天的除息提醒；官方資料更新時會自動重排。", ReminderCenterText.exScheduled(2))
-        assertEquals("目前沒有即將除息的持有或自選 ETF；有新的公告時會自動排程。", ReminderCenterText.exScheduled(0))
-        assertEquals("怪獸會員專屬・價格到了你設定的數字就通知", ReminderCenterText.priceLine(false, 0))
+        assertEquals("已排 2 天的除息提醒。", ReminderCenterText.exScheduled(2))
+        assertEquals("目前沒有即將除息的持有或自選 ETF。", ReminderCenterText.exScheduled(0))
+        assertEquals("已排 3 則提醒。", ReminderCenterText.paymentScheduled(3))
+        assertEquals("怪獸會員專屬・價格到了就通知", ReminderCenterText.priceLine(false, 0))
         assertEquals("2 個提醒開著", ReminderCenterText.priceLine(true, 2))
         val today = LocalDate.of(2026, 12, 6)
         val list = listOf(Dividend(symbol = "0050", date = at(2026, 12, 6, 9), amount = 1.0, status = DividendStatus.ANNOUNCED),

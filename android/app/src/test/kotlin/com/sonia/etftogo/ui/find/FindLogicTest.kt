@@ -365,10 +365,10 @@ class FindLogicTest {
         }
         assertEquals(listOf("0050", "00919"), fetch(false))
         assertEquals(listOf("0050", "00919", "00981A"), fetch(true))
-        assertEquals("手機上還沒有任何 ETF 的成分股。", StockLookupText.coverage(0))
-        assertEquals("以手機上 2 檔 ETF 的成分股反查：你持有、自選或打開過「持股」的 ETF。", StockLookupText.coverage(2))
+        assertEquals("還沒有任何 ETF 的成分股", StockLookupText.coverage(0))
+        assertEquals("已取得 2 檔 ETF 的成分股", StockLookupText.coverage(2))
         assertEquals("取得持有與自選的 2 檔 ETF 成分股", StockLookupText.fetchTitle(false, 2))
         assertEquals("取得中…", StockLookupText.fetchTitle(true, 2))
-        assertEquals("手機上的成分股裡沒有「2330」。只查得到已取得成分股的 ETF。", StockLookupText.noMatch("2330"))
+        assertEquals("已取得的成分股裡沒有「2330」", StockLookupText.noMatch("2330"))
     }
 }

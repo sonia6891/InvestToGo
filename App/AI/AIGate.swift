@@ -17,10 +17,10 @@ enum AITool: String, CaseIterable, Identifiable {
 
     var pitch: String {
         switch self {
-        case .ask: return "直接用問的，看懂自己的持股、類型占比與配息"
-        case .checkup: return "看看集中度、成分重疊、費用與配息月份"
-        case .explainDividend: return "把官方配息公告說成白話，用語一併解釋"
-        case .narrative: return "存股獸把這個月的怪獸月報寫成一段小故事"
+        case .ask: return "持股、配息有什麼不懂，直接問我"
+        case .checkup: return "幫你看買得會不會太集中、有沒有重複"
+        case .explainDividend: return "配息公告講成你聽得懂的話"
+        case .narrative: return "每個月幫你寫一篇存股小故事"
         }
     }
 
@@ -56,11 +56,11 @@ enum AITool: String, CaseIterable, Identifiable {
 /// Words every AI screen shares.
 enum AICopy {
     /// Under every answer. Shown by the app, never left to the model to write.
-    static let disclaimer = "內容僅供參考，不構成投資建議"
+    static let disclaimer = "我說的僅供參考，不是投資建議喔"
     /// What happens to what is sent (the same as the privacy policy's AI section).
-    static let privacy = "按下送出後，上面列出的資料會經由我們的伺服器交給 AI 服務產生回覆；回覆不會被保存，也不會拿去訓練模型。"
+    static let privacy = "問完我就忘光光，也不會拿去訓練 AI。"
     /// For a tool that needs a sign-in first.
-    static let signIn = "AI 助手需要先登入帳號（設定 › 帳號與雲端備份）。"
+    static let signIn = "先登入帳號我才能幫你喔（設定 › 帳號與雲端備份）。"
 }
 
 /// The door of every 會員＋AI screen: the tool itself for a 會員＋AI subscriber (or `--demo-ai`), otherwise what the
@@ -100,7 +100,7 @@ struct AIGate<Content: View>: View {
                         .buttonStyle(SkinButtonStyle(primary: true, seed: 7))
                         .accessibilityIdentifier("ai-lock-open")
                 }
-                Text("AI 的回答只解釋觀念與你自己的紀錄，不推薦買賣。").skinFont(.body(11)).skinForeground(\.sub)
+                Text("我只解釋觀念和你自己的紀錄，不會叫你買或賣喔。").skinFont(.body(11)).skinForeground(\.sub)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)

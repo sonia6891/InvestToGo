@@ -43,6 +43,7 @@ import com.sonia.etftogo.ui.design.ToolPageHeader
 import com.sonia.etftogo.ui.design.palette
 import com.sonia.etftogo.ui.design.skinText
 import com.sonia.etftogo.ui.member.AILock
+import com.sonia.etftogo.ui.member.AITools
 import com.sonia.etftogo.ui.member.ReportRules
 import com.sonia.etftogo.ui.records.RecordToggleRow
 import com.sonia.etftogo.ui.shell.LocalAppStore
@@ -57,8 +58,8 @@ import java.time.Instant
 @Composable
 fun PocketNarrativeScreen(start: YearMonth) {
     SkinPage(testTag = "pocket-narrative") {
-        ToolPageHeader("AI×STORY", "怪獸戰報", "存股獸把一個月的怪獸月報寫成小故事")
-        AILock("怪獸戰報", "存股獸把這個月的怪獸月報寫成一段小故事", "narrative") { NarrativeContent(start) }
+        ToolPageHeader("AI×STORY", "怪獸戰報")
+        AILock("怪獸戰報", AITools.pitch("narrative"), "narrative") { NarrativeContent(start) }
         AIDisclaimer()
     }
 }

@@ -85,6 +85,6 @@ final class MemberGateTests: XCTestCase {
                                                  MembershipProducts.pocketYearly, MembershipProducts.aiYearly])
         XCTAssertTrue(MembershipProducts.all.contains(MembershipProducts.aiMonthly))
         XCTAssertTrue(MembershipProducts.all.contains(MembershipProducts.aiYearly))
-        XCTAssertEqual(MemberView.tag(member: true, open: nil, ai: true), "你是會員＋AI・全部外觀主題已解鎖")
+        XCTAssertEqual(MemberView.tag(member: true, open: nil, ai: true), "你是會員＋AI！外觀主題隨你換")
     }
 }

@@ -25,16 +25,16 @@ enum MemberFeature: String, CaseIterable, Codable {
 
     var pitch: String {
         switch self {
-        case .overlap: return "看你持有的 ETF 重壓了哪些同樣的股票"
-        case .activeTracking: return "看主動式 ETF 新增、剔除了哪些持股，權重怎麼變"
-        case .scenarios: return "保守、基準、樂觀與壓力測試，四種情境一次試算"
-        case .goalPlanner: return "設定目標金額與年數，算出每月要投多少"
-        case .report: return "每月與每年自動整理成一份報告"
-        case .backtest: return "看看過去這樣每月買，會變成多少"
-        case .priceAlerts: return "設定價格，到了就通知你"
-        case .valueAnalysis: return "看成分股加權的本益比、淨值比與殖利率"
-        case .reverseLookup: return "查一檔股票被哪些 ETF 持有"
-        case .industry: return "看 ETF 的成分股分布在哪些產業"
+        case .overlap: return "持有的 ETF 重複買了哪些股票"
+        case .activeTracking: return "主動式 ETF 的持股增減與權重變化"
+        case .scenarios: return "保守、基準、樂觀與壓力測試四種情境"
+        case .goalPlanner: return "從目標金額算出每月要投多少"
+        case .report: return "整理每月、每年的領息與習慣"
+        case .backtest: return "幾年前開始每月投，現在是多少"
+        case .priceAlerts: return "價格到了就通知你"
+        case .valueAnalysis: return "成分股加權的本益比、淨值比與殖利率"
+        case .reverseLookup: return "一檔股票被哪些 ETF 持有"
+        case .industry: return "ETF 的成分股分在哪些產業"
         }
     }
 }

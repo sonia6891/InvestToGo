@@ -16,8 +16,8 @@ enum AIDocTool: String, CaseIterable, Identifiable {
 
     var pitch: String {
         switch self {
-        case .prospectus: return "選一份公開說明書 PDF，整理出投資目標、費用、配息與風險"
-        case .voice: return "用說的記一筆買進或配息，你確認後才記下"
+        case .prospectus: return "公開說明書太長，我幫你挑重點"
+        case .voice: return "用講的記帳，不用一格一格填"
         }
     }
 
@@ -68,7 +68,7 @@ struct AIDocGate<Content: View>: View {
                         .buttonStyle(SkinButtonStyle(primary: true, seed: 7))
                         .accessibilityIdentifier("ai-lock-open")
                 }
-                Text("AI 的回答只整理你給的內容，不推薦買賣。").skinFont(.body(11)).skinForeground(\.sub)
+                Text("我只整理你給我的內容，不會叫你買或賣喔。").skinFont(.body(11)).skinForeground(\.sub)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)

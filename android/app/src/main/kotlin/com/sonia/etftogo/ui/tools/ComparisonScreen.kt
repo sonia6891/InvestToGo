@@ -101,7 +101,7 @@ object ComparisonDefaults {
 
     fun loadTitle(busy: Boolean, missing: List<String>): String = if (busy) "取得中…" else "取得 ${missing.joinToString("、")} 的一年績效資料"
 
-    const val FOOTNOTE = "總報酬率與波動度依還原日收盤價；內扣費用率為公布的年度實際總費用率；殖利率＝近一年官方每單位配息合計 ÷ 最新價。無歷史資料時用圖鑑資料。"
+    const val FOOTNOTE = "報酬與波動用還原收盤價；費用率是公布的年度總費用率；殖利率用近一年官方配息。缺資料時用圖鑑。僅供參考，不是投資建議。"
 }
 
 /** Total change and annualised volatility over the past year of the saved history (iPhone `PortfolioStore.yearStats`). */
@@ -196,7 +196,7 @@ fun ComparisonScreen() {
     }
 
     SkinPage(testTag = "comparison") {
-        ToolPageHeader("COMPARE", "三檔比較", "選最多三檔 ETF，費用與指標並排看")
+        ToolPageHeader("COMPARE", "三檔比較")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (0 until 3).forEach { index ->
                 Slot(index, symbols.getOrNull(index), symbols.size > 2, Modifier.weight(1f), onPick = { picking = index },

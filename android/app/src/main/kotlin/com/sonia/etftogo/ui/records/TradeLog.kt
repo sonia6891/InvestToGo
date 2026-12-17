@@ -9,7 +9,6 @@ import com.sonia.etftogo.core.support.plainNumber
 import com.sonia.etftogo.core.support.regionDecimalSeparator
 import com.sonia.etftogo.core.support.swiftRounded
 import com.sonia.etftogo.core.support.typedNumber
-import com.sonia.etftogo.data.undoable
 
 /** The words and rules of 交易紀錄, 交易明細 and the trade form (iPhone `TradesView`, `TradeDetailSheet`, `TradeFormView`). */
 object TradeLog {
@@ -29,8 +28,7 @@ object TradeLog {
     fun brokers(all: List<Trade>): List<String> = all.map { it.broker }.filter { it.isNotEmpty() }.toSortedSet().toList()
 
     fun emptyTitle(month: YearMonth?): String = if (month == null) "還沒有交易紀錄" else "這個月沒有交易紀錄"
-    const val emptyDetail = "新增紀錄，或新增、修改、刪除持有時，會自動記在這裡。"
-    const val footnote = "交易紀錄是你在這裡的操作與手動輸入，不是券商成交回報。新增買進／賣出會同步調整持有股數。"
+    const val emptyDetail = "改動持有時也會自動記在這裡"
 
     /** Buys and sells in the skin's accent and ink; the other kinds quieter (never the up/down colours). */
     enum class Tone { ACCENT, INK, SUB }
@@ -39,10 +37,6 @@ object TradeLog {
         TradeAction.SELL -> Tone.INK
         else -> Tone.SUB
     }
-
-    fun detailNote(action: TradeAction): String = if (undoable(action))
-        "編輯會先還原這筆原本對持有的變動，再套用修改後的內容。刪除時可以選擇同時還原持有，或只刪除紀錄。"
-    else "調整、移除與匯入的紀錄只會從清單刪除，不會改動目前的持有股數；需要時請到持有明細編輯。"
 
     const val deleteTitle = "刪除這筆交易紀錄？"
 
@@ -58,11 +52,9 @@ object TradeLog {
     fun amountTitle(sell: Boolean): String = if (sell) "成交金額（扣除費用後）" else "成交金額（含手續費）"
     fun saveTitle(editing: Boolean): String = if (editing) "儲存修改" else "儲存紀錄"
 
-    fun formNote(sell: Boolean, editing: Boolean): String {
-        val base = if (sell) "賣出會從同一券商的持有扣除股數，平均成本不變；股數歸零時移除該筆持有。"
-            else "買進會加到同一檔、同一券商的持有並重新計算平均成本；沒有時新增一筆持有。"
-        return if (editing) "修改會先還原原本這筆對持有的變動，再依新的內容調整。$base" else base
-    }
+    /** The same line when adding and when editing. */
+    fun formNote(sell: Boolean): String =
+        if (sell) "賣出會從同一券商的持有扣掉股數，扣到 0 股就移除這筆持有。" else "買進會加進同一券商的這檔持有。"
 
     /**
      * What an edited trade's fields start with (iPhone `TradeFormView.load`): plain numbers in the region's decimal mark,

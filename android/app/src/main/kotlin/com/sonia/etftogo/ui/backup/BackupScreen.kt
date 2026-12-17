@@ -94,7 +94,7 @@ fun BackupScreen() {
     }
 
     SkinPage(testTag = "backup") {
-        ToolPageHeader("BACKUP", "備份與雲端", "雲端同步、備份檔與復原副本")
+        ToolPageHeader("BACKUP", "備份與雲端")
         // Account card: signed in syncs on its own; signed out keeps the records on this phone.
         LinkCard(
             art = SkinArtName.POCKET_ICON,
@@ -105,11 +105,11 @@ fun BackupScreen() {
         ) { nav.push(AppRoute.Account) }
 
         SkinSection("備份檔", subtitle = Backups.subtitle,
-            footer = if (paywalled) null else "匯入會合併紀錄；相同識別碼更新，其他現有紀錄保留。支援目前原生版、舊原生版與 PWA 備份，匯入前保留復原副本。") {
+            footer = if (paywalled) null else "匯入會合併：同一筆紀錄會更新，其他保留；匯入前會留復原副本。") {
             Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SkinButton("匯出備份", onClick = {
-                        try { exported = data.exportBackup(); message = "已建立備份檔，可用下方按鈕儲存或分享。" } catch (e: Exception) { message = e.message ?: "" }
+                        try { exported = data.exportBackup(); message = "已建立備份檔。" } catch (e: Exception) { message = e.message ?: "" }
                     }, stretch = true, modifier = Modifier.weight(1f).testTag("backup-export"))
                     if (!paywalled) {
                         SkinButton("匯入備份", onClick = { open.launchExpecting(openLock, arrayOf("application/json", "text/plain", "application/octet-stream")) },
@@ -132,8 +132,8 @@ fun BackupScreen() {
         }
 
         if (!paywalled) {
-            LinkCard(SkinArtName.TOOLS, "集保 PDF 匯入", "從集保對帳單讀出 ETF 股數，逐筆確認後匯入持有", "backup-holdings-pdf") { nav.push(AppRoute.HoldingsPDF) }
-            SkinSection("復原副本", subtitle = "匯入或第一次雲端同步前自動留下的資料，最新的在前（最多 ${RecoveryCopies.cap} 份）",
+            LinkCard(SkinArtName.TOOLS, "集保 PDF 匯入", "從集保對帳單匯入持有", "backup-holdings-pdf") { nav.push(AppRoute.HoldingsPDF) }
+            SkinSection("復原副本", subtitle = "匯入或第一次雲端同步前自動留下，最多 ${RecoveryCopies.cap} 份",
                 footer = restoreMessage.ifEmpty { null }) {
                 if (copies.isEmpty()) {
                     Text("目前沒有復原副本", style = skinText(SkinFont.Body(14f), p.sub),

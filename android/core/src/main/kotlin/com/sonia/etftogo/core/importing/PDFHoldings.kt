@@ -284,17 +284,17 @@ object PDFHoldings {
             if (count == null || !(count > 0)) return "$place $code 還沒有股數，請對照對帳單填入。"
             val cost = draft.costValue
             if (cost == null || !(cost >= 0)) {
-                return "$place $code 還沒有成本。集保對帳單不會寫成本，請填入你買進的${if (draft.perShare) "每股價格" else "總成本"}。"
+                return "$place $code 還沒有成本，請填入你買進的${if (draft.perShare) "每股價格" else "總成本"}。"
             }
         }
         return null
     }
 
-    /** 「會送出的資料」 for the AI reading. */
+    /** 「我只看這幾行喔」 for the AI reading. */
     fun lines(file: String, characters: Int, sent: Int? = null): List<String> {
         val lines = mutableListOf("從「$file」讀出的文字，共 $characters 字（只有文字，不傳檔案本身）")
-        if (sent != null && sent < characters) lines.add("對帳單很長，只送前 $sent 字；後面的內容不會讀到")
-        lines.add("送出是為了找出 ETF 代號與股數，交給你逐筆確認")
+        if (sent != null && sent < characters) lines.add("只送前 $sent 字，後面的不會讀到")
+        lines.add("用來找出 ETF 代號和股數，讓你逐筆確認")
         lines.add("不會送出：檔案、PDF 密碼、你的帳號名稱與 e-mail")
         return lines
     }

@@ -148,7 +148,7 @@ final class GameTriggerStoreTests: XCTestCase {
         XCTAssertTrue(notices.isEmpty)
         membership.apply([])
         XCTAssertEqual(skins.skin.id, "blackgold", "Lapsed: back to black-gold")
-        XCTAssertEqual(notices, ["會員已到期，已換回黑金"])
+        XCTAssertEqual(notices, ["會員到期了，我先把外觀換回黑金囉"])
 
         // A level skin worn early through membership goes too, unless the level has been reached since.
         let voxel = Skins.named("voxel")

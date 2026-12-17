@@ -66,20 +66,20 @@ enum ToolCatalog {
 
     static var simulate: ToolSection {
         ToolSection(code: "SIMULATE", title: "試算", entries: [
-            ToolEntry(title: "定期定額試算", subtitle: "每月投多少，十年後多少", route: .calculator, id: "tool-dca", tile: "Dock/tile_calc", art: .calc),
-            ToolEntry(title: "領息目標試算", subtitle: "每月想領多少，要準備多少", route: .goal, id: "tool-goal", tile: "Dock/tile_goal", art: .goal),
+            ToolEntry(title: "定期定額試算", subtitle: "每月固定投入", route: .calculator, id: "tool-dca", tile: "Dock/tile_calc", art: .calc),
+            ToolEntry(title: "領息目標試算", subtitle: "要準備多少本金", route: .goal, id: "tool-goal", tile: "Dock/tile_goal", art: .goal),
             ToolEntry(title: "ETF 組合試算", subtitle: "3、5、10 年資產預估", route: .combo, id: "tool-combo", tile: "Dock/tile_combo", art: .calc),
-            ToolEntry(title: "股息複利試算", subtitle: "配息再投入的長期試算", route: .plan, id: "tool-plan", tile: "Dock/tile_dividends", art: .dividends),
-            ToolEntry(title: MemberFeature.goalPlanner.title, subtitle: "目標金額換算每月投入", route: .goalPlanner, id: "tool-goal-planner",
+            ToolEntry(title: "股息複利試算", subtitle: "配息再投入", route: .plan, id: "tool-plan", tile: "Dock/tile_dividends", art: .dividends),
+            ToolEntry(title: MemberFeature.goalPlanner.title, subtitle: "每月要投多少", route: .goalPlanner, id: "tool-goal-planner",
                       tile: "Dock/tile_pocket", art: .pocket, plan: .member),
-            ToolEntry(title: MemberFeature.backtest.title, subtitle: "幾年前開始每月投，現在是多少", route: .backtest, id: "tool-backtest",
+            ToolEntry(title: MemberFeature.backtest.title, subtitle: "過去每月買的結果", route: .backtest, id: "tool-backtest",
                       tile: "Dock/tile_compare", art: .fees, plan: .member),
         ])
     }
 
     static var research: ToolSection {
         ToolSection(code: "RESEARCH", title: "研究比較", entries: [
-            ToolEntry(title: "三檔比較", subtitle: "費用、殖利率、重疊一次看", route: .comparison, id: "tool-fees", tile: "Dock/tile_compare", art: .fees),
+            ToolEntry(title: "三檔比較", subtitle: "費用、殖利率與重疊", route: .comparison, id: "tool-fees", tile: "Dock/tile_compare", art: .fees),
             ToolEntry(title: MemberFeature.valueAnalysis.title, subtitle: MemberFeature.valueAnalysis.pitch, route: .valueAnalysis, id: "tool-value",
                       tile: "Dock/tile_dex", art: .badge, plan: .member),
             ToolEntry(title: "持股透視", subtitle: "成分與集中度", route: .exposure, id: "tool-exposure", tile: "Dock/tile_combo", art: .find),
@@ -87,24 +87,24 @@ enum ToolCatalog {
                       tile: "Dock/tile_achievements", art: .achievements, plan: .member),
             ToolEntry(title: MemberFeature.reverseLookup.title, subtitle: MemberFeature.reverseLookup.pitch, route: .stockLookup, id: "tool-stock-lookup",
                       tile: "Dock/tile_find", art: .find, plan: .member),
-            ToolEntry(title: MemberFeature.activeTracking.title, subtitle: "主動式 ETF 新增、剔除了哪些持股", route: .activeTracking, id: "tool-active-tracking",
+            ToolEntry(title: MemberFeature.activeTracking.title, subtitle: "持股增減", route: .activeTracking, id: "tool-active-tracking",
                       tile: "Dock/tile_import_doc", art: .importDoc, plan: .member),
-            ToolEntry(title: "我的自選", subtitle: "收藏的 ETF 一次看", route: .watchlist, id: "tool-watchlist", tile: "Dock/tile_pocket", art: .pocket),
+            ToolEntry(title: "我的自選", subtitle: "收藏的 ETF", route: .watchlist, id: "tool-watchlist", tile: "Dock/tile_pocket", art: .pocket),
         ])
     }
 
     static var records: ToolSection {
         ToolSection(code: "RECORDS", title: "提醒與紀錄", entries: [
-            ToolEntry(title: "提醒中心", subtitle: "除息、入帳、扣款日通知你", route: .reminders, id: "tool-reminders", tile: "Dock/tile_reminder", art: .reminder),
-            ToolEntry(title: MemberFeature.priceAlerts.title, subtitle: "價格到了你設定的數字就通知", route: .priceAlerts, id: "tool-price-alerts",
+            ToolEntry(title: "提醒中心", subtitle: "除息、入帳、扣款日", route: .reminders, id: "tool-reminders", tile: "Dock/tile_reminder", art: .reminder),
+            ToolEntry(title: MemberFeature.priceAlerts.title, subtitle: "價格到了就通知", route: .priceAlerts, id: "tool-price-alerts",
                       tile: "Dock/tile_goal", art: .goal, plan: .member),
-            ToolEntry(title: MemberFeature.report.title, subtitle: "領息與習慣整理成一張可分享的卡", route: .report, id: "tool-report",
+            ToolEntry(title: MemberFeature.report.title, subtitle: "可分享的報告卡", route: .report, id: "tool-report",
                       tile: "Dock/tile_divcal", art: .achievements, plan: .member),
             ToolEntry(title: "券商持有資料", subtitle: "匯入券商庫存 CSV", route: .broker, id: "tool-broker", tile: "Dock/tile_import_doc", art: .importDoc),
-            ToolEntry(title: "交易紀錄", subtitle: "買進、賣出的每一筆", route: .trades, id: "tool-trades", tile: "Dock/tile_dividends", art: .dividends),
+            ToolEntry(title: "交易紀錄", subtitle: "買進與賣出", route: .trades, id: "tool-trades", tile: "Dock/tile_dividends", art: .dividends),
             ToolEntry(title: "通知中心", subtitle: "配息、除息與 App 消息", route: .notices, id: "tool-notices", tile: "Dock/tile_reminder", art: .reminder),
             // The coin art the lobby's coin sheet uses (J, 金幣商店).
-            ToolEntry(title: "金幣商店", subtitle: "用遊戲金幣（不是錢）換卡框、卡背和大廳裝飾", route: .coinShop, id: "tool-coin-shop", tile: "Dock/tile_shop", art: .dividends),
+            ToolEntry(title: "金幣商店", subtitle: "用遊戲金幣（不是錢）換裝飾", route: .coinShop, id: "tool-coin-shop", tile: "Dock/tile_shop", art: .dividends),
         ])
     }
 
@@ -136,13 +136,13 @@ enum ToolCatalog {
 
     static var data: ToolSection {
         ToolSection(code: "DATA", title: "資料與設定", entries: [
-            ToolEntry(title: "備份與雲端", subtitle: "雲端同步、備份檔與復原副本", route: .backup, id: "tool-backup", tile: "Dock/tile_backup", art: .importDoc),
+            ToolEntry(title: "備份與雲端", subtitle: "雲端同步與備份檔", route: .backup, id: "tool-backup", tile: "Dock/tile_backup", art: .importDoc),
             // The same screen as 備份與雲端's: 集保 statements cover every broker's account.
-            ToolEntry(title: "集保 PDF 匯入", subtitle: "從集保對帳單讀出 ETF 股數，逐筆確認後匯入持有", route: .holdingsPDF, id: "tool-holdings-pdf",
+            ToolEntry(title: "集保 PDF 匯入", subtitle: "從集保對帳單匯入持有", route: .holdingsPDF, id: "tool-holdings-pdf",
                       tile: "Dock/tile_import_doc", art: .importDoc),
             ToolEntry(title: "行情連線", subtitle: "富果金鑰與盤中報價", route: .connection, id: "tool-connection", tile: "Dock/tile_compare", art: .fees),
             ToolEntry(title: "設定", subtitle: "帳號、App 上鎖與外觀", route: .settings, id: "tool-settings", tile: "Dock/tile_skin", art: .tools),
-            ToolEntry(title: "會員・外觀主題", subtitle: ThemeCount.phrase, route: .member, id: "tool-member", tile: "Dock/tile_crown", art: .crown, highlight: true),
+            ToolEntry(title: "訂閱方案・外觀主題", subtitle: ThemeCount.phrase, route: .member, id: "tool-member", tile: "Dock/tile_crown", art: .crown, highlight: true),
         ])
     }
 }
@@ -156,7 +156,6 @@ struct ToolsView: View {
     var body: some View {
         Page {
             VStack(alignment: .leading, spacing: 6) {
-                Text("試算・研究・紀錄").skinFont(.body(12)).skinForeground(\.sub)
                 Text("工具箱").skinFont(.title(34)).skinForeground(\.ink)
             }
             .enterStagger(0)
@@ -164,8 +163,6 @@ struct ToolsView: View {
             ForEach(shown.indices, id: \.self) { i in
                 sectionView(shown[i]).enterStagger(i + 1)
             }
-            Text("試算都是情境假設，不是預測或保證；比較與透視使用你取得的實際資料。").skinFont(.body(12)).skinForeground(\.sub)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -362,7 +359,7 @@ struct ComparisonView: View {
         let pairs = [(0, 1), (0, 2), (1, 2)].filter { $0.1 < symbols.count }
         let missing = symbols.filter { store.yearStats($0) == nil }
         Page {
-            ToolPageHeader(code: "COMPARE", title: "三檔比較", subtitle: "選最多三檔 ETF，費用與指標並排看")
+            ToolPageHeader(code: "COMPARE", title: "三檔比較")
             HStack(spacing: 8) { ForEach(0..<3, id: \.self) { chip($0, symbols: symbols) } }
             table(symbols)
             if !missing.isEmpty {
@@ -375,7 +372,7 @@ struct ComparisonView: View {
                 let current = pairs[min(pair, pairs.count - 1)]
                 OverlapPanel(left: symbols[current.0], right: symbols[current.1])
             }
-            Text("總報酬率與波動度依還原日收盤價；內扣費用率為公布的年度實際總費用率；殖利率＝近一年官方每單位配息合計 ÷ 最新價。無歷史資料時用圖鑑資料。")
+            Text("報酬與波動用還原收盤價；費用率是公布的年度總費用率；殖利率用近一年官方配息。缺資料時用圖鑑。僅供參考，不是投資建議。")
                 .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
         .navigationTitle("三檔比較").navigationBarTitleDisplayMode(.inline)
@@ -514,12 +511,12 @@ struct CalculatorView: View {
         let total = valid ? Projection.value(initial: a, monthly: b, years: y, annualPercent: r) : 0
         let principal = valid ? a + b * Double(y * 12) : 0
         Page {
-            ToolPageHeader(code: "DCA", title: "定期定額試算", subtitle: symbol.map { "只試算 \($0) \(store.name(for: $0))" } ?? "固定每月投入，試算累積成果")
+            ToolPageHeader(code: "DCA", title: "定期定額試算")
             if let symbol { singleNote(symbol) }
             form
             result(valid: valid, total: total, principal: principal)
             saveRow
-            Text("假設年化報酬率換算月複利、每月底投入，不含稅費與通膨。這是情境試算，不是預測或保證；負報酬情境下可能虧損本金。")
+            Text("僅供參考，不是投資建議。")
                 .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
         .navigationTitle("定期定額試算").navigationBarTitleDisplayMode(.inline)
@@ -528,7 +525,7 @@ struct CalculatorView: View {
     private func singleNote(_ symbol: String) -> some View {
         HStack(spacing: 8) {
             SkinTag(symbol)
-            Text("只試算這一檔，不影響你的模擬組合").skinFont(.body(12)).skinForeground(\.sub)
+            Text("只試算這一檔").skinFont(.body(12)).skinForeground(\.sub)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -577,7 +574,7 @@ struct CalculatorView: View {
             Button("存成我的計畫") { savePlan() }
                 .buttonStyle(SkinButtonStyle(primary: true, seed: 11, stretch: true))
                 .accessibilityIdentifier("calculator-save-plan")
-            Text(saved ?? "存到「股息複利試算」，之後打開會帶出這組數字。").skinFont(.body(12)).skinForeground(\.sub)
+            Text(saved ?? "存到「股息複利試算」").skinFont(.body(12)).skinForeground(\.sub)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -592,9 +589,9 @@ struct CalculatorView: View {
         initial = "0"
         if let y = store.trailingYield(symbol), y > 0, y < 30 {
             rate = plainNumber((y * 100).rounded() / 100, maxFractionDigits: 2)
-            rateNote = "報酬率先帶入 \(symbol) 近一年殖利率 \(decimal(y))%（只算配息、不含價格漲跌），可自行調整。"
+            rateNote = "報酬率先用 \(symbol) 近一年殖利率 \(decimal(y))%（只算配息）。"
         } else {
-            rateNote = "\(symbol) 還沒有一整年的配息紀錄，報酬率先用 4%，可自行調整。"
+            rateNote = "\(symbol) 沒有一整年的配息紀錄，報酬率先用 4%。"
         }
     }
     /// Keeps these numbers as the plan 股息複利試算 opens with (its distribution assumptions kept), and finishes the
@@ -611,10 +608,10 @@ struct CalculatorView: View {
             next.legacyPlan = plan
             var game = next.game ?? GameState(); _ = game.complete(.firstPlanSet, now: Date()); next.game = game
             try store.commit(next)
-            saved = "已存成我的計畫，可在「股息複利試算」看配息假設。"
+            saved = "已存到「股息複利試算」。"
             ConfirmFeedback.confirm(SkinStore.shared.skin)
         } catch {
-            saved = "請先填好有效的數字（年數 1–40 年、年報酬 −50% 到 50%），再存成計畫。"
+            saved = "請填有效的數字（年數 1–40 年、年報酬 −50% 到 50%）。"
         }
     }
 }
@@ -637,14 +634,14 @@ struct GoalView: View {
         let money0 = max(capital, 0), yearly = money0 * assumedYield / 100, monthly = yearly / 12
         let rate = target > 0 ? monthly / target : 0, need = assumedYield > 0 ? target * 12 / (assumedYield / 100) : 0, gap = need - money0
         Page {
-            ToolPageHeader(code: "GOAL", title: "領息目標試算", subtitle: "設定每月領息目標，試算所需資金")
+            ToolPageHeader(code: "GOAL", title: "領息目標試算")
             form
             Button("開始試算") { apply() }
                 .buttonStyle(SkinButtonStyle(primary: true, seed: 61, stretch: true))
                 .accessibilityIdentifier("goal-run")
             resultCard(monthly: monthly, yearly: yearly, rate: rate, gap: gap)
             progressCard
-            Text("所需本金以固定殖利率估算；配息率不等於報酬率，配息也可能來自本金。這是假設試算，不代表未來報酬。")
+            Text("配息可能來自本金。僅供參考，不是投資建議。")
                 .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
         .navigationTitle("領息目標試算").navigationBarTitleDisplayMode(.inline)
@@ -670,9 +667,8 @@ struct GoalView: View {
         SkinCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("假設試算結果").skinFont(.title(16)).skinForeground(\.ink)
+                    Text("試算結果").skinFont(.title(16)).skinForeground(\.ink)
                     Spacer()
-                    Text("不代表未來報酬").skinFont(.body(11)).skinForeground(\.sub)
                 }
                 HStack(spacing: 8) {
                     result("預期每月領息", "\(money(monthly)) 元")
@@ -682,7 +678,7 @@ struct GoalView: View {
                 SkinBar(value: min(max(rate, 0), 1), label: "達成率")
                 HStack(alignment: .top, spacing: 8) {
                     SkinImage(.goal).frame(width: 28, height: 28).accessibilityHidden(true)
-                    Text(gap > 0 ? "再投入 \(money(gap)) 元，預期每月領息可達 \(money(target)) 元" : "目前資金已可達成每月 \(money(target)) 元的目標")
+                    Text(gap > 0 ? "再投入 \(money(gap)) 元可達每月 \(money(target)) 元" : "目前資金已達每月 \(money(target)) 元")
                         .skinFont(.body(13)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -819,7 +815,7 @@ struct ReminderCenterView: View {
     }
     var body: some View {
         Page {
-            ToolPageHeader(code: "REMINDERS", title: "提醒中心", subtitle: "除息、入帳、扣款日通知你")
+            ToolPageHeader(code: "REMINDERS", title: "提醒中心")
             if denied { deniedCard }
             if notAsked && (enabled || exOn || dcaOn) { notAskedCard }
             dividendSection
@@ -839,7 +835,7 @@ struct ReminderCenterView: View {
         SkinCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text("通知已在 iPhone 設定關閉").skinFont(.title(16)).skinForeground(\.ink)
-                Text("下面開著的提醒都不會出現。到 iPhone 設定 › 通知 › 存股獸 打開就好。").skinFont(.body(13)).skinForeground(\.sub)
+                Text("開著的提醒都不會出現。").skinFont(.body(13)).skinForeground(\.sub)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("打開 iPhone 設定") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
                     .buttonStyle(SkinButtonStyle(primary: true, seed: 21))
@@ -853,8 +849,6 @@ struct ReminderCenterView: View {
         SkinCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text("這支 iPhone 還沒允許通知").skinFont(.title(16)).skinForeground(\.ink)
-                Text("下面開著的提醒，要先允許通知才會出現。").skinFont(.body(13)).skinForeground(\.sub)
-                    .fixedSize(horizontal: false, vertical: true)
                 Button("允許通知") {
                     Task {
                         if await DividendReminders.requestAccess() { await resyncDividends() }
@@ -871,7 +865,7 @@ struct ReminderCenterView: View {
     }
     private var dividendSection: some View {
         SkinSection("除息與入帳", subtitle: "依官方除息資料與你的配息紀錄") {
-            SkinFormRow("除息提醒", subtitle: "持有或自選的 ETF 除息日前一天早上 9 點") {
+            SkinFormRow("除息提醒", subtitle: "持有或自選 ETF，除息前一天早上 9 點") {
                 Toggle("除息提醒", isOn: Binding(get: { exOn }, set: { value in Task { await setEx(value) } }))
                     .toggleStyle(SkinToggleStyle(showsLabel: false))
                     .disabled(working)
@@ -879,7 +873,7 @@ struct ReminderCenterView: View {
             }
             if let exNote { noteText(exNote) }
             SkinDivider(seed: 2)
-            SkinFormRow("配息入帳提醒", subtitle: "已公告／預估配息的預計入帳日早上 9 點") {
+            SkinFormRow("配息入帳提醒", subtitle: "預計入帳日早上 9 點") {
                 Toggle("配息入帳提醒", isOn: Binding(get: { enabled }, set: { value in Task { await setEnabled(value) } }))
                     .toggleStyle(SkinToggleStyle(showsLabel: false))
                     .disabled(working)
@@ -888,7 +882,7 @@ struct ReminderCenterView: View {
             if let note { noteText(note) }
             SkinDivider(seed: 6)
             // Where a tapped 除息提醒 lands too: the ex-days and payments of the month on one page.
-            NavigationLink(value: AppRoute.dividendCalendar) { SkinLinkRow(title: "配息行事曆", subtitle: "除息、發放與你的紀錄，一個月一頁") }
+            NavigationLink(value: AppRoute.dividendCalendar) { SkinLinkRow(title: "配息行事曆", subtitle: "每月的除息與發放") }
                 .buttonStyle(.plain).accessibilityIdentifier("reminder-calendar")
         }
     }
@@ -926,8 +920,8 @@ struct ReminderCenterView: View {
         .accessibilityIdentifier("reminder-dca-day")
     }
     private var privacySection: some View {
-        SkinSection("通知內容", footer: "開啟 App 上鎖時，除息與入帳提醒不寫出代號與金額。") {
-            SkinFormRow("通知顯示金額", subtitle: "扣款與配息金額寫在鎖定畫面上") {
+        SkinSection("通知內容", footer: "App 上鎖時，除息與入帳提醒不顯示代號與金額。") {
+            SkinFormRow("通知顯示金額") {
                 Toggle("通知顯示金額", isOn: $dcaShowAmount)
                     .toggleStyle(SkinToggleStyle(showsLabel: false))
                     .accessibilityIdentifier("reminder-dca-show-amount")
@@ -941,7 +935,7 @@ struct ReminderCenterView: View {
     private var priceAlertRow: some View {
         let member = membership.has(.priceAlerts)
         let active = store.alerts.filter(\.enabled).count
-        let line = active > 0 ? "\(active) 個提醒開著" : "價格到了你設定的數字就通知"
+        let line = active > 0 ? "\(active) 個提醒開著" : "價格到了就通知"
         return NavigationLink(value: AppRoute.priceAlerts) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -965,8 +959,6 @@ struct ReminderCenterView: View {
             SkinCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("目前沒有待入帳配息").skinFont(.title(15)).skinForeground(\.ink)
-                    Text("到「配息」記一筆已公告或預估的配息，入帳日就會提醒你。").skinFont(.body(13)).skinForeground(\.sub)
-                        .fixedSize(horizontal: false, vertical: true)
                     NavigationLink(value: AppRoute.dividendForm(id: nil, symbol: nil, officialEx: nil)) { Text("記一筆配息") }
                         .buttonStyle(SkinButtonStyle(primary: false, seed: 9))
                         .accessibilityIdentifier("reminder-log-dividend")
@@ -1027,7 +1019,7 @@ struct ReminderCenterView: View {
             let count = await ExDividendReminders.sync(official: store.official, portfolio: store.data)
             // The payment-day reminders give up 除息提醒's share.
             if enabled { await DividendReminders.sync(store.data.dividends) }
-            exNote = count > 0 ? "已排程 \(count) 天的除息提醒；官方資料更新時會自動重排。" : "目前沒有即將除息的持有或自選 ETF；有新的公告時會自動排程。"
+            exNote = count > 0 ? "已排 \(count) 天的除息提醒。" : "目前沒有即將除息的持有或自選 ETF。"
             completeReminderQuest()
             ConfirmFeedback.confirm(SkinStore.shared.skin)
         } else {
@@ -1044,14 +1036,14 @@ struct ReminderCenterView: View {
             guard await DividendReminders.requestAccess() else { enabled = false; note = "未取得通知權限，可到 iPhone 設定 › 通知 開啟。"; await readPermission(); return }
             enabled = true
             let count = await DividendReminders.sync(store.data.dividends)
-            note = "已排程 \(count) 則提醒。新增或刪除配息紀錄時會自動更新。"
+            note = "已排 \(count) 則提醒。"
             // Finishes 設定除息提醒 when it is this month's quest.
             completeReminderQuest()
             ConfirmFeedback.confirm(SkinStore.shared.skin)
         } else {
             enabled = false
             await DividendReminders.clear()
-            note = "已關閉並清除排程提醒。"
+            note = "已關閉配息入帳提醒。"
         }
     }
 }
@@ -1066,7 +1058,7 @@ struct ConnectionView: View {
     @State private var message = ""
     var body: some View {
         Page {
-            ToolPageHeader(code: "MARKET DATA", title: "行情連線", subtitle: "富果金鑰與盤中報價")
+            ToolPageHeader(code: "MARKET DATA", title: "行情連線")
             keySection
             checkSection
             if !message.isEmpty {
@@ -1092,7 +1084,7 @@ struct ConnectionView: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(skin.color(\.line), lineWidth: 1.5))
                 .padding(.vertical, 10)
                 .accessibilityIdentifier("connection-key")
-            Button("安全儲存金鑰") { saveKey() }
+            Button("儲存金鑰") { saveKey() }
                 .buttonStyle(SkinButtonStyle(primary: true, seed: 51, stretch: true))
                 .padding(.bottom, 10)
         }
@@ -1100,7 +1092,7 @@ struct ConnectionView: View {
     private var checkSection: some View {
         SkinSection("驗證") {
             VStack(spacing: 10) {
-                Button(store.refreshing ? "連線中…" : "驗證連線並取得 0050 報價") { Task { await verify() } }
+                Button(store.refreshing ? "連線中…" : "用 0050 驗證連線") { Task { await verify() } }
                     .buttonStyle(SkinButtonStyle(primary: false, seed: 52, stretch: true))
                     .disabled(!hasKey || store.refreshing)
                 if hasKey {
@@ -1116,7 +1108,7 @@ struct ConnectionView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Link("申請或管理富果行情金鑰", destination: URL(string: "https://developer.fugle.tw/docs/key/")!)
                     .skinFont(.body(14)).foregroundStyle(skin.color(\.ink)).underline()
-                Text("沒有金鑰時顯示每個交易日的開盤與收盤價，收盤後更新。想看盤中即時價，請向富果申請你自己的個人金鑰貼在上方；金鑰只供你本人使用，請勿分享給他人。金鑰只傳送給富果官方 API，且不寫入備份；可用商品與請求額度依你的富果方案而定。")
+                Text("沒有金鑰時顯示每個交易日的開盤與收盤價，收盤後更新。要看盤中即時價，向富果申請個人金鑰貼在上面。金鑰只給你本人用，只傳給富果，不寫入備份。")
                     .skinFont(.body(13)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
                 Link("查看富果行情 API 說明", destination: URL(string: "https://developer.fugle.tw/docs/data/http-api/getting-started/")!)
                     .skinFont(.body(14)).foregroundStyle(skin.color(\.ink)).underline()
@@ -1128,7 +1120,7 @@ struct ConnectionView: View {
         do {
             guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { message = "請先輸入金鑰。"; return }
             try SecureKey.save(key); key = ""; hasKey = true; store.live.restart()
-            message = "已存入這台 iPhone 的 Keychain；尚未驗證行情權限。"
+            message = "已存在這支 iPhone，還沒驗證。"
         } catch { message = error.localizedDescription }
     }
     private func verify() async {
@@ -1148,7 +1140,7 @@ struct ConnectionView: View {
 /// (集保 PDF 匯入), since a 集保 statement covers every broker's 集保 account.
 struct BackupView: View {
     /// What a backup holds (`PortfolioStore.export`), in the page's words.
-    static let backupSubtitle = "匯出或匯入持有、配息、交易、收藏、到價提醒、成分股紀錄、試算設定、遊戲進度與已取得報價；不含行情金鑰與可重新取得的歷史走勢"
+    static let backupSubtitle = "持有、配息、交易、收藏、到價提醒、成分股紀錄、遊戲進度等；不含行情金鑰"
     @EnvironmentObject var store: PortfolioStore
     @ObservedObject private var account = AccountStore.shared
     /// Behind the paywall (`MembershipStore.paywalled`, opened from its 「帳號與資料 › 匯出備份」) the page offers the
@@ -1165,7 +1157,7 @@ struct BackupView: View {
     @State private var restoreMessage = ""
     var body: some View {
         Page {
-            ToolPageHeader(code: "BACKUP", title: "備份與雲端", subtitle: "雲端同步、備份檔與復原副本")
+            ToolPageHeader(code: "BACKUP", title: "備份與雲端")
             accountCard
             fileSection
             if !membership.paywalled {
@@ -1211,7 +1203,7 @@ struct BackupView: View {
                 SkinImage(.tools).frame(width: 52, height: 52).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("集保 PDF 匯入").skinFont(.title(15)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
-                    Text("從集保對帳單讀出 ETF 股數，逐筆確認後匯入持有").skinFont(.body(12)).skinForeground(\.sub)
+                    Text("從集保對帳單匯入持有").skinFont(.body(12)).skinForeground(\.sub)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -1234,7 +1226,7 @@ struct BackupView: View {
     }
     private var fileSection: some View {
         SkinSection("備份檔", subtitle: Self.backupSubtitle,
-                    footer: membership.paywalled ? nil : "匯入會合併紀錄；相同識別碼更新，其他現有紀錄保留。支援目前原生版、舊原生版與 PWA 備份，匯入前保留復原副本。") {
+                    footer: membership.paywalled ? nil : "匯入會合併：同一筆紀錄會更新，其他保留；匯入前會留復原副本。") {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     Button("匯出備份") { exportBackup() }
@@ -1269,7 +1261,7 @@ struct BackupView: View {
         }
     }
     private var recoverySection: some View {
-        SkinSection("復原副本", subtitle: "匯入或第一次雲端同步前自動留下的資料，最新的在前（最多 \(RecoveryCopies.cap) 份）",
+        SkinSection("復原副本", subtitle: "匯入或第一次雲端同步前自動留下，最多 \(RecoveryCopies.cap) 份",
                     footer: restoreMessage.isEmpty ? nil : restoreMessage) {
             if copies.isEmpty {
                 Text("目前沒有復原副本").skinFont(.body(14)).skinForeground(\.sub).padding(.vertical, 12)
@@ -1308,7 +1300,7 @@ struct BackupView: View {
         .accessibilityElement(children: .contain)
     }
     private func exportBackup() {
-        do { exportURL = try store.export(); message = "已建立備份檔，可用下方按鈕儲存或分享。" } catch { message = error.localizedDescription }
+        do { exportURL = try store.export(); message = "已建立備份檔。" } catch { message = error.localizedDescription }
     }
     private func importPending() {
         guard let pending else { return }

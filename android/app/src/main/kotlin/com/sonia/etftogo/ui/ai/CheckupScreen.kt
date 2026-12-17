@@ -30,20 +30,21 @@ import com.sonia.etftogo.ui.design.ToolPageHeader
 import com.sonia.etftogo.ui.design.palette
 import com.sonia.etftogo.ui.design.skinText
 import com.sonia.etftogo.ui.member.AILock
+import com.sonia.etftogo.ui.member.AITools
 import com.sonia.etftogo.ui.shell.LocalAppStore
 import kotlinx.coroutines.launch
 import java.time.Instant
 
 /**
  * 組合體檢 (會員＋AI, iPhone `CheckupView`): the phone works out the pocket's shares, published fees, overlaps and
- * ex-dividend months ([AICheckupFacts]), shows them under 「會送出的資料」, and the model turns them into plain observations
+ * ex-dividend months ([AICheckupFacts]), shows them under 「我只看這幾行喔」, and the model turns them into plain observations
  * by topic. No score, no ranking, no 「該調整成…」. A finished checkup counts toward 體檢完成.
  */
 @Composable
 fun CheckupScreen() {
     SkinPage(testTag = "checkup") {
-        ToolPageHeader("AI×CHECK", "組合體檢", "集中度、成分重疊、費用和配息月份，一次看懂")
-        AILock("組合體檢", "看看集中度、成分重疊、費用與配息月份", "checkup") { CheckupContent() }
+        ToolPageHeader("AI×CHECK", "組合體檢")
+        AILock("組合體檢", AITools.pitch("checkup"), "checkup") { CheckupContent() }
         AIDisclaimer()
     }
 }
@@ -91,7 +92,7 @@ private fun CheckupContent() {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (facts.funds.isEmpty()) {
-            Text("先在怪獸記下持有的 ETF，就能做組合體檢。", style = skinText(SkinFont.Body(13f), p.sub))
+            Text("先記下持有的 ETF，才能體檢。", style = skinText(SkinFont.Body(13f), p.sub))
         } else {
             result?.let { CheckupResultView(it) }
             if (working) AIWorking()

@@ -48,6 +48,7 @@ import com.sonia.etftogo.ui.design.palette
 import com.sonia.etftogo.ui.design.skinText
 import com.sonia.etftogo.ui.detail.marketValue
 import com.sonia.etftogo.ui.member.AILock
+import com.sonia.etftogo.ui.member.AITools
 import com.sonia.etftogo.ui.pocket.Allocation
 import com.sonia.etftogo.ui.records.RecordToggleRow
 import com.sonia.etftogo.ui.shell.LocalAppStore
@@ -55,15 +56,15 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 
 /**
- * 問怪獸 (會員＋AI, iPhone `AskPocketView`): a chat about the person's own pocket. Before anything is sent, 「會送出的資料」
+ * 問怪獸 (會員＋AI, iPhone `AskPocketView`): a chat about the person's own pocket. Before anything is sent, 「我只看這幾行喔」
  * lists every line the request carries; amounts can be left out. The conversation lives only on this screen and is gone
  * when it closes.
  */
 @Composable
 fun AskPocketScreen() {
     SkinPage(testTag = "ask-pocket") {
-        ToolPageHeader("AI×ASK", "問怪獸", "問問自己的持股、類型占比和配息")
-        AILock("問怪獸", "直接用問的，看懂自己的持股、類型占比與配息", "ask") { AskPocketChat() }
+        ToolPageHeader("AI×ASK", "問怪獸")
+        AILock("問怪獸", AITools.pitch("ask"), "ask") { AskPocketChat() }
         AIDisclaimer()
     }
 }
@@ -136,7 +137,7 @@ private fun AskPocketChat() {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (portfolio.holdings.isEmpty()) {
-            Text("怪獸裡還沒有持股紀錄，可以先問觀念，例如「什麼是除息？」。", style = skinText(SkinFont.Body(13f), p.sub))
+            Text("還沒有持股紀錄，可以先問觀念。", style = skinText(SkinFont.Body(13f), p.sub))
         }
         messages.forEach { ChatBubble(it) }
         if (working) AIWorking()

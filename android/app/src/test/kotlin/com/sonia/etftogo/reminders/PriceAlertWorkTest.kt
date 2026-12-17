@@ -38,10 +38,10 @@ class PriceAlertWorkTest {
         assertEquals(PriceAlertWorker::class.java.name, spec.workerClassName)
     }
 
-    /** The page's note is the iPhone's, with 「iPhone」 said as 「手機」. */
+    /** The page's note is the iPhone's. */
     @Test fun noteIsTheIPhonesSentence() {
         val swift = File("../../App/Member/PriceAlertsView.swift").readText()
-        assertTrue(swift.contains(PriceAlertText.note.replace("手機會在背景", "iPhone 會在背景")))
+        assertTrue(swift.contains(PriceAlertText.note))
     }
 
     /** The version is a stable release (no alpha, beta or rc). */

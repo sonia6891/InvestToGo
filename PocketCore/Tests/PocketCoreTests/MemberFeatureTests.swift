@@ -17,7 +17,7 @@ final class MemberFeatureTests: XCTestCase {
 
     /// The pitch names the scenarios the page offers, every one of them.
     func testScenariosPitchNamesEveryScenario() {
-        XCTAssertEqual(MemberFeature.scenarios.pitch, "保守、基準、樂觀與壓力測試，四種情境一次試算")
+        XCTAssertEqual(MemberFeature.scenarios.pitch, "保守、基準、樂觀與壓力測試四種情境")
         XCTAssertEqual(ComboScenario.allCases.count, 4)
         for scenario in ComboScenario.allCases {
             XCTAssertTrue(MemberFeature.scenarios.pitch.contains(scenario.rawValue), "\(scenario.rawValue) is in the pitch")
@@ -27,8 +27,8 @@ final class MemberFeatureTests: XCTestCase {
     /// B5. The lock cards say what the screen does. Nothing is "told to us" (no figure leaves the phone), and 回測
     /// shows what a monthly buy would have become, it does not "verify" a way of buying.
     func testGoalPlannerAndBacktestPitches() {
-        XCTAssertEqual(MemberFeature.goalPlanner.pitch, "設定目標金額與年數，算出每月要投多少")
-        XCTAssertEqual(MemberFeature.backtest.pitch, "看看過去這樣每月買，會變成多少")
+        XCTAssertEqual(MemberFeature.goalPlanner.pitch, "從目標金額算出每月要投多少")
+        XCTAssertEqual(MemberFeature.backtest.pitch, "幾年前開始每月投，現在是多少")
         for feature in MemberFeature.allCases {
             XCTAssertFalse(feature.pitch.contains("我們"), "\(feature): nothing is sent to anybody")
             XCTAssertFalse(feature.pitch.contains("驗證"), "\(feature)")
@@ -50,6 +50,6 @@ final class MemberFeatureTests: XCTestCase {
 
     /// The pitch says what the screen shows (holdings added, dropped, reweighted), not a daily list of trades.
     func testActiveTrackingPitch() {
-        XCTAssertEqual(MemberFeature.activeTracking.pitch, "看主動式 ETF 新增、剔除了哪些持股，權重怎麼變")
+        XCTAssertEqual(MemberFeature.activeTracking.pitch, "主動式 ETF 的持股增減與權重變化")
     }
 }

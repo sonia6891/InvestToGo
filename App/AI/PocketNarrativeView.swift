@@ -12,7 +12,7 @@ struct PocketNarrativeView: View {
 
     var body: some View {
         Page {
-            ToolPageHeader(code: "AI×STORY", title: "怪獸戰報", subtitle: "存股獸把一個月的怪獸月報寫成小故事")
+            ToolPageHeader(code: "AI×STORY", title: "怪獸戰報")
             AIGate(.narrative) { NarrativeContent(month: $month) }
             AIDisclaimer()
         }

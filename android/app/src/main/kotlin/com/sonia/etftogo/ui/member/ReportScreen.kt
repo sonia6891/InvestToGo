@@ -111,7 +111,7 @@ fun ReportScreen() {
     val layer = rememberGraphicsLayer()
 
     SkinPage(testTag = "report") {
-        ToolPageHeader("REPORT", "怪獸月報／年報", "這段時間領了多少息、做到哪些習慣")
+        ToolPageHeader("REPORT", "怪獸月報／年報")
         MemberLock(MemberFeature.REPORT, preview = {
             ReportCardView(ReportCard("2026 年 10 月", 3_200.0, 1, 1, 2, 5, 180, listOf("領息 2 筆，來自 2 檔。")), ReportTab.MONTH.heading, true, true)
         }) {
@@ -147,7 +147,6 @@ fun ReportScreen() {
                 RecordToggleRow("顯示領息金額", showDividends, {
                     showDividends = it; data.settings.putString(ReportRules.showDividendsKey, if (it) "true" else "false")
                 }, tag = "report-show-dividends")
-                Text("關掉後，畫面上的卡片和分享的圖片都不會出現領息金額與筆數。", style = skinText(SkinFont.Body(11f), p.sub), modifier = Modifier.padding(top = 2.dp))
                 SkinButton("分享", onClick = {
                     scope.launch {
                         ShareFiles.sharePicture(context, ShareFiles.reportName(tab.heading, card.title), layer.toImageBitmap().asAndroidBitmap())
@@ -159,7 +158,7 @@ fun ReportScreen() {
                     modifier = Modifier.testTag("report-narrative"))
             }
         }
-        Text("只整理你記下的領息與習慣，不含市值與損益。圖片在手機上產生，不會上傳。", style = skinText(SkinFont.Body(11f), p.sub),
+        Text("只整理你記下的領息與習慣。", style = skinText(SkinFont.Body(11f), p.sub),
             modifier = Modifier.testTag("report-note"))
     }
 }

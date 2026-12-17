@@ -25,7 +25,7 @@ object Backups {
     const val gameKept = "遊戲進度沒有匯入：這支手機已經有進度。"
     fun message(gameSkipped: Boolean): String = if (gameSkipped) done + gameKept else done
 
-    const val subtitle = "匯出或匯入持有、配息、交易、收藏、到價提醒、成分股紀錄、試算設定、遊戲進度與已取得報價；不含行情金鑰與可重新取得的歷史走勢"
+    const val subtitle = "持有、配息、交易、收藏、到價提醒、成分股紀錄、遊戲進度等；不含行情金鑰"
 
     /** 「持有 3 筆・配息 12 筆・收藏 2 檔・投入成本 $12,000」 for the import preview. */
     fun preview(p: Portfolio): String =

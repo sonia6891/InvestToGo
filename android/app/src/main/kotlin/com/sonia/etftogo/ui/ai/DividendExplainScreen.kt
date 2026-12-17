@@ -30,6 +30,7 @@ import com.sonia.etftogo.ui.design.ToolPageHeader
 import com.sonia.etftogo.ui.design.palette
 import com.sonia.etftogo.ui.design.skinText
 import com.sonia.etftogo.ui.member.AILock
+import com.sonia.etftogo.ui.member.AITools
 import com.sonia.etftogo.ui.shell.LocalAppStore
 import kotlinx.coroutines.launch
 
@@ -40,8 +41,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun DividendExplainScreen(code: String) {
     SkinPage(testTag = "dividend-explain") {
-        ToolPageHeader("AI×DIV", "配息白話解讀", "把官方配息公告說成白話")
-        AILock("配息公告白話解讀", "把官方配息公告說成白話，用語一併解釋", "explainDividend") { DividendExplainContent(code) }
+        ToolPageHeader("AI×DIV", "配息白話解讀")
+        AILock("配息公告白話解讀", AITools.pitch("explainDividend"), "explainDividend") { DividendExplainContent(code) }
         AIDisclaimer()
     }
 }
@@ -80,7 +81,7 @@ private fun DividendExplainContent(code: String) {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (input == null) {
-            Text("這檔還沒有官方配息公告可以解讀。", style = skinText(SkinFont.Body(13f), p.sub))
+            Text("這檔還沒有配息公告。", style = skinText(SkinFont.Body(13f), p.sub))
         } else {
             result?.let { ExplanationView(it) }
             if (working) AIWorking()

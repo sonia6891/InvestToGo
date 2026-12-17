@@ -50,9 +50,9 @@ import com.sonia.etftogo.ui.shell.LocalAppStore
 /** iPhone `AICopy`: words every AI screen shares, written by the app, never by the model. */
 object AICopy {
     /** Under every answer. */
-    const val disclaimer = "內容僅供參考，不構成投資建議"
-    /** What happens to what is sent (the same as the privacy policy's AI section). */
-    const val privacy = "按下送出後，上面列出的資料會經由我們的伺服器交給 AI 服務產生回覆；回覆不會被保存，也不會拿去訓練模型。"
+    const val disclaimer = "我說的僅供參考，不是投資建議喔"
+    /** What happens to what is sent, in short; who it goes to is on 隱私與安全 (SettingsScreens, the privacy policy's AI section). */
+    const val privacy = "問完我就忘光光，也不會拿去訓練 AI。"
 }
 
 /**
@@ -76,7 +76,7 @@ fun rememberAIClient(): AIClient {
     return remember(store) { store.aiClient() }
 }
 
-/** 「內容僅供參考，不構成投資建議」 under every AI screen (iPhone `AIDisclaimer`). */
+/** 「我說的僅供參考，不是投資建議喔」 under every AI screen (iPhone `AIDisclaimer`). */
 @Composable
 fun AIDisclaimer() {
     val p = LocalSkin.current.palette
@@ -85,13 +85,13 @@ fun AIDisclaimer() {
 }
 
 /**
- * 「會送出的資料」: every line the request will carry, shown before the person sends it, with what happens to it (iPhone
+ * 「我只看這幾行喔」: every line the request will carry, shown before the person sends it, with what happens to it (iPhone
  * `AISendPreview`). [controls] sit under the lines (a switch that leaves amounts out, say).
  */
 @Composable
 fun AISendPreview(lines: List<String>, controls: @Composable ColumnScope.() -> Unit = {}) {
     val p = LocalSkin.current.palette
-    SkinSection("會送出的資料", subtitle = "只有這些，按送出才會傳", footer = AICopy.privacy, modifier = Modifier.testTag("ai-send-preview")) {
+    SkinSection("我只看這幾行喔", subtitle = "你按送出，我才會看到", footer = AICopy.privacy, modifier = Modifier.testTag("ai-send-preview")) {
         Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             lines.forEach { Text("・$it", style = skinText(SkinFont.Body(12f), p.ink)) }
             controls()
@@ -105,7 +105,7 @@ fun AIWorking() {
     val p = LocalSkin.current.palette
     Row(Modifier.fillMaxWidth().testTag("ai-working"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CircularProgressIndicator(Modifier.size(18.dp), color = p.accent, strokeWidth = 2.dp)
-        Text("存股獸想一想…", style = skinText(SkinFont.Body(13f), p.sub))
+        Text("讓我想一想…", style = skinText(SkinFont.Body(13f), p.sub))
     }
 }
 
@@ -128,8 +128,9 @@ fun AIErrorCard(error: AIError, retry: () -> Unit) {
 }
 
 /**
- * 「本月已用 3／20 次」: the count an answer came back with, or, before any answer, this month's count of [kind] asked for
- * once when the screen opens (nothing when signed out or the service can not be reached). iPhone `AIUsageLine`.
+ * 「這個月還剩 3 次」: from the count an answer came back with, or, before any answer, this month's count of [kind] asked for
+ * once when the screen opens (nothing when signed out or the service can not be reached). Only when few are left
+ * ([AIUsageCopy]). iPhone `AIUsageLine`.
  */
 @Composable
 fun AIUsageLine(usage: AIUsageCount?, kind: AIKind, client: AIClient) {
@@ -138,8 +139,18 @@ fun AIUsageLine(usage: AIUsageCount?, kind: AIKind, client: AIClient) {
     LaunchedEffect(kind) {
         if (usage == null && opened == null) opened = runCatching { client.usage(kind) }.getOrNull()
     }
-    (usage ?: opened)?.let { shown ->
-        Text("本月已用 ${shown.used}／${shown.cap} 次", style = skinText(SkinFont.Mono(11f), p.sub), modifier = Modifier.testTag("ai-usage"))
+    // Only when few are left (the owner, 2026-12-18: no monthly counts said for their own sake).
+    (usage ?: opened)?.let { shown -> AIUsageCopy.line(shown.used, shown.cap) }?.let { line ->
+        Text(line, style = skinText(SkinFont.Mono(11f), p.sub), modifier = Modifier.testTag("ai-usage"))
+    }
+}
+
+/** The usage line's words: nothing while plenty is left, then how many are left this month (iPhone `AIUsageCopy`). */
+object AIUsageCopy {
+    fun line(used: Int, cap: Int): String? {
+        val left = maxOf(cap - used, 0)
+        if (cap <= 0 || left > maxOf(3, cap / 10)) return null
+        return if (left == 0) "這個月用完了" else "這個月還剩 $left 次"
     }
 }
 

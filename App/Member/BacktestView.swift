@@ -45,7 +45,7 @@ import Charts
         if seconds <= 0 { return "歷史資料已經在手機裡，不用再下載。" }
         if seconds < 60 { return "下載不到 1 分鐘，離開這頁會停止。" }
         let minutes = Int((Double(seconds) / 60).rounded(.up))
-        return "第一次下載大約需要 \(minutes) 分鐘（之後會快很多），離開這頁會停止。"
+        return "第一次下載約 \(minutes) 分鐘，離開這頁會停止。"
     }
 
     /// Reads the cache (no network) to see how much is left to download for these codes.
@@ -240,12 +240,12 @@ struct BacktestView: View {
 
     var body: some View {
         Page {
-            ToolPageHeader(code: "BACKTEST", title: "回測", subtitle: "如果幾年前就開始每月投入")
+            ToolPageHeader(code: "BACKTEST", title: "回測")
             MemberLock(.backtest) { form } preview: { preview }
             VStack(alignment: .leading, spacing: 4) {
                 Text("過去績效不代表未來。")
-                Text("情境試算，不是預測或保證。")
-                Text("每月第一個交易日以收盤價買入，不含手續費與稅。")
+                Text("不含手續費與稅。")
+                Text("僅供參考，不是投資建議。")
             }
             .skinFont(.body(11)).foregroundStyle(skin.color(\.sub))
         }
@@ -291,8 +291,6 @@ struct BacktestView: View {
             .padding(.vertical, 8)
             SkinDivider(seed: 8)
             Toggle("配息再投入", isOn: $reinvest).toggleStyle(.skin)
-            Text(reinvest ? "配息在除息日以收盤價買回。" : "配息領現金，計入期末市值。")
-                .skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).padding(.bottom, 6)
         }
         if model.running { progressCard } else {
             Button { start() } label: { PrimaryButtonLabel(title: "開始回測", icon: "clock.arrow.circlepath") }
@@ -362,10 +360,6 @@ struct BacktestView: View {
                 if let estimateLine {
                     Text(estimateLine).skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
                 }
-                if !model.fromFugle {
-                    Text("年數越長、檔數越多就越久：每個月份要向交易所要一次資料，每次間隔 2 秒；下載過的月份會留在手機裡。")
-                        .skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
-                }
                 Button { model.cancel() } label: { Text("取消") }
                     .buttonStyle(SkinButtonStyle(primary: false, seed: 6))
                     .padding(.top, 4)
@@ -375,7 +369,7 @@ struct BacktestView: View {
     }
 
     private var sourceLine: String {
-        guard model.result != nil || model.running else { return "資料來源：證交所／櫃買中心；有儲存富果金鑰時先用富果還原價，取不到就用交易所資料。" }
+        guard model.result != nil || model.running else { return "資料來源：證交所／櫃買中心；有富果金鑰時先用富果。" }
         return model.fromFugle ? "資料來源：富果（還原日收盤價）" : "資料來源：證交所／櫃買中心（日收盤價、除權息、ETF 分割）"
     }
 
@@ -432,7 +426,7 @@ struct BacktestView: View {
     }
 
     @ViewBuilder private func resultCard(_ result: BacktestResult) -> some View {
-        let notes = result.notes + (model.fromFugle ? ["富果還原價已把配息算進價格，結果等同配息再投入"] : [])
+        let notes = result.notes + (model.fromFugle ? ["富果還原價已含配息，等同配息再投入"] : [])
         SkinCard {
             VStack(alignment: .leading, spacing: 0) {
                 if result.invested <= 0 || result.curve.isEmpty {

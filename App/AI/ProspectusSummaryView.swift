@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 struct ProspectusSummaryView: View {
     var body: some View {
         Page {
-            ToolPageHeader(code: "AI×DOC", title: "說明書重點", subtitle: AIDocTool.prospectus.pitch)
+            ToolPageHeader(code: "AI×DOC", title: "說明書重點")
             AIDocGate(.prospectus) { ProspectusContent() }
             AIDisclaimer()
         }
@@ -41,7 +41,7 @@ private struct ProspectusContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             pick
-            if reading { LoadingFloat(art: .tools, text: "讀取中・正在讀說明書的文字").frame(maxWidth: .infinity) }
+            if reading { LoadingFloat(art: .tools).frame(maxWidth: .infinity) }
             if locked != nil {
                 PDFPasswordCard(password: $password, failed: wrongPassword, unlock: unlock, cancel: cancelPassword)
             }
@@ -64,7 +64,7 @@ private struct ProspectusContent: View {
                 .buttonStyle(SkinButtonStyle(primary: extract == nil, seed: SkinSeed.of("選擇說明書 PDF"), stretch: true))
                 .disabled(reading || working)
                 .accessibilityIdentifier("prospectus-pick")
-            Text("公開說明書可到投信官網或公開資訊觀測站下載。檔案只在手機上讀成文字，送出的只有文字。")
+            Text("公開說明書可到投信官網或公開資訊觀測站下載。")
                 .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -72,11 +72,11 @@ private struct ProspectusContent: View {
     /// The file is read: its code (guessed, editable), 「整理重點」 and what it sends.
     @ViewBuilder private func ready(_ extract: PDFText.Extract) -> some View {
         if extract.text.count < ProspectusInput.minimum {
-            Text("這份 PDF 讀到的文字太少，可能整份都是圖片，換一份試試。").skinFont(.body(13)).skinForeground(\.sub)
+            Text("這份 PDF 幾乎沒有文字，可能都是圖片，換一份試試。").skinFont(.body(13)).skinForeground(\.sub)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             SkinSection("這份說明書") {
-                SkinFormRow("ETF 代號", subtitle: name.isEmpty ? "選填，看不出來可以空著" : name) {
+                SkinFormRow("ETF 代號", subtitle: name.isEmpty ? "選填" : name) {
                     SkinField("例如 00878", text: $code, identifier: "prospectus-code")
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
@@ -190,11 +190,11 @@ enum ProspectusInput {
         return order.max { (counts[$0] ?? 0) < (counts[$1] ?? 0) }
     }
 
-    /// 「會送出的資料」.
+    /// 「我只看這幾行喔」.
     static func lines(file: String, code: String, name: String, extract: PDFText.Extract) -> [String] {
         var lines = ["從「\(file)」讀出的文字：第 1 到 \(extract.readPages) 頁，共 \(extract.text.count) 字（只有文字，不傳檔案本身）"]
         if extract.clipped {
-            lines.append("說明書很長，只送前 \(extract.readPages) 頁（全份 \(extract.pages) 頁）；後面的內容不會整理到")
+            lines.append("只送前 \(extract.readPages) 頁（全份 \(extract.pages) 頁），後面的不會整理到")
         }
         lines.append(code.isEmpty ? "ETF 代號：沒有填" : "ETF 代號與名稱：\(code) \(name)")
         lines.append("不會送出：檔案、你的持股與金額、帳號名稱與 e-mail")
@@ -263,14 +263,14 @@ enum ProspectusLayout {
     }
 }
 
-/// 「以下根據你選的檔案…」, the model's one-line summary, then the headings.
+/// The file it comes from (根據「…」整理), the model's one-line summary, then the headings.
 private struct ProspectusResultView: View {
     let summary: AIProspectusSummary
     let file: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("以下根據你選的檔案「\(file)」整理，內容以說明書原文為準。").skinFont(.body(12)).skinForeground(\.sub)
+            Text("根據「\(file)」整理，以說明書原文為準。").skinFont(.body(12)).skinForeground(\.sub)
                 .fixedSize(horizontal: false, vertical: true)
             if !summary.summary.isEmpty {
                 Text(summary.summary).skinFont(.body(14)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)

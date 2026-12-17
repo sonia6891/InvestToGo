@@ -76,20 +76,19 @@ import kotlinx.coroutines.withContext
 
 /** 集保 PDF 匯入's words that depend on what was read (iPhone `HoldingsPDFImportView`), kept apart for the tests. */
 object HoldingsPdfText {
-    fun read(found: Int): String = if (found == 0)
-        "對帳單裡沒有讀到 ETF 名單中的代號與股數。可以請 AI 幫忙讀（會員＋AI），或按「新增一筆」自己填。"
-    else "已從對帳單讀出 $found 檔 ETF 的股數，請逐筆對照確認。集保對帳單不會寫成本，請填入每一筆的總成本或每股價格。"
+    fun read(found: Int): String = if (found == 0) "對帳單裡沒讀到 ETF 的代號和股數。"
+    else "讀出 $found 檔 ETF。對帳單沒有成本，請逐筆填入。"
 
     fun ai(made: PDFHoldings.Picked, notes: List<String>): String {
-        val lines = mutableListOf(if (made.drafts.isEmpty()) "AI 也沒有找到 ETF 的代號與股數，可以按「新增一筆」自己填。"
-            else "AI 讀出 ${made.drafts.size} 筆，請逐筆對照對帳單確認，並填入成本。")
+        val lines = mutableListOf(if (made.drafts.isEmpty()) "AI 也沒找到 ETF 的代號和股數。"
+            else "AI 讀出 ${made.drafts.size} 筆，請對照對帳單確認並填入成本。")
         if (made.left > 0) lines.add("另有 ${made.left} 筆不在 ETF 名單，沒有列出。")
         lines += notes.map { "AI 的提醒：$it" }
         return lines.joinToString("\n")
     }
 
     fun replaceNote(replace: Boolean) = if (replace)
-        "對帳單列出的是這個帳戶的全部庫存：會移除這個帳戶先前匯入、但這次沒有的部位。其他帳戶與手動紀錄保留。"
+        "會移除這個帳戶先前匯入、這次沒有的部位。其他帳戶與手動紀錄保留。"
     else "只新增或更新這次的部位；沒列出的舊部位保留。"
 }
 
@@ -212,19 +211,16 @@ fun HoldingsPdfScreen() {
     }
 
     SkinPage(testTag = "holdings-pdf") {
-        ToolPageHeader("TDCC", "集保 PDF 匯入", "讀出集保對帳單上的 ETF 股數，逐筆確認後匯入")
+        ToolPageHeader("TDCC", "集保 PDF 匯入")
         SkinSection("集保對帳單", footer = "同券商同暱稱會更新同一組庫存；請勿輸入完整帳號或密碼。") {
-            Text("選集保的電子對帳單 PDF，存股獸會在手機上讀出 ETF 代號與股數。對帳單不會寫買進成本，讀出後請逐筆填入。",
-                style = skinText(SkinFont.Body(13f), p.ink), modifier = Modifier.padding(vertical = 8.dp))
-            SkinDivider(seed = 1u)
             SkinFormRow("券商名稱") { RecordField(broker, { broker = it; preview = null }, "例如 國泰證券", tag = "pdf-import-broker") }
             SkinDivider(seed = 2u)
             SkinFormRow("帳戶暱稱") { RecordField(account, { account = it; preview = null }, "例如 集保帳戶", tag = "pdf-import-account") }
         }
         SkinButton("選擇集保對帳單 PDF", onClick = { pick.launchExpecting(pickLock, arrayOf("application/pdf")) }, stretch = true, enabled = !reading,
             modifier = Modifier.testTag("pdf-import-pick"))
-        Text("檔案只在這支手機上讀取，不會上傳。", style = skinText(SkinFont.Body(11f), p.sub))
-        if (reading) LoadingFloat(Modifier.fillMaxWidth(), text = "讀取中・正在讀 PDF 的文字", art = SkinArtName.TOOLS)
+        Text("檔案只在手機上讀，不會上傳。", style = skinText(SkinFont.Body(11f), p.sub))
+        if (reading) LoadingFloat(Modifier.fillMaxWidth(), art = SkinArtName.TOOLS)
 
         if (locked != null) {
             PdfPasswordCard(password, { password = it }, wrongPassword,
@@ -246,7 +242,7 @@ fun HoldingsPdfScreen() {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             SkinImage(SkinArtName.CROWN, Modifier.size(18.dp))
-                            Text("格式認不出來的對帳單，會員＋AI 可以幫你讀。", style = skinText(SkinFont.Body(13f), p.ink))
+                            Text("讀不出來的對帳單，會員＋AI 可以幫你讀。", style = skinText(SkinFont.Body(13f), p.ink))
                         }
                         SkinButton("看看會員＋AI", onClick = { nav.push(AppRoute.MemberAI) }, primary = false)
                     }
@@ -257,7 +253,7 @@ fun HoldingsPdfScreen() {
         if (unread || drafts.isNotEmpty()) {
             if (drafts.isNotEmpty()) {
                 SkinSection("對照對帳單確認 · ${drafts.size} 筆",
-                    footer = "股數以股為單位（1 張 = 1,000 股）。成本填含手續費的台幣金額；同一檔的多筆會合併，平均成本＝總成本÷總股數。") {
+                    footer = "股數填股（1 張 = 1,000 股），成本填含手續費的台幣金額。") {
                     CostBasisButtons(drafts, ::setDrafts)
                 }
             }

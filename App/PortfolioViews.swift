@@ -212,12 +212,10 @@ struct TradeLogSection: View {
                 filter("全部券商", selection: $broker, options: Array(Set(all.map(\.broker).filter { !$0.isEmpty })).sorted())
             }
             if items.isEmpty {
-                PocketEmptyCard(title: month == nil ? "還沒有交易紀錄" : "這個月沒有交易紀錄", detail: "新增紀錄，或新增、修改、刪除持有時，會自動記在這裡。")
+                PocketEmptyCard(title: month == nil ? "還沒有交易紀錄" : "這個月沒有交易紀錄", detail: "改動持有時也會自動記在這裡")
             } else {
                 SkinCard { table(items) }
             }
-            Text("交易紀錄是你在這裡的操作與手動輸入，不是券商成交回報。新增買進／賣出會同步調整持有股數。")
-                .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
         .sheet(item: $selected) { TradeDetailSheet(trade: $0).silencesScrollTop() }
     }
@@ -304,8 +302,6 @@ struct TradeDetailSheet: View {
                 Button("刪除紀錄") { confirm = true }
                     .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("刪除紀錄"), stretch: true))
                     .accessibilityIdentifier("trade-delete")
-                Text(undoable ? "編輯會先還原這筆原本對持有的變動，再套用修改後的內容。刪除時可以選擇同時還原持有，或只刪除紀錄。" : "調整、移除與匯入的紀錄只會從清單刪除，不會改動目前的持有股數；需要時請到持有明細編輯。")
-                    .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
             }
             .navigationTitle("交易明細").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -767,8 +763,7 @@ struct TradeFormView: View {
         .onAppear(perform: load)
     }
     private var note: String {
-        let base = kind == 1 ? "賣出會從同一券商的持有扣除股數，平均成本不變；股數歸零時移除該筆持有。" : "買進會加到同一檔、同一券商的持有並重新計算平均成本；沒有時新增一筆持有。"
-        return editing == nil ? base : "修改會先還原原本這筆對持有的變動，再依新的內容調整。" + base
+        kind == 1 ? "賣出會從同一券商的持有扣掉股數，扣到 0 股就移除這筆持有。" : "買進會加進同一券商的這檔持有。"
     }
     private func load() {
         guard !loaded else { return }; loaded = true

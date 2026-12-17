@@ -114,7 +114,7 @@ private fun EmptyWatchlist(findETF: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SkinImage(SkinArtName.FIND, Modifier.size(80.dp))
             Text("還沒有自選", style = skinText(SkinFont.Title(18f), p.ink))
-            Text("在找 ETF 的清單或詳情頁點 ☆，就能把 ETF 加入自選。", style = skinText(SkinFont.Body(13f), p.sub), textAlign = TextAlign.Center)
+            Text("點 ETF 旁的 ☆ 加入", style = skinText(SkinFont.Body(13f), p.sub), textAlign = TextAlign.Center)
             SkinButton("去找 ETF", onClick = findETF, horizontal = 24.dp)
         }
     }

@@ -300,7 +300,7 @@ import XCTest
     }
 
     func testTheMemberPageSaysTheDays() {
-        XCTAssertEqual(MemberView.tag(member: true, open: nil), "你是會員・全部外觀主題已解鎖")
+        XCTAssertEqual(MemberView.tag(member: true, open: nil), "你是怪獸會員！外觀主題隨你換")
         XCTAssertEqual(MemberView.tag(member: false, open: nil), "看懂・規劃・回顧")
         let open = MemberOpenInfo.of(start: start, now: start.addingTimeInterval(60))
         XCTAssertTrue(MemberView.tag(member: false, open: open).hasPrefix("全開中・"))

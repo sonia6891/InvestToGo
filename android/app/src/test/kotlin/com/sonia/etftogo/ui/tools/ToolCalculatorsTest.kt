@@ -108,13 +108,11 @@ class ToolCalculatorsTest {
         assertFalse(CalculatorLogic.compute("-1", "5000", "10", "4").valid)
         assertFalse(CalculatorLogic.compute("100000", "5000", "10", "50").valid)
         assertTrue(CalculatorLogic.compute("100000", "5000", "10", "-20").valid, "A negative return is a scenario too")
-        assertEquals("固定每月投入，試算累積成果", CalculatorLogic.subtitle(null, null))
-        assertEquals("只試算 0056 元大高股息", CalculatorLogic.subtitle("0056", "元大高股息"))
     }
 
     @Test fun calculatorSingleFundRate() {
-        assertEquals("5.12" to "報酬率先帶入 0056 近一年殖利率 5.12%（只算配息、不含價格漲跌），可自行調整。", CalculatorLogic.singleRate("0056", 5.1234))
-        assertEquals("4" to "0056 還沒有一整年的配息紀錄，報酬率先用 4%，可自行調整。", CalculatorLogic.singleRate("0056", null))
+        assertEquals("5.12" to "報酬率先用 0056 近一年殖利率 5.12%（只算配息）。", CalculatorLogic.singleRate("0056", 5.1234))
+        assertEquals("4" to "0056 沒有一整年的配息紀錄，報酬率先用 4%。", CalculatorLogic.singleRate("0056", null))
         assertEquals("4", CalculatorLogic.singleRate("0056", 31.0).first, "An implausible yield is not used")
         assertEquals("5,12", CalculatorLogic.singleRate("0056", 5.1234, ',').first, "The field's number in the region's decimal mark")
     }
@@ -143,8 +141,8 @@ class ToolCalculatorsTest {
         assertEquals(2_400_000.0 - 1_200_000.0, f.gap)
         assertEquals("50%", GoalLogic.rateText(f.rate))
         assertEquals("999%", GoalLogic.rateText(20.0), "Capped at 999%")
-        assertEquals("再投入 1,200,000 元，預期每月領息可達 10,000 元", GoalLogic.gapText(f.gap, 10000.0))
-        assertEquals("目前資金已可達成每月 10,000 元的目標", GoalLogic.gapText(0.0, 10000.0))
+        assertEquals("再投入 1,200,000 元可達每月 10,000 元", GoalLogic.gapText(f.gap, 10000.0))
+        assertEquals("目前資金已達每月 10,000 元", GoalLogic.gapText(0.0, 10000.0))
         assertEquals(GoalLogic.Saved(10000.0, 5.0, -1.0), GoalLogic.read(MemoryKeyValueStore()), "The iPhone's @AppStorage defaults")
     }
 
@@ -192,8 +190,8 @@ class ToolCalculatorsTest {
             "The iPhone shows the validation error's own words")
         val rows = assertNotNull(PlanLogic.rows(plan))
         assertEquals(21, rows.size)
-        assertTrue(PlanLogic.reinvestNote(plan, rows.last()).startsWith("股息不再投入，期末累計保留現金 "))
-        assertEquals("股息全部再投入。", PlanLogic.reinvestNote(PlanLogic.defaultPlan, rows.last()))
+        assertTrue(assertNotNull(PlanLogic.reinvestNote(plan, rows.last())).startsWith("最終資產含保留現金 "))
+        assertNull(PlanLogic.reinvestNote(PlanLogic.defaultPlan, rows.last()), "Reinvested: no note")
     }
 
     // MARK: 組合試算 (iPhone FinalReviewFixTests)
@@ -275,8 +273,6 @@ class ToolCalculatorsTest {
         assertEquals("第 1 年 −30%", ComboLogic.scenarioLabel(c, ComboScenario.STRESS))
         assertEquals("壓力測試・第 1 年 −30%，之後 5%", ComboLogic.heading(c, ComboScenario.STRESS))
         assertEquals("基準情境・假設年總報酬 5%", ComboLogic.heading(c, ComboScenario.BASE))
-        assertEquals("逐月複利，月底投入，全數投入 ETF", ComboLogic.bullets(c)[0])
-        assertEquals("本例未計手續費、證交稅與股利所得稅", ComboLogic.bullets(c)[2])
         assertEquals(listOf("conservative", "base", "optimistic", "stress"), ComboScenario.entries.map(ComboLogic::caseName))
         assertEquals(3.0, ComboLogic.swiftRound(2.5))
         assertEquals(-3.0, ComboLogic.swiftRound(-2.5))

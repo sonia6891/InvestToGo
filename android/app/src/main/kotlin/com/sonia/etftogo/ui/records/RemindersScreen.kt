@@ -77,10 +77,10 @@ import java.time.ZoneId
 object ReminderCenterText {
     /** The iPhone says 「iPhone 設定 › 通知」; on Android the same place is the phone's 設定 for the app. */
     const val denied = "未取得通知權限，可到手機的「設定」開啟存股獸的通知。"
-    fun exScheduled(count: Int): String = if (count > 0) "已排程 $count 天的除息提醒；官方資料更新時會自動重排。" else "目前沒有即將除息的持有或自選 ETF；有新的公告時會自動排程。"
-    fun paymentScheduled(count: Int): String = "已排程 $count 則提醒。新增或刪除配息紀錄時會自動更新。"
+    fun exScheduled(count: Int): String = if (count > 0) "已排 $count 天的除息提醒。" else "目前沒有即將除息的持有或自選 ETF。"
+    fun paymentScheduled(count: Int): String = "已排 $count 則提醒。"
     fun priceLine(member: Boolean, active: Int): String {
-        val line = if (active > 0) "$active 個提醒開著" else "價格到了你設定的數字就通知"
+        val line = if (active > 0) "$active 個提醒開著" else "價格到了就通知"
         return if (member) line else "怪獸會員專屬・$line"
     }
     /** Unpaid records from today on, soonest first (iPhone `upcoming`). */
@@ -169,12 +169,12 @@ fun RemindersScreen() {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { readPermission() }
 
     SkinPage(testTag = "reminders") {
-        ToolPageHeader("REMINDERS", "提醒中心", "除息、入帳、扣款日通知你")
+        ToolPageHeader("REMINDERS", "提醒中心")
         if (denied) {
             SkinCard(Modifier.testTag("reminder-denied")) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("通知已在手機設定關閉", style = skinText(SkinFont.Title(16f), p.ink))
-                    Text("下面開著的提醒都不會出現。到手機的「設定」› 通知 › 存股獸 打開就好。", style = skinText(SkinFont.Body(13f), p.sub))
+                    Text("開著的提醒都不會出現。", style = skinText(SkinFont.Body(13f), p.sub))
                     SkinButton("打開手機設定", onClick = {
                         runCatching { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }
                     }, modifier = Modifier.testTag("reminder-open-settings"))
@@ -187,17 +187,17 @@ fun RemindersScreen() {
                     exOn = false; s.putBool(ExDividendReminders.key, false); ReminderSync.exDividends()
                     if (payOn) ReminderSync.dividends(); exNote = "已關閉除息提醒。"
                 }
-            }, subtitle = "持有或自選的 ETF 除息日前一天早上 9 點", tag = "reminder-exdiv-toggle")
+            }, subtitle = "持有或自選 ETF，除息前一天早上 9 點", tag = "reminder-exdiv-toggle")
             exNote?.let { RecordNote(it, Modifier.padding(bottom = 6.dp)) }
             SkinDivider(seed = 2uL)
             RecordToggleRow("配息入帳提醒", payOn, { on ->
                 if (on) request("pay") else {
-                    payOn = false; s.putBool(DividendReminders.key, false); ReminderSync.dividends(); payNote = "已關閉並清除排程提醒。"
+                    payOn = false; s.putBool(DividendReminders.key, false); ReminderSync.dividends(); payNote = "已關閉配息入帳提醒。"
                 }
-            }, subtitle = "已公告／預估配息的預計入帳日早上 9 點", tag = "reminder-dividend-toggle")
+            }, subtitle = "預計入帳日早上 9 點", tag = "reminder-dividend-toggle")
             payNote?.let { RecordNote(it, Modifier.padding(bottom = 6.dp)) }
             SkinDivider(seed = 6uL)
-            SkinLinkRow("配息行事曆", "除息、發放與你的紀錄，一個月一頁", { nav.push(AppRoute.DividendCalendar) }, Modifier.testTag("reminder-calendar"))
+            SkinLinkRow("配息行事曆", "每月的除息與發放", { nav.push(AppRoute.DividendCalendar) }, Modifier.testTag("reminder-calendar"))
         }
         SkinSection("定期定額", footer = dcaNote) {
             RecordToggleRow("扣款日提醒", dcaOn, { on ->
@@ -217,12 +217,12 @@ fun RemindersScreen() {
             SkinDivider(seed = 5uL)
             RecordToggleRow("前一天也提醒", dcaEve, { dcaEve = it; s.putBool(AppSettings.Keys.remindEve, it); ReminderSync.dca() }, enabled = dcaOn, tag = "reminder-dca-eve")
         }
-        SkinSection("通知內容", footer = "開啟 App 上鎖時，除息與入帳提醒不寫出代號與金額。") {
+        SkinSection("通知內容", footer = "App 上鎖時，除息與入帳提醒不顯示代號與金額。") {
             RecordToggleRow("通知顯示金額", showAmount, {
                 showAmount = it; s.putBool(AppSettings.Keys.remindShowAmount, it)
                 // What the lock screen shows changed: every reminder is written again.
                 ReminderSync.resyncAll()
-            }, subtitle = "扣款與配息金額寫在鎖定畫面上", tag = "reminder-dca-show-amount")
+            }, tag = "reminder-dca-show-amount")
         }
         SkinSection("到價提醒") {
             val member = memberHas(MemberFeature.PRICE_ALERTS)
@@ -246,7 +246,6 @@ fun RemindersScreen() {
             SkinCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("目前沒有待入帳配息", style = skinText(SkinFont.Title(15f), p.ink))
-                    Text("到「配息」記一筆已公告或預估的配息，入帳日就會提醒你。", style = skinText(SkinFont.Body(13f), p.sub))
                     SkinButton("記一筆配息", onClick = { nav.push(AppRoute.DividendForm()) }, primary = false, modifier = Modifier.testTag("reminder-log-dividend"))
                 }
             }

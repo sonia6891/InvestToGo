@@ -128,7 +128,6 @@ fun TradesScreen(month: YearMonth? = null) {
                 }
             }
         }
-        RecordNote(TradeLog.footnote)
     }
     selected?.let { trade -> TradeDetailSheet(trade, onClose = { selected = null }, onEdit = { editing = trade }) }
 }
@@ -208,7 +207,6 @@ private fun TradeDetailSheet(trade: Trade, onClose: () -> Unit, onEdit: () -> Un
             error?.let { RecordError(it) }
             if (canUndo) SkinButton("編輯", onClick = onEdit, stretch = true, modifier = Modifier.testTag("trade-edit"))
             SkinButton("刪除紀錄", onClick = { confirm = true }, primary = false, stretch = true, modifier = Modifier.testTag("trade-delete"))
-            RecordNote(TradeLog.detailNote(trade.action))
         }
     }
     if (confirm) {
@@ -291,6 +289,6 @@ fun TradeFormScreen(editing: Trade? = null, onDone: (() -> Unit)? = null) {
             SkinButton("取消", onClick = ::close, primary = false, stretch = true, modifier = Modifier.weight(1f))
             SkinButton(TradeLog.saveTitle(editing != null), onClick = ::save, stretch = true, modifier = Modifier.weight(1f).testTag("save-trade"))
         }
-        RecordNote(TradeLog.formNote(sell, editing != null))
+        RecordNote(TradeLog.formNote(sell))
     }
 }

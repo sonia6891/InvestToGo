@@ -61,11 +61,7 @@ struct BrokerView: View {
     /// The broker and account the import is filed under, and the two ways in: a CSV or screenshots.
     private var source: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SkinSection("所有券商：持有對帳單匯入", footer: "同券商同暱稱會更新同一組庫存；請勿輸入完整帳號或密碼。成本請先換算為台幣。") {
-                Text("可匯入券商匯出的 CSV，再選擇對應欄位；不能匯出 CSV 的券商（例如國泰證券），可改用庫存畫面截圖。這是檔案匯入，尚未連接券商帳戶自動同步。")
-                    .skinFont(.body(13)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 8)
-                SkinDivider(seed: 1)
+            SkinSection("匯入券商庫存", footer: "同券商、同暱稱會更新同一組庫存。不要輸入完整帳號或密碼。成本用台幣。") {
                 BrokerFeeRows(broker: $broker, rate: $feeRate, placeholder: "券商名稱", identifier: "broker-import-name", inForm: true)
                 SkinDivider(seed: 2)
                 SkinFormRow("帳戶暱稱") { SkinField("例如主要帳戶", text: $account, identifier: "broker-import-account") }
@@ -76,7 +72,7 @@ struct BrokerView: View {
                 .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("從截圖匯入"), stretch: true))
                 .disabled(reading)
                 .accessibilityIdentifier("broker-import-screenshots")
-            Text("庫存很長時可捲動分段截圖，一次選多張（最多 20 張）；截圖重疊處完全相同的列只算一次，同一檔分批買進的會分列顯示。只有名稱沒有代號也可以。文字只在這支手機上辨識，不會上傳。")
+            Text("截圖可一次選多張（最多 20 張），只在手機上辨識，不會上傳。")
                 .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
             // The third way in: a 集保 e-statement PDF, read on the phone.
             NavigationLink(value: AppRoute.holdingsPDF) { Text("從集保 PDF 匯入") }
@@ -89,7 +85,7 @@ struct BrokerView: View {
 
     private func columns(_ table: CSVTable) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            SkinSection("對應欄位 · \(table.rows.count) 筆", footer: mapping.totalCost ? "總成本會除以股數，轉成每股成本。" : "成本欄會直接當成每股台幣成本。") {
+            SkinSection("對應欄位 · \(table.rows.count) 筆") {
                 column("ETF 代號", selection: $mapping.symbol, table: table)
                 SkinDivider(seed: 11)
                 column("名稱（選填）", selection: $mapping.name, table: table)
@@ -140,9 +136,8 @@ struct BrokerView: View {
 
     /// What the screenshots showed, one section per lot, for the user to check before the usual preview.
     @ViewBuilder private var screenshotRows: some View {
-        SkinSection("截圖辨識結果 · \(drafts.count) 批",
-                    footer: "匯入時，同一檔同類別的多批合併成一筆：總成本是每一批的總成本（或每股成本 × 股數）相加，平均成本＝總成本÷總股數。融資另存一筆，券商名稱標「（融資）」。") {
-            Text("每一列是截圖上的一批。請逐筆對照截圖確認或修改；沒辨識到的欄位會留空，請自行填入。股數以股為單位（1 張 = 1,000 股），總成本填含手續費的台幣金額。")
+        SkinSection("截圖辨識結果 · \(drafts.count) 批") {
+            Text("請對照截圖逐筆確認。股數以股計（1 張 = 1,000 股），總成本含手續費、用台幣。")
                 .skinFont(.body(12)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 8)
             SkinDivider(seed: 21)
@@ -241,7 +236,7 @@ struct BrokerView: View {
 
     /// 融券 lots: listed so the user sees why they are not imported.
     private var skippedRows: some View {
-        SkinSection("不匯入：融券 \(skipped.count) 筆", footer: "融券是借券賣出的放空部位，不是持有的股票，所以不會匯入。") {
+        SkinSection("不匯入：融券 \(skipped.count) 筆") {
             ForEach(skipped.indices, id: \.self) { i in
                 if i > 0 { SkinDivider(seed: UInt64(40 + i)) }
                 Text(describe(skipped[i])).skinFont(.body(12)).skinForeground(\.ink)
@@ -274,7 +269,7 @@ struct BrokerView: View {
             SkinCard {
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle("替換此帳戶先前匯入的庫存", isOn: $replace).toggleStyle(.skin)
-                    Text((replace ? "會移除這個帳戶先前匯入、但本次檔案已沒有的部位。其他帳戶與手動紀錄保留。" : "只新增或更新本檔部位；檔案未列出的舊部位保留。") + (replace && !preview.skippedCodes.isEmpty ? "略過列上的代號保留上次匯入的庫存。" : ""))
+                    Text((replace ? "會刪掉這個帳戶上次匯入、這次沒有的部位；其他帳戶和手動紀錄不動。" : "只新增或更新，這次沒有的舊部位保留。") + (replace && !preview.skippedCodes.isEmpty ? "略過的代號保留上次的庫存。" : ""))
                         .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -401,14 +396,14 @@ struct BrokerView: View {
         // (same stable IDs), which also fixes costs an earlier version read wrongly.
         replace = true
         var notes: [String] = []
-        if !drafts.isEmpty { notes.append("已從 \(pages.count) 張截圖讀出 \(drafts.count) 批，請在上方逐筆對照確認。同一檔分批買進的會分列，匯入時再依現股／融資合併。") }
+        if !drafts.isEmpty { notes.append("從 \(pages.count) 張截圖讀出 \(drafts.count) 批，請逐筆確認。") }
         let unsure = drafts.filter { $0.costNote != nil }.count
-        if unsure > 0 { notes.append("其中 \(unsure) 批的成本看不出是每股價格還是總金額，已留空待確認。") }
+        if unsure > 0 { notes.append("其中 \(unsure) 批的成本看不出是每股還是總金額，已留空。") }
         let unresolved = drafts.filter { $0.symbol.isEmpty }.count
         if unresolved > 0 { notes.append("其中 \(unresolved) 批只辨識出名稱，請選擇或填入代號。") }
         if !skipped.isEmpty { notes.append("另有 \(skipped.count) 筆融券不匯入。") }
         if failed > 0 { notes.append("有 \(failed) 張圖片無法辨識。") }
-        if drafts.isEmpty && skipped.isEmpty && !pages.isEmpty { notes.append("截圖裡沒有找到 ETF 名單中的代號或名稱。請確認截圖有顯示庫存清單，或到「持有 › 新增持有」逐筆輸入。") }
+        if drafts.isEmpty && skipped.isEmpty && !pages.isEmpty { notes.append("截圖裡找不到 ETF。請確認截圖有庫存清單，或到「持有 › 新增持有」逐筆輸入。") }
         message = notes.isEmpty ? nil : notes.joined(separator: "\n")
         reading = false; progress = ""; shots = []
     }

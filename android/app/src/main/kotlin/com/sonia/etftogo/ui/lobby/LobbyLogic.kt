@@ -45,7 +45,7 @@ import java.util.Locale
 enum class LobbyShortcut(val raw: String, val title: String, val label: String) {
     DEX("dex", "圖鑑", "我的圖鑑"),
     NOTICES("notices", "通知", "通知中心"),
-    MEMBER("member", "會員", "會員・外觀主題"),
+    MEMBER("member", "訂閱", "訂閱方案・外觀主題"),
     BATTLE("battle", "對戰", "卡牌對戰");
 
     val route: AppRoute get() = when (this) {

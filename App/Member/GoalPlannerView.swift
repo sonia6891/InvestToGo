@@ -28,9 +28,9 @@ struct GoalPlannerView: View {
 
     var body: some View {
         Page {
-            ToolPageHeader(code: "TARGET", title: "存錢目標反推", subtitle: "設定目標，算出每月要投多少")
+            ToolPageHeader(code: "TARGET", title: "存錢目標反推")
             MemberLock(.goalPlanner) { planner } preview: { preview }
-            Text("情境試算，不是預測或保證。").skinFont(.body(11)).foregroundStyle(skin.color(\.sub))
+            Text("僅供參考，不是投資建議。").skinFont(.body(11)).foregroundStyle(skin.color(\.sub))
         }
         .navigationTitle("存錢目標反推").navigationBarTitleDisplayMode(.inline)
     }

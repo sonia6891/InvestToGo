@@ -83,7 +83,7 @@ class ToolCatalogTest {
         assertEquals(member, all.filter { it.plan == ToolPlan.MEMBER }.map { it.id }.toSet())
         assertTrue(ToolCatalog.ai.entries.all { it.plan == ToolPlan.AI && it.crowned })
         assertEquals(member + ToolCatalog.ai.entries.map { it.id }, all.filter { it.crowned }.map { it.id }.toSet())
-        assertEquals(listOf("tool-member"), all.filter { it.highlight }.map { it.id }, "only 會員・外觀主題 in the main colour")
+        assertEquals(listOf("tool-member"), all.filter { it.highlight }.map { it.id }, "only 訂閱方案・外觀主題 in the main colour")
     }
 
     @Test fun eachToolIsUnderItsHeading() {
@@ -100,7 +100,7 @@ class ToolCatalogTest {
         assertEquals(listOf("定期定額試算", "領息目標試算", "ETF 組合試算", "股息複利試算", "存錢目標反推", "回測"), titles["SIMULATE"])
         assertEquals(listOf("三檔比較", "ETF 價值分析", "持股透視", "產業分布", "成分股反查", "主動式追蹤", "我的自選"), titles["RESEARCH"])
         assertEquals(listOf("提醒中心", "到價提醒", "怪獸月報／年報", "券商持有資料", "交易紀錄", "通知中心", "金幣商店"), titles["RECORDS"])
-        assertEquals(listOf("備份與雲端", "集保 PDF 匯入", "行情連線", "設定", "會員・外觀主題"), titles["DATA"])
+        assertEquals(listOf("備份與雲端", "集保 PDF 匯入", "行情連線", "設定", "訂閱方案・外觀主題"), titles["DATA"])
         assertEquals(MemberFeature.VALUE_ANALYSIS.pitch, all.single { it.id == "tool-value" }.subtitle)
         assertEquals("五套世界任你換", ToolCatalog.themePhrase(5))
         assertEquals("12套世界任你換", ToolCatalog.themePhrase(12))

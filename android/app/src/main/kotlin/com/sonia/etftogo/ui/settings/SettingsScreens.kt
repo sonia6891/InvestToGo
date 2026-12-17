@@ -139,6 +139,11 @@ fun SettingsScreen() {
 
     SkinPage(testTag = "settings") {
         SkinPageTitle("設定")
+        // 訂閱方案 first (iPhone `SettingsView`): the owner (2026-12-18) could not find where to buy (「找不到去哪裡購買」);
+        // it is the same page as 工具 › 訂閱方案・外觀主題.
+        SkinSection {
+            SkinLinkRow("訂閱方案", "看方案、訂閱或管理訂閱", { nav.push(AppRoute.Member) }, Modifier.testTag("settings-plans"))
+        }
         // 外觀主題 replaces a light/dark picker: the worn 外觀主題 decides light or dark (APPEARANCE-PICKER).
         SkinSection {
             SkinLinkRow("外觀主題", "目前：${skin.name}", { nav.push(AppRoute.Skins) }, Modifier.testTag("settings-skins"))
@@ -236,7 +241,7 @@ object PrivacyPage {
     const val battle = "發出或接受挑戰時，你的暱稱和出戰的 5 張卡（含訓練等級）會存在雲端，只有對戰雙方看得到；對手看不到你的持股、金額和電子郵件。等待中的挑戰 7 天後失效，完成的對戰保留 1 年；刪除帳號時會一併刪除。"
     const val aiTitle = "AI 助手（會員＋AI）"
     val ai = listOf(
-        "只有按下送出時，畫面上「會送出的資料」列出的內容才會經由我們的伺服器交給 AI 服務（Anthropic）產生回覆；不含帳號、電子郵件或姓名，不會被保存，也不會拿去訓練模型。伺服器只記每月用了幾次。內容僅供參考，不構成投資建議。",
+        "只有按下送出時，畫面上「我只看這幾行喔」列出的內容才會經由我們的伺服器交給 AI 服務（Anthropic）產生回覆；不含帳號、電子郵件或姓名，不會被保存，也不會拿去訓練模型。伺服器只記每月用了幾次。內容僅供參考，不構成投資建議。",
         "說明書重點與集保 PDF 匯入在手機上讀取 PDF，只有按下按鈕時才送出其中的文字。",
         // iPhone's third paragraph (Apple 的語音辨識) in Android's terms, as ui/ai/VoiceRecognizer.kt does it: the phone's own
         // recognizer when it has one that takes zh-TW (Android 12+), otherwise the phone's system recognition service.

@@ -133,7 +133,7 @@ class PDFHoldingsParseTests {
         assertTrue(lines.any { it.contains("PDF 密碼") }, "Says the password is not sent")
         assertFalse(lines.any { it.contains("只送前") }, "All of it is sent")
         val cut = PDFHoldings.lines("對帳單.pdf", 12_345, sent = 9_990)
-        assertTrue(cut.contains("對帳單很長，只送前 9990 字；後面的內容不會讀到"))
+        assertTrue(cut.contains("只送前 9990 字，後面的不會讀到"))
         assertEquals("1000", PDFHoldings.plain(1000.0))
         assertEquals("18.5", PDFHoldings.plain(18.5))
     }

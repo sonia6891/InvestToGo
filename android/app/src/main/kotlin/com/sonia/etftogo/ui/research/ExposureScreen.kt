@@ -65,7 +65,6 @@ object ExposureLogic {
     /** The 產業分布 tab, which 會員's tool list opens the page on (iPhone `ExposureView.industryTab`). */
     const val INDUSTRY_TAB = 2
     val tabs = listOf("持股集中度", "重疊成分", "產業分布")
-    const val SUBTITLE = "持股集中度、重疊成分與產業分布"
 
     /** Two held ETFs and what they share: how many stocks, and the smaller weight of each added up (%). */
     data class OverlapPair(val left: String, val right: String, val count: Int, val weight: Double)
@@ -98,8 +97,7 @@ object ExposureLogic {
 
     fun topShareSubtitle(top: List<ExposureRow>, base: Double): String = "合計 ${decimal(top.sumOf { it.value } / base * 100)}%"
 
-    fun topFooter(covered: Int, held: Int): String =
-        "比重＝透過 ETF 間接持有加上直接持有的金額 ÷ 你的台幣持有市值；納入 $covered／$held 筆持有。不同 ETF 可能使用不同公告日期。"
+    fun topFooter(covered: Int, held: Int): String = "納入 $covered／$held 筆持有"
 
     /** The line beside each held ETF in 各檔成分股 (iPhone `statusText`). */
     fun status(snapshot: ComponentSnapshot?, bond: Boolean, failure: String?, supported: Boolean, keySaved: Boolean): String = when {
@@ -113,10 +111,8 @@ object ExposureLogic {
 
     fun share(value: Double): String = "${decimal(value * 100)}%"
 
-    const val BY_FUND_FOOTER = "取得持有 ETF 的成分股後，會改為顯示背後的個股與前十大持股。"
-    const val OVERLAP_FOOTER = "重疊權重下限＝共同成分在兩檔 ETF 權重的較小值加總。沒有共同股票也不表示整體風險沒有重疊。"
     const val OVERLAP_EMPTY = "至少需要兩檔持有 ETF 的成分資料才能比較重疊。"
-    const val STATUS_FOOTER = "元大、國泰、富邦、群益、復華、中信的 ETF 直接讀投信官網；其他投信要用富果金鑰。債券型 ETF 沒有股票成分。"
+    const val STATUS_FOOTER = "來源：投信官網或富果"
     /** What a non-member sees behind the lock: a fixed sample, never the person's own holdings. */
     val OVERLAP_PREVIEW = listOf("台積電" to 2, "鴻海" to 2, "聯發科" to 2)
 }
@@ -167,7 +163,6 @@ fun ExposureScreen(tab: Int = 0) {
     }
 
     SkinPage(testTag = "exposure") {
-        Text(ExposureLogic.SUBTITLE, style = skinText(SkinFont.Body(10f), p.sub), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         SkinSegmented(ExposureLogic.tabs.indices.toList(), selected, { selected = it }, title = { ExposureLogic.tabs[it] },
             tag = { "exposure-tab-$it" })
         when (selected) {
@@ -184,7 +179,6 @@ fun ExposureScreen(tab: Int = 0) {
             SkinCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("還沒有持有的 ETF", style = skinText(SkinFont.Title(16f), p.ink))
-                    Text("新增持有後，這裡會依持有的 ETF 成分股，算出背後的個股集中度與重疊。", style = skinText(SkinFont.Body(12f), p.sub))
                     SkinButton("新增持有", onClick = { nav.push(AppRoute.HoldingForm()) }, horizontal = 24.dp)
                 }
             }
@@ -213,7 +207,7 @@ private fun Concentration(portfolio: Portfolio) {
     if (rows.isEmpty()) {
         val slices = ExposureLogic.slices(portfolio.holdings) { store.marketValue(it) ?: it.cost }
         val total = maxOf(slices.sumOf { it.second }, 0.000001)
-        SkinSection("ETF 集中度", footer = ExposureLogic.BY_FUND_FOOTER) {
+        SkinSection("ETF 集中度") {
             if (slices.isEmpty()) Text("還沒有持有紀錄。", style = skinText(SkinFont.Body(13f), p.sub), modifier = Modifier.padding(vertical = 8.dp))
             slices.forEachIndexed { index, (code, amount) ->
                 if (index > 0) SkinDivider(seed = index.toULong())
@@ -238,7 +232,7 @@ private fun Concentration(portfolio: Portfolio) {
 private fun Overlaps(portfolio: Portfolio) {
     val p = LocalSkin.current.palette
     val list = ExposureLogic.pairs(portfolio.holdings, portfolio.components)
-    SkinSection(footer = ExposureLogic.OVERLAP_FOOTER) {
+    SkinSection {
         if (list.isEmpty()) Text(ExposureLogic.OVERLAP_EMPTY, style = skinText(SkinFont.Body(13f), p.sub), modifier = Modifier.padding(vertical = 8.dp))
         list.forEachIndexed { index, pair ->
             if (index > 0) SkinDivider(seed = (index + 1).toULong())

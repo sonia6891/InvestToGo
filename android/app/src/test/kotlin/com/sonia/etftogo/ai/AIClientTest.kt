@@ -8,6 +8,7 @@ import com.sonia.etftogo.core.importing.PDFHoldings
 import com.sonia.etftogo.core.importing.ScreenshotImport
 import com.sonia.etftogo.core.models.Fund
 import com.sonia.etftogo.core.models.Strategy
+import com.sonia.etftogo.ui.ai.AIUsageCopy
 import com.sonia.etftogo.ui.backup.HoldingsPdfText
 import com.sonia.etftogo.ui.backup.ImportDraftText
 import com.sonia.etftogo.ui.backup.ScreenshotReader
@@ -76,7 +77,7 @@ class AIClientTest {
 
     @Test fun errorsSpeakTheIPhonesWords() = runTest {
         assertEquals(AIError.LimitReached(20), AIError.from(429, """{"error":"limit","cap":20}""".toByteArray()))
-        assertEquals("這個月的次數用完了（每月 20 次），下個月 1 號會重新計算。", AIError.from(429, """{"error":"limit","cap":20}""".toByteArray()).message)
+        assertEquals("這個月的 20 次用完了，下個月 1 號再來找我！", AIError.from(429, """{"error":"limit","cap":20}""".toByteArray()).message)
         assertEquals(AIError.NotMember, AIError.from(402, ByteArray(0)))
         assertEquals(AIError.NotOpen, AIError.from(500, """{"error":"ai_not_configured"}""".toByteArray()))
         assertEquals(AIError.Failed, AIError.from(500, ByteArray(0)))
@@ -101,17 +102,28 @@ class AIClientTest {
         assertNull(client(transport).usage(AIKind.ASK))
     }
 
+    /** The usage line says nothing while plenty is left (the owner, 2026-12-18: no counts for their own sake). */
+    @Test fun usageLineOnlyWhenFewAreLeft() {
+        assertNull(AIUsageCopy.line(used = 3, cap = 200))
+        assertNull(AIUsageCopy.line(used = 179, cap = 200))
+        assertEquals("這個月還剩 20 次", AIUsageCopy.line(used = 180, cap = 200))
+        assertNull(AIUsageCopy.line(used = 16, cap = 20))
+        assertEquals("這個月還剩 3 次", AIUsageCopy.line(used = 17, cap = 20))
+        assertEquals("這個月用完了", AIUsageCopy.line(used = 20, cap = 20))
+        assertNull(AIUsageCopy.line(used = 0, cap = 0))
+    }
+
     // The screens' words
 
     private val funds = listOf(Fund("0050", "元大台灣50", Strategy.UNCLASSIFIED))
 
     @Test fun pdfScreenWords() {
-        assertEquals("對帳單裡沒有讀到 ETF 名單中的代號與股數。可以請 AI 幫忙讀（會員＋AI），或按「新增一筆」自己填。", HoldingsPdfText.read(0))
-        assertTrue(HoldingsPdfText.read(2).startsWith("已從對帳單讀出 2 檔 ETF 的股數"))
+        assertEquals("對帳單裡沒讀到 ETF 的代號和股數。", HoldingsPdfText.read(0))
+        assertEquals("讀出 2 檔 ETF。對帳單沒有成本，請逐筆填入。", HoldingsPdfText.read(2))
         val made = PDFHoldings.Picked(listOf(ScreenshotImport.Draft(symbol = "0050", shares = "1000")), left = 1)
-        assertEquals("AI 讀出 1 筆，請逐筆對照對帳單確認，並填入成本。\n另有 1 筆不在 ETF 名單，沒有列出。\nAI 的提醒：看不清楚", HoldingsPdfText.ai(made, listOf("看不清楚")))
-        assertEquals("AI 也沒有找到 ETF 的代號與股數，可以按「新增一筆」自己填。", HoldingsPdfText.ai(PDFHoldings.Picked(emptyList(), 0), emptyList()))
-        assertTrue(HoldingsPdfText.replaceNote(true).startsWith("對帳單列出的是這個帳戶的全部庫存"))
+        assertEquals("AI 讀出 1 筆，請對照對帳單確認並填入成本。\n另有 1 筆不在 ETF 名單，沒有列出。\nAI 的提醒：看不清楚", HoldingsPdfText.ai(made, listOf("看不清楚")))
+        assertEquals("AI 也沒找到 ETF 的代號和股數。", HoldingsPdfText.ai(PDFHoldings.Picked(emptyList(), 0), emptyList()))
+        assertEquals("會移除這個帳戶先前匯入、這次沒有的部位。其他帳戶與手動紀錄保留。", HoldingsPdfText.replaceNote(true))
         assertEquals("0050 元大台灣50", ImportDraftText.pdfTitle(ScreenshotImport.Draft(symbol = " 0050"), funds))
         assertEquals("新的一筆", ImportDraftText.pdfTitle(ScreenshotImport.Draft(seen = "元大"), funds))
     }
@@ -125,10 +137,10 @@ class AIClientTest {
             ImportDraftText.figures(ScreenshotImport.Draft(symbol = "0050", shares = "1000", cost = "150000"), null))
         assertEquals("0050 元大台灣50 · 1,000 股", ImportDraftText.describe(ScreenshotImport.Row("0050", shares = 1000.0), funds))
         val drafts = listOf(ScreenshotImport.Draft(symbol = "0050", costNote = "x"), ScreenshotImport.Draft(seen = "元大"))
-        assertEquals("已從 2 張截圖讀出 2 批，請在上方逐筆對照確認。同一檔分批買進的會分列，匯入時再依現股／融資合併。\n" +
-            "其中 1 批的成本看不出是每股價格還是總金額，已留空待確認。\n其中 1 批只辨識出名稱，請選擇或填入代號。\n有 1 張圖片無法辨識。",
+        assertEquals("從 2 張截圖讀出 2 批，請逐筆確認。\n" +
+            "其中 1 批的成本看不出是每股還是總金額，已留空。\n其中 1 批只辨識出名稱，請選擇或填入代號。\n有 1 張圖片無法辨識。",
             ImportDraftText.readNotes(2, drafts, 0, 1))
-        assertTrue(ImportDraftText.readNotes(1, emptyList(), 0, 0)!!.startsWith("截圖裡沒有找到 ETF 名單中的代號或名稱"))
+        assertEquals("截圖裡找不到 ETF。請確認截圖有庫存清單，或到「持有 › 新增持有」逐筆輸入。", ImportDraftText.readNotes(1, emptyList(), 0, 0))
         assertNull(ImportDraftText.readNotes(0, emptyList(), 0, 0))
     }
 

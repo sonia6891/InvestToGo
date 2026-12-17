@@ -72,7 +72,7 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 資產總覽 | `overview` | 完成 | `ui/pocket/PocketLogicTest` |
 | 本月股息 | `monthDividends(next:)` | 完成 | `ui/dividends/DividendLogicTest` |
 | 通知中心 | `notices` | 完成（`ui/records/NoticesScreen.kt`；大廳「通知」物件的紅點已接 `AppNotice.unreadCount`） | `records/RecordsBatchOneTest`、`ui/lobby/LobbyBadgeTest` |
-| 設定 | `settings` | 完成（外觀主題、隱藏金額、音效、市值扣除預估賣出費用與各券商折扣、我的券商 App、帳號同步狀態、各設定頁入口；列前的 SF Symbols 圖示 Android 不畫） | `ui/settings/SettingsPagesTest` |
+| 設定 | `settings` | 完成（最上面的訂閱方案、外觀主題、隱藏金額、音效、市值扣除預估賣出費用與各券商折扣、我的券商 App、帳號同步狀態、各設定頁入口；列前的 SF Symbols 圖示 Android 不畫） | `ui/settings/SettingsPagesTest` |
 | 資料來源 | `sources` | 完成 | `data/market/MarketDataTest` |
 | 隱私與 App 上鎖 | `privacy` | 完成（App 上鎖：6 位數密碼的加鹽雜湊用 Android Keystore 封存在 noBackupFilesDir；指紋／臉部用 AndroidX BiometricPrompt；忘記密碼用手機的螢幕鎖定或生物辨識確認；進背景先遮住畫面，Android 13 以上最近使用的畫面也不顯示內容。當機回報、匿名使用統計兩張卡 Android 沒有這些功能所以不放；AI 卡含語音記帳那段，換成安卓的說法：能在手機上辨識就在手機上辨識，否則交給手機的系統語音辨識服務） | `lock/AppLockTest`；`ui/settings/SettingsPagesTest` |
 | 快速登入（生物辨識、九宮格圖案密碼） | `quickLogin` | 完成（設定 › 快速登入：先開 App 上鎖，再開指紋／臉部解鎖與圖案密碼；圖案至少 4 點，只存加鹽雜湊，用 Android Keystore 封存在 noBackupFilesDir 的另一個檔；圖案和密碼的錯誤次數合併計算；忘記密碼或關閉上鎖時圖案一併關閉；解鎖畫面可「改用密碼」） | `lock/AppLockTest`（`LockPatternTest`、`thePattern*`） |
@@ -156,18 +156,18 @@ iPhone 有的每一個畫面與功能，在 Android 上的進度。第一版上�
 | 成分股反查【怪獸會員】 | `stockLookup` | 完成 | `ui/find/FindLogicTest`、`data/market/HoldingsClientTest` |
 | 產業分布【怪獸會員】 | `industry` | 完成（同 iPhone：打開持股透視的產業分布分頁） | `ui/detail/DetailTextTest`；`ui/tools/MemberToolsTest` |
 | ETF 價值分析、詳情 › 價值【怪獸會員】 | `valueAnalysis`、`fundValue(String)` | 完成 | `ui/detail/DetailTextTest`、`data/market/ValuationClientTest` |
-| 問怪獸【會員＋AI】 | `askPocket` | 完成（`ui/ai/AskPocketScreen.kt`；「會送出的資料」、包含金額開關、對話照 iPhone 截 11 輪／500／1,200／6,000；共用部件在 `ui/ai/AIParts.kt`、鎖卡 `AILock`；`--ui-testing --demo-ai` 用示意回覆不連網） | `ai/AIContractsTest` |
+| 問怪獸【會員＋AI】 | `askPocket` | 完成（`ui/ai/AskPocketScreen.kt`；「我只看這幾行喔」、包含金額開關、對話照 iPhone 截 11 輪／500／1,200／6,000；共用部件在 `ui/ai/AIParts.kt`、鎖卡 `AILock`；`--ui-testing --demo-ai` 用示意回覆不連網） | `ai/AIContractsTest` |
 | 組合體檢【會員＋AI】 | `checkup` | 完成（`ui/ai/CheckupScreen.kt`；占比、內建費用表、成分重疊、除息月份在手機算好才送；答完記「體檢完成」） | `ai/AIContractsTest` |
 | 配息白話解讀【會員＋AI】 | `dividendExplain(String)` | 完成（`ui/ai/DividendExplainScreen.kt`；只送官方公告最新 8 筆） | `ai/AIContractsTest` |
 | 怪獸戰報【會員＋AI】 | `pocketNarrative(YearMonth)` | 完成（`ui/ai/PocketNarrativeScreen.kt`；月份切換、包含領息金額開關照怪獸月報的設定開始；費用比較不送） | `ai/AIContractsTest` |
 | 說明書重點【會員＋AI】 | `prospectus` | 完成（`ui/ai/ProspectusScreen.kt`；系統檔案挑選器選 PDF，PdfBox-Android 在手機上讀成文字，最多 24,000 字、整頁為單位；固定五個標題） | `ai/AIContractsTest` |
-| 語音記帳【會員＋AI】 | `voiceEntry` | 完成（`ui/ai/VoiceEntryScreen.kt`、`VoiceRecognizer.kt`：Android 12 以上手機有中文模型時用 `createOnDeviceSpeechRecognizer` 在手機上辨識，否則用手機的系統語音辨識服務；不存錄音；說完了／離開畫面／30 秒停止；按開始才要麥克風權限。大廳記一筆小卡的「用說的」已接上） | `ai/VoiceDraftTest`、`data/VoiceSaveTest`、`ai/AIContractsTest` |
+| 語音記帳【會員＋AI】 | `voiceEntry` | 完成（`ui/ai/VoiceEntryScreen.kt`、`VoiceRecognizer.kt`：Android 12 以上手機有中文模型時用 `createOnDeviceSpeechRecognizer` 在手機上辨識，否則用手機的系統語音辨識服務；不存錄音；說完了／離開畫面／30 秒停止；按開始才要麥克風權限；說完就自動整理成一筆，對一下再按「記好了」，打字或改過才用「整理成一筆」。大廳記一筆小卡的「用說的」已接上） | `ai/VoiceDraftTest`、`data/VoiceSaveTest`、`ai/AIContractsTest` |
 | 集保 PDF 匯入 | `holdingsPDF` | 完成（`ui/backup/HoldingsPdfScreen.kt`；PDF 文字用 PdfBox-Android 在手機上讀（內建 `getTextContents` 要 API 35）；規則在 core `importing/PDFHoldings.kt`；讀不到時會員＋AI 走 `ai/AIClient` 的 `etftogo-ai` `pdf_holdings`，送 Google Play 購買憑證） | `importing/PDFHoldingsParseTests`；`ai/AIClientTest` |
-| 會員方案頁：怪獸會員 NT$150／月、NT$1,290／年；會員＋AI NT$390／月、NT$2,990／年 | `member`、`memberAI`、`Membership/*` | 完成（`member`、`memberAI` 同一頁，`memberAI` 預選會員＋AI；月繳／年繳、省 X%、約每月、比一比表、工具清單、「在 iPhone 訂閱的只在 iPhone 有效」） | `member/MemberPageTest` |
+| 會員方案頁：怪獸會員 NT$150／月、NT$1,290／年；會員＋AI NT$390／月、NT$2,990／年 | `member`、`memberAI`、`Membership/*` | 完成（`member`、`memberAI` 同一頁，`memberAI` 預選會員＋AI；月繳／年繳、省 X%、平均每月、「會員＋AI 還多了這些」（每個 AI 工具一句話）、比一比表、工具清單、「在 iPhone 訂閱的只在 iPhone 有效」） | `member/MemberPageTest` |
 | Google Play 帳款服務（程式庫 9.2.1）、恢復購買、管理訂閱 | `Membership/MemberView.swift`（StoreKit 的對應） | 完成（`BillingGateway` 介面；改方案用 `SubscriptionProductReplacementParams`：升級到會員＋AI 馬上生效，其他下一期生效；管理訂閱開 Google Play 訂閱頁；暫停中的訂閱不算會員） | `billing/PlanChangeTest`、`billing/EntitlementTest`、`member/MemberPageTest` |
 | 前 7 天全開（不綁卡）、全開橫幅、第 8 天起只剩方案頁 | `Membership/MemberLock.swift`、`MemberOpenViews.swift`、`PaywallView.swift` | 完成（開始時間存在 `noBackupFilesDir`，另存一份到 Google Block Store 讓同一支手機重裝不重來，見 `billing/MemberOpenStorage.kt`；`MemberLock`／`AILock` 可給各畫面套用；方案頁照 iPhone 有自己的一疊頁面，「帳號」「備份」開的是真正的帳號頁與備份頁，系統返回或「‹ 方案」回方案） | `billing/MemberAccessTest`、`billing/MemberOpenStorageTest`、`billing/MembershipStoreTest`、`billing/MemberServerTest` |
 | 刪掉重裝不能重新拿到 7 天（Google 備份關著也一樣）；沒有 Google Play 服務的手機 7 天後也鎖；記住上次確認的付費 | iPhone 1.0.1 另接（`etftogo-member` open） | 完成（擁有者 2026-12-12）：起算日另記在伺服器（帳號＋雜湊後的裝置識別碼，取最早的；以伺服器時間判斷），`billing/MemberServer.kt`；Play 10 秒沒回應或沒有 Play 服務時，以上次確認的付費狀態為準（35 天內，或伺服器說的付費到期日），沒有確認過付費就照常鎖，`billing/EntitlementCache.kt`。要部署後端才會生效 | `billing/MemberServerTest` |
-| 挽回（到期後回來的方案頁） | `Membership/*` | 完成（曾是會員、到期或退款後：方案頁卡片寫「會員已到期」） | `billing/MembershipStoreTest` |
+| 挽回（到期後回來的方案頁） | `Membership/*` | 完成（曾是會員、到期或退款後：方案頁卡片寫「嗚…會員到期了」） | `billing/MembershipStoreTest` |
 | 年繳續訂前 7 天提醒 | `Membership/YearlyRenewalReminder.swift` | 完成（擁有者 2026-12-12 要做）：續訂日由伺服器 `etftogo-member` 的 renewal 向 Google Play Developer API 查；續訂前 7 天 09:00 一則通知，文案同 iPhone；不主動要通知權限；重開機會重設；`billing/YearlyRenewalReminder.kt`。要部署後端與設服務帳戶 secret 才會生效 | `billing/MemberServerTest` |
 | 後端：AI 驗證 Google Play 購買 | `Backend/supabase/functions/etftogo-ai/entitlement.ts` | Android 待跟上 | — |
 | 評分邀請 | `Review/ReviewPrompt.swift` | Android 待跟上 | — |

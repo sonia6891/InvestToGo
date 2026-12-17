@@ -219,10 +219,7 @@ struct ExposureView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                VStack(spacing: 0) {
-                    Text("持股透視").skinFont(.title(16)).skinForeground(\.ink)
-                    Text("持股集中度、重疊成分與產業分布").skinFont(.body(10)).skinForeground(\.sub)
-                }
+                Text("持股透視").skinFont(.title(16)).skinForeground(\.ink)
             }
         }
         .task { await autoload() }
@@ -236,7 +233,7 @@ struct ExposureView: View {
     private var byFund: some View {
         let slices = makeSlices(store.data.holdings, key: { $0.symbol }, value: { store.marketValue(of: $0) ?? $0.cost })
         let total = max(slices.reduce(0.0) { $0 + $1.amount }, 0.000001)
-        return SkinSection("ETF 集中度", footer: "取得持有 ETF 的成分股後，會改為顯示背後的個股與前十大持股。") {
+        return SkinSection("ETF 集中度") {
             if slices.isEmpty {
                 Text("還沒有持有紀錄。").skinFont(.body(13)).skinForeground(\.sub).padding(.vertical, 8)
             }
@@ -252,7 +249,7 @@ struct ExposureView: View {
         let top = Array(rows.prefix(10))
         let topShare = top.reduce(0.0) { $0 + $1.value } / base * 100
         return SkinSection("前十大持股", subtitle: "合計 \(decimal(topShare))%",
-                           footer: "比重＝透過 ETF 間接持有加上直接持有的金額 ÷ 你的台幣持有市值；納入 \(covered.count)／\(store.data.holdings.count) 筆持有。不同 ETF 可能使用不同公告日期。") {
+                           footer: "納入 \(covered.count)／\(store.data.holdings.count) 筆持有") {
             ForEach(Array(top.enumerated()), id: \.element.id) { index, row in
                 if index > 0 { SkinDivider(seed: UInt64(index)) }
                 ShareRow(rank: index + 1, name: row.name, detail: row.funds.sorted().joined(separator: "、"), share: row.value / base)
@@ -277,7 +274,7 @@ struct ExposureView: View {
     }
     private var overlaps: some View {
         let list = pairs
-        return SkinSection(footer: "重疊權重下限＝共同成分在兩檔 ETF 權重的較小值加總。沒有共同股票也不表示整體風險沒有重疊。") {
+        return SkinSection {
             if list.isEmpty {
                 Text("至少需要兩檔持有 ETF 的成分資料才能比較重疊。").skinFont(.body(13)).skinForeground(\.sub)
                     .fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
@@ -311,15 +308,13 @@ struct ExposureView: View {
             SkinCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("還沒有持有的 ETF").skinFont(.title(16)).skinForeground(\.ink)
-                    Text("新增持有後，這裡會依持有的 ETF 成分股，算出背後的個股集中度與重疊。").skinFont(.body(12)).skinForeground(\.sub)
-                        .fixedSize(horizontal: false, vertical: true)
                     NavigationLink(value: AppRoute.holdingForm(id: nil, symbol: nil)) { Text("新增持有") }
                         .buttonStyle(SkinButtonStyle(primary: true, horizontal: 24, seed: SkinSeed.of("新增持有")))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
-            SkinSection("各檔成分股", footer: "元大、國泰、富邦、群益、復華、中信的 ETF 直接讀投信官網；其他投信要用富果金鑰。債券型 ETF 沒有股票成分。") {
+            SkinSection("各檔成分股", footer: "來源：投信官網或富果") {
                 ForEach(Array(held.enumerated()), id: \.element) { index, code in
                     if index > 0 { SkinDivider(seed: SkinSeed.of(code)) }
                     SkinFormRow(code, subtitle: store.name(for: code)) {

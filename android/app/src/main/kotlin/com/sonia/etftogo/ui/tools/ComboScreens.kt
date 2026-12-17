@@ -160,13 +160,6 @@ object ComboLogic {
         if (current == ComboScenario.STRESS) "壓力測試・第 1 年 −30%，之後 ${scenarioLabel(c, ComboScenario.BASE)}"
         else "${current.rawValue}情境・假設年總報酬 ${scenarioLabel(c, current)}"
 
-    fun bullets(c: ComboSettings): List<String> = listOf(
-        "逐月複利，${if (c.startOfMonth) "月初" else "月底"}投入，全數投入 ETF",
-        if (c.reinvest) "總報酬包含股息，不重複加計" else "股息不再投入：依殖利率每月提出為現金，計入期末資產",
-        if (c.buyFee) "每月投入扣除買進手續費 0.1425%；未計證交稅與股利所得稅" else "本例未計手續費、證交稅與股利所得稅",
-        "保守＝基準 −7 個百分點，樂觀＝基準 +3 個百分點；壓力測試＝第 1 年 −30% 後回到基準",
-    )
-
     /** 試算設定's 開始試算 (iPhone `ComboSettingsView.run`): the settings to save, or the error to show. */
     fun run(c: ComboSettings, monthly: String, etfReturn: String, etfYield: String, startOfMonth: Boolean, years: Int, reinvest: Boolean,
             buyFee: Boolean, scenario: ComboScenario): Result<ComboSettings> {
@@ -244,15 +237,13 @@ private fun ComboMixScreen() {
     fun save(next: ComboSettings) { store.saveCombo(next)?.let(message) }
 
     SkinPage(testTag = "combo") {
-        ToolPageHeader("COMBO", "ETF 組合試算", "ETF 組合一起試算 3、5、10 年")
+        ToolPageHeader("COMBO", "ETF 組合試算", "3、5、10 年資產預估")
         SkinSegmented(listOf(0, 1), c.source, { save(c.copy(source = it)) }, title = { if (it == 0) "我的持有" else "模擬組合" })
         SkinCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     SkinImage(SkinArtName.CALC, Modifier.size(80.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("ETF 組合一起試算", style = skinText(SkinFont.Title(16f), p.ink))
-                        Text("結合你的持有標的，預估未來資產變化", style = skinText(SkinFont.Body(12f), p.sub))
                         SkinButton("帶入目前持有", onClick = {
                             var next = c.copy(excluded = emptyList(), snapshotAt = store.data.now())
                             if (next.source == 1) next = store.comboWithSimulation(next.copy(source = 0))
@@ -268,7 +259,6 @@ private fun ComboMixScreen() {
         if (c.source == 0 && portfolio.holdings.isEmpty()) {
             SkinCard {
                 Text("還沒有持有", style = skinText(SkinFont.Title(15f), p.ink))
-                Text("先新增持有，或切換到「模擬組合」自己加入 ETF。", style = skinText(SkinFont.Body(13f), p.sub), modifier = Modifier.padding(top = 6.dp))
             }
         }
         SkinCard {
@@ -299,7 +289,7 @@ private fun ComboMixScreen() {
             }
             SkinButton("＋ 新增 ETF", onClick = {
                 val now = store.combo()
-                if (now.source == 0) { save(store.comboWithSimulation(now)); message("已切換到模擬組合，可以自由增減，不影響實際持有。") }
+                if (now.source == 0) { save(store.comboWithSimulation(now)); message("已切換到模擬組合。") }
                 adding = true
             }, primary = false, stretch = true, modifier = Modifier.padding(top = 10.dp))
         }
@@ -309,7 +299,6 @@ private fun ComboMixScreen() {
                 Text(if (hidden) "＊＊＊＊" else money(start), style = skinText(SkinFont.Big(28f), p.ink), maxLines = 1)
             }
         }
-        Text("試算不修改實際持有，只用於模擬計算", style = skinText(SkinFont.Body(12f), p.sub), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         SkinButton("設定試算", onClick = { nav.push(AppRoute.ComboSettings) }, stretch = true, modifier = Modifier.testTag("combo-settings"))
     }
     editing?.let { item -> ComboItemSheet(item) { editing = null } }
@@ -422,7 +411,7 @@ fun ComboSettingsScreen() {
     }
     val draft = c.copy(etfReturn = typedNumber(etfReturn) ?: c.etfReturn)
     SkinPage(testTag = "combo-settings-page") {
-        ToolPageHeader("SETTINGS", "試算設定", "填好假設，按「開始試算」")
+        ToolPageHeader("SETTINGS", "試算設定")
         SkinSection("1 基本設定") {
             ToolValueRow("目前資產（估值快照）", money(ComboLogic.start(store.comboLines(c))))
             SkinDivider(seed = 1uL)
@@ -433,20 +422,20 @@ fun ComboSettingsScreen() {
             SkinDivider(seed = 2uL)
             Labeled("試算年數") { SkinSegmented(listOf(3, 5, 10), years, { years = it }, title = { "${it}年" }) }
         }
-        SkinSection("3 報酬與其他假設", subtitle = "預設值，可調整") {
+        SkinSection("3 報酬與其他假設") {
             // A minus sign is allowed: a negative return is a scenario too.
             SkinFormRow("ETF 年總報酬") { ToolField("5", etfReturn, { etfReturn = it }, unit = "%", keyboard = KeyboardType.Text, identifier = "combo-etf-return") }
             SkinDivider(seed = 3uL)
             ToolToggle("股息再投入", reinvest, { reinvest = it })
             if (!reinvest) {
-                SkinFormRow("ETF 現金殖利率", subtitle = "預設依持有 ETF 近一年配息，沒有資料時 4%。股息每月提出為現金，不再複利。") {
+                SkinFormRow("ETF 現金殖利率") {
                     ToolField("4", etfYield, { etfYield = it }, unit = "%", keyboard = KeyboardType.Decimal, identifier = "combo-etf-yield")
                 }
             }
             SkinDivider(seed = 4uL)
             Labeled("費用與稅務假設") { SkinSegmented(listOf(false, true), buyFee, { buyFee = it }, title = { if (it) "計入買進手續費" else "不計手續費與稅" }) }
         }
-        SkinSection("4 情境設定", subtitle = "情境假設，非機率區間") {
+        SkinSection("4 情境設定") {
             Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(ComboScenario.CONSERVATIVE, ComboScenario.BASE, ComboScenario.OPTIMISTIC).forEach { item ->
                     // 保守 and 樂觀 are the member's: a non-member may pick one, and the crown says what 開始試算 will then show.
@@ -502,7 +491,6 @@ fun ComboResultScreen() {
         else MemberLock(MemberFeature.SCENARIOS, preview = { Figures(c, ComboScenario.BASE) }) { Figures(c, current) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("情境切換", style = skinText(SkinFont.Title(16f), p.ink), modifier = Modifier.weight(1f))
-            Text("可為負報酬，不保證獲利", style = skinText(SkinFont.Body(11f), p.sub))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ComboScenario.entries.forEach { item ->
@@ -512,18 +500,10 @@ fun ComboResultScreen() {
         }
         SkinCard {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("試算方法", style = skinText(SkinFont.Title(16f), p.ink))
-                ComboLogic.bullets(c).forEach { line ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("•", style = skinText(SkinFont.Body(12f), p.ink))
-                        Text(line, style = skinText(SkinFont.Body(12f), p.ink))
-                    }
-                }
-                SkinButton("調整假設", onClick = { if (fromSettings) nav.back() else nav.push(AppRoute.ComboSettings) }, primary = false, stretch = true,
-                    modifier = Modifier.padding(top = 8.dp))
+                SkinButton("調整假設", onClick = { if (fromSettings) nav.back() else nav.push(AppRoute.ComboSettings) }, primary = false, stretch = true)
             }
         }
-        Text("這是依你設定的假設計算的情境，不是預測或保證；實際報酬可能為負。", style = skinText(SkinFont.Body(11f), p.sub))
+        Text("僅供參考，不是投資建議。", style = skinText(SkinFont.Body(11f), p.sub))
     }
 }
 
@@ -550,7 +530,7 @@ private fun ColumnScope.Figures(c: ComboSettings, current: ComboScenario) {
             Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Header("試算期間", null, Modifier.weight(1f))
                 Header("新增投入金額", "（每月 ${money(c.monthly)}）", Modifier.weight(1f))
-                Header("期末資產", "（含原資產與新增投入）", Modifier.weight(1f))
+                Header("期末資產", null, Modifier.weight(1f))
             }
             rows.forEach { (years, result) ->
                 val selected = years == c.years

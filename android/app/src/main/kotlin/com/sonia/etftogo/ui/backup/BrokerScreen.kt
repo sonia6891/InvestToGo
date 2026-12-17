@@ -64,10 +64,9 @@ import kotlinx.coroutines.launch
 
 /** 券商持有資料's words that depend on choices (iPhone BrokerView), kept apart for the tests. */
 object BrokerText {
-    fun columnsFooter(totalCost: Boolean) = if (totalCost) "總成本會除以股數，轉成每股成本。" else "成本欄會直接當成每股台幣成本。"
     fun replaceNote(replace: Boolean, skippedCodes: Boolean) =
-        (if (replace) "會移除這個帳戶先前匯入、但本次檔案已沒有的部位。其他帳戶與手動紀錄保留。" else "只新增或更新本檔部位；檔案未列出的舊部位保留。") +
-            (if (replace && skippedCodes) "略過列上的代號保留上次匯入的庫存。" else "")
+        (if (replace) "會刪掉這個帳戶上次匯入、這次沒有的部位；其他帳戶和手動紀錄不動。" else "只新增或更新，這次沒有的舊部位保留。") +
+            (if (replace && skippedCodes) "略過的代號保留上次的庫存。" else "")
     fun otherCost(totalCost: Boolean) =
         if (totalCost) "成本欄看起來是每股價格：請關閉「成本欄是總成本」再預覽。" else "成本欄看起來是總成本：請打開「成本欄是總成本」再預覽。"
     fun column(headers: List<String>, i: Int) = if (i in headers.indices) "${i + 1}. ${headers[i]}" else "未選擇"
@@ -145,10 +144,7 @@ fun BrokerScreen() {
 
     SkinPage(testTag = "broker") {
         SkinPageTitle("券商持有資料")
-        SkinSection("所有券商：持有對帳單匯入", footer = "同券商同暱稱會更新同一組庫存；請勿輸入完整帳號或密碼。成本請先換算為台幣。") {
-            Text("可匯入券商匯出的 CSV，再選擇對應欄位；不能匯出 CSV 的券商（例如國泰證券），可改用庫存畫面截圖。這是檔案匯入，尚未連接券商帳戶自動同步。",
-                style = skinText(SkinFont.Body(13f), p.ink), modifier = Modifier.padding(vertical = 8.dp))
-            SkinDivider(seed = 1u)
+        SkinSection("匯入券商庫存", footer = "同券商、同暱稱會更新同一組庫存。不要輸入完整帳號或密碼。成本用台幣。") {
             BrokerFeeRows(broker, { broker = it; preview = null }, feeRate, { feeRate = it }, data.settings, portfolio.holdings.map { it.broker },
                 "broker-import-name", placeholder = "券商名稱", inForm = true)
             SkinDivider(seed = 2u)
@@ -158,15 +154,14 @@ fun BrokerScreen() {
             stretch = true, modifier = Modifier.testTag("broker-import-csv"))
         SkinButton("從截圖匯入", onClick = { shots.launchExpecting(shotsLock, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             primary = false, stretch = true, enabled = !reading, modifier = Modifier.testTag("broker-import-screenshots"))
-        Text("庫存很長時可捲動分段截圖，一次選多張（最多 20 張）；截圖重疊處完全相同的列只算一次，同一檔分批買進的會分列顯示。只有名稱沒有代號也可以。文字只在這支手機上辨識，不會上傳。",
-            style = skinText(SkinFont.Body(11f), p.sub))
+        Text("截圖可一次選多張（最多 20 張），只在手機上辨識，不會上傳。", style = skinText(SkinFont.Body(11f), p.sub))
         // The third way in: a 集保 e-statement PDF, read on the phone.
         SkinButton("從集保 PDF 匯入", onClick = { nav.push(AppRoute.HoldingsPDF) }, primary = false, stretch = true,
             modifier = Modifier.testTag("broker-import-pdf"))
         if (reading) LoadingFloat(Modifier.fillMaxWidth(), text = if (progress.isEmpty()) "讀取中・正在辨識截圖文字" else "讀取中・$progress", art = SkinArtName.TOOLS)
 
         table?.let { t ->
-            SkinSection("對應欄位 · ${t.rows.size} 筆", footer = BrokerText.columnsFooter(mapping.totalCost)) {
+            SkinSection("對應欄位 · ${t.rows.size} 筆") {
                 ColumnRow("ETF 代號", mapping.symbol, t.headers) { setMapping(mapping.copy(symbol = it)) }
                 SkinDivider(seed = 11u)
                 ColumnRow("名稱（選填）", mapping.name, t.headers) { setMapping(mapping.copy(name = it)) }
@@ -193,9 +188,8 @@ fun BrokerScreen() {
         }
 
         if (drafts.isNotEmpty()) {
-            SkinSection("截圖辨識結果 · ${drafts.size} 批",
-                footer = "匯入時，同一檔同類別的多批合併成一筆：總成本是每一批的總成本（或每股成本 × 股數）相加，平均成本＝總成本÷總股數。融資另存一筆，券商名稱標「（融資）」。") {
-                Text("每一列是截圖上的一批。請逐筆對照截圖確認或修改；沒辨識到的欄位會留空，請自行填入。股數以股為單位（1 張 = 1,000 股），總成本填含手續費的台幣金額。",
+            SkinSection("截圖辨識結果 · ${drafts.size} 批") {
+                Text("請對照截圖逐筆確認。股數以股計（1 張 = 1,000 股），總成本含手續費、用台幣。",
                     style = skinText(SkinFont.Body(12f), p.ink), modifier = Modifier.padding(vertical = 8.dp))
                 SkinDivider(seed = 21u)
                 CostBasisButtons(drafts, ::setDrafts)
@@ -217,7 +211,7 @@ fun BrokerScreen() {
             }
         }
         if (skipped.isNotEmpty()) {
-            SkinSection("不匯入：融券 ${skipped.size} 筆", footer = "融券是借券賣出的放空部位，不是持有的股票，所以不會匯入。") {
+            SkinSection("不匯入：融券 ${skipped.size} 筆") {
                 skipped.forEachIndexed { i, row ->
                     if (i > 0) SkinDivider(seed = (40 + i).toULong())
                     Text(ImportDraftText.describe(row, store.market.funds), style = skinText(SkinFont.Body(12f), p.ink),

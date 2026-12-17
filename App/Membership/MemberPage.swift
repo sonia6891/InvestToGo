@@ -12,7 +12,7 @@ enum MemberPage {
         var title: String { self == .monthly ? "月繳" : "年繳" }
     }
 
-    static let subtitle = "讓存股看得懂、算得準、回得了頭"
+    static let subtitle = "讓我幫你把存股顧好！"
 
     /// The paywall's 「帳號與資料」 (`MemberView(lockedOut: true)`): the account and the backup stay within reach.
     static let dataTitle = "帳號與資料"
@@ -108,10 +108,10 @@ enum MemberPage {
             var exact = month
             var rounded = Decimal()
             NSDecimalRound(&rounded, &exact, 0, .plain)
-            return "一年，約每月 \(NSDecimalNumber(decimal: rounded).intValue) 元"
+            return "一年付一次，平均每月 \(NSDecimalNumber(decimal: rounded).intValue) 元"
         }
         guard let format = quote.format else { return nil }
-        return "一年，約每月 \(format(month))"
+        return "一年付一次，平均每月 \(format(month))"
     }
 
     /// The main button: a purchase named by plan and period (there is no App Store trial: 前 7 天全開 is the app's own
@@ -133,7 +133,7 @@ enum MemberPage {
         guard !owned.contains(bought), !owned.isEmpty, MembershipProducts.all.contains(bought) else { return nil }
         let plan = MembershipProducts.ai.contains(bought) ? "會員＋AI" : "怪獸會員"
         let period = MembershipProducts.yearly.contains(bought) ? Period.yearly.title : Period.monthly.title
-        return "已改成\(plan)・\(period)，下一期開始生效；這一期照舊。"
+        return "改好了！下一期開始換成\(plan)・\(period)，這一期照舊。"
     }
 
     /// Under the button (App Review 3.1.2: price, period and auto-renewal beside the purchase): the chosen plan's price
@@ -219,17 +219,17 @@ enum MemberPage {
     /// store pictures, and outside the 7 days.
     static func openBanner(_ info: MemberOpenInfo, open: Bool, member: Bool, demoMember: Bool, answered: Bool) -> String? {
         guard open, info.active, info.daysLeft > 0, !member, !demoMember, answered else { return nil }
-        return "新朋友前 \(MemberOpenInfo.days) 天，全部功能打開・還剩 \(info.daysLeft) 天"
+        return "新朋友前 \(MemberOpenInfo.days) 天我全部打開・還剩 \(info.daysLeft) 天"
     }
 
     /// The banner's second line: when the 7 days end, that no card is bound, and that a plan is needed afterwards.
-    static func openEnds(_ end: String) -> String { "到 \(end) 結束；不用綁卡，到期後要訂閱才能繼續使用。" }
+    static func openEnds(_ end: String) -> String { "可以用到 \(end)。不用綁卡，時間到要訂閱才能繼續用喔。" }
 
     // MARK: 怪獸會員幫你做什麼
 
     /// The perks' heading. The approved mock's 「會員多了什麼」 compared with a free version, which is gone since the 3
     /// days end in the paywall (2026-12-08), so it says what the plan does instead.
-    static let perksTitle = "怪獸會員幫你做什麼"
+    static let perksTitle = "怪獸會員，我能幫你做這些"
 
     struct Perk: Identifiable, Equatable {
         let id: String
@@ -244,12 +244,33 @@ enum MemberPage {
 
     /// What a membership adds, said as what it does for someone saving in ETFs (pricing document, 開始收費前 2).
     static func perks(themes: Int) -> [Perk] {
-        [Perk(id: "understand", symbol: "chart.line.uptrend.xyaxis", title: "看懂", line: "過去每月定投，現在會有多少（回測）"),
-         Perk(id: "plan", symbol: "target", title: "規劃", line: "存到目標，每月要投多少（目標反推）"),
-         Perk(id: "review", symbol: "calendar", title: "回顧", line: "每月、每年自動整理成績單（月報年報）"),
+        [Perk(id: "understand", symbol: "chart.line.uptrend.xyaxis", title: "看懂", line: "如果以前就每月定投，現在會有多少？（回測）"),
+         Perk(id: "plan", symbol: "target", title: "規劃", line: "想存到目標，每月該投多少？（目標反推）"),
+         Perk(id: "review", symbol: "calendar", title: "回顧", line: "每月、每年我幫你整理成績單（月報年報）"),
          // The mock's 持股重疊 is the app's 成分重疊, as in the table below and `MemberTools.short`.
-         Perk(id: "alerts", symbol: "bell", title: "提醒", line: "到價通知；看成分重疊、產業分布"),
-         Perk(id: skinsPerk, symbol: "paintpalette", title: "外觀", line: "\(themes) 款主題全部解鎖")]
+         Perk(id: "alerts", symbol: "bell", title: "提醒", line: "到價了我叫你，還能看成分重疊、產業分布"),
+         Perk(id: skinsPerk, symbol: "paintpalette", title: "外觀", line: "\(themes) 款外觀隨你換")]
+    }
+
+    // MARK: 會員＋AI 還多了這些
+
+    /// 會員＋AI's own perks (the owner, 2026-12-18: 「AI 的功能列出來的太弱了」, then no monthly counts and one plain
+    /// line each): every AI tool with its pitch, as 怪獸會員's perks. Shown wherever the page offers 會員＋AI.
+    static let aiPerksTitle = "會員＋AI 還多了這些"
+
+    /// 集保 PDF 幫讀 is the import's AI fallback, so it has no pitch of its own.
+    static let pdfPerkLine = "集保對帳單匯不進來時，我幫你讀"
+
+    static func aiPerks() -> [Perk] {
+        [Perk(id: AIKind.ask.rawValue, symbol: "bubble.left.and.bubble.right.fill", title: AITool.ask.title, line: AITool.ask.pitch),
+         Perk(id: AIKind.checkup.rawValue, symbol: "stethoscope", title: AITool.checkup.title, line: AITool.checkup.pitch),
+         Perk(id: AIKind.voiceEntry.rawValue, symbol: "mic.fill", title: AIDocTool.voice.title, line: AIDocTool.voice.pitch),
+         Perk(id: AIKind.explainDividend.rawValue, symbol: "text.bubble.fill", title: AITool.explainDividend.title,
+              line: AITool.explainDividend.pitch),
+         Perk(id: AIKind.prospectus.rawValue, symbol: "doc.text.magnifyingglass", title: AIDocTool.prospectus.title,
+              line: AIDocTool.prospectus.pitch),
+         Perk(id: AIKind.pdfHoldings.rawValue, symbol: "tray.and.arrow.down.fill", title: "集保 PDF 幫讀", line: pdfPerkLine),
+         Perk(id: AIKind.narrative.rawValue, symbol: "sparkles", title: AITool.narrative.title, line: AITool.narrative.pitch)]
     }
 
     // MARK: What each plan has (there is no free plan: after the 7 days the app needs one of these)
@@ -278,7 +299,8 @@ enum MemberPage {
                    features: [.activeTracking, .scenarios, .valueAnalysis, .reverseLookup],
                    detail: "主動式追蹤・多情境試算・價值分析・成分股反查"),
         CompareRow(title: "全部外觀主題", pocket: true, ai: true, features: []),
-        CompareRow(title: "AI 問怪獸・白話解讀・語音記帳", pocket: false, ai: true, features: []),
+        CompareRow(title: "AI 工具 7 種", pocket: false, ai: true, features: [],
+                   detail: "問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳・PDF 幫讀"),
     ]
 
     /// The rows shown: without 會員＋AI on the page, nothing only it has.

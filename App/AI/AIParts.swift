@@ -11,7 +11,7 @@ struct AIDisclaimer: View {
     }
 }
 
-/// 「會送出的資料」: every line the request will carry, shown before the person sends it, with what happens to it.
+/// 「我只看這幾行喔」: every line the request will carry, shown before the person sends it, with what happens to it.
 /// `controls` sits under the lines (a switch that leaves amounts out, say).
 struct AISendPreview<Controls: View>: View {
     let lines: [String]
@@ -23,7 +23,7 @@ struct AISendPreview<Controls: View>: View {
     }
 
     var body: some View {
-        SkinSection("會送出的資料", subtitle: "只有這些，按送出才會傳", footer: AICopy.privacy) {
+        SkinSection("我只看這幾行喔", subtitle: "你按送出，我才會看到", footer: AICopy.privacy) {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text("・" + line).skinFont(.body(12)).skinForeground(\.ink)
@@ -47,7 +47,7 @@ struct AIWorking: View {
     var body: some View {
         HStack(spacing: 10) {
             ProgressView().tint(skin.color(\.accent))
-            Text("存股獸想一想…").skinFont(.body(13)).skinForeground(\.sub)
+            Text("讓我想一想…").skinFont(.body(13)).skinForeground(\.sub)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -99,8 +99,9 @@ struct AIUsageLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let shown = usage ?? opened {
-                Text("本月已用 \(shown.used)／\(shown.cap) 次").skinFont(.mono(11)).skinForeground(\.sub)
+            // Only when few are left (the owner, 2026-12-18: no monthly counts said for their own sake).
+            if let shown = usage ?? opened, let line = AIUsageCopy.line(used: shown.used, cap: shown.cap) {
+                Text(line).skinFont(.mono(11)).skinForeground(\.sub)
                     .accessibilityIdentifier("ai-usage")
             }
         }
@@ -109,6 +110,15 @@ struct AIUsageLine: View {
             let client = AIClient.live
             opened = (try? await client.usage())?.count(kind)
         }
+    }
+}
+
+/// The usage line's words: nothing while plenty is left, then how many are left this month.
+enum AIUsageCopy {
+    static func line(used: Int, cap: Int) -> String? {
+        let left = max(cap - used, 0)
+        guard cap > 0, left <= max(3, cap / 10) else { return nil }
+        return left == 0 ? "這個月用完了" : "這個月還剩 \(left) 次"
     }
 }
 

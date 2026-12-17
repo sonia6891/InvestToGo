@@ -57,12 +57,12 @@ import java.time.Instant
  * past-year yield as the first guess at the return. 「存成我的計畫」 keeps the numbers as 股息複利試算's plan.
  */
 object CalculatorLogic {
-    const val DISCLAIMER = "假設年化報酬率換算月複利、每月底投入，不含稅費與通膨。這是情境試算，不是預測或保證；負報酬情境下可能虧損本金。"
+    const val DISCLAIMER = "僅供參考，不是投資建議。"
     const val INVALID = "請輸入有效且非負的本金與每月投入，年數 1–40 年。"
-    const val SAVE_HINT = "存到「股息複利試算」，之後打開會帶出這組數字。"
-    const val SAVED = "已存成我的計畫，可在「股息複利試算」看配息假設。"
-    const val SAVE_FAILED = "請先填好有效的數字（年數 1–40 年、年報酬 −50% 到 50%），再存成計畫。"
-    const val SINGLE_NOTE = "只試算這一檔，不影響你的模擬組合"
+    const val SAVE_HINT = "存到「股息複利試算」"
+    const val SAVED = "已存到「股息複利試算」。"
+    const val SAVE_FAILED = "請填有效的數字（年數 1–40 年、年報酬 −50% 到 50%）。"
+    const val SINGLE_NOTE = "只試算這一檔"
 
     data class Result(val valid: Boolean, val total: Double, val principal: Double)
 
@@ -77,17 +77,15 @@ object CalculatorLogic {
         return Result(true, Projection.value(a, b, y, r), a + b * (y * 12))
     }
 
-    fun subtitle(symbol: String?, name: String?): String = if (symbol != null) "只試算 $symbol $name" else "固定每月投入，試算累積成果"
-
     /**
      * The return a fund opens with and the note under the form (iPhone `CalculatorView.load`). The field gets a plain
      * number in the region's decimal mark, never display text ("4,5" reads back as 4.5 in de-DE).
      */
     fun singleRate(symbol: String, trailingYield: Double?, decimalSeparator: Char = regionDecimalSeparator()): Pair<String, String> =
         if (trailingYield != null && trailingYield > 0 && trailingYield < 30) {
-            plainNumber(Math.round(trailingYield * 100) / 100.0, 2, decimalSeparator) to "報酬率先帶入 $symbol 近一年殖利率 ${decimal(trailingYield)}%（只算配息、不含價格漲跌），可自行調整。"
+            plainNumber(Math.round(trailingYield * 100) / 100.0, 2, decimalSeparator) to "報酬率先用 $symbol 近一年殖利率 ${decimal(trailingYield)}%（只算配息）。"
         } else {
-            "4" to "$symbol 還沒有一整年的配息紀錄，報酬率先用 4%，可自行調整。"
+            "4" to "$symbol 沒有一整年的配息紀錄，報酬率先用 4%。"
         }
 
     /** 試算損益: "▲ 1,234 (+5.67%)" against what was put in, or just the arrow and amount without a cost. */
@@ -145,7 +143,7 @@ fun CalculatorScreen(symbol: String? = null) {
     }
     val result = CalculatorLogic.compute(initial, monthly, years, rate)
     SkinPage(testTag = "calculator") {
-        ToolPageHeader("DCA", "定期定額試算", CalculatorLogic.subtitle(symbol, symbol?.let { store.market.name(it) }))
+        ToolPageHeader("DCA", "定期定額試算")
         if (symbol != null) {
             Row(Modifier.testTag("calculator-single").semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -146,7 +146,7 @@ enum VoiceEntry {
         return AIVoiceInput(transcript: words, today: DataChecks.day(now), funds: funds)
     }
 
-    /// 「會送出的資料」.
+    /// 「我只看這幾行喔」.
     static func lines(_ input: AIVoiceInput) -> [String] {
         [input.transcript.isEmpty ? "你說的內容（轉成的文字）：還沒有" : "你說的內容（轉成的文字）：「\(input.transcript)」",
          "今天的日期：\(input.today)",
@@ -167,9 +167,8 @@ enum VoiceEntry {
 struct VoiceEntryView: View {
     var body: some View {
         Page {
-            ToolPageHeader(code: "AI×VOICE", title: "語音記帳", subtitle: AIDocTool.voice.pitch)
+            ToolPageHeader(code: "AI×VOICE", title: "語音記帳")
             AIDocGate(.voice) { VoiceEntryContent(onSaved: {}) }
-            AIDisclaimer()
         }
         .navigationTitle("語音記帳").navigationBarTitleDisplayMode(.inline)
     }
@@ -193,7 +192,6 @@ struct VoiceEntrySheet: View {
         NavigationStack(path: $path) {
             Page {
                 AIDocGate(.voice) { VoiceEntryContent(onSaved: onSaved) }
-                AIDisclaimer()
             }
             .navigationTitle("用說的記一筆").navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -225,10 +223,11 @@ struct VoiceEntryContent: View {
     @State private var broker = ""
     @State private var working = false
     @State private var failure: AIError?
-    @State private var usage: AIUsageCount?
     @State private var saving = false
     @State private var saveError: String?
     @State private var saved: String?
+    /// The screen is closing: 「說完了」's end must not start a request then.
+    @State private var gone = false
     let onSaved: () -> Void
 
     private var held: [(code: String, name: String)] { store.data.holdings.map { (code: $0.symbol, name: $0.name) } }
@@ -237,7 +236,7 @@ struct VoiceEntryContent: View {
         let input = VoiceEntry.input(transcript: ears.transcript, held: held, now: Date())
         VStack(alignment: .leading, spacing: 16) {
             VoiceMicCard(ears: ears, hints: VoiceEntry.hints(held))
-            SkinSection("你說的內容", footer: "可以直接修改，也可以不用語音、直接打字。") {
+            SkinSection {
                 SkinField("例如 昨天買 0050 一張，成交金額 15 萬", text: $ears.transcript, identifier: "voice-transcript")
                     .padding(.vertical, 6)
             }
@@ -250,15 +249,19 @@ struct VoiceEntryContent: View {
             }
             if working { AIWorking() }
             if let failure { AIErrorCard(error: failure) { makeDraft() } }
-            Button(draft == nil ? "整理成一筆" : "重新整理一次") { makeDraft() }
-                .buttonStyle(SkinButtonStyle(primary: draft == nil, seed: SkinSeed.of("整理成一筆"), stretch: true))
-                // Not while listening, nor while the last words are still on their way (「說完了」 was just pressed).
-                .disabled(working || input.transcript.isEmpty || ears.state == .listening || ears.state == .finishing)
-                .accessibilityIdentifier("voice-make")
-            AISendPreview(lines: VoiceEntry.lines(input))
-            AIUsageLine(usage: usage, kind: .voiceEntry)
+            // Speech fills the form by itself when it ends; the button is for typed or corrected words.
+            if !input.transcript.isEmpty && ears.state == .idle && !working {
+                Button(draft == nil ? "整理成一筆" : "重新整理一次") { makeDraft() }
+                    .buttonStyle(SkinButtonStyle(primary: draft == nil, seed: SkinSeed.of("整理成一筆"), stretch: true))
+                    .accessibilityIdentifier("voice-make")
+            }
         }
-        .onDisappear { ears.cancel() }
+        // The owner (2026-12-18): 「按下去就直接語音記帳」. When listening ends (「說完了」, the 30 seconds, or the
+        // recognizer's last words), the words go to be sorted at once; the person still checks the form and saves.
+        .onChange(of: ears.state) { old, new in
+            if (old == .listening || old == .finishing) && new == .idle && draft == nil { makeDraft() }
+        }
+        .onDisappear { gone = true; ears.cancel() }
     }
 
     private func draftBinding(_ start: VoiceDraft) -> Binding<VoiceDraft> {
@@ -267,7 +270,7 @@ struct VoiceEntryContent: View {
 
     private func makeDraft() {
         let request = VoiceEntry.input(transcript: ears.transcript, held: held, now: Date())
-        guard !working, !request.transcript.isEmpty else { return }
+        guard !working, !gone, !request.transcript.isEmpty else { return }
         ears.stop()
         working = true
         failure = nil
@@ -277,7 +280,6 @@ struct VoiceEntryContent: View {
         Task {
             do {
                 let answer = try await client.voiceEntry(request)
-                if let count = answer.usage { usage = count }
                 let made = VoiceDraft.make(answer.output, now: Date())
                 draft = made
                 broker = QuickDCA.broker(for: made.code, portfolio: store.data) ?? ""
@@ -329,9 +331,10 @@ private struct VoiceMicCard: View {
     var body: some View {
         SkinCard {
             VStack(alignment: .leading, spacing: 10) {
-                Text(ears.state == .listening ? "正在收音，說完按「說完了」（最多 30 秒）"
-                     : ears.state == .finishing ? "正在整理最後幾個字…" : "例如「昨天買 0050 一張，成交金額 15 萬」或「今天 00878 配息入帳 1,200 元」")
-                    .skinFont(.body(13)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
+                if ears.state == .listening || ears.state == .finishing {
+                    Text(ears.state == .listening ? "我在聽，說完按「說完了」" : "等我一下…")
+                        .skinFont(.body(13)).skinForeground(\.ink).fixedSize(horizontal: false, vertical: true)
+                }
                 Button(ears.state == .listening ? "說完了" : "按一下開始說") { toggle() }
                     .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("按一下開始說"), stretch: true))
                     .disabled(ears.state == .finishing)
@@ -369,7 +372,7 @@ private struct VoiceDraftForm: View {
         let problem = draft.problem(knows: { store.quickDCAKnows($0) }, now: now)
         let blocked = problem != nil || saving
         VStack(alignment: .leading, spacing: 12) {
-            SkinSection("存股獸整理的這一筆", subtitle: "每一格都可以改，按「記好了」才會記下") {
+            SkinSection("幫你填好了，對一下") {
                 SkinFormRow("這一筆是") { kindChips }
                 SkinDivider(seed: 91)
                 SkinFormRow("ETF 代號", subtitle: fundName) {
@@ -383,7 +386,7 @@ private struct VoiceDraftForm: View {
                 SkinDateRow(draft.kind == .dividend ? "發放日" : "日期", selection: $draft.date,
                             latest: draft.kind == .dividend ? nil : now, identifier: "voice-draft-date")
                 if !draft.note.isEmpty {
-                    Text("存股獸提醒：" + draft.note).skinFont(.body(11)).skinForeground(\.sub)
+                    Text(draft.note).skinFont(.body(11)).skinForeground(\.sub)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, 6)
                 }
@@ -437,7 +440,7 @@ private struct VoiceBuyRows: View {
             SkinField("總共多少錢", text: $draft.amount, unit: "元", keyboard: .numberPad, identifier: "voice-draft-amount")
         }
         SkinDivider(seed: 94)
-        SkinFormRow("每股價格（選填）", subtitle: "沒有成交金額時用來算") {
+        SkinFormRow("每股價格（選填）") {
             SkinField("例如 150.5", text: $draft.price, unit: "元", keyboard: .decimalPad, identifier: "voice-draft-price")
         }
         if VoiceDraft.number(draft.amount) == nil, let total = draft.buyAmount {
@@ -456,7 +459,7 @@ private struct VoiceDividendRows: View {
     @Binding var draft: VoiceDraft
 
     var body: some View {
-        SkinFormRow("領到的金額", subtitle: "扣稅、手續費後入帳的金額") {
+        SkinFormRow("領到的金額") {
             SkinField("例如 1200", text: $draft.amount, unit: "元", keyboard: .decimalPad, identifier: "voice-draft-amount")
         }
         SkinDivider(seed: 93)
@@ -467,8 +470,5 @@ private struct VoiceDividendRows: View {
         SkinFormRow("每股配息（選填）") {
             SkinField("例如 0.5", text: $draft.price, unit: "元", keyboard: .decimalPad, identifier: "voice-draft-price")
         }
-        Text("未來的發放日會記成「已公告」，今天以前的記成「已入帳」。").skinFont(.body(11)).skinForeground(\.sub)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, 6)
     }
 }

@@ -33,7 +33,7 @@ import kotlin.test.fail
 
 /**
  * 會員＋AI's requests against a fake network (nothing reaches etftogo-ai, no use is counted) and the figures each screen
- * lists under 「會送出的資料」. Ported from the iPhone's AIClientTests with the same numbers.
+ * lists under 「我只看這幾行喔」. Ported from the iPhone's AIClientTests with the same numbers.
  */
 class AIContractsTest {
     /** 2026-12-06 12:00, Taipei. */
@@ -314,7 +314,7 @@ class AIContractsTest {
     @Test fun theProspectusScreenListsWhatGoesAndSortsTheAnswer() {
         val lines = ProspectusInput.lines("說明書.pdf", "", "", "字".repeat(120), pages = 80, readPages = 30, clipped = true)
         assertEquals(listOf("從「說明書.pdf」讀出的文字：第 1 到 30 頁，共 120 字（只有文字，不傳檔案本身）",
-            "說明書很長，只送前 30 頁（全份 80 頁）；後面的內容不會整理到", "ETF 代號：沒有填", "不會送出：檔案、你的持股與金額、帳號名稱與 e-mail"), lines)
+            "只送前 30 頁（全份 80 頁），後面的不會整理到", "ETF 代號：沒有填", "不會送出：檔案、你的持股與金額、帳號名稱與 e-mail"), lines)
         assertEquals("00878", ProspectusInput.guessCode("國泰永續高股息 00878 … 00878 及 0050 … 123456789 00878B", setOf("00878", "0050")))
         assertNull(ProspectusInput.guessCode("沒有代號", setOf("0050")))
         assertEquals("0050", ProspectusInput.guessCode("0050 00878", setOf("00878", "0050")), "The first named wins a tie")

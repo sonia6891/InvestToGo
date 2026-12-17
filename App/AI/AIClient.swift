@@ -39,19 +39,19 @@ enum AIError: Error, Equatable, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notSignedIn: return "請先登入帳號，才能使用 AI 助手。"
-        case .notMember: return "這是會員＋AI 的功能，訂閱後就能使用。"
+        case .notSignedIn: return "先登入帳號，我才能幫你喔。"
+        case .notMember: return "這是會員＋AI 才有的功能，訂閱就能用！"
         case .limitReached(let cap):
-            if let cap { return "這個月的次數用完了（每月 \(cap) 次），下個月 1 號會重新計算。" }
-            return "這個月的次數用完了，下個月 1 號會重新計算。"
-        case .shared: return "這個訂閱這個月已在太多帳號使用，請用原本的帳號登入。"
-        case .notOpen: return "AI 服務還沒開放，請稍後再試。"
-        case .offline: return "需要網路才能使用 AI 助手，請連上網路後重試。"
-        case .interrupted: return "等候太久或連線中斷，沒有收到 AI 的回覆，這一次可能已經計入次數。請稍後再試。"
-        case .refused: return "這個問題 AI 不方便回答，換個問法試試。"
-        case .tooLarge: return "內容太長了，請縮短一點再試。"
-        case .badRequest: return "資料格式不對，請更新 App 後再試。"
-        case .failed: return "AI 暫時沒有回應，請稍後再試。"
+            if let cap { return "這個月的 \(cap) 次用完了，下個月 1 號再來找我！" }
+            return "這個月的次數用完了，下個月 1 號再來找我！"
+        case .shared: return "這個訂閱這個月登入太多帳號了，換回原本的帳號就能用。"
+        case .notOpen: return "AI 還沒開放，晚點再來試試。"
+        case .offline: return "要連上網路我才能幫你想喔。"
+        case .interrupted: return "等太久或斷線了，我沒收到回答。這次可能已經算一次，等一下再試試。"
+        case .refused: return "這題我不方便回答，換個問法試試？"
+        case .tooLarge: return "太長了我看不完，縮短一點再試試。"
+        case .badRequest: return "資料格式不對，更新一下 App 再試試。"
+        case .failed: return "AI 暫時沒回應，等一下再試試。"
         }
     }
 
@@ -104,7 +104,7 @@ extension AIAnswer: Equatable where Output: Equatable {}
 /// access token, the same base URL and `apikey` as cloud sync (`CloudConfig`), and the JWS of this Apple ID's current
 /// 會員＋AI subscription, which the server verifies with Apple's certificates before any use is counted.
 ///
-/// Nothing is cached or kept: each call sends what its screen showed under 「會送出的資料」 and returns the answer.
+/// Nothing is cached or kept: each call sends what its screen showed under 「我只看這幾行喔」 and returns the answer.
 /// The three parts are swappable for tests (`AIClientTests`) and for UI tests (`demo`).
 struct AIClient {
     /// The account's access token; throws `AuthError` without one.

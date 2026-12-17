@@ -310,38 +310,38 @@ object MemberOpenCopy {
         return "${c.monthValue}/${c.dayOfMonth}（$weekday）" + "%02d:%02d".format(java.util.Locale.ROOT, c.hour, c.minute)
     }
 
-    /** The lobby's line on every day of the 7: 「怪獸會員全開中・11/29（日）14:30 結束・還剩 6 天」. null outside them. */
+    /** The lobby's line on every day of the 7: 「我還能免費全開陪你 6 天・11/29（日）14:30 結束・點我看方案」. null outside them. */
     fun banner(info: MemberOpenInfo, zone: ZoneId = ZoneId.systemDefault()): String? {
         if (!info.active) return null
         val end = info.end ?: return null
-        return "怪獸會員全開中・${endText(end, zone)} 結束・還剩 ${info.daysLeft} 天"
+        return "我還能免費全開陪你 ${info.daysLeft} 天・${endText(end, zone)} 結束・點我看方案"
     }
 
     // Day 1's note.
-    val day1Title = "前 ${MemberOpenInfo.days} 天，全部功能都打開"
-    fun day1Ends(end: String): String = "到 $end 結束"
-    const val noPayment = "不用綁卡、不會自動扣款。"
-    val day1Lead = "這 ${MemberOpenInfo.days} 天，所有功能、怪獸會員工具和全部外觀主題都能用（AI 工具除外）。"
-    val day1After = "${MemberOpenInfo.days} 天後要訂閱才能繼續使用；你記下的紀錄和做好的設定都會留著。"
+    val day1Title = "前 ${MemberOpenInfo.days} 天，我全部打開給你用！"
+    fun day1Ends(end: String): String = "可以用到 $end"
+    const val noPayment = "不用綁卡，時間到也不會自動扣錢喔。"
+    val day1Lead = "這 ${MemberOpenInfo.days} 天，所有工具和外觀主題隨你玩，只有 AI 工具要另外訂。"
+    val day1After = "${MemberOpenInfo.days} 天後要訂閱才能繼續用喔。你記的東西我都幫你顧著，一筆都不會少。"
     // The last day's note.
-    const val lastDayTitle = "今天是全部功能打開的最後一天"
-    fun lastDayEnds(end: String): String = "$end 以後，要訂閱才能繼續使用存股獸。"
-    const val lastDayKept = "不用綁卡、不會自動扣款；你的紀錄和設定都會保留，訂閱後馬上回來。"
+    const val lastDayTitle = "今天是免費全開的最後一天喔！"
+    fun lastDayEnds(end: String): String = "$end 之後，要訂閱我才能繼續陪你存股。"
+    const val lastDayKept = "沒綁卡就不會扣錢。你記的東西我都幫你留著，一訂閱馬上回來！"
     // The paywall's card.
-    val paywallTitle = "${MemberOpenInfo.days} 天全開結束了"
+    val paywallTitle = "嗚…免費 ${MemberOpenInfo.days} 天結束了"
     /** The title for someone who was a member on this phone and whose subscription lapsed ([MemberOpenDays.wasMember]). */
-    const val paywallLapsedTitle = "會員已到期"
+    const val paywallLapsedTitle = "嗚…會員到期了"
     /** 會員＋AI is named only while it is on the page. */
-    fun paywallLead(ai: Boolean): String = "訂閱${if (ai) "怪獸會員或會員＋AI" else "怪獸會員"}，就能繼續使用存股獸。你的紀錄和設定都保留著，訂閱後馬上回來。"
+    fun paywallLead(ai: Boolean): String = "訂閱${if (ai) "怪獸會員或會員＋AI" else "怪獸會員"}，我就能繼續陪你存股！你記的東西我都幫你顧著，一訂閱馬上回來。"
     /** iPhone names the App Store here; the Android screens carry their own store wording. */
-    const val renews = "訂閱會自動續訂，可隨時在 App Store 的訂閱設定取消；價格以 App Store 顯示為準。"
+    const val renews = "訂閱會自動續訂，不想用了隨時到 App Store 的訂閱設定取消。價格以 App Store 顯示的為準。"
     const val look = "看看怪獸會員"
     const val plans = "看看方案"
-    const val start = "開始用"
+    const val start = "好，開始！"
     const val gotIt = "知道了"
     const val close = "關閉"
     /** The notice when a 外觀主題 worn during the 7 days goes back to 黑金 at their end. */
-    val skinNotice = "${MemberOpenInfo.days} 天全開結束，外觀主題已換回黑金"
+    val skinNotice = "免費 ${MemberOpenInfo.days} 天結束了，我先把外觀換回黑金囉"
 
     val everything: List<String> get() = listOf(
         day1Title, day1Ends("11/25（三）14:30"), noPayment, day1Lead, day1After, lastDayTitle, lastDayEnds("11/25（三）14:30"),

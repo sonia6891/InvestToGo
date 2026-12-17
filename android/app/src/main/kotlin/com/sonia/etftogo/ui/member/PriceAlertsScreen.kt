@@ -64,8 +64,8 @@ import kotlinx.coroutines.launch
 object PriceAlertText {
     /** Android's wording of iPhone's 「未取得通知權限，可到 iPhone 設定 › 通知 開啟。」. */
     const val notificationsOff = "未取得通知權限，可到手機的「設定」開啟存股獸的通知。"
-    /** iPhone's sentence, its 「iPhone」 said as 「手機」: the background check is PriceAlertWork (about hourly, WorkManager). */
-    const val note = "沒有富果金鑰時，以每日收盤價判斷；手機會在背景不定時檢查，不保證即時。"
+    /** iPhone's sentence. The background check is PriceAlertWork (about hourly, WorkManager). */
+    const val note = "沒有富果金鑰時以每日收盤價判斷，不保證即時。"
 
     /** 「監看中」, 「11/14 已到價，提醒已停用」 or 「已停用」. */
     fun status(alert: PriceAlert): String {
@@ -138,7 +138,7 @@ fun PriceAlertsScreen(symbol: String? = null) {
     }
 
     SkinPage(testTag = "price-alerts") {
-        ToolPageHeader("ALERTS", "到價提醒", "價格到了你設定的數字就通知")
+        ToolPageHeader("ALERTS", "到價提醒")
         MemberLock(MemberFeature.PRICE_ALERTS, preview = { Preview() }) {
             SkinSection("新增提醒") {
                 val known = if (DataChecks.code(code)) store.market.quote(code)?.let { "${store.market.name(code)}・目前 ${priceText(it.price)}（${it.date.replace("-", "/")}）" } else null
@@ -177,7 +177,6 @@ fun PriceAlertsScreen(symbol: String? = null) {
                                 .padding(12.dp).semantics { contentDescription = "刪除 ${alert.symbol} ${alert.condition}" })
                     }
                 }
-                Text("每個提醒到價一次後自動停用，打開開關可以再提醒一次。", style = skinText(SkinFont.Body(11f), p.sub), modifier = Modifier.padding(vertical = 8.dp))
             }
         }
         Text(PriceAlertText.note, style = skinText(SkinFont.Body(11f), p.sub), modifier = Modifier.testTag("price-alerts-note"))

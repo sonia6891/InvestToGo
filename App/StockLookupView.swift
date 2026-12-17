@@ -51,7 +51,7 @@ private struct StockLookupSearch: View {
             coverage(components.count)
             if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                 if matches.isEmpty {
-                    Text("手機上的成分股裡沒有「\(query)」。只查得到已取得成分股的 ETF。")
+                    Text("已取得的成分股裡沒有「\(query)」")
                         .skinFont(.body(13)).skinForeground(\.sub).frame(maxWidth: .infinity).padding(.vertical, 16)
                 } else {
                     ForEach(matches) { match in StockMatchCard(match: match) }
@@ -63,7 +63,7 @@ private struct StockLookupSearch: View {
     private func coverage(_ count: Int) -> some View {
         let missing = fetchable
         return VStack(alignment: .leading, spacing: 8) {
-            Text(count == 0 ? "手機上還沒有任何 ETF 的成分股。" : "以手機上 \(count) 檔 ETF 的成分股反查：你持有、自選或打開過「持股」的 ETF。")
+            Text(count == 0 ? "還沒有任何 ETF 的成分股" : "已取得 \(count) 檔 ETF 的成分股")
                 .skinFont(.body(12)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
             if !missing.isEmpty {
                 Button(busy ? "取得中…" : "取得持有與自選的 \(missing.count) 檔 ETF 成分股") { Task { await fetch(missing) } }

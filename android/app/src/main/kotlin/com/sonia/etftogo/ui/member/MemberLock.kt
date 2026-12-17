@@ -34,7 +34,7 @@ import com.sonia.etftogo.ui.shell.LocalAppStore
 
 /** Under the lock card's button, about the preview beneath it (iPhone `MemberLockCopy.sample`). */
 object MemberLockCopy {
-    const val sample = "示意畫面，非真實資料"
+    const val sample = "這是範例畫面，不是你的資料"
     const val memberOnly = "怪獸會員專屬"
     const val lookMember = "看看怪獸會員"
     const val aiOnly = "會員＋AI 專屬"
@@ -102,9 +102,9 @@ fun ColumnScope.AILock(title: String, pitch: String, tag: String, note: String =
 /** The line under the AI lock card (iPhone `AIGate` and `AIDocGate`). */
 object AILockCopy {
     /** 問怪獸, 組合體檢, 白話解讀, 怪獸戰報. */
-    const val explains = "AI 的回答只解釋觀念與你自己的紀錄，不推薦買賣。"
+    const val explains = "我只解釋觀念和你自己的紀錄，不會叫你買或賣喔。"
     /** 說明書重點, 語音記帳. */
-    const val documents = "AI 的回答只整理你給的內容，不推薦買賣。"
+    const val documents = "我只整理你給我的內容，不會叫你買或賣喔。"
 }
 
 /** Whether this person may use [feature] now (for an entry that only needs to know, e.g. a crown on a tile). */

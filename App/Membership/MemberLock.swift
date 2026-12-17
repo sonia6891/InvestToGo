@@ -58,7 +58,7 @@ struct MemberLock<Content: View, Preview: View>: View {
 
 enum MemberLockCopy {
     /// Under the lock card's button, about the preview beneath it.
-    static let sample = "示意畫面，非真實資料"
+    static let sample = "這是範例畫面，不是你的資料"
 }
 
 /// The small crown on a member tile or lock card.

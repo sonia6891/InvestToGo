@@ -128,7 +128,7 @@ class BacktestModel(private val scope: CoroutineScope, private val keepAwake: (B
             if (seconds <= 0) return "歷史資料已經在手機裡，不用再下載。"
             if (seconds < 60) return "下載不到 1 分鐘，離開這頁會停止。"
             val minutes = ceil(seconds / 60.0).toInt()
-            return "第一次下載大約需要 $minutes 分鐘（之後會快很多），離開這頁會停止。"
+            return "第一次下載約 $minutes 分鐘，離開這頁會停止。"
         }
     }
 
@@ -235,12 +235,11 @@ object BacktestSettings {
 object BacktestForm {
     const val ONLY_ETF = "回測只支援 ETF。"
     const val NEEDS_INPUT = "請選 1–3 檔，比例合計 100%，並輸入每月投入金額。"
-    const val SOURCE_IDLE = "資料來源：證交所／櫃買中心；有儲存富果金鑰時先用富果還原價，取不到就用交易所資料。"
+    const val SOURCE_IDLE = "資料來源：證交所／櫃買中心；有富果金鑰時先用富果。"
     const val SOURCE_FUGLE = "資料來源：富果（還原日收盤價）"
     const val SOURCE_EXCHANGES = "資料來源：證交所／櫃買中心（日收盤價、除權息、ETF 分割）"
-    const val SLOW_NOTE = "年數越長、檔數越多就越久：每個月份要向交易所要一次資料，每次間隔 2 秒；下載過的月份會留在手機裡。"
-    const val FUGLE_NOTE = "富果還原價已把配息算進價格，結果等同配息再投入"
-    val DISCLAIMERS = listOf("過去績效不代表未來。", "情境試算，不是預測或保證。", "每月第一個交易日以收盤價買入，不含手續費與稅。")
+    const val FUGLE_NOTE = "富果還原價已含配息，等同配息再投入"
+    val DISCLAIMERS = listOf("過去績效不代表未來。", "不含手續費與稅。", "僅供參考，不是投資建議。")
     /** The locked preview's fixed sample. */
     val PREVIEW = listOf("投入總額" to "600,000 元", "累計領息" to "41,280 元", "年化報酬" to "+11.8%", "最大回落" to "23.4%")
 
@@ -303,8 +302,6 @@ object BacktestForm {
     fun sourceLine(hasResultOrRunning: Boolean, fromFugle: Boolean): String =
         if (!hasResultOrRunning) SOURCE_IDLE else if (fromFugle) SOURCE_FUGLE else SOURCE_EXCHANGES
 
-    fun reinvestNote(on: Boolean): String = if (on) "配息在除息日以收盤價買回。" else "配息領現金，計入期末市值。"
-
     /** Under 12 months a yearly rate overstates (3.9% in a few weeks would read 36.6%): not given (iPhone `annualText`). */
     const val SHORT_SPAN = "未滿一年，不換算年化"
 
@@ -334,7 +331,7 @@ fun BacktestScreen() {
     val model = remember { BacktestModel(scope) { view.keepScreenOn = it } }
     DisposableEffect(model) { onDispose { model.cancel() } }
     SkinPage(testTag = "backtest") {
-        ToolPageHeader("BACKTEST", "回測", "如果幾年前就開始每月投入")
+        ToolPageHeader("BACKTEST", "回測")
         MemberLock(MemberFeature.BACKTEST, preview = { Preview() }) { Form(model) }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             BacktestForm.DISCLAIMERS.forEach { Text(it, style = skinText(SkinFont.Body(11f), p.sub)) }
@@ -459,7 +456,6 @@ private fun Form(model: BacktestModel) {
         }
         SkinDivider(seed = 8uL)
         ToolToggle("配息再投入", reinvest, { reinvest = it; settings.putBool(BacktestSettings.REINVEST_KEY, it) })
-        Text(BacktestForm.reinvestNote(reinvest), style = skinText(SkinFont.Body(11f), p.sub), modifier = Modifier.padding(bottom = 6.dp))
     }
     if (running) {
         SkinCard {
@@ -467,7 +463,6 @@ private fun Form(model: BacktestModel) {
                 SkinBar(progress, label = "下載進度")
                 Text("下載歷史資料 ${(progress * 100).toInt()}%", style = skinText(SkinFont.Title(14f), p.ink))
                 estimateLine?.let { Text(it, style = skinText(SkinFont.Body(11f), p.sub)) }
-                if (!fromFugle) Text(BacktestForm.SLOW_NOTE, style = skinText(SkinFont.Body(11f), p.sub))
                 SkinButton("取消", onClick = { model.cancel() }, primary = false, modifier = Modifier.padding(top = 4.dp).testTag("backtest-cancel"))
             }
         }

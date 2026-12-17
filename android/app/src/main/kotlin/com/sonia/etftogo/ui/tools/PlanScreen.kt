@@ -51,7 +51,7 @@ object PlanLogic {
     val defaultPlan = LegacyPlan(300000.0, 10000.0, 20, 0.06, 0.04, 4, 1.0, 0.0)
     const val OUT_OF_RANGE = "輸入超出範圍，請檢查金額、年數（1–50 年）與比率。"
     const val SAVED = "已試算並儲存設定。"
-    const val DISCLAIMER = "年化報酬率換算月複利，配息從投資部位扣除，扣費後依設定再投入或保留現金，每月底追加投入。配息不是額外報酬；這是情境試算，不是歷史績效或保證收益。"
+    const val DISCLAIMER = "配息不是額外報酬。僅供參考，不是投資建議。"
     val frequencies = listOf(1, 2, 4, 12)
 
     /** The plan the page opens with: the saved one, else the default with onboarding's monthly amount. */
@@ -84,8 +84,9 @@ object PlanLogic {
 
     fun rows(plan: LegacyPlan): List<PlanYear>? = runCatching { PlanMath.project(plan) }.getOrNull()
 
-    fun reinvestNote(plan: LegacyPlan, last: PlanYear): String =
-        if (plan.reinvest > 0) "股息全部再投入。" else "股息不再投入，期末累計保留現金 ${money(last.cash)} 元已含在最終資產中。"
+    /** The cash kept when distributions are not reinvested; nothing to say when they are. */
+    fun reinvestNote(plan: LegacyPlan, last: PlanYear): String? =
+        if (plan.reinvest > 0) null else "最終資產含保留現金 ${money(last.cash)} 元。"
 }
 
 @Composable
@@ -113,7 +114,7 @@ fun PlanScreen() {
         yieldPercent = f.yieldPercent; deductionPercent = f.deductionPercent; reinvest = f.reinvest; frequency = plan.frequency
     }
     SkinPage(testTag = "plan") {
-        ToolPageHeader("PLAN", "股息複利試算", "模擬長期投入與股息再投入的複利效果")
+        ToolPageHeader("PLAN", "股息複利試算")
         SkinSection {
             SkinFormRow("初始投入金額") { ToolField("金額", principal, { principal = it }, unit = "元", keyboard = KeyboardType.Number, identifier = "plan-principal") }
             SkinDivider(seed = 1uL)
@@ -168,7 +169,7 @@ fun PlanScreen() {
                     ToolValueRow("累積股息", money(last.dividends))
                     ToolValueRow("報酬率（年化）", "${decimal(plan.totalReturn * 100)}%")
                     ToolLineChart(listOf(rows.map { it.total }), description = "資產逐年變化圖")
-                    Text(PlanLogic.reinvestNote(plan, last), style = skinText(SkinFont.Body(12f), p.sub))
+                    PlanLogic.reinvestNote(plan, last)?.let { Text(it, style = skinText(SkinFont.Body(12f), p.sub)) }
                 }
             }
         } else {

@@ -51,7 +51,7 @@ final class ToolCatalogTests: XCTestCase {
         XCTAssertEqual(Set(all.filter { $0.plan == .member }.map(\.id)), member)
         XCTAssertTrue(ToolCatalog.ai().entries.allSatisfy { $0.plan == .ai && $0.crowned })
         XCTAssertEqual(Set(all.filter(\.crowned).map(\.id)), member.union(ToolCatalog.ai().entries.map(\.id)))
-        XCTAssertEqual(all.filter(\.highlight).map(\.id), ["tool-member"], "only 會員・外觀主題 in the main colour")
+        XCTAssertEqual(all.filter(\.highlight).map(\.id), ["tool-member"], "only 訂閱方案・外觀主題 in the main colour")
     }
 
     func testEachToolIsUnderItsHeading() {

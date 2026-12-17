@@ -49,7 +49,7 @@ final class LobbyShortcutTests: XCTestCase {
 
     /// LOBBY-BAR-TITLE: each object's screen opens on its own, and the bar names that screen, never 「找 ETF」 or 「工具」.
     func testEachObjectsScreenNamesItselfOnTheBar() {
-        let expected: [LobbyShortcut: String] = [.dex: "圖鑑", .battle: "對戰", .notices: "通知中心", .member: "會員"]
+        let expected: [LobbyShortcut: String] = [.dex: "圖鑑", .battle: "對戰", .notices: "通知中心", .member: "訂閱方案"]
         for item in LobbyShortcut.allCases { XCTAssertEqual(item.route.barTitle, expected[item], "\(item)") }
         XCTAssertEqual(AppRoute.settings.barTitle, "設定")
         XCTAssertEqual(AppRoute.skins.barTitle, "外觀主題")
@@ -63,7 +63,7 @@ final class LobbyShortcutTests: XCTestCase {
         XCTAssertEqual(LobbyShortcut.spoken(.notices, count: 3), "通知中心，3 則未讀")
         XCTAssertEqual(LobbyShortcut.spoken(.battle, count: 1), "卡牌對戰，1 場新對戰")
         XCTAssertEqual(LobbyShortcut.spoken(.dex, count: 2), "我的圖鑑，2 個新項目")
-        XCTAssertEqual(LobbyShortcut.spoken(.member, count: -1), "會員・外觀主題")
+        XCTAssertEqual(LobbyShortcut.spoken(.member, count: -1), "訂閱方案・外觀主題")
     }
 
     func testTitlesAreShortAndDistinct() {

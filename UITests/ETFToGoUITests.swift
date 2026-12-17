@@ -203,7 +203,7 @@ final class ETFToGoUITests: XCTestCase {
     /// Top to bottom, so the page only ever scrolls further down; the bottom bar is paged with its › arrow.
     func testLobbyObjectsNameTheirScreensInEverySkin() {
         let objects: [(String, String)] = [("lobby-notices", "通知中心"), ("lobby-settings", "設定"), ("favorite-dex", "圖鑑"),
-                       ("lobby-member", "會員"), ("dock-battle", "對戰")]
+                       ("lobby-member", "訂閱方案"), ("dock-battle", "對戰")]
         for id in ["blackgold", "voxel", "stitch", "sketch", "harvest"] {
             let app = launch(["--demo-streak", "3", "--quiet-toasts", "--skin", id])
             XCTAssertTrue(app.buttons["lobby-find"].waitForExistence(timeout: 10), "\(id): the lobby is up")
@@ -833,10 +833,10 @@ final class ETFToGoUITests: XCTestCase {
 
     // MARK: Tools, membership and skins (spec 5.9, 5.10, 5.13)
 
-    /// 工具 → 會員・外觀主題 → 外觀主題.
+    /// 工具 → 訂閱方案・外觀主題 → 外觀主題.
     private func openSkins(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let member = app.buttons["tool-member"]
-        XCTAssertTrue(member.waitForExistence(timeout: 10), "工具 has 會員・外觀主題", file: file, line: line)
+        XCTAssertTrue(member.waitForExistence(timeout: 10), "工具 has 訂閱方案・外觀主題", file: file, line: line)
         reveal(app, member, file: file, line: line)
         let skins = app.buttons["member-skins"]
         XCTAssertTrue(skins.waitForExistence(timeout: 5), "會員 opens with a way to 外觀主題", file: file, line: line)
@@ -1465,7 +1465,7 @@ final class ETFToGoUITests: XCTestCase {
     /// 到價提醒 is a member feature: a non-member sees the lock; a member adds an alert through the form and sees it in
     /// the list. Under `--ui-testing` no price is asked for and no notification permission is requested.
     func testPriceAlertsLockAndMember() {
-        let note = "沒有富果金鑰時，以每日收盤價判斷；iPhone 會在背景不定時檢查，不保證即時。"
+        let note = "沒有富果金鑰時以每日收盤價判斷，不保證即時。"
         let app = launch(["--open", "priceAlerts"])
         XCTAssertTrue(app.descendants(matching: .any)["member-lock-priceAlerts"].waitForExistence(timeout: 10), "A non-member sees the lock")
         XCTAssertFalse(app.buttons["price-alert-add"].exists, "The form is not there for a non-member")
@@ -1582,7 +1582,7 @@ final class ETFToGoUITests: XCTestCase {
         }
         XCTAssertTrue(app.descendants(matching: .any)["member-lock-\(feature)"].waitForExistence(timeout: 10), "A non-member sees the \(feature) lock on \(route)", file: file, line: line)
         XCTAssertTrue(app.buttons["看看怪獸會員"].exists, "The lock has 「看看怪獸會員」", file: file, line: line)
-        XCTAssertTrue(app.staticTexts["示意畫面，非真實資料"].exists, "The lock card says the preview below it is a sample", file: file, line: line)
+        XCTAssertTrue(app.staticTexts["這是範例畫面，不是你的資料"].exists, "The lock card says the preview below it is a sample", file: file, line: line)
         XCTAssertFalse(shown(app).exists, "A non-member does not see \(route) itself", file: file, line: line)
         app.terminate()
     }
@@ -1594,7 +1594,7 @@ final class ETFToGoUITests: XCTestCase {
         let app = launch(["--member-open", "2"])
         let banner = app.buttons["member-open-banner"]
         XCTAssertTrue(banner.waitForExistence(timeout: 10), "The lobby has the 7 days' line")
-        XCTAssertTrue(banner.label.hasPrefix("怪獸會員全開中・"), banner.label)
+        XCTAssertTrue(banner.label.hasPrefix("我還能免費全開陪你 "), banner.label)
         XCTAssertTrue(banner.label.contains(" 結束・"), "The end is said with its time: \(banner.label)")
         XCTAssertTrue(banner.label.hasSuffix("還剩 6 天"), banner.label)
         XCTAssertFalse(app.descendants(matching: .any)["member-paywall"].exists, "No paywall during the 7 days")
@@ -1682,7 +1682,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["試算結果"].waitForExistence(timeout: 5), "試算結果 opens")
         XCTAssertTrue(app.descendants(matching: .any)[lock].waitForExistence(timeout: 5), "保守 was picked: its lock card is what opens")
         XCTAssertFalse(scenarioHeading(app, "保守情境").exists, "and not its figures")
-        XCTAssertTrue(app.staticTexts["示意畫面，非真實資料"].exists, "The lock card says the preview is a sample")
+        XCTAssertTrue(app.staticTexts["這是範例畫面，不是你的資料"].exists, "The lock card says the preview is a sample")
         XCTAssertEqual(app.buttons["壓力測試"].value as? String, crown, "The result's chips are marked too")
         sleep(1); capture(app, "combo-scenario-picked-locked")
         reveal(app, scenarioChip(app, "基準"))

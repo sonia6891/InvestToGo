@@ -153,7 +153,6 @@ private struct FundValueContent: View {
             if let snapshot { weighted(snapshot) } else { needsHoldings }
             if let error { Text(error).skinFont(.body(12)).foregroundStyle(Palette.red) }
             yieldPosition
-            notShown
         }
         .task(id: fund.id) {
             record.show(symbol: fund.id, years: Self.historyYears)
@@ -177,7 +176,7 @@ private struct FundValueContent: View {
     private func weighted(_ snapshot: ComponentSnapshot) -> some View {
         let value = tables.map { ValueMetrics.fund(snapshot, table: $0.stocks) }
         let disclosed = max(snapshot.totalWeight, 0.000001)
-        return SkinSection("成分股加權", subtitle: "依 \(snapshot.date) 揭露的持股權重", footer: footnote(snapshot)) {
+        return SkinSection("成分股加權", footer: footnote(snapshot)) {
             figureRow("本益比", value?.pe, unit: " 倍", disclosed: disclosed)
             SkinDivider(seed: 1)
             figureRow("股價淨值比", value?.pb, unit: " 倍", disclosed: disclosed)
@@ -191,9 +190,9 @@ private struct FundValueContent: View {
         if let figure {
             note = "涵蓋揭露權重 \(decimal(figure.covered / disclosed * 100))%・\(figure.count) 檔"
         } else if tables == nil {
-            note = loading ? "讀取證交所、櫃買中心資料中…" : "還沒有個股資料"
+            note = loading ? "讀取中…" : "還沒有個股資料"
         } else {
-            note = "資料不足：有數字的上市櫃個股不到揭露權重的一半"
+            note = "資料不足"
         }
         return SkinFormRow(title, subtitle: note) {
             Text(figure.map { "\(decimal($0.value))\(unit)" } ?? "—").skinFont(.title(18)).skinForeground(\.ink)
@@ -205,11 +204,10 @@ private struct FundValueContent: View {
         if let tables {
             let twse = tables.twseDate.map { "證交所 \($0)" } ?? "證交所"
             let tpex = tables.tpexDate.map { "櫃買中心 \($0)" } ?? "櫃買中心"
-            parts.append("個股本益比、淨值比、殖利率：\(twse)、\(tpex)。")
-            if !tables.missing.isEmpty { parts.append("\(tables.missing.joined(separator: "、"))資料這次沒取到，那部分不列入。") }
+            parts.append("個股：\(twse)、\(tpex)。")
+            if !tables.missing.isEmpty { parts.append("\(tables.missing.joined(separator: "、"))資料這次沒取到，不列入。") }
         }
         parts.append("成分股：\(snapshot.source ?? "投信揭露") \(snapshot.date)。")
-        parts.append("本益比與淨值比用加權調和平均，殖利率用加權平均；虧損公司沒有本益比，不列入。海外股票、債券、現金與期貨不列入。")
         return parts.joined()
     }
 
@@ -221,7 +219,6 @@ private struct FundValueContent: View {
                 if store.isBondFund(fund.id) {
                     Text(IssuerDirectory.bondFund + "，所以沒有本益比與淨值比。").skinFont(.body(13)).skinForeground(\.sub)
                 } else if supported {
-                    Text("先取得投信公開的持股，再用證交所、櫃買中心的個股資料加權。").skinFont(.body(13)).skinForeground(\.sub)
                     Button(fetchingHoldings ? "取得中…" : "取得成分股") { Task { await fetchHoldings() } }
                         .buttonStyle(SkinButtonStyle(primary: true, seed: SkinSeed.of("取得成分股"))).disabled(fetchingHoldings)
                 } else {
@@ -245,7 +242,7 @@ private struct FundValueContent: View {
     // MARK: 殖利率歷史位置
 
     private var yieldPosition: some View {
-        SkinSection("殖利率歷史位置", subtitle: "這檔自己的近 12 個月殖利率，和它過去每個月比") {
+        SkinSection("殖利率歷史位置", subtitle: "近 12 個月殖利率，和自己過去比") {
             VStack(alignment: .leading, spacing: 10) { positionBody }
                 .padding(.vertical, 6)
         }
@@ -256,9 +253,8 @@ private struct FundValueContent: View {
             positionResult(current)
         } else if record.running {
             SkinBar(value: record.progress, height: 10, label: "下載進度")
-            Text("讀取官方日收盤與除權息資料…").skinFont(.body(12)).skinForeground(\.sub)
+            Text("讀取中…").skinFont(.body(12)).skinForeground(\.sub)
         } else {
-            Text("用證交所、櫃買中心近三年的日收盤與除權息結果計算。").skinFont(.body(13)).skinForeground(\.sub)
             if let wait = OfficialPriceHistory.waitText(record.estimate) { Text(wait).skinFont(.body(11)).skinForeground(\.sub) }
             Button("計算殖利率歷史位置") { record.start(symbol: fund.id, fund: fund, years: Self.historyYears) }
                 .buttonStyle(SkinButtonStyle(primary: false, seed: SkinSeed.of("殖利率歷史位置")))
@@ -276,24 +272,10 @@ private struct FundValueContent: View {
             }
             SkinBar(value: rank / 100, height: 10, label: "殖利率歷史位置")
             Text("高於或等於自己過去 \(past.count) 個月中 \(decimal(rank))% 的月份。").skinFont(.body(13)).skinForeground(\.ink)
-            Text("每月以月底收盤與前 12 個月實際配息計算（\(first.month)～\(current.month)）；資料：證交所／櫃買中心日收盤與除權息結果。位置高只代表殖利率比自己過去高，可能是配息變多，也可能是價格下跌。")
+            Text("資料：證交所、櫃買中心，\(first.month)～\(current.month)。僅供參考，不是投資建議。")
                 .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         } else {
-            Text("資料還不到兩年份的月底殖利率（上市未滿三年或期間缺資料），先不比較。").skinFont(.body(13)).skinForeground(\.sub)
-        }
-    }
-
-    // MARK: What is left out
-
-    private var notShown: some View {
-        SkinSection("沒有顯示的項目") {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("折溢價：交易所的開放資料沒有可以核對的每日淨值，暫不顯示，不用估計值代替。")
-                Text("配息來源（股利、收益平準金、資本利得）：各投信公告的格式不一，還沒有可核對的官方資料，暫不顯示。")
-            }
-            .skinFont(.body(12)).skinForeground(\.sub)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, 6)
+            Text("資料不到兩年，先不比較。").skinFont(.body(13)).skinForeground(\.sub)
         }
     }
 }
@@ -311,8 +293,6 @@ struct ValueAnalysisPicker: View {
     var body: some View {
         let codes = Set(store.data.holdings.map(\.symbol)).union(store.data.favorites).sorted()
         Page {
-            Text("選一檔 ETF，看它成分股加權的本益比、股價淨值比與殖利率。")
-                .skinFont(.body(13)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
             if !codes.isEmpty { list(codes) }
             Button("找其他 ETF") { picking = true }
                 .buttonStyle(SkinButtonStyle(primary: codes.isEmpty, seed: SkinSeed.of("找其他 ETF"), stretch: true))

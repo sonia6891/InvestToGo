@@ -35,7 +35,7 @@ private struct IndustryBreakdownContent: View {
         VStack(alignment: .leading, spacing: 14) {
             if rows.isEmpty {
                 SkinCard {
-                    Text("取得持有 ETF 的成分股後，會依證交所、櫃買中心的產業別加總背後的股票。")
+                    Text("先取得持有 ETF 的成分股。")
                         .skinFont(.body(13)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -70,7 +70,7 @@ private struct IndustryBreakdownContent: View {
                     IndustryRow(name: share.name, share: share.value / total, stocks: share.stocks)
                 }
             }
-            Text("比重＝透過 ETF 間接持有的金額 ÷ 你的台幣持有市值；只含已揭露的股票部位，現金與未取得成分股的 ETF 不列入，所以加總可能不到 100%。產業別：證交所、櫃買中心上市櫃公司基本資料。\(IndustryExposure.unknown)是名單上沒有的股票，例如海外股票。")
+            Text("產業別：證交所、櫃買中心")
                 .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
     }

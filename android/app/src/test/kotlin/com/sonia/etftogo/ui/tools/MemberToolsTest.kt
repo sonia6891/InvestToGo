@@ -34,7 +34,7 @@ class MemberToolsTest {
 
     @Test fun estimateWords() {
         assertEquals("下載不到 1 分鐘，離開這頁會停止。", BacktestModel.estimateText(40, fugle = false))
-        assertEquals("第一次下載大約需要 5 分鐘（之後會快很多），離開這頁會停止。", BacktestModel.estimateText(250, fugle = false))
+        assertEquals("第一次下載約 5 分鐘，離開這頁會停止。", BacktestModel.estimateText(250, fugle = false))
         assertEquals("歷史資料已經在手機裡，不用再下載。", BacktestModel.estimateText(0, fugle = false))
         assertNull(BacktestModel.estimateText(null, fugle = false))
         assertEquals("用富果下載，不到 1 分鐘，離開這頁會停止。", BacktestModel.estimateText(null, fugle = true))

@@ -387,24 +387,16 @@ object ComponentsText {
 /** 價值 (iPhone `FundValueContent`, `ValuePreview`, `ValueAnalysisPicker`). */
 object ValueText {
     const val HISTORY_YEARS = 3
-    const val PICKER_INTRO = "選一檔 ETF，看它成分股加權的本益比、股價淨值比與殖利率。"
-    const val POSITION_SUBTITLE = "這檔自己的近 12 個月殖利率，和它過去每個月比"
-    const val POSITION_INTRO = "用證交所、櫃買中心近三年的日收盤與除權息結果計算。"
-    const val POSITION_LOADING = "讀取官方日收盤與除權息資料…"
-    const val POSITION_SHORT = "資料還不到兩年份的月底殖利率（上市未滿三年或期間缺資料），先不比較。"
-    val NOT_SHOWN = listOf(
-        "折溢價：交易所的開放資料沒有可以核對的每日淨值，暫不顯示，不用估計值代替。",
-        "配息來源（股利、收益平準金、資本利得）：各投信公告的格式不一，還沒有可核對的官方資料，暫不顯示。",
-    )
+    const val POSITION_SUBTITLE = "近 12 個月殖利率，和自己過去比"
+    const val POSITION_LOADING = "讀取中…"
+    const val POSITION_SHORT = "資料不到兩年，先不比較。"
     /** What a non-member sees under the lock: a fixed sample, never a real fund's figures. */
     val PREVIEW = listOf("本益比" to "18.6 倍", "股價淨值比" to "2.4 倍", "殖利率" to "3.2%")
 
-    fun weightedSubtitle(snapshot: ComponentSnapshot): String = "依 ${snapshot.date} 揭露的持股權重"
-
     fun figureNote(figure: WeightedFigure?, disclosed: Double, tablesLoaded: Boolean, loading: Boolean): String = when {
         figure != null -> "涵蓋揭露權重 ${decimal(figure.covered / disclosed * 100)}%・${figure.count} 檔"
-        !tablesLoaded -> if (loading) "讀取證交所、櫃買中心資料中…" else "還沒有個股資料"
-        else -> "資料不足：有數字的上市櫃個股不到揭露權重的一半"
+        !tablesLoaded -> if (loading) "讀取中…" else "還沒有個股資料"
+        else -> "資料不足"
     }
 
     fun figureValue(figure: WeightedFigure?, unit: String): String = figure?.let { "${decimal(it.value)}$unit" } ?: "—"
@@ -414,11 +406,10 @@ object ValueText {
         if (tablesLoaded) {
             val twse = twseDate?.let { "證交所 $it" } ?: "證交所"
             val tpex = tpexDate?.let { "櫃買中心 $it" } ?: "櫃買中心"
-            parts += "個股本益比、淨值比、殖利率：$twse、$tpex。"
-            if (!missing.isNullOrEmpty()) parts += "${missing.joinToString("、")}資料這次沒取到，那部分不列入。"
+            parts += "個股：$twse、$tpex。"
+            if (!missing.isNullOrEmpty()) parts += "${missing.joinToString("、")}資料這次沒取到，不列入。"
         }
         parts += "成分股：${snapshot.source ?: "投信揭露"} ${snapshot.date}。"
-        parts += "本益比與淨值比用加權調和平均，殖利率用加權平均；虧損公司沒有本益比，不列入。海外股票、債券、現金與期貨不列入。"
         return parts.joinToString("")
     }
 
@@ -427,7 +418,7 @@ object ValueText {
     fun yieldLabel(current: MonthYield): String = "近 12 個月殖利率（${current.day}）"
     fun rankLine(count: Int, rank: Double): String = "高於或等於自己過去 $count 個月中 ${decimal(rank)}% 的月份。"
     fun positionNote(first: MonthYield, current: MonthYield): String =
-        "每月以月底收盤與前 12 個月實際配息計算（${first.month}～${current.month}）；資料：證交所／櫃買中心日收盤與除權息結果。位置高只代表殖利率比自己過去高，可能是配息變多，也可能是價格下跌。"
+        "資料：證交所、櫃買中心，${first.month}～${current.month}。僅供參考，不是投資建議。"
 
     /** 價值分析's list: held and 自選 codes, once each, sorted. */
     fun pickerCodes(held: List<String>, favorites: Set<String>): List<String> = (held.toSet() + favorites).sorted()
@@ -435,13 +426,11 @@ object ValueText {
 
 /** 產業分布 (iPhone `IndustryBreakdown`). */
 object IndustryText {
-    const val EMPTY = "取得持有 ETF 的成分股後，會依證交所、櫃買中心的產業別加總背後的股票。"
+    const val EMPTY = "先取得持有 ETF 的成分股。"
+    const val FOOTER = "產業別：證交所、櫃買中心"
     val PREVIEW = listOf("半導體業" to 0.42, "金融保險" to 0.18, "電子零組件業" to 0.09)
 
     fun subtitle(loaded: Boolean, loading: Boolean): String = if (loaded) "依你的台幣持有市值" else if (loading) "讀取產業別中…" else "產業別還沒取得"
-
-    fun footer(unknown: String): String =
-        "比重＝透過 ETF 間接持有的金額 ÷ 你的台幣持有市值；只含已揭露的股票部位，現金與未取得成分股的 ETF 不列入，所以加總可能不到 100%。產業別：證交所、櫃買中心上市櫃公司基本資料。${unknown}是名單上沒有的股票，例如海外股票。"
 
     fun failure(message: String): String = "產業別這次沒取到：$message"
     fun share(value: Double): String = "${decimal(value * 100)}%"

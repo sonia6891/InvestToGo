@@ -290,35 +290,35 @@ enum MemberOpenCopy {
     /// The lobby's line on every day of the 7: 「怪獸會員全開中・11/29（日）14:30 結束・還剩 6 天」. nil outside them.
     static func banner(_ info: MemberOpenInfo, timeZone: TimeZone = .current) -> String? {
         guard info.active, let end = info.end else { return nil }
-        return "怪獸會員全開中・\(endText(end, timeZone: timeZone)) 結束・還剩 \(info.daysLeft) 天"
+        return "我還能免費全開陪你 \(info.daysLeft) 天・\(endText(end, timeZone: timeZone)) 結束・點我看方案"
     }
 
     // Day 1's note.
-    static let day1Title = "前 \(MemberOpenInfo.days) 天，全部功能都打開"
-    static func day1Ends(_ end: String) -> String { "到 \(end) 結束" }
-    static let noPayment = "不用綁卡、不會自動扣款。"
-    static let day1Lead = "這 \(MemberOpenInfo.days) 天，所有功能、怪獸會員工具和全部外觀主題都能用（AI 工具除外）。"
-    static let day1After = "\(MemberOpenInfo.days) 天後要訂閱才能繼續使用；你記下的紀錄和做好的設定都會留著。"
+    static let day1Title = "前 \(MemberOpenInfo.days) 天，我全部打開給你用！"
+    static func day1Ends(_ end: String) -> String { "可以用到 \(end)" }
+    static let noPayment = "不用綁卡，時間到也不會自動扣錢喔。"
+    static let day1Lead = "這 \(MemberOpenInfo.days) 天，所有工具和外觀主題隨你玩，只有 AI 工具要另外訂。"
+    static let day1After = "\(MemberOpenInfo.days) 天後要訂閱才能繼續用喔。你記的東西我都幫你顧著，一筆都不會少。"
     // The last day's note.
-    static let lastDayTitle = "今天是全部功能打開的最後一天"
-    static func lastDayEnds(_ end: String) -> String { "\(end) 以後，要訂閱才能繼續使用存股獸。" }
-    static let lastDayKept = "不用綁卡、不會自動扣款；你的紀錄和設定都會保留，訂閱後馬上回來。"
+    static let lastDayTitle = "今天是免費全開的最後一天喔！"
+    static func lastDayEnds(_ end: String) -> String { "\(end) 之後，要訂閱我才能繼續陪你存股。" }
+    static let lastDayKept = "沒綁卡就不會扣錢。你記的東西我都幫你留著，一訂閱馬上回來！"
     // The paywall's card (`MemberView(lockedOut: true)`).
-    static let paywallTitle = "\(MemberOpenInfo.days) 天全開結束了"
+    static let paywallTitle = "嗚…免費 \(MemberOpenInfo.days) 天結束了"
     /// The title for someone who was a member on this phone and whose subscription lapsed (`MemberOpenDays.wasMember`).
-    static let paywallLapsedTitle = "會員已到期"
+    static let paywallLapsedTitle = "嗚…會員到期了"
     /// 會員＋AI is named only while it is on the page (`MembershipStore.showsAIPlan`).
     static func paywallLead(ai: Bool) -> String {
-        "訂閱\(ai ? "怪獸會員或會員＋AI" : "怪獸會員")，就能繼續使用存股獸。你的紀錄和設定都保留著，訂閱後馬上回來。"
+        "訂閱\(ai ? "怪獸會員或會員＋AI" : "怪獸會員")，我就能繼續陪你存股！你記的東西我都幫你顧著，一訂閱馬上回來。"
     }
-    static let renews = "訂閱會自動續訂，可隨時在 App Store 的訂閱設定取消；價格以 App Store 顯示為準。"
+    static let renews = "訂閱會自動續訂，不想用了隨時到 App Store 的訂閱設定取消。價格以 App Store 顯示的為準。"
     static let look = "看看怪獸會員"
     static let plans = "看看方案"
-    static let start = "開始用"
+    static let start = "好，開始！"
     static let gotIt = "知道了"
     static let close = "關閉"
     /// The notice when a 外觀主題 worn during the 7 days goes back to 黑金 at their end.
-    static let skinNotice = "\(MemberOpenInfo.days) 天全開結束，外觀主題已換回黑金"
+    static let skinNotice = "免費 \(MemberOpenInfo.days) 天結束了，我先把外觀換回黑金囉"
 
     static var everything: [String] {
         [day1Title, day1Ends("11/25（三）14:30"), noPayment, day1Lead, day1After, lastDayTitle, lastDayEnds("11/25（三）14:30"),

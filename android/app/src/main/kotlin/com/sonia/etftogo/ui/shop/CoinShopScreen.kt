@@ -83,8 +83,8 @@ import kotlin.math.roundToInt
 object CoinShop {
     /** Said on the page (2026-12-06): coins buy looks and nothing else. */
     const val note = "造型只改變外觀：不會讓卡片變強，也不能換成錢或訓練點。"
-    const val empty = "還沒有金幣也沒關係！記下每月定投、完成任務，金幣就會慢慢存起來，存夠了再來逛逛。"
-    const val placeholderNote = "還沒有收集圖鑑卡，先用空白卡試穿；在 ETF 頁面收進第一張卡後，就能看到自己的卡穿上它。"
+    const val empty = "還沒有金幣。記下定投、完成任務就能拿到。"
+    const val placeholderNote = "還沒有圖鑑卡，先用空白卡試穿"
 
     /** What a look's row offers. */
     sealed class Offer {
@@ -120,7 +120,7 @@ object CoinShop {
     }
 
     fun buyTitle(item: CosmeticItem) = "用 ${item.price} 枚金幣買下"
-    fun question(item: CosmeticItem) = "「${item.name}」要 ${item.price} 枚金幣，買下後馬上換上。造型只改變外觀，買了不能退回金幣。"
+    fun question(item: CosmeticItem) = "「${item.name}」要 ${item.price} 枚金幣，買了馬上換上，不能退回金幣。"
 
     /** What the preview says it shows. */
     fun caption(item: CosmeticItem?) = item?.let { "試穿：${it.name}" } ?: "目前：預設樣式"

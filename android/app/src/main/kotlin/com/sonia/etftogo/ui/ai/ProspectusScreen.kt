@@ -45,14 +45,15 @@ import com.sonia.etftogo.ui.design.palette
 import com.sonia.etftogo.ui.design.skinText
 import com.sonia.etftogo.ui.member.AILock
 import com.sonia.etftogo.ui.member.AILockCopy
+import com.sonia.etftogo.ui.member.AITools
 import com.sonia.etftogo.ui.shell.LocalAppStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-/** 說明書重點's line under its title and on its lock card (iPhone `AIDocTool.prospectus.pitch`). */
-private const val PITCH = "選一份公開說明書 PDF，整理出投資目標、費用、配息與風險"
+/** 說明書重點's line on its lock card (iPhone `AIDocTool.prospectus.pitch`); the page header has no subtitle. */
+private val PITCH: String get() = AITools.pitch("prospectus")
 
 /**
  * 說明書重點 (會員＋AI, iPhone `ProspectusSummaryView`): the person picks a prospectus PDF, the phone reads its text
@@ -63,7 +64,7 @@ private const val PITCH = "選一份公開說明書 PDF，整理出投資目標�
 @Composable
 fun ProspectusScreen() {
     SkinPage(testTag = "prospectus") {
-        ToolPageHeader("AI×DOC", "說明書重點", PITCH)
+        ToolPageHeader("AI×DOC", "說明書重點")
         AILock("說明書重點", PITCH, "prospectus", AILockCopy.documents) { ProspectusContent() }
         AIDisclaimer()
     }
@@ -163,9 +164,9 @@ private fun ProspectusContent() {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SkinButton(if (extract == null) "選擇說明書 PDF" else "換一份 PDF", onClick = { pick.launchExpecting(pickLock, arrayOf("application/pdf")) },
                 primary = extract == null, stretch = true, enabled = !reading && !working, modifier = Modifier.fillMaxWidth().testTag("prospectus-pick"))
-            Text("公開說明書可到投信官網或公開資訊觀測站下載。檔案只在手機上讀成文字，送出的只有文字。", style = skinText(SkinFont.Body(11f), p.sub))
+            Text("公開說明書可到投信官網或公開資訊觀測站下載。", style = skinText(SkinFont.Body(11f), p.sub))
         }
-        if (reading) LoadingFloat(Modifier.fillMaxWidth(), text = "讀取中・正在讀說明書的文字", art = SkinArtName.TOOLS)
+        if (reading) LoadingFloat(Modifier.fillMaxWidth(), art = SkinArtName.TOOLS)
         if (locked != null) {
             PdfPasswordCard(password, { password = it }, wrongPassword,
                 unlock = { locked?.takeIf { password.isNotEmpty() }?.let { read(it, password) } },
@@ -177,10 +178,10 @@ private fun ProspectusContent() {
         failure?.let { AIErrorCard(it, retry = ::run) }
         extract?.let { found ->
             if (PDFHoldings.characters(found.text) < ProspectusInput.MINIMUM) {
-                Text("這份 PDF 讀到的文字太少，可能整份都是圖片，換一份試試。", style = skinText(SkinFont.Body(13f), p.sub))
+                Text("這份 PDF 幾乎沒有文字，可能都是圖片，換一份試試。", style = skinText(SkinFont.Body(13f), p.sub))
             } else {
                 SkinSection("這份說明書") {
-                    SkinFormRow("ETF 代號", subtitle = name.ifEmpty { "選填，看不出來可以空著" }) {
+                    SkinFormRow("ETF 代號", subtitle = name.ifEmpty { "選填" }) {
                         AIField(code, { code = it }, "例如 00878", "prospectus-code", characters = true)
                     }
                 }
@@ -196,12 +197,12 @@ private fun ProspectusContent() {
     }
 }
 
-/** 「以下根據你選的檔案…」, the model's one-line summary, then the headings. */
+/** The file it comes from (根據「…」整理), the model's one-line summary, then the headings. */
 @Composable
 private fun ProspectusResultView(summary: AIProspectusSummary, file: String) {
     val p = LocalSkin.current.palette
     Column(Modifier.fillMaxWidth().testTag("prospectus-result"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("以下根據你選的檔案「$file」整理，內容以說明書原文為準。", style = skinText(SkinFont.Body(12f), p.sub))
+        Text("根據「$file」整理，以說明書原文為準。", style = skinText(SkinFont.Body(12f), p.sub))
         if (summary.summary.isNotEmpty()) Text(summary.summary, style = skinText(SkinFont.Body(14f), p.ink))
         ProspectusLayout.blocks(summary).forEach { block ->
             AIAnswerCard(block.title) {

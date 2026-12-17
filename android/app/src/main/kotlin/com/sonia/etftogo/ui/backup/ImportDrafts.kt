@@ -99,14 +99,14 @@ object ImportDraftText {
     /** What reading the screenshots came to (iPhone BrokerView `read(_:)`'s notes); null when there is nothing to say. */
     fun readNotes(pages: Int, drafts: List<ScreenshotImport.Draft>, skipped: Int, failed: Int): String? {
         val notes = mutableListOf<String>()
-        if (drafts.isNotEmpty()) notes.add("已從 $pages 張截圖讀出 ${drafts.size} 批，請在上方逐筆對照確認。同一檔分批買進的會分列，匯入時再依現股／融資合併。")
+        if (drafts.isNotEmpty()) notes.add("從 $pages 張截圖讀出 ${drafts.size} 批，請逐筆確認。")
         val unsure = drafts.count { it.costNote != null }
-        if (unsure > 0) notes.add("其中 $unsure 批的成本看不出是每股價格還是總金額，已留空待確認。")
+        if (unsure > 0) notes.add("其中 $unsure 批的成本看不出是每股還是總金額，已留空。")
         val unresolved = drafts.count { it.symbol.isEmpty() }
         if (unresolved > 0) notes.add("其中 $unresolved 批只辨識出名稱，請選擇或填入代號。")
         if (skipped > 0) notes.add("另有 $skipped 筆融券不匯入。")
         if (failed > 0) notes.add("有 $failed 張圖片無法辨識。")
-        if (drafts.isEmpty() && skipped == 0 && pages > 0) notes.add("截圖裡沒有找到 ETF 名單中的代號或名稱。請確認截圖有顯示庫存清單，或到「持有 › 新增持有」逐筆輸入。")
+        if (drafts.isEmpty() && skipped == 0 && pages > 0) notes.add("截圖裡找不到 ETF。請確認截圖有庫存清單，或到「持有 › 新增持有」逐筆輸入。")
         return if (notes.isEmpty()) null else notes.joinToString("\n")
     }
 }
@@ -173,7 +173,7 @@ fun PdfDraftSection(number: Int, draft: ScreenshotImport.Draft, funds: List<Fund
                     onChange: (ScreenshotImport.Draft) -> Unit, onRemove: () -> Unit) {
     val p = LocalSkin.current.palette
     SkinSection("第 $number 筆 · ${ImportDraftText.pdfTitle(draft, funds)}") {
-        SkinFormRow("代號") { RecordField(draft.symbol, { onChange(draft.copy(symbol = it.uppercase())) }, "例如 0050 或 00878", tag = "pdf-draft-symbol-$number") }
+        SkinFormRow("代號") { RecordField(draft.symbol, { onChange(draft.copy(symbol = it.uppercase())) }, "例如 0050", tag = "pdf-draft-symbol-$number") }
         SkinDivider(seed = 81u)
         SkinFormRow("股數") { RecordField(draft.shares, { onChange(draft.copy(shares = it)) }, "請填寫", unit = "股", number = true, tag = "pdf-draft-shares-$number") }
         SkinDivider(seed = 82u)

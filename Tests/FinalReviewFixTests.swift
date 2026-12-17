@@ -206,7 +206,7 @@ final class FinalReviewFixTests: XCTestCase {
     // MARK: B6, B8, B10, B12, B13. Copy
 
     @MainActor func testCopy() {
-        XCTAssertEqual(MemberLockCopy.sample, "示意畫面，非真實資料", "Every lock card says its preview is a sample")
+        XCTAssertEqual(MemberLockCopy.sample, "這是範例畫面，不是你的資料", "Every lock card says its preview is a sample")
         XCTAssertEqual(ReportCardView.levelLabel, "目前等級", "A past period's card shows today's level, and says so")
         XCTAssertEqual(ReportCardView.brand, "存股獸")
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, ReportCardView.brand, "The app's own name")

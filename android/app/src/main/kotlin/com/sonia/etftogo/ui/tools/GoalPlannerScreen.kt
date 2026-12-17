@@ -55,7 +55,7 @@ object GoalPlannerSettings {
 
 object GoalPlannerLogic {
     const val INVALID = "請輸入目標金額、1–60 年、目前已有金額與 −30 到 30 之間的年報酬。"
-    const val DISCLAIMER = "情境試算，不是預測或保證。"
+    const val DISCLAIMER = "僅供參考，不是投資建議。"
     /** The locked preview's fixed sample (iPhone `GoalPlannerView.preview`). */
     val PREVIEW = listOf(Triple("樂觀", "9", "15,813"), Triple("基準", "6", "18,465"), Triple("保守", "-1", "26,266"))
 
@@ -81,7 +81,7 @@ fun GoalPlannerScreen() {
     val p = LocalSkin.current.palette
     val settings = store.data.settings
     SkinPage(testTag = "goal-planner") {
-        ToolPageHeader("TARGET", "存錢目標反推", "設定目標，算出每月要投多少")
+        ToolPageHeader("TARGET", "存錢目標反推")
         MemberLock(MemberFeature.GOAL_PLANNER, preview = { Preview() }) {
             var target by remember { mutableStateOf(GoalPlannerSettings.read(settings, GoalPlannerSettings.TARGET_KEY)) }
             var years by remember { mutableStateOf(GoalPlannerSettings.read(settings, GoalPlannerSettings.YEARS_KEY)) }

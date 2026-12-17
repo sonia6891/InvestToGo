@@ -27,9 +27,9 @@ struct PriceAlertsView: View {
 
     var body: some View {
         Page {
-            ToolPageHeader(code: "ALERTS", title: "到價提醒", subtitle: "價格到了你設定的數字就通知")
+            ToolPageHeader(code: "ALERTS", title: "到價提醒")
             MemberLock(.priceAlerts) { alerts } preview: { preview }
-            Text("沒有富果金鑰時，以每日收盤價判斷；iPhone 會在背景不定時檢查，不保證即時。")
+            Text("沒有富果金鑰時以每日收盤價判斷，不保證即時。")
                 .skinFont(.body(11)).foregroundStyle(skin.color(\.sub)).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("price-alerts-note")
         }
@@ -86,8 +86,6 @@ struct PriceAlertsView: View {
                 SkinDivider(seed: 3)
                 row(alert)
             }
-            Text("每個提醒到價一次後自動停用，打開開關可以再提醒一次。").skinFont(.body(11)).foregroundStyle(skin.color(\.sub))
-                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
         }
     }
 

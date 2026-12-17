@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// 問怪獸 (會員＋AI): a chat about the person's own pocket. Before anything is sent, 「會送出的資料」 lists every line
+/// 問怪獸 (會員＋AI): a chat about the person's own pocket. Before anything is sent, 「我只看這幾行喔」 lists every line
 /// the request carries; amounts can be left out. The conversation lives only on this screen and is gone when it closes.
 struct AskPocketView: View {
     var body: some View {
         Page {
-            ToolPageHeader(code: "AI×ASK", title: "問怪獸", subtitle: "問問自己的持股、類型占比和配息")
+            ToolPageHeader(code: "AI×ASK", title: "問怪獸")
             AIGate(.ask) { AskPocketChat() }
             AIDisclaimer()
         }
@@ -64,7 +64,7 @@ private struct AskPocketChat: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if store.data.holdings.isEmpty {
-                Text("怪獸裡還沒有持股紀錄，可以先問觀念，例如「什麼是除息？」。").skinFont(.body(13)).skinForeground(\.sub)
+                Text("還沒有持股紀錄，可以先問觀念。").skinFont(.body(13)).skinForeground(\.sub)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(messages) { message in ChatBubble(message: message) }

@@ -9,7 +9,7 @@ import Foundation
 /// Lengths as the Edge Function counts them: UTF-16 code units, as JavaScript does (a Chinese character is one, an
 /// emoji two). Each request's limits there (`LIMITS` in Backend/supabase/functions/etftogo-ai/plans.ts) keep it far
 /// from the size the model bills at five times the price; the app sends no more than they keep, so the server never
-/// cuts what the screen listed under 「會送出的資料」.
+/// cuts what the screen listed under 「我只看這幾行喔」.
 enum AIText {
     /// The longest start of `text` that is at most `limit` UTF-16 units, cut between characters.
     static func prefix(_ text: String, utf16 limit: Int) -> String {
@@ -45,7 +45,7 @@ enum AIText {
         return low
     }
 
-    /// The line 「會送出的資料」 shows when `fitted` left funds out.
+    /// The line 「我只看這幾行喔」 shows when `fitted` left funds out.
     static func leftOutLine(_ count: Int) -> String { "另有 \(count) 檔占比較小的持股沒有送出（資料太長）" }
 }
 
@@ -69,7 +69,7 @@ struct AIChatMessage: Codable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey { case role, content }
 }
 
-/// What 問怪獸 sends about the pocket: exactly what the screen lists under 「會送出的資料」 before the person sends.
+/// What 問怪獸 sends about the pocket: exactly what the screen lists under 「我只看這幾行喔」 before the person sends.
 /// Without amounts (`amountsIncluded` false) no dollar figure is in it, only codes, names, shares and shares of the
 /// whole.
 struct AIPocketContext: Codable, Equatable {
@@ -197,7 +197,7 @@ struct AIPocketContext: Codable, Equatable {
             amountsIncluded: amounts)
     }
 
-    /// The lines 「會送出的資料」 shows: one per fund, the series, the dividends. Nothing is sent that is not here.
+    /// The lines 「我只看這幾行喔」 shows: one per fund, the series, the dividends. Nothing is sent that is not here.
     var lines: [String] {
         var out = funds.map { fund -> String in
             var line = "\(fund.code) \(fund.name)（\(fund.series)）\(AIFormat.shares(fund.shares)) 股，占 \(AIFormat.percent(fund.weight))"
@@ -356,7 +356,7 @@ struct AICheckupFacts: Codable, Equatable {
         return month
     }
 
-    /// The lines 「會送出的資料」 shows.
+    /// The lines 「我只看這幾行喔」 shows.
     var lines: [String] {
         var out = funds.map { fund -> String in
             var line = "\(fund.code) \(fund.name)（\(fund.series)）占 \(AIFormat.percent(fund.weight))"

@@ -19,19 +19,19 @@ class ModelMiscTests {
     }
 
     @Test fun scenariosPitchNamesEveryScenario() {
-        assertEquals("保守、基準、樂觀與壓力測試，四種情境一次試算", MemberFeature.SCENARIOS.pitch)
+        assertEquals("保守、基準、樂觀與壓力測試四種情境", MemberFeature.SCENARIOS.pitch)
         assertEquals(4, ComboScenario.entries.size)
         for (scenario in ComboScenario.entries) assertTrue(scenario.rawValue in MemberFeature.SCENARIOS.pitch)
     }
 
     @Test fun goalPlannerAndBacktestPitches() {
-        assertEquals("設定目標金額與年數，算出每月要投多少", MemberFeature.GOAL_PLANNER.pitch)
-        assertEquals("看看過去這樣每月買，會變成多少", MemberFeature.BACKTEST.pitch)
+        assertEquals("從目標金額算出每月要投多少", MemberFeature.GOAL_PLANNER.pitch)
+        assertEquals("幾年前開始每月投，現在是多少", MemberFeature.BACKTEST.pitch)
         for (feature in MemberFeature.entries) {
             assertFalse("我們" in feature.pitch)
             assertFalse("驗證" in feature.pitch)
         }
-        assertEquals("看主動式 ETF 新增、剔除了哪些持股，權重怎麼變", MemberFeature.ACTIVE_TRACKING.pitch)
+        assertEquals("主動式 ETF 的持股增減與權重變化", MemberFeature.ACTIVE_TRACKING.pitch)
     }
 
     @Test fun fundNamesDecodeInNFC() {

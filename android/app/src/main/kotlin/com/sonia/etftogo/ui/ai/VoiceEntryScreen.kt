@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,8 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonia.etftogo.ai.AIError
-import com.sonia.etftogo.ai.AIKind
-import com.sonia.etftogo.ai.AIUsageCount
 import com.sonia.etftogo.ai.VoiceDraft
 import com.sonia.etftogo.ai.VoiceEntry
 import com.sonia.etftogo.core.game.QuickDCA
@@ -61,6 +60,7 @@ import com.sonia.etftogo.ui.lobby.SheetBar
 import com.sonia.etftogo.ui.lobby.rememberConfirm
 import com.sonia.etftogo.ui.member.AILock
 import com.sonia.etftogo.ui.member.AILockCopy
+import com.sonia.etftogo.ui.member.AITools
 import com.sonia.etftogo.ui.records.RecordDateRow
 import com.sonia.etftogo.ui.records.RecordField
 import com.sonia.etftogo.ui.shell.LocalAppStore
@@ -68,20 +68,20 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
-/** 語音記帳's line under its title and on its lock card (iPhone `AIDocTool.voice.pitch`). */
-private const val PITCH = "用說的記一筆買進或配息，你確認後才記下"
+/** 語音記帳's line on its lock card (iPhone `AIDocTool.voice.pitch`); the page header has no subtitle. */
+private val PITCH: String get() = AITools.pitch("voice")
 
 /**
  * 語音記帳 (會員＋AI, iPhone `VoiceEntryView`): the person says (or types) one buy or one dividend; the words, today's date
  * and the held funds' codes and names go to the model, which fills a draft. Every field of the draft can be changed, and
- * nothing is saved before 「記好了」. The audio is never kept or sent to our server.
+ * nothing is saved before 「記好了」. The audio is never kept or sent to our server. No disclaimer here: it is
+ * bookkeeping, not advice (the owner, 2026-12-18: 語音記帳 had too many words).
  */
 @Composable
 fun VoiceEntryScreen() {
     SkinPage(testTag = "voice-entry") {
-        ToolPageHeader("AI×VOICE", "語音記帳", PITCH)
+        ToolPageHeader("AI×VOICE", "語音記帳")
         AILock("語音記帳", PITCH, "voice", AILockCopy.documents) { VoiceEntryContent() }
-        AIDisclaimer()
     }
 }
 
@@ -100,7 +100,6 @@ fun VoiceEntrySheet(onClose: () -> Unit, onSaved: () -> Unit, closeSheet: () -> 
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 AILock("語音記帳", PITCH, "voice", AILockCopy.documents) { VoiceEntryContent(onSaved) }
-                AIDisclaimer()
             }
         }
     }
@@ -122,7 +121,8 @@ private fun VoiceEntryContent(onSaved: () -> Unit = {}) {
     var broker by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<AIError?>(null) }
-    var usage by remember { mutableStateOf<AIUsageCount?>(null) }
+    /** The screen is closing: the end of listening must not start a request then. */
+    var gone by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf<String?>(null) }
@@ -130,7 +130,7 @@ private fun VoiceEntryContent(onSaved: () -> Unit = {}) {
     // Leaving the screen stops listening at once (iPhone `onDisappear { ears.cancel() }`).
     DisposableEffect(ears) {
         ears.onHeard = { transcript = it }
-        onDispose { ears.cancel() }
+        onDispose { gone = true; ears.cancel() }
     }
 
     val held = portfolio.holdings.map { it.symbol to it.name }
@@ -138,14 +138,13 @@ private fun VoiceEntryContent(onSaved: () -> Unit = {}) {
 
     fun makeDraft() {
         val request = VoiceEntry.input(transcript, held, Instant.now())
-        if (working || request.transcript.isEmpty()) return
+        if (working || gone || request.transcript.isEmpty()) return
         ears.stop()
         working = true
         failure = null; saved = null; saveError = null
         scope.launch {
             try {
                 val answer = client.voiceEntry(request)
-                answer.usage?.let { usage = it }
                 val made = VoiceDraft.make(answer.output, Instant.now())
                 draft = made
                 broker = QuickDCA.broker(made.code, store.data.portfolio.value) ?: ""
@@ -156,6 +155,17 @@ private fun VoiceEntryContent(onSaved: () -> Unit = {}) {
             }
             working = false
         }
+    }
+
+    // The owner (2026-12-18): 「按下去就直接語音記帳」 (iPhone `onChange(of: ears.state)`). When listening ends (「說完了」,
+    // the 30 seconds, or the recognizer's last words) and there is no draft yet, the words go to be sorted at once; the
+    // person still checks the form and saves.
+    val lastState = remember { mutableStateOf<VoiceRecognizer.State>(VoiceRecognizer.State.Idle) }
+    LaunchedEffect(listening) {
+        val old = lastState.value
+        lastState.value = listening
+        val ended = old == VoiceRecognizer.State.Listening || old == VoiceRecognizer.State.Finishing
+        if (ended && listening == VoiceRecognizer.State.Idle && draft == null) makeDraft()
     }
 
     // 「記好了」: through the same store calls as 記一筆 and the 配息 form, after the person has checked every field.
@@ -190,7 +200,7 @@ private fun VoiceEntryContent(onSaved: () -> Unit = {}) {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         VoiceMicCard(ears, listening, VoiceEntry.hints(held))
-        SkinSection("你說的內容", footer = "可以直接修改，也可以不用語音、直接打字。") {
+        SkinSection {
             AIField(transcript, { transcript = it }, "例如 昨天買 0050 一張，成交金額 15 萬", "voice-transcript",
                 Modifier.padding(vertical = 6.dp), singleLine = false)
         }
@@ -200,13 +210,13 @@ private fun VoiceEntryContent(onSaved: () -> Unit = {}) {
         }
         if (working) AIWorking()
         failure?.let { AIErrorCard(it, retry = ::makeDraft) }
-        SkinButton(if (draft == null) "整理成一筆" else "重新整理一次", onClick = ::makeDraft, primary = draft == null, stretch = true,
-            // Not while listening, nor while the last words are still on their way (「說完了」 was just pressed).
-            enabled = !working && input.transcript.isNotEmpty() && listening != VoiceRecognizer.State.Listening &&
-                listening != VoiceRecognizer.State.Finishing,
-            modifier = Modifier.fillMaxWidth().testTag("voice-make"))
-        AISendPreview(VoiceEntry.lines(input))
-        AIUsageLine(usage, AIKind.VOICE_ENTRY, client)
+        // Speech fills the form by itself when it ends; the button is for typed or corrected words. Not while listening,
+        // nor while the last words are still on their way (「說完了」 was just pressed).
+        if (input.transcript.isNotEmpty() && !working && listening != VoiceRecognizer.State.Listening &&
+            listening != VoiceRecognizer.State.Finishing) {
+            SkinButton(if (draft == null) "整理成一筆" else "重新整理一次", onClick = ::makeDraft, primary = draft == null, stretch = true,
+                modifier = Modifier.fillMaxWidth().testTag("voice-make"))
+        }
     }
 }
 
@@ -224,8 +234,7 @@ private fun VoiceMicCard(ears: VoiceRecognizer, state: VoiceRecognizer.State, hi
     SkinCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val finishing = state == VoiceRecognizer.State.Finishing
-            Text(if (listening) "正在收音，說完按「說完了」（最多 30 秒）" else if (finishing) "正在整理最後幾個字…" else "例如「昨天買 0050 一張，成交金額 15 萬」或「今天 00878 配息入帳 1,200 元」",
-                style = skinText(SkinFont.Body(13f), p.ink))
+            if (listening || finishing) Text(if (listening) "我在聽，說完按「說完了」" else "等我一下…", style = skinText(SkinFont.Body(13f), p.ink))
             SkinButton(if (listening) "說完了" else "按一下開始說", stretch = true, enabled = !finishing, modifier = Modifier.fillMaxWidth().testTag("voice-mic"), onClick = {
                 when {
                     listening -> ears.stop()
@@ -263,7 +272,7 @@ private fun VoiceDraftForm(draft: VoiceDraft, onChange: (VoiceDraft) -> Unit, br
         else store.market.funds.firstOrNull { it.id == code }?.name ?: portfolio.holdings.firstOrNull { it.symbol == code }?.name
 
     Column(Modifier.fillMaxWidth().testTag("voice-draft"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SkinSection("存股獸整理的這一筆", subtitle = "每一格都可以改，按「記好了」才會記下") {
+        SkinSection("幫你填好了，對一下") {
             SkinFormRow("這一筆是") {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     VoiceDraft.Kind.entries.forEach { kind ->
@@ -277,7 +286,7 @@ private fun VoiceDraftForm(draft: VoiceDraft, onChange: (VoiceDraft) -> Unit, br
             }
             SkinDivider(seed = 92uL)
             if (draft.kind == VoiceDraft.Kind.DIVIDEND) {
-                SkinFormRow("領到的金額", subtitle = "扣稅、手續費後入帳的金額") {
+                SkinFormRow("領到的金額") {
                     RecordField(draft.amount, { onChange(draft.copy(amount = it)) }, "例如 1200", unit = "元", number = true, tag = "voice-draft-amount")
                 }
                 SkinDivider(seed = 93uL)
@@ -288,8 +297,6 @@ private fun VoiceDraftForm(draft: VoiceDraft, onChange: (VoiceDraft) -> Unit, br
                 SkinFormRow("每股配息（選填）") {
                     RecordField(draft.price, { onChange(draft.copy(price = it)) }, "例如 0.5", unit = "元", number = true, tag = "voice-draft-price")
                 }
-                Text("未來的發放日會記成「已公告」，今天以前的記成「已入帳」。", style = skinText(SkinFont.Body(11f), p.sub),
-                    modifier = Modifier.padding(vertical = 6.dp))
             } else {
                 SkinFormRow("股數") {
                     RecordField(draft.shares, { onChange(draft.copy(shares = it)) }, "成交股數", unit = "股", number = true, tag = "voice-draft-shares")
@@ -299,7 +306,7 @@ private fun VoiceDraftForm(draft: VoiceDraft, onChange: (VoiceDraft) -> Unit, br
                     RecordField(draft.amount, { onChange(draft.copy(amount = it)) }, "總共多少錢", unit = "元", number = true, tag = "voice-draft-amount")
                 }
                 SkinDivider(seed = 94uL)
-                SkinFormRow("每股價格（選填）", subtitle = "沒有成交金額時用來算") {
+                SkinFormRow("每股價格（選填）") {
                     RecordField(draft.price, { onChange(draft.copy(price = it)) }, "例如 150.5", unit = "元", number = true, tag = "voice-draft-price")
                 }
                 val total = draft.buyAmount
@@ -316,7 +323,7 @@ private fun VoiceDraftForm(draft: VoiceDraft, onChange: (VoiceDraft) -> Unit, br
             RecordDateRow(if (draft.kind == VoiceDraft.Kind.DIVIDEND) "發放日" else "日期", draft.date, { onChange(draft.copy(date = it)) },
                 tag = "voice-draft-date", latest = if (draft.kind == VoiceDraft.Kind.DIVIDEND) null else now.atZone(ZoneId.systemDefault()).toLocalDate())
             if (draft.note.isNotEmpty()) {
-                Text("存股獸提醒：" + draft.note, style = skinText(SkinFont.Body(11f), p.sub), modifier = Modifier.padding(vertical = 6.dp))
+                Text(draft.note, style = skinText(SkinFont.Body(11f), p.sub), modifier = Modifier.padding(vertical = 6.dp))
             }
         }
         (saveError ?: problem)?.let { Text(it, style = skinText(SkinFont.Body(13f), FixedColors.red), modifier = Modifier.testTag("voice-problem")) }
