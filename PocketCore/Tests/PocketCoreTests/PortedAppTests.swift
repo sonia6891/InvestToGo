@@ -15,6 +15,11 @@ final class PortedAppTests: XCTestCase {
         XCTAssertEqual(Projection.value(initial: 100000, monthly: 5000, years: 10, annualPercent: 0), 700000, accuracy: 0.01)
         XCTAssertLessThan(Projection.value(initial: 100000, monthly: 0, years: 10, annualPercent: -5), 100000)
     }
+    /// 6% a year is exactly 6% a year: the monthly rate is (1 + r)^(1/12) − 1, as in the other planners, not r / 12.
+    func testProjectionCompoundsToTheAnnualRate() {
+        XCTAssertEqual(Projection.value(initial: 100000, monthly: 0, years: 1, annualPercent: 6), 106000, accuracy: 1e-6)
+        XCTAssertEqual(Projection.value(initial: 0, monthly: 10000, years: 30, annualPercent: 6), 9_745_129.73, accuracy: 0.01)
+    }
     func testBackupRejectsInvalidData() throws {
         var data = Portfolio.sample
         data.holdings[0].shares = -1

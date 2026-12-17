@@ -39,6 +39,8 @@ import com.sonia.etftogo.core.support.AppDataError
 import com.sonia.etftogo.core.support.DataChecks
 import com.sonia.etftogo.core.support.monthDay
 import com.sonia.etftogo.core.support.priceText
+import com.sonia.etftogo.core.support.regionDecimalSeparator
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.reminders.LocalReminders
 import com.sonia.etftogo.reminders.PriceAlertMonitor
 import com.sonia.etftogo.ui.design.LocalSkin
@@ -73,9 +75,9 @@ object PriceAlertText {
         return "已停用"
     }
 
-    /** The price typed into the form, or what is wrong with it. */
-    fun price(text: String): Double {
-        val price = text.replace(",", "").trim().toDoubleOrNull()
+    /** The price typed into the form, read with the phone region's decimal separator, or what is wrong with it. */
+    fun price(text: String, decimalSeparator: Char = regionDecimalSeparator()): Double {
+        val price = typedNumber(text, decimalSeparator)
         if (price == null || !(price > 0)) throw AppDataError("請輸入大於 0 的價格。")
         if (price > AlertEngine.maxPrice) throw AppDataError("價格太大了，請確認後再試。")
         return price

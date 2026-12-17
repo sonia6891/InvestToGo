@@ -41,6 +41,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sonia.etftogo.core.design.SkinStyle.ButtonKind
+import com.sonia.etftogo.core.support.regionDecimalSeparator
+import com.sonia.etftogo.core.support.typedInt
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.SkinFont
 import com.sonia.etftogo.ui.design.Spacing
@@ -165,10 +168,10 @@ fun rememberToolMessage(): (String) -> Unit {
     return remember(context) { { text: String -> Toast.makeText(context, text, Toast.LENGTH_SHORT).show() } }
 }
 
-/** Numbers as typed: commas and spaces ignored (iPhone `Double(text.replacingOccurrences(of: ",", with: ""))`). */
+/** Numbers as typed, read with the phone region's decimal separator, grouping allowed (iPhone `typedNumber`, `typedWhole`). */
 object ToolNumbers {
-    fun parse(text: String): Double? = text.replace(",", "").trim().toDoubleOrNull()?.takeIf { it.isFinite() }
-    fun whole(text: String): Int? = text.trim().toIntOrNull()
+    fun parse(text: String, decimalSeparator: Char = regionDecimalSeparator()): Double? = typedNumber(text, decimalSeparator)
+    fun whole(text: String, decimalSeparator: Char = regionDecimalSeparator()): Int? = typedInt(text, decimalSeparator)
     /** A saved amount as whole digits; out of range shows as 0 (iPhone `GoalView.whole`). */
     fun wholeText(value: Double): String = if (value.isFinite() && kotlin.math.abs(value) < 1e15) value.toLong().toString() else "0"
 }

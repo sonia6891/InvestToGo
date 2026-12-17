@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import com.sonia.etftogo.core.analytics.FeeRate
 import com.sonia.etftogo.core.analytics.SellCosts
 import com.sonia.etftogo.core.support.KeyValueStore
+import com.sonia.etftogo.core.support.plainNumber
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.core.support.ymdText
 import com.sonia.etftogo.ui.design.FixedColors
 import com.sonia.etftogo.ui.design.LocalSkin
@@ -194,10 +196,11 @@ object BrokerFeeChoices {
         return seen.toList()
     }
 
-    /** 10 → "10", 2.8 → "2.8": no grouping, no trailing zeros (iPhone `BrokerFeeRows.plain`). */
-    fun plain(value: Double): String = if (value == Math.rint(value) && Math.abs(value) < 1e12) value.toLong().toString() else value.toString()
+    /** 10 → "10", 2.8 → "2.8" ("2,8" in de-DE): no grouping, no trailing zeros, read back by [number] (iPhone `BrokerFeeRows.plain`). */
+    fun plain(value: Double): String = plainNumber(value)
 
-    fun number(text: String): Double? = text.replace(",", "").trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+    /** A typed fee, read with the phone region's decimal separator ("2,8" is 2.8 in de-DE) (iPhone `BrokerFeeRows.number`). */
+    fun number(text: String): Double? = typedNumber(text)
 }
 
 /**

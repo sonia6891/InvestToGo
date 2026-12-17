@@ -777,8 +777,8 @@ struct DividendFormView: View {
         }
     }
     private var preview: String? {
-        guard let s = Double(shares), let p = Double(perShare), s > 0, p > 0 else { return nil }
-        let gross = (s * p).rounded(), ded = Double(deduction) ?? 0
+        guard let s = typedNumber(shares), let p = typedNumber(perShare), s > 0, p > 0 else { return nil }
+        let gross = (s * p).rounded(), ded = typedNumber(deduction) ?? 0
         return "應得股息 \(money(gross)) 元\(ded > 0 ? " − 扣繳 \(money(ded)) 元" : "") ＝ \(source == .broker ? "實際入帳" : "預計入帳") \(money(gross - ded)) 元"
     }
     private func load() {
@@ -787,8 +787,9 @@ struct DividendFormView: View {
             symbol = item.symbol; date = item.date; note = item.note ?? ""
             source = DividendSource(rawValue: item.source ?? "") ?? (item.status == .paid ? .broker : (item.status == .announced ? .announcement : .estimate))
             if let ex = item.exDate { hasExDate = true; exDate = ex }
-            if let s = item.shares, let p = item.perShare { shares = decimal(s).replacingOccurrences(of: ",", with: ""); perShare = String(p); deduction = item.deduction.map { String($0) } ?? "" }
-            else { legacy = true; total = String(item.amount) }
+            // Plain numbers in the region's decimal mark, never display text: decimal(1500) is "1.500" in de-DE.
+            if let s = item.shares, let p = item.perShare { shares = plainNumber(s); perShare = plainNumber(p); deduction = item.deduction.map { plainNumber($0) } ?? "" }
+            else { legacy = true; total = plainNumber(item.amount) }
             return
         }
         if let officialEx, let event = store.official.list(code).first(where: { $0.ex == officialEx }) { apply(event) }
@@ -796,10 +797,10 @@ struct DividendFormView: View {
     }
     private func fillShares() {
         let held = store.dividendShares(code, holding: holdingID)
-        if held > 0 { shares = String(Int(held)) }
+        if held > 0 { shares = plainNumber(held.rounded(.towardZero)) }
     }
     private func apply(_ event: OfficialDistribution) {
-        if let amount = event.amount { perShare = String(amount) }
+        if let amount = event.amount { perShare = plainNumber(amount) }
         hasExDate = true; exDate = DividendDay.shown(DataChecks.date(event.ex)) ?? exDate
         // Without a payment day (the open data has none) the date stays for the viewer, and it is an announcement.
         if let pay = DividendDay.shown(DataChecks.date(event.pay)) { date = pay; source = event.pay > DataChecks.day() ? .announcement : .broker } else { source = .announcement; needsPayDate = true }
@@ -817,15 +818,15 @@ struct DividendFormView: View {
         if source == .broker, Calendar.phone.startOfDay(for: date) > Calendar.phone.startOfDay(for: Date()) {
             error = "證券帳務是已入帳的配息，發放日期要是今天或之前；還沒發放的請選「投信公告」或「自行預估」。"; return
         }
-        let ded = Double(deduction.replacingOccurrences(of: ",", with: "")) ?? 0
+        let ded = typedNumber(deduction) ?? 0
         var item = store.data.dividends.first { $0.id == id } ?? Dividend(symbol: code, date: date, amount: 0, status: source.status)
         item.symbol = code; item.date = date; item.status = source.status; item.source = source.rawValue
         // Recorded from one holding: filed under it only while the code is still that holding's.
         if let holdingID, store.data.holdings.first(where: { $0.id == holdingID })?.symbol == code { item.holdingID = holdingID }
         item.exDate = hasExDate ? exDate : nil; item.note = note.isEmpty ? nil : String(note.prefix(80))
-        if let s = Double(shares.replacingOccurrences(of: ",", with: "")), let p = Double(perShare), s > 0, p > 0 {
+        if let s = typedNumber(shares), let p = typedNumber(perShare), s > 0, p > 0 {
             item.shares = s; item.perShare = p; item.deduction = ded; item.amount = (s * p).rounded() - ded
-        } else if legacy, let value = Double(total.replacingOccurrences(of: ",", with: "")), value > 0 {
+        } else if legacy, let value = typedNumber(total), value > 0 {
             item.amount = value
         } else { error = "請填寫符合資格股數與每股配息金額。"; return }
         // 「記一筆配息」: a new record earns the flat +20 in the same write (once per code and payment month), and so does

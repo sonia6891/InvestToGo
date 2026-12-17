@@ -363,3 +363,31 @@ enum ScreenshotImport {
         if row.cost == nil || standing(basis) > standing(row.basis) { row.cost = cost; row.basis = basis }
     }
 }
+
+extension ScreenshotImport.Draft {
+    /// This draft with its figures written the region's way (`plainNumber`), for the form's fields; `canonical` reads
+    /// them back. A price per share of 17.125 left as "17.125" would read as 17,125 where "," is the decimal point.
+    /// Android `Draft.regional`.
+    func regional(decimalSeparator: String? = Locale.current.decimalSeparator) -> Self {
+        var draft = self
+        draft.shares = Self.regionalText(shares, decimalSeparator)
+        draft.cost = Self.regionalText(cost, decimalSeparator)
+        return draft
+    }
+    /// This draft with what was typed in its fields read the region's way (`typedNumber`) and written as the import
+    /// reads it: "." for the point, no grouping. Text that is not one plain number ("2張", "nan") stays as it is, for
+    /// the import to read or refuse. Android `Draft.canonical`.
+    func canonical(decimalSeparator: String? = Locale.current.decimalSeparator) -> Self {
+        var draft = self
+        draft.shares = Self.canonicalText(shares, decimalSeparator)
+        draft.cost = Self.canonicalText(cost, decimalSeparator)
+        return draft
+    }
+    private static func regionalText(_ text: String, _ separator: String?) -> String {
+        guard let value = BrokerPreview.number(text), value.isFinite else { return text }
+        return plainNumber(value, decimalSeparator: separator)
+    }
+    private static func canonicalText(_ text: String, _ separator: String?) -> String {
+        typedNumber(text, decimalSeparator: separator).map { plainNumber($0, decimalSeparator: ".") } ?? text
+    }
+}

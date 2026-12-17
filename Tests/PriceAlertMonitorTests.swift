@@ -430,6 +430,9 @@ final class PriceAlertMonitorTests: XCTestCase {
         for text in ["", "0", "-5", "abc"] {
             XCTAssertThrowsError(try PriceAlertsView.price(from: text), text) { XCTAssertEqual($0.localizedDescription, "請輸入大於 0 的價格。") }
         }
+        // Where "," is the decimal point (de-DE), "18,5" is 18.5 and "1.000" is a thousand.
+        XCTAssertEqual(try PriceAlertsView.price(from: "18,5", decimalSeparator: ","), 18.5)
+        XCTAssertEqual(try PriceAlertsView.price(from: "1.000", decimalSeparator: ","), 1000)
     }
 
     @MainActor func testStatusWords() {

@@ -116,6 +116,7 @@ class ToolCalculatorsTest {
         assertEquals("5.12" to "報酬率先帶入 0056 近一年殖利率 5.12%（只算配息、不含價格漲跌），可自行調整。", CalculatorLogic.singleRate("0056", 5.1234))
         assertEquals("4" to "0056 還沒有一整年的配息紀錄，報酬率先用 4%，可自行調整。", CalculatorLogic.singleRate("0056", null))
         assertEquals("4", CalculatorLogic.singleRate("0056", 31.0).first, "An implausible yield is not used")
+        assertEquals("5,12", CalculatorLogic.singleRate("0056", 5.1234, ',').first, "The field's number in the region's decimal mark")
     }
 
     @Test fun calculatorSavesAPlanKeepingTheDistributionAssumptions() {
@@ -174,7 +175,10 @@ class ToolCalculatorsTest {
         assertEquals(8000.0, PlanLogic.opening(null, 8000).monthly)
         val saved = PlanLogic.defaultPlan.copy(years = 7)
         assertEquals(saved, PlanLogic.opening(saved, 8000))
-        assertEquals(PlanLogic.Fields("300000", "10000", "20", "6", "4", "0", true), PlanLogic.fields(PlanLogic.defaultPlan))
+        assertEquals(PlanLogic.Fields("300000", "10000", "20", "6", "4", "0", true), PlanLogic.fields(PlanLogic.defaultPlan, '.'))
+        val german = PlanLogic.fields(PlanLogic.defaultPlan.copy(totalReturn = 0.045), ',')
+        assertEquals("4,5", german.returnPercent)
+        assertEquals(0.045, PlanLogic.plan(PlanLogic.defaultPlan, german, 4, ',').getOrThrow().totalReturn, 1e-12, "Not 45%")
     }
 
     @Test fun planRunValidates() {

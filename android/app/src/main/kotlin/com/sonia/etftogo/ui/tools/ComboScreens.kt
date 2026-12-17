@@ -55,6 +55,8 @@ import com.sonia.etftogo.core.models.MemberFeature
 import com.sonia.etftogo.core.support.DataChecks
 import com.sonia.etftogo.core.support.decimal
 import com.sonia.etftogo.core.support.money
+import com.sonia.etftogo.core.support.plainNumber
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.data.AppSettings
 import com.sonia.etftogo.nav.AppRoute
 import com.sonia.etftogo.nav.LocalNavigator
@@ -168,7 +170,8 @@ object ComboLogic {
     /** 試算設定's 開始試算 (iPhone `ComboSettingsView.run`): the settings to save, or the error to show. */
     fun run(c: ComboSettings, monthly: String, etfReturn: String, etfYield: String, startOfMonth: Boolean, years: Int, reinvest: Boolean,
             buyFee: Boolean, scenario: ComboScenario): Result<ComboSettings> {
-        fun number(text: String): Double? = text.replace(",", "").trim().toDoubleOrNull()
+        // Read with the phone region's decimal separator: "4,5" is 4.5 in de-DE.
+        fun number(text: String): Double? = typedNumber(text)
         val m = number(monthly)?.takeIf { it >= 0 && it <= 1e9 } ?: return Result.failure(IllegalArgumentException("每月投資金額請填 0 以上的金額。"))
         val re = number(etfReturn)?.takeIf { abs(it) < 50 } ?: return Result.failure(IllegalArgumentException("年總報酬請填 −50% 到 50% 之間。"))
         var next = c
@@ -184,7 +187,7 @@ object ComboLogic {
     fun saveItem(c: ComboSettings, existing: ComboItem?, symbolText: String, amountText: String, name: (String) -> String,
                  isETF: (String) -> Boolean): Result<ComboSettings> {
         val code = existing?.symbol ?: symbolText.trim().uppercase()
-        val value = amountText.replace(",", "").toDoubleOrNull() ?: 0.0
+        val value = typedNumber(amountText) ?: 0.0
         if (existing == null) {
             if (!(DataChecks.code(code) && name(code) != code)) return Result.failure(IllegalArgumentException("找不到這個代號，請確認。"))
             if (!isETF(code)) return Result.failure(IllegalArgumentException("這不是 ETF，試算只收 ETF。"))
@@ -410,13 +413,14 @@ fun ComboSettingsScreen() {
         if (loaded) return@LaunchedEffect
         loaded = true
         monthly = c.monthly.toLong().toString()
-        etfReturn = decimal(c.etfReturn)
-        etfYield = decimal(c.etfYield ?: ComboLogic.defaultYield(store.comboLines(c), { store.market.quote(it)?.price },
-            { store.market.official.value.trailingAmount(it) }))
+        // Plain numbers in the region's decimal mark, never display text (decimal(4.5) is "4,5" in de-DE).
+        etfReturn = plainNumber(c.etfReturn, 2)
+        etfYield = plainNumber(c.etfYield ?: ComboLogic.defaultYield(store.comboLines(c), { store.market.quote(it)?.price },
+            { store.market.official.value.trailingAmount(it) }), 2)
         startOfMonth = c.startOfMonth; years = c.years; reinvest = c.reinvest; buyFee = c.buyFee
         scenario = ComboGate.preselected(c.scenario, member)
     }
-    val draft = c.copy(etfReturn = etfReturn.toDoubleOrNull() ?: c.etfReturn)
+    val draft = c.copy(etfReturn = typedNumber(etfReturn) ?: c.etfReturn)
     SkinPage(testTag = "combo-settings-page") {
         ToolPageHeader("SETTINGS", "試算設定", "填好假設，按「開始試算」")
         SkinSection("1 基本設定") {

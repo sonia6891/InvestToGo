@@ -734,6 +734,8 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertEqual(amount.value as? String, "5000")
         let whole = NSPredicate(format: "value MATCHES %@", "[1-9][0-9]*")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: whole, object: shares)], timeout: 5), .completed, "Shares are estimated: \(String(describing: shares.value))")
+        let debit = app.textFields["quick-dca-debit"]
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: whole, object: debit)], timeout: 5), .completed, "The debit, fee included, follows the estimate: \(String(describing: debit.value))")
         let note = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '以 ' AND label ENDSWITH '收盤價估算，可改成實際成交股數'")).firstMatch
         XCTAssertTrue(note.exists, "The estimate says which close it used")
         capture(app, "quick-dca-sheet")

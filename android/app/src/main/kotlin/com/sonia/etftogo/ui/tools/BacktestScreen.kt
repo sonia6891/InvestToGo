@@ -43,6 +43,8 @@ import com.sonia.etftogo.core.support.KeyValueStore
 import com.sonia.etftogo.core.support.decimal
 import com.sonia.etftogo.core.support.money
 import com.sonia.etftogo.core.support.percentText
+import com.sonia.etftogo.core.support.regionDecimalSeparator
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.data.market.OfficialHistoryClient
 import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.SkinBar
@@ -278,13 +280,19 @@ object BacktestForm {
         else -> listOf("100")
     }
 
-    /** A typed percentage keeps digits and the point only. */
-    fun cleanWeight(text: String): String = text.filter { it in "0123456789." }
+    /**
+     * A typed percentage keeps digits and the point only. A percentage never needs grouping, so either mark is its decimal
+     * point (a "," keypad in de-DE); it is kept as "." because the saved list is comma-separated.
+     */
+    fun cleanWeight(text: String): String = text.replace(',', '.').filter { it in "0123456789." }
 
-    /** The form as numbers, or null while something is missing: every weight above 0, 100% in all, a monthly amount. */
-    fun input(symbols: List<String>, weights: List<String>, monthlyText: String): Pair<List<BacktestLeg>, Double>? {
-        val w = weights.map { it.toDoubleOrNull() ?: 0.0 }
-        val monthly = monthlyText.replace(",", "").toDoubleOrNull() ?: return null
+    /**
+     * The form as numbers, or null while something is missing: every weight above 0, 100% in all, a monthly amount.
+     * Weights are kept with "."; the amount is read with the region's decimal separator.
+     */
+    fun input(symbols: List<String>, weights: List<String>, monthlyText: String, decimalSeparator: Char = regionDecimalSeparator()): Pair<List<BacktestLeg>, Double>? {
+        val w = weights.map { typedNumber(it, '.') ?: 0.0 }
+        val monthly = typedNumber(monthlyText, decimalSeparator) ?: return null
         if (symbols.isEmpty() || !w.all { it > 0 } || abs(w.sum() - 100) >= 0.01 || !(monthly > 0 && monthly <= 10_000_000)) return null
         return symbols.mapIndexed { i, code -> BacktestLeg(code, w[i] / 100) } to monthly
     }

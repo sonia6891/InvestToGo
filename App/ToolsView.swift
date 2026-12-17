@@ -507,7 +507,7 @@ struct CalculatorView: View {
     init(symbol: String? = nil) { self.symbol = symbol }
 
     var body: some View {
-        let a = number(initial) ?? -1, b = number(monthly) ?? -1, y = Int(years) ?? 0, r = number(rate) ?? 0
+        let a = number(initial) ?? -1, b = number(monthly) ?? -1, y = typedWhole(years) ?? 0, r = number(rate) ?? 0
         let valid = a >= 0 && b >= 0 && a <= 1e12 && b <= 1e9 && (1...40).contains(y) && r > -50 && r < 50
         let total = valid ? Projection.value(initial: a, monthly: b, years: y, annualPercent: r) : 0
         let principal = valid ? a + b * Double(y * 12) : 0
@@ -517,7 +517,7 @@ struct CalculatorView: View {
             form
             result(valid: valid, total: total, principal: principal)
             saveRow
-            Text("假設報酬按月平均複利、每月底投入，不含稅費與通膨。這是情境試算，不是預測或保證；負報酬情境下可能虧損本金。")
+            Text("假設年化報酬率換算月複利、每月底投入，不含稅費與通膨。這是情境試算，不是預測或保證；負報酬情境下可能虧損本金。")
                 .skinFont(.body(11)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
         }
         .navigationTitle("定期定額試算").navigationBarTitleDisplayMode(.inline)
@@ -579,9 +579,8 @@ struct CalculatorView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
-    private func number(_ text: String) -> Double? {
-        Double(text.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces))
-    }
+    /// A typed number, read with the phone region's decimal separator.
+    private func number(_ text: String) -> Double? { typedNumber(text) }
     /// A fund opened from its 詳情: that fund alone, from nothing, with its own past-year yield when the record has a
     /// whole year (a yield counts the cash paid only, so it says so).
     private func load() {
@@ -590,7 +589,7 @@ struct CalculatorView: View {
         guard let symbol else { return }
         initial = "0"
         if let y = store.trailingYield(symbol), y > 0, y < 30 {
-            rate = decimal((y * 100).rounded() / 100)
+            rate = plainNumber((y * 100).rounded() / 100, maxFractionDigits: 2)
             rateNote = "報酬率先帶入 \(symbol) 近一年殖利率 \(decimal(y))%（只算配息、不含價格漲跌），可自行調整。"
         } else {
             rateNote = "\(symbol) 還沒有一整年的配息紀錄，報酬率先用 4%，可自行調整。"
@@ -602,7 +601,7 @@ struct CalculatorView: View {
         var plan = store.data.legacyPlan ?? LegacyPlan(principal: 0, monthly: 0, years: 10, totalReturn: 0.04, distributionRate: 0.04, frequency: 4, reinvest: 1, deductionRate: 0)
         plan.principal = number(initial) ?? -1
         plan.monthly = number(monthly) ?? -1
-        plan.years = Int(years) ?? 0
+        plan.years = typedWhole(years) ?? 0
         plan.totalReturn = (number(rate) ?? .nan) / 100
         do {
             try plan.validate()
@@ -649,7 +648,8 @@ struct GoalView: View {
         .navigationTitle("領息目標試算").navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if capital < 0 { capital = store.data.cost.rounded() }
-            targetText = Self.whole(target); capitalText = Self.whole(max(capital, 0)); yieldText = decimal(assumedYield)
+            // Plain numbers in the region's decimal mark: decimal(4.5) is display text, "4,5" in de-DE, which read back as 45.
+            targetText = Self.whole(target); capitalText = Self.whole(max(capital, 0)); yieldText = plainNumber(assumedYield, maxFractionDigits: 2)
         }
     }
     /// A saved amount as whole digits. `Int(_:)` traps past `Int.max` or on a non-number, so a value saved out of
@@ -695,9 +695,9 @@ struct GoalView: View {
     }
     private func apply() {
         // Bounded like the other calculators' amounts: twenty typed digits would not fit an `Int` on the next visit.
-        if let value = Double(targetText.replacingOccurrences(of: ",", with: "")), value >= 0, value <= 1e9 { target = value }
-        if let value = Double(capitalText.replacingOccurrences(of: ",", with: "")), value >= 0, value <= 1e12 { capital = value }
-        if let value = Double(yieldText), value > 0, value <= 30 { assumedYield = value; ConfirmFeedback.confirm(SkinStore.shared.skin) } else { store.message = "請輸入 0–30% 之間的殖利率。" }
+        if let value = typedNumber(targetText), value >= 0, value <= 1e9 { target = value }
+        if let value = typedNumber(capitalText), value >= 0, value <= 1e12 { capital = value }
+        if let value = typedNumber(yieldText), value > 0, value <= 30 { assumedYield = value; ConfirmFeedback.confirm(SkinStore.shared.skin) } else { store.message = "請輸入 0–30% 之間的殖利率。" }
     }
     private func result(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {

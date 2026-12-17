@@ -22,6 +22,8 @@ import com.sonia.etftogo.core.models.MemberFeature
 import com.sonia.etftogo.core.support.KeyValueStore
 import com.sonia.etftogo.core.support.decimal
 import com.sonia.etftogo.core.support.money
+import com.sonia.etftogo.core.support.typedInt
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.ui.design.LocalSkin
 import com.sonia.etftogo.ui.design.SkinCard
 import com.sonia.etftogo.ui.design.SkinDivider
@@ -59,9 +61,10 @@ object GoalPlannerLogic {
 
     /** The three scenarios for what is typed, or null while something is out of range. */
     fun scenarios(target: String, years: String, current: String, annual: String): List<GoalPlanner.Scenario>? {
-        fun number(text: String) = text.replace(",", "").toDoubleOrNull()
+        // Read with the phone region's decimal separator: "4,5" is 4.5 in de-DE.
+        fun number(text: String) = typedNumber(text)
         val t = number(target) ?: return null
-        val y = years.toIntOrNull() ?: return null
+        val y = typedInt(years) ?: return null
         val c = number(current) ?: 0.0
         val a = number(annual) ?: return null
         if (!(t > 0 && y in 1..60 && c >= 0 && abs(a) <= 30)) return null

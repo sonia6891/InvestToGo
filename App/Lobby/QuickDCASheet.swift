@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// 記一筆定投: this month's DCA from a prefilled sheet (fund, amount, an estimated share count). Nothing is saved
-/// until 「記好了」, every field stays editable, and the entry lands in the trade log like any other buy.
+/// 記一筆定投: this month's DCA from a prefilled sheet (fund, the monthly budget, an estimated share count and the debit
+/// it comes to). Nothing is saved until 「記好了」, every field stays editable, and the entry lands in the trade log like
+/// any other buy, costing the debit (實際扣款, fee included); the budget is kept as next time's amount.
 /// On the skin's page and card like every other screen. 「記好了」 stays pinned under the fields so it is reachable at
 /// the medium detent, and a failed save is said right above it: the app's alert sits under this sheet (QUICKDCA M4).
 struct QuickDCASheet: View {
@@ -14,11 +15,15 @@ struct QuickDCASheet: View {
     @State private var symbol = ""
     @State private var amountText = ""
     @State private var sharesText = ""
+    /// 實際扣款（含手續費）: the buy's cost. It follows the share count (price plus the broker's fee) until edited.
+    @State private var debitText = ""
     @State private var broker = ""
     @State private var date = Date()
     @State private var note: String?
     /// The person typed the share count: it is theirs from then on, and no estimate replaces it.
     @State private var sharesEdited = false
+    /// The person typed the debit: it is theirs from then on, and no share count replaces it.
+    @State private var debitEdited = false
     /// The person typed a broker: it stays theirs when the code changes.
     @State private var brokerEdited = false
     /// The code the broker was last chosen for, so opening the sheet keeps the preset's own broker.
@@ -33,20 +38,23 @@ struct QuickDCASheet: View {
     init(onDone: @escaping () -> Void) { self.onDone = onDone }
 
     private var code: String { symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
-    // Thousands separators are fine: on iPad (iPhone apps there get a full keyboard) "3,000" is easy to type.
-    private var amount: Int? { Int(Self.digits(amountText)) }
-    private var shares: Int? { Int(Self.digits(sharesText)) }
-    private static func digits(_ text: String) -> String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "，", with: "")
-    }
+    // Thousands separators are fine (on iPad, iPhone apps get a full keyboard, so "3,000" is easy to type), read the
+    // way the phone's region writes them: "3.000" is 3,000 in de-DE.
+    private var amount: Int? { typedWhole(amountText) }
+    private var shares: Int? { typedWhole(sharesText) }
+    private var debit: Int? { typedWhole(debitText) }
+    private static func typed(_ text: String) -> Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     /// Why 「記好了」 is off when a field has something typed that is not a whole number (empty fields say nothing).
     private var typedProblem: String? {
-        if !Self.digits(amountText).isEmpty, amount.map({ $0 > 0 }) != true { return "金額請輸入大於 0 的整數（元）" }
-        if !Self.digits(sharesText).isEmpty, shares.map({ $0 > 0 }) != true { return "股數請輸入大於 0 的整數" }
+        if Self.typed(amountText), amount.map({ $0 > 0 }) != true { return "每月投入請輸入大於 0 的整數（元）" }
+        if Self.typed(sharesText), shares.map({ $0 > 0 }) != true { return "股數請輸入大於 0 的整數" }
+        if Self.typed(debitText), debit.map({ $0 > 0 }) != true { return "實際扣款請輸入大於 0 的整數（元）" }
         return nil
     }
     private var known: Bool { !code.isEmpty && store.quickDCAKnows(code) }
-    private var problem: QuickDCAProblem? { QuickDCA.problem(known: known, shares: shares, amount: amount) }
+    private var problem: QuickDCAProblem? { QuickDCA.problem(known: known, shares: shares, amount: amount, debit: debit) }
+    /// The person's fee rate for the broker the buy goes to (設定 or a common online rate), for the estimate and the debit.
+    private var rate: FeeRate { SellCosts.rate(for: broker) }
 
     var body: some View {
         NavigationStack {
@@ -62,9 +70,12 @@ struct QuickDCASheet: View {
         .silencesScrollTop()
         // The cached closes are read after the first screen: the default price waits for them (usually already done).
         .task { await store.ensureSideFiles(); load() }
-        .onChange(of: symbol) { _, _ in estimate(); followBroker() }
+        .onChange(of: symbol) { _, _ in followBroker(); estimate() }
         .onChange(of: amountText) { _, _ in estimate() }
-        .onChange(of: [symbol, amountText, sharesText, broker]) { _, _ in saveError = nil }
+        // Another broker charges another fee: the estimate and the debit follow it.
+        .onChange(of: broker) { _, _ in estimate() }
+        .onChange(of: sharesText) { _, _ in followDebit() }
+        .onChange(of: [symbol, amountText, sharesText, debitText, broker]) { _, _ in saveError = nil }
         .sheet(isPresented: $voice) {
             // Saved by voice: this sheet closes with it, as after its own 「記好了」.
             VoiceEntrySheet(onClose: { voice = false }, onSaved: { voice = false; onDone() })
@@ -92,8 +103,8 @@ struct QuickDCASheet: View {
             }
             if !code.isEmpty, !known { errorLine("找不到這檔 ETF", id: "quick-dca-error") }
             SkinDivider(seed: 71)
-            SkinFormRow("金額") {
-                SkinField("每月投入", text: $amountText, unit: "元", keyboard: .numberPad, identifier: "quick-dca-amount")
+            SkinFormRow("每月投入") {
+                SkinField("例如 3000", text: $amountText, unit: "元", keyboard: .numberPad, identifier: "quick-dca-amount")
             }
             SkinDivider(seed: 72)
             SkinDateRow("日期", selection: $date, latest: Date(), identifier: "quick-dca-date")
@@ -105,6 +116,16 @@ struct QuickDCASheet: View {
                 Text(note).skinFont(.body(11)).skinForeground(\.sub)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 6)
+            }
+            SkinDivider(seed: 75)
+            SkinFormRow("實際扣款（含手續費）") {
+                SkinField("扣款金額", text: debitBinding, unit: "元", keyboard: .numberPad, identifier: "quick-dca-debit")
+            }
+            if !debitEdited {
+                Text("請改成券商對帳單上的實際扣款").skinFont(.body(11)).skinForeground(\.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 6)
+                    .accessibilityIdentifier("quick-dca-debit-hint")
             }
             SkinDivider(seed: 74)
             SkinFormRow("券商（選填）") {
@@ -119,6 +140,15 @@ struct QuickDCASheet: View {
             guard value != sharesText else { return }
             sharesText = value
             sharesEdited = true
+        })
+    }
+
+    /// Typing the debit makes it the person's own.
+    private var debitBinding: Binding<String> {
+        Binding(get: { debitText }, set: { value in
+            guard value != debitText else { return }
+            debitText = value
+            debitEdited = true
         })
     }
 
@@ -165,16 +195,26 @@ struct QuickDCASheet: View {
         broker = start.broker
         date = start.date
         sharesText = start.shares.map(String.init) ?? ""
+        debitText = start.debit.map(String.init) ?? ""
         note = start.closeNote
     }
 
-    /// The code or the amount changed: the share count follows the latest close, until the person sets it themselves.
+    /// The code, the budget or the broker changed: the share count follows the latest close with the broker's fee paid
+    /// out of the budget, until the person sets it themselves; the debit follows the share count.
     private func estimate() {
-        guard loaded, !sharesEdited else { return }
+        guard loaded else { return }
+        guard !sharesEdited else { followDebit(); return }
         let latest = store.quote(code)
-        let estimate = QuickDCA.estimatedShares(amount: amount, close: latest?.price)
+        let estimate = QuickDCA.estimatedShares(amount: amount, close: latest?.price, rate: rate)
         sharesText = estimate.map(String.init) ?? ""
         note = estimate == nil ? nil : latest.flatMap { QuickDCA.closeNote(day: $0.date) }
+        followDebit()
+    }
+
+    /// The debit is the share count's price at the latest close plus the broker's fee, until the person types it.
+    private func followDebit() {
+        guard loaded, !debitEdited else { return }
+        debitText = QuickDCA.debit(shares: shares, close: store.quote(code)?.price, rate: rate).map(String.init) ?? ""
     }
 
     /// A new code takes the broker it was bought at (QUICKDCA M9: an empty broker would open a third holding of a code
@@ -186,10 +226,10 @@ struct QuickDCASheet: View {
     }
 
     private func save() {
-        guard !saving, problem == nil, let amount, let shares else { return }
+        guard !saving, problem == nil, let amount, let shares, let debit else { return }
         saving = true
         saveError = nil
-        let draft = QuickDCADraft(symbol: code, amount: amount, shares: shares, date: date, broker: broker, closeNote: note)
+        let draft = QuickDCADraft(symbol: code, amount: amount, shares: shares, debit: debit, date: date, broker: broker, closeNote: note)
         do {
             try store.logQuickDCA(draft)
             ConfirmFeedback.confirm(skin)

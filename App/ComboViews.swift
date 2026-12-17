@@ -236,7 +236,7 @@ struct ComboItemSheet: View {
     }
     private func save() {
         let code = existing?.symbol ?? symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let value = Double(amount.replacingOccurrences(of: ",", with: "")) ?? 0
+        let value = typedNumber(amount) ?? 0
         if existing == nil {
             guard DataChecks.code(code), store.name(for: code) != code else { error = "找不到這個代號，請確認。"; return }
             guard store.isETF(code) else { error = "這不是 ETF，試算只收 ETF。"; return }
@@ -385,15 +385,16 @@ struct ComboSettingsView: View {
     }
     private var draft: ComboSettings {
         var c = store.combo
-        c.etfReturn = Double(etfReturn) ?? c.etfReturn
+        c.etfReturn = typedNumber(etfReturn) ?? c.etfReturn
         return c
     }
     private func load() {
         guard !loaded else { return }; loaded = true
         let c = store.combo
         monthly = String(Int(c.monthly))
-        etfReturn = decimal(c.etfReturn)
-        etfYield = decimal(c.etfYield ?? store.comboDefaultYield(c))
+        // Plain numbers in the region's decimal mark, never display text (decimal(4.5) is "4,5" in de-DE).
+        etfReturn = plainNumber(c.etfReturn, maxFractionDigits: 2)
+        etfYield = plainNumber(c.etfYield ?? store.comboDefaultYield(c), maxFractionDigits: 2)
         startOfMonth = c.startOfMonth; years = c.years; reinvest = c.reinvest; buyFee = c.buyFee
         scenario = ComboGate.preselected(saved: c.scenario, member: membership.has(.scenarios))
     }
@@ -405,7 +406,7 @@ struct ComboSettingsView: View {
     }
     private func run() {
         error = nil
-        func number(_ text: String) -> Double? { Double(text.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)) }
+        func number(_ text: String) -> Double? { typedNumber(text) }
         guard let m = number(monthly), m >= 0, m <= 1e9 else { error = "每月投資金額請填 0 以上的金額。"; return }
         guard let re = number(etfReturn), abs(re) < 50 else { error = "年總報酬請填 −50% 到 50% 之間。"; return }
         var next = store.combo

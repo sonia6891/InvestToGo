@@ -62,13 +62,35 @@ final class QuickDCATests: XCTestCase {
         XCTAssertEqual(QuickDCA.defaults(preset: nil, onboardingSymbol: "00919", onboardingMonthly: 5000, portfolio: p).broker, "")
     }
 
+    private let listPrice = SellCosts.standard
+    private let cathay = FeeRate(discount: 2.8, minimum: 1)
+
     func testEstimatedShares() {
-        XCTAssertEqual(QuickDCA.estimatedShares(amount: 5000, close: 109), 45)
-        XCTAssertEqual(QuickDCA.estimatedShares(amount: 5000, close: 100), 50)
-        XCTAssertNil(QuickDCA.estimatedShares(amount: 50, close: 109))
-        XCTAssertNil(QuickDCA.estimatedShares(amount: 5000, close: nil))
-        XCTAssertNil(QuickDCA.estimatedShares(amount: 5000, close: 0))
-        XCTAssertNil(QuickDCA.estimatedShares(amount: nil, close: 109))
+        XCTAssertEqual(QuickDCA.estimatedShares(amount: 5000, close: 109, rate: listPrice), 45)
+        XCTAssertEqual(QuickDCA.estimatedShares(amount: 5000, close: 200, rate: listPrice), 24, "25 shares are 5,000 before the fee")
+        XCTAssertNil(QuickDCA.estimatedShares(amount: 50, close: 109, rate: listPrice))
+        XCTAssertNil(QuickDCA.estimatedShares(amount: 5000, close: nil, rate: listPrice))
+        XCTAssertNil(QuickDCA.estimatedShares(amount: 5000, close: 0, rate: listPrice))
+        XCTAssertNil(QuickDCA.estimatedShares(amount: nil, close: 109, rate: listPrice))
+    }
+
+    /// The broker's 定期定額 debit includes the fee: shares × close + fee stays within the budget.
+    func testEstimatedSharesLeaveRoomForTheFee() {
+        // 30 shares at 100 are the whole 3,000; the fee then needs 20 (the minimum) or 1 more.
+        XCTAssertEqual(QuickDCA.estimatedShares(amount: 3000, close: 100, rate: listPrice), 29)
+        XCTAssertEqual(QuickDCA.debit(shares: 29, close: 100, rate: listPrice), 2920, "2,900 and the 20 minimum, not 0.1425% of it (4)")
+        XCTAssertEqual(QuickDCA.estimatedShares(amount: 3000, close: 100, rate: cathay), 29)
+        XCTAssertEqual(QuickDCA.debit(shares: 29, close: 100, rate: cathay), 2901, "The discounted fee rounds down to 1, the minimum")
+        // Past the minimum the 0.1425% decides: 9,985 shares cost 998,500 + 1,422.
+        XCTAssertEqual(QuickDCA.estimatedShares(amount: 1_000_000, close: 100, rate: listPrice), 9985)
+        XCTAssertEqual(QuickDCA.debit(shares: 9985, close: 100, rate: listPrice), 999_922)
+        XCTAssertEqual(QuickDCA.estimatedShares(amount: 3000, close: 109.15, rate: FeeRate(discount: 6, minimum: 20)), 27)
+        XCTAssertEqual(QuickDCA.debit(shares: 27, close: 109.15, rate: FeeRate(discount: 6, minimum: 20)), 2967, "2,947.05 + 20, to the dollar")
+        XCTAssertEqual(QuickDCA.estimatedShares(amount: 5000, close: 100, rate: FeeRate(discount: 0, minimum: 0)), 50, "No fee: the whole budget")
+        XCTAssertNil(QuickDCA.estimatedShares(amount: 105, close: 100, rate: listPrice), "One share and the minimum fee are more than the budget")
+        XCTAssertNil(QuickDCA.debit(shares: nil, close: 100, rate: listPrice))
+        XCTAssertNil(QuickDCA.debit(shares: 0, close: 100, rate: listPrice))
+        XCTAssertNil(QuickDCA.debit(shares: 29, close: nil, rate: listPrice))
     }
 
     func testCloseNote() {
@@ -78,13 +100,16 @@ final class QuickDCATests: XCTestCase {
     }
 
     func testProblemOrder() {
-        XCTAssertEqual(QuickDCA.problem(known: false, shares: 45, amount: 5000), .unknownFund)
+        XCTAssertEqual(QuickDCA.problem(known: false, shares: 45, amount: 5000, debit: 4925), .unknownFund)
         XCTAssertEqual(QuickDCAProblem.unknownFund.message, "找不到這檔 ETF")
-        XCTAssertEqual(QuickDCA.problem(known: true, shares: 45, amount: 0), .invalidAmount)
-        XCTAssertEqual(QuickDCA.problem(known: true, shares: nil, amount: 5000), .invalidShares)
-        XCTAssertEqual(QuickDCA.problem(known: true, shares: 0, amount: 5000), .invalidShares)
-        XCTAssertNil(QuickDCA.problem(known: true, shares: 45, amount: 5000))
+        XCTAssertEqual(QuickDCA.problem(known: true, shares: 45, amount: 0, debit: 4925), .invalidAmount)
+        XCTAssertEqual(QuickDCA.problem(known: true, shares: nil, amount: 5000, debit: 4925), .invalidShares)
+        XCTAssertEqual(QuickDCA.problem(known: true, shares: 0, amount: 5000, debit: 4925), .invalidShares)
+        XCTAssertEqual(QuickDCA.problem(known: true, shares: 45, amount: 5000, debit: nil), .invalidDebit)
+        XCTAssertEqual(QuickDCA.problem(known: true, shares: 45, amount: 5000, debit: 0), .invalidDebit)
+        XCTAssertNil(QuickDCA.problem(known: true, shares: 45, amount: 5000, debit: 4925))
         XCTAssertNil(QuickDCAProblem.invalidShares.message)
+        XCTAssertNil(QuickDCAProblem.invalidDebit.message)
     }
 
     func testAmountText() {

@@ -169,8 +169,10 @@ class DetailTextTest {
         assertEquals("費用率及年度須為數字。", FeeText.record("0050", "2026-01-02", "a", "b", "x", "", "", "").exceptionOrNull()?.message)
         assertEquals("費用率及年度須為數字。", FeeText.record("0050", "2026-01-02", "a", "b", "", "20.5", "", "").exceptionOrNull()?.message)
         assertEquals(record.copy(note = ""), FeeText.record("0050", "2026-01-02", "0.15%", "0.035%", "0.43", "2025", "", "").getOrNull())
-        assertEquals("0.43", FeeText.field(0.43))
-        assertEquals("1.0", FeeText.field(1.0))
+        assertEquals("0.43", FeeText.field(0.43, '.'))
+        assertEquals("1", FeeText.field(1.0, '.'))
+        assertEquals("0,43", FeeText.field(0.43, ','))
+        assertEquals(record.copy(note = ""), FeeText.record("0050", "2026-01-02", "0.15%", "0.035%", "0,43", "2025", "", "", ',').getOrNull())
     }
 
     @Test fun history() {

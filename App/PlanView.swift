@@ -41,7 +41,9 @@ struct PlanView: View {
             // No plan saved yet: start from the monthly amount chosen in onboarding (final review I5).
             else if let chosen = Onboarding.monthlyDefault() { plan.monthly = Double(chosen) }
             principal = String(Int(plan.principal)); monthly = String(Int(plan.monthly)); years = String(plan.years)
-            returnPercent = decimal(plan.totalReturn * 100); yieldPercent = decimal(plan.distributionRate * 100); deductionPercent = decimal(plan.deductionRate * 100); reinvest = plan.reinvest > 0
+            // Plain numbers in the region's decimal mark, never display text (decimal(4.5) is "4,5" in de-DE).
+            returnPercent = plainNumber(plan.totalReturn * 100, maxFractionDigits: 2); yieldPercent = plainNumber(plan.distributionRate * 100, maxFractionDigits: 2)
+            deductionPercent = plainNumber(plan.deductionRate * 100, maxFractionDigits: 2); reinvest = plan.reinvest > 0
         }
     }
     private var form: some View {
@@ -121,12 +123,13 @@ struct PlanView: View {
     }
     private func run() {
         var next = plan
-        next.principal = Double(principal.replacingOccurrences(of: ",", with: "")) ?? -1
-        next.monthly = Double(monthly.replacingOccurrences(of: ",", with: "")) ?? -1
-        next.years = Int(years) ?? 0
-        next.totalReturn = (Double(returnPercent) ?? 0) / 100
-        next.distributionRate = (Double(yieldPercent) ?? 0) / 100
-        next.deductionRate = (Double(deductionPercent) ?? 0) / 100
+        // Read with the phone region's decimal separator: "4,5" is 4.5 in de-DE.
+        next.principal = typedNumber(principal) ?? -1
+        next.monthly = typedNumber(monthly) ?? -1
+        next.years = typedWhole(years) ?? 0
+        next.totalReturn = (typedNumber(returnPercent) ?? 0) / 100
+        next.distributionRate = (typedNumber(yieldPercent) ?? 0) / 100
+        next.deductionRate = (typedNumber(deductionPercent) ?? 0) / 100
         next.reinvest = reinvest ? 1 : 0
         do {
             try next.validate()

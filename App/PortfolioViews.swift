@@ -675,20 +675,21 @@ struct HoldingFormView: View {
         }
     }
     private var average: String? {
-        guard let s = Double(shares.replacingOccurrences(of: ",", with: "")), let t = Double(total.replacingOccurrences(of: ",", with: "")), s > 0, t > 0 else { return nil }
+        guard let s = typedNumber(shares), let t = typedNumber(total), s > 0, t > 0 else { return nil }
         return "平均成本 \(priceText(t / s)) 元／股"
     }
     private func load() {
         guard !loaded else { return }; loaded = true
         if let h = existing {
-            symbol = h.symbol; name = h.name; shares = h.shares == h.shares.rounded() ? String(Int(h.shares)) : String(h.shares)
-            total = String((h.cost * 100).rounded() / 100); broker = h.broker; date = h.purchaseDate ?? Date()
+            // Plain numbers in the region's decimal mark, read back by typedNumber in any region.
+            symbol = h.symbol; name = h.name; shares = plainNumber(h.shares)
+            total = plainNumber((h.cost * 100).rounded() / 100, maxFractionDigits: 2); broker = h.broker; date = h.purchaseDate ?? Date()
             openedDate = date; openedTotal = total
         } else if let known = store.funds.first(where: { $0.id == symbol })?.name { name = known }
     }
     private func save() {
         let code = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let s = Double(shares.replacingOccurrences(of: ",", with: "")) ?? 0, t = Double(total.replacingOccurrences(of: ",", with: "")) ?? -1
+        let s = typedNumber(shares) ?? 0, t = typedNumber(total) ?? -1
         let fund = store.funds.first { $0.id == code }
         // A holding kept from before the app was ETF-only keeps its own code: it may be edited, not changed to another.
         let keepsLegacyCode = existing?.symbol == code
@@ -774,12 +775,12 @@ struct TradeFormView: View {
         guard let trade = editing else { return }
         kind = trade.action == .sell ? 1 : 0
         symbol = trade.symbol; date = trade.date; broker = trade.broker
-        shares = trade.shares == trade.shares.rounded() ? String(Int(trade.shares)) : String(trade.shares)
-        amount = String((trade.total * 100).rounded() / 100)
+        shares = plainNumber(trade.shares)
+        amount = plainNumber((trade.total * 100).rounded() / 100, maxFractionDigits: 2)
     }
     private func save() {
         error = nil
-        guard let s = Double(shares.replacingOccurrences(of: ",", with: "")), let a = Double(amount.replacingOccurrences(of: ",", with: "")) else { error = "請填寫股數與成交金額。"; return }
+        guard let s = typedNumber(shares), let a = typedNumber(amount) else { error = "請填寫股數與成交金額。"; return }
         SellCosts.remember(feeRate, for: broker)
         let action: TradeAction = kind == 1 ? .sell : .buy
         let code = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()

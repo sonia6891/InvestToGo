@@ -3,8 +3,11 @@ package com.sonia.etftogo.core.importing
 import com.sonia.etftogo.core.support.DataChecks
 import com.sonia.etftogo.core.support.icuPattern
 import com.sonia.etftogo.core.support.isUnicodeWhiteSpace
+import com.sonia.etftogo.core.support.plainNumber
+import com.sonia.etftogo.core.support.regionDecimalSeparator
 import com.sonia.etftogo.core.support.swiftDescription
 import com.sonia.etftogo.core.support.swiftTrim
+import com.sonia.etftogo.core.support.typedNumber
 import java.util.UUID
 
 /** A rectangle in Vision's normalised coordinates (origin at the bottom left), as CGRect. */
@@ -94,7 +97,29 @@ object ScreenshotImport {
             return total / count
         }
 
+        /**
+         * This draft with its figures written the region's way ([plainNumber]), for the form's fields; [canonical] reads
+         * them back. A price per share of 17.125 left as "17.125" would read as 17,125 where "," is the decimal point.
+         * iPhone `regional(decimalSeparator:)`.
+         */
+        fun regional(decimalSeparator: Char = regionDecimalSeparator()): Draft =
+            copy(shares = regionalText(shares, decimalSeparator), cost = regionalText(cost, decimalSeparator))
+
+        /**
+         * This draft with what was typed in its fields read the region's way ([typedNumber]) and written as the import
+         * reads it: "." for the point, no grouping. Text that is not one plain number ("2張", "nan") stays as it is, for
+         * the import to read or refuse. iPhone `canonical(decimalSeparator:)`.
+         */
+        fun canonical(decimalSeparator: Char = regionDecimalSeparator()): Draft =
+            copy(shares = canonicalText(shares, decimalSeparator), cost = canonicalText(cost, decimalSeparator))
+
         companion object {
+            private fun regionalText(text: String, separator: Char): String =
+                BrokerPreview.number(text)?.takeIf { it.isFinite() }?.let { plainNumber(it, decimalSeparator = separator) } ?: text
+
+            private fun canonicalText(text: String, separator: Char): String =
+                typedNumber(text, separator)?.let { plainNumber(it, decimalSeparator = '.') } ?: text
+
             /** `price` is the latest price, which tells a price per share from a total when the title did not say. */
             fun of(row: Row, price: Double? = null): Draft {
                 val draft = Draft(symbol = row.symbol, shares = row.shares?.let(::plain) ?: "", kind = row.kind, seen = row.name ?: "", choices = row.choices, note = row.note)

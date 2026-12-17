@@ -5,8 +5,9 @@ import com.sonia.etftogo.core.models.Holding
 import com.sonia.etftogo.core.models.Strategy
 import com.sonia.etftogo.core.support.DataChecks
 import com.sonia.etftogo.core.support.priceText
-import com.sonia.etftogo.core.support.swiftDescription
+import com.sonia.etftogo.core.support.plainNumber
 import com.sonia.etftogo.core.support.swiftRounded
+import com.sonia.etftogo.core.support.typedNumber
 import java.time.Instant
 
 /**
@@ -59,16 +60,20 @@ data class HoldingForm(val symbol: String, val name: String, val shares: String,
     }
 
     companion object {
-        /** 編輯持有 starts from the holding: whole shares without a decimal point, the cost to the cent (iPhone `load`). */
+        /**
+         * 編輯持有 starts from the holding: whole shares without a decimal point, the cost to the cent, as plain numbers in
+         * the region's decimal mark that [number] reads back (iPhone `load`).
+         */
         fun of(h: Holding): HoldingForm = HoldingForm(
             symbol = h.symbol,
             name = h.name,
-            shares = if (h.shares == swiftRounded(h.shares)) h.shares.toLong().toString() else swiftDescription(h.shares),
-            total = swiftDescription(swiftRounded(h.cost * 100) / 100),
+            shares = plainNumber(h.shares),
+            total = plainNumber(swiftRounded(h.cost * 100) / 100, 2),
             broker = h.broker,
             existing = h,
         )
     }
 
-    private fun number(text: String): Double? = text.replace(",", "").trim().toDoubleOrNull()
+    /** What was typed, read with the phone region's decimal separator ("1,5" is 1.5 in de-DE). */
+    private fun number(text: String): Double? = typedNumber(text)
 }

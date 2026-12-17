@@ -81,6 +81,8 @@ class MemberToolsTest {
         assertEquals(listOf("50", ""), BacktestForm.weightTexts("50", 2))
         assertEquals(listOf("34", "33", "33"), BacktestForm.equalWeights(3))
         assertEquals("12.5", BacktestForm.cleanWeight("1a2.5%"))
+        assertEquals("12.5", BacktestForm.cleanWeight("12,5"), "A de-DE keypad's comma is the point")
+        assertEquals(1500.5, assertNotNull(BacktestForm.input(listOf("0050"), listOf("100"), "1.500,5", ',')).second)
         val input = assertNotNull(BacktestForm.input(listOf("0050", "0056"), listOf("60", "40"), "10,000"))
         assertEquals(listOf(BacktestLeg("0050", 0.6), BacktestLeg("0056", 0.4)), input.first)
         assertEquals(10_000.0, input.second)

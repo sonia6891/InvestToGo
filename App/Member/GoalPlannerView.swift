@@ -23,7 +23,8 @@ struct GoalPlannerView: View {
     @AppStorage(GoalPlannerSettings.currentKey) private var currentText = "0"
     @AppStorage(GoalPlannerSettings.returnKey) private var returnText = "6"
 
-    private func number(_ text: String) -> Double? { Double(text.replacingOccurrences(of: ",", with: "")) }
+    /// A typed number, read with the phone region's decimal separator.
+    private func number(_ text: String) -> Double? { typedNumber(text) }
 
     var body: some View {
         Page {
@@ -45,7 +46,7 @@ struct GoalPlannerView: View {
             // A loss-making assumption needs the minus sign, which the number pad lacks.
             field("假設年報酬", placeholder: "%", text: $returnText, unit: "%", keyboard: .numbersAndPunctuation)
         }
-        let target = number(targetText), years = Int(yearsText), current = number(currentText) ?? 0, annual = number(returnText)
+        let target = number(targetText), years = typedWhole(yearsText), current = number(currentText) ?? 0, annual = number(returnText)
         if let target, let years, let annual, target > 0, (1...60).contains(years), current >= 0, abs(annual) <= 30 {
             results(GoalPlanner.scenarios(target: target, years: years, current: current, annualReturn: annual))
         } else {

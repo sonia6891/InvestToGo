@@ -261,9 +261,12 @@ enum StoreError: LocalizedError {
         }
     }
 }
+/// 定期定額試算's end value: `monthly` added at the end of each month, growing at the monthly rate that compounds to
+/// `annualPercent` over a year, (1 + r)^(1/12) − 1, so 6% is exactly 6% a year, the convention of 股息複利試算
+/// (PlanMath), 存錢目標反推 (GoalPlanner) and 組合試算 (ComboMath).
 enum Projection {
     static func value(initial: Double, monthly: Double, years: Int, annualPercent: Double) -> Double {
-        let rate = annualPercent / 100 / 12
+        let rate = pow(1 + annualPercent / 100, 1.0 / 12) - 1
         var total = initial
         for _ in 0..<(max(years, 0) * 12) { total = total * (1 + rate) + monthly }
         return total

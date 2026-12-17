@@ -235,6 +235,7 @@ enum PDFHoldings {
             guard DataChecks.code(code), knows(code), lot.shares > 0 else { left += 1; continue }
             var draft = ScreenshotImport.Draft()
             draft.symbol = code
+            // Written as the import reads them ("." for the point); the screen shows them the region's way (`regional()`).
             draft.shares = plain(lot.shares)
             if lot.unitCost > 0 {
                 draft.cost = plain(lot.unitCost)

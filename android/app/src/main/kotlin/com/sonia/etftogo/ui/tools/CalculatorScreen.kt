@@ -28,6 +28,8 @@ import com.sonia.etftogo.core.importing.LegacyPlan
 import com.sonia.etftogo.core.models.Projection
 import com.sonia.etftogo.core.support.decimal
 import com.sonia.etftogo.core.support.money
+import com.sonia.etftogo.core.support.plainNumber
+import com.sonia.etftogo.core.support.regionDecimalSeparator
 import com.sonia.etftogo.data.AppSettings
 import com.sonia.etftogo.data.market.ChangeText
 import com.sonia.etftogo.ui.design.FixedColors
@@ -55,7 +57,7 @@ import java.time.Instant
  * past-year yield as the first guess at the return. 「存成我的計畫」 keeps the numbers as 股息複利試算's plan.
  */
 object CalculatorLogic {
-    const val DISCLAIMER = "假設報酬按月平均複利、每月底投入，不含稅費與通膨。這是情境試算，不是預測或保證；負報酬情境下可能虧損本金。"
+    const val DISCLAIMER = "假設年化報酬率換算月複利、每月底投入，不含稅費與通膨。這是情境試算，不是預測或保證；負報酬情境下可能虧損本金。"
     const val INVALID = "請輸入有效且非負的本金與每月投入，年數 1–40 年。"
     const val SAVE_HINT = "存到「股息複利試算」，之後打開會帶出這組數字。"
     const val SAVED = "已存成我的計畫，可在「股息複利試算」看配息假設。"
@@ -77,10 +79,13 @@ object CalculatorLogic {
 
     fun subtitle(symbol: String?, name: String?): String = if (symbol != null) "只試算 $symbol $name" else "固定每月投入，試算累積成果"
 
-    /** The return a fund opens with and the note under the form (iPhone `CalculatorView.load`). */
-    fun singleRate(symbol: String, trailingYield: Double?): Pair<String, String> =
+    /**
+     * The return a fund opens with and the note under the form (iPhone `CalculatorView.load`). The field gets a plain
+     * number in the region's decimal mark, never display text ("4,5" reads back as 4.5 in de-DE).
+     */
+    fun singleRate(symbol: String, trailingYield: Double?, decimalSeparator: Char = regionDecimalSeparator()): Pair<String, String> =
         if (trailingYield != null && trailingYield > 0 && trailingYield < 30) {
-            decimal(Math.round(trailingYield * 100) / 100.0) to "報酬率先帶入 $symbol 近一年殖利率 ${decimal(trailingYield)}%（只算配息、不含價格漲跌），可自行調整。"
+            plainNumber(Math.round(trailingYield * 100) / 100.0, 2, decimalSeparator) to "報酬率先帶入 $symbol 近一年殖利率 ${decimal(trailingYield)}%（只算配息、不含價格漲跌），可自行調整。"
         } else {
             "4" to "$symbol 還沒有一整年的配息紀錄，報酬率先用 4%，可自行調整。"
         }

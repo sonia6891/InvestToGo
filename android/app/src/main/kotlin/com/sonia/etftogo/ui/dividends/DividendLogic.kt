@@ -12,14 +12,16 @@ import com.sonia.etftogo.core.support.DataChecks
 import com.sonia.etftogo.core.support.decimal
 import com.sonia.etftogo.core.support.money
 import com.sonia.etftogo.core.support.shown
+import com.sonia.etftogo.core.support.plainNumber
 import com.sonia.etftogo.core.support.swiftDescription
-import com.sonia.etftogo.core.support.swiftDouble
 import com.sonia.etftogo.core.support.swiftRounded
+import com.sonia.etftogo.core.support.typedNumber
 import com.sonia.etftogo.ui.records.AppNotice
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlin.math.truncate
 
 /** iPhone UUIDs travel in routes as their upper-case text (iPhone `uuidString`). */
 internal fun UUID.routeID(): String = toString().uppercase()
@@ -402,18 +404,18 @@ data class DividendFormState(
 
     /** 「應得股息 1,350 元 − 扣繳 10 元 ＝ 實際入帳 1,340 元」, once shares and the amount per unit are in. */
     val preview: String? get() {
-        // Commas as 儲存 reads them ([build]): 「1,000」 股 shows its preview too.
-        val s = swiftDouble(shares.replace(",", "")) ?: return null
-        val p = swiftDouble(perShare) ?: return null
+        // Read as 儲存 reads them ([build]), with the phone region's decimal separator: 「1,000」 股 shows its preview too.
+        val s = typedNumber(shares) ?: return null
+        val p = typedNumber(perShare) ?: return null
         if (!(s > 0 && p > 0)) return null
         val gross = swiftRounded(s * p)
-        val ded = swiftDouble(deduction.replace(",", "")) ?: 0.0
+        val ded = typedNumber(deduction) ?: 0.0
         return "應得股息 ${money(gross)} 元${if (ded > 0) " − 扣繳 ${money(ded)} 元" else ""} ＝ ${if (source == DividendSource.BROKER) "實際入帳" else "預計入帳"} ${money(gross - ded)} 元"
     }
 
     /** 帶入: the amount, the days and the type from an announcement; shares from the holdings when still empty. */
     fun apply(event: OfficialDistribution, today: String, held: Double): DividendFormState {
-        var next = copy(perShare = event.amount?.let(::swiftDescription) ?: perShare, hasExDate = true, exDate = DataChecks.date(event.ex) ?: exDate)
+        var next = copy(perShare = event.amount?.let { plainNumber(it) } ?: perShare, hasExDate = true, exDate = DataChecks.date(event.ex) ?: exDate)
         val pay = DataChecks.date(event.pay)
         next = if (pay != null) next.copy(date = pay, source = if (event.pay > today) DividendSource.ANNOUNCEMENT else DividendSource.BROKER)
             else next.copy(source = DividendSource.ANNOUNCEMENT, needsPayDate = true)
@@ -421,23 +423,24 @@ data class DividendFormState(
     }
 
     /** The shares held (whole shares), when there are any. */
-    fun fillShares(held: Double): DividendFormState = if (held > 0) copy(shares = held.toLong().toString()) else this
+    fun fillShares(held: Double): DividendFormState = if (held > 0) copy(shares = plainNumber(truncate(held))) else this
 
     fun build(existing: Dividend?, holdingID: UUID?): Result {
         if (!DataChecks.code(code)) return Result.Error("請輸入正確的 ETF 代號。")
         if (needsPayDate) return Result.Error("公告沒有發放日，請依投信公告選擇發放日期再儲存。")
-        val ded = swiftDouble(deduction.replace(",", "")) ?: 0.0
+        // What was typed, read with the phone region's decimal separator ("0,5" is 0.5 in de-DE).
+        val ded = typedNumber(deduction) ?: 0.0
         var item = (existing ?: Dividend(symbol = code, date = date, amount = 0.0, status = source.status)).copy(
             symbol = code, date = date, status = source.status, source = source.rawValue,
             exDate = if (hasExDate) exDate else null, note = if (note.isEmpty()) null else note.take(80),
         )
         if (holdingID != null) item = item.copy(holdingID = holdingID)
-        val s = swiftDouble(shares.replace(",", ""))
-        val p = swiftDouble(perShare)
+        val s = typedNumber(shares)
+        val p = typedNumber(perShare)
         item = if (s != null && p != null && s > 0 && p > 0) {
             item.copy(shares = s, perShare = p, deduction = ded, amount = swiftRounded(s * p) - ded)
         } else {
-            val value = swiftDouble(total.replace(",", ""))
+            val value = typedNumber(total)
             if (legacy && value != null && value > 0) item.copy(amount = value) else return Result.Error("請填寫符合資格股數與每股配息金額。")
         }
         return Result.Ok(item)
@@ -456,8 +459,9 @@ data class DividendFormState(
             val s = item.shares
             val p = item.perShare
             return if (s != null && p != null) {
-                base.copy(shares = decimal(s).replace(",", ""), perShare = swiftDescription(p), deduction = item.deduction?.let(::swiftDescription) ?: "")
-            } else base.copy(legacy = true, total = swiftDescription(item.amount))
+                // Plain numbers in the region's decimal mark, never display text: decimal(1500) is "1.500" in de-DE.
+                base.copy(shares = plainNumber(s), perShare = plainNumber(p), deduction = item.deduction?.let { plainNumber(it) } ?: "")
+            } else base.copy(legacy = true, total = plainNumber(item.amount))
         }
 
         /** The code's latest announced distribution that has an amount. */

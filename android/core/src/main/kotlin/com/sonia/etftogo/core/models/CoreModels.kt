@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonTransformingSerializer
 import kotlinx.serialization.json.contentOrNull
 import java.time.Instant
 import java.util.UUID
+import kotlin.math.pow
 
 @Serializable
 enum class Strategy(val rawValue: String, val symbol: String, val subtitle: String) {
@@ -341,9 +342,14 @@ sealed class StoreError(text: String) : AppDataError(text) {
     }
 }
 
+/**
+ * 定期定額試算's end value: `monthly` added at the end of each month, growing at the monthly rate that compounds to
+ * `annualPercent` over a year, (1 + r)^(1/12) − 1, so 6% is exactly 6% a year, the convention of 股息複利試算
+ * (PlanMath), 存錢目標反推 (GoalPlanner) and 組合試算 (ComboMath). iPhone `Projection` (PocketCore CoreModels.swift).
+ */
 object Projection {
     fun value(initial: Double, monthly: Double, years: Int, annualPercent: Double): Double {
-        val rate = annualPercent / 100 / 12
+        val rate = (1 + annualPercent / 100).pow(1.0 / 12) - 1
         var total = initial
         repeat(maxOf(years, 0) * 12) { total = total * (1 + rate) + monthly }
         return total

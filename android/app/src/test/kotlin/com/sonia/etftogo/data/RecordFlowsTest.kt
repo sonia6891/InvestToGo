@@ -1,5 +1,7 @@
 package com.sonia.etftogo.data
 
+import com.sonia.etftogo.core.analytics.FeeRate
+import com.sonia.etftogo.core.analytics.SellCosts
 import com.sonia.etftogo.core.game.Achievements
 import com.sonia.etftogo.core.game.GameState
 import com.sonia.etftogo.core.game.YearMonth
@@ -142,14 +144,32 @@ class RecordFlowsTest {
         val draft = app.quickDCADraft()
         assertEquals("0050", draft.symbol)
         assertEquals(5000L, draft.amount)
-        assertEquals(25L, draft.shares)
+        assertEquals(24L, draft.shares, "25 shares at 200 are the whole 5,000, with nothing left for the fee")
+        assertEquals(4820L, draft.debit, "4,800 and the list price's 20 minimum fee")
         assertEquals("以 12/10 收盤價估算，可改成實際成交股數", draft.closeNote)
-        assertNull(app.logQuickDCA(draft.copy(broker = " 國泰 ")))
+        assertNull(app.logQuickDCA(draft.copy(broker = " 國泰 ", debit = 4801)))
         val p = app.portfolio.value
         assertEquals(YearMonth(2026, 12) in p.game!!.dcaMonths, true)
         assertEquals("國泰", p.quickDCA!!.broker)
+        assertEquals(5000L, p.quickDCA!!.amount, "The budget stays next time's amount")
+        val buy = p.trades!!.last()
+        assertEquals(4801.0, buy.amount, "The buy costs the debit typed from the statement, not the budget")
+        assertEquals(24.0, buy.shares)
         assertTrue(p.game!!.xp > 0)
         assertEquals("找不到這檔 ETF", app.logQuickDCA(draft.copy(symbol = "009999")))
+        assertEquals("請填寫股數與成交金額。", app.logQuickDCA(draft.copy(debit = null)))
+        assertEquals("請填寫股數與成交金額。", app.logQuickDCA(draft.copy(debit = 0)))
+    }
+
+    @Test
+    fun quickDCAEstimatesWithThePersonsBrokerFee() {
+        settings.putString(AppSettings.Keys.symbol, "0050")
+        settings.putString(AppSettings.Keys.monthly, "5000")
+        // Their own default discount: 2.8 折, at least 1.
+        SellCosts.save(mapOf("" to FeeRate(2.8, 1.0)), settings)
+        val draft = data().quickDCADraft()
+        assertEquals(24L, draft.shares)
+        assertEquals(4801L, draft.debit, "4,800 and the discounted fee (1)")
     }
 
     @Test
