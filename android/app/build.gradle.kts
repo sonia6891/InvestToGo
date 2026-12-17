@@ -67,7 +67,10 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            isMinifyEnabled = false
+            // R8 shrinks, optimizes and obfuscates the release build (AGP 9.3 DSL, developer.android.com/build/shrink-code):
+            // Google Play asks for at least 25% obfuscation, optimization and shrinking from 2027-02-15
+            // (support.google.com/googleplay/android-developer/answer/18852573). Our own keep rules: src/main/keepRules.
+            optimization { enable = true }
             if (uploadKeystore != null) signingConfig = signingConfigs.getByName("upload")
         }
     }

@@ -1,0 +1,10 @@
+# The app's own R8 rules (release build, app/build.gradle.kts `optimization`). Libraries bring their own rules.
+
+# PdfBox-Android reads JPEG 2000 images only when the optional JP2Android library is present (its README; the library
+# declares it compileOnly). We do not ship it, so PdfBox skips such images with a warning; nothing calls the missing class.
+-dontwarn com.gemalto.jp2.JP2Decoder
+
+# ML Kit (從截圖匯入) registers its parts through Firebase's ComponentDiscovery, which builds each registrar named in the
+# manifest with its no-argument constructor. firebase-components 16.1.0's own rule keeps the classes but not that
+# constructor, and R8's full mode then removes it: ML Kit logged "Could not instantiate ...CommonComponentRegistrar".
+-keep class * implements com.google.firebase.components.ComponentRegistrar { public <init>(); }
