@@ -99,7 +99,7 @@ fun OverviewScreen() {
     }
     LaunchedEffect(Unit) { fetch() }
     val holdings = portfolio.holdings
-    val summary = PortfolioSummary.of(holdings, portfolio.dividends) { store.marketValue(it) }
+    val summary = PortfolioSummary.of(holdings, portfolio.dividends, portfolio.trades.orEmpty()) { store.marketValue(it) }
     val quotes = store.effectiveQuotes(holdings, portfolio.quotes)
     val series = OverviewTrend.portfolio(holdings, quotes, portfolio.histories)
     val useValue = summary.marketValue != null
@@ -115,10 +115,15 @@ fun OverviewScreen() {
             }
             SkinDivider(seed = 22uL)
             SkinFormRow("未實現損益") { Change(summary.unrealized, summary.unrealizedPercent, hidden) }
+            // Only once something was sold: a newcomer sees no 0 (iPhone).
+            if (summary.sells > 0) {
+                SkinDivider(seed = 25uL)
+                SkinFormRow("已實現損益", modifier = Modifier.testTag("overview-realized")) { Change(summary.realized, summary.realizedPercent, hidden) }
+            }
             SkinDivider(seed = 23uL)
             SkinFormRow("累計已領配息") { Amount(summary.paidTotal, hidden) }
             SkinDivider(seed = 24uL)
-            SkinFormRow("含息總報酬", subtitle = "未實現損益＋已領配息") { Change(summary.totalReturn, summary.totalReturnPercent, hidden) }
+            SkinFormRow("含息總報酬", subtitle = "未實現＋已實現＋已領配息") { Change(summary.totalReturn, summary.totalReturnPercent, hidden) }
         }
         if (series.size >= 2) {
             SkinSegmented(listOf(ChartRange.WEEK, ChartRange.MONTH, ChartRange.QUARTER, ChartRange.YEAR, ChartRange.ALL), range, { range = it },

@@ -128,16 +128,19 @@ final class MemorySyncBackend: SyncBackend {
     func deleteAccount(token: String, appleCode: String?) async throws { copy = nil }
 }
 
-/// What the first sign-in asks when the phone and the cloud both have records (§3).
+/// What the first sign-in asks (§3): when the phone and the cloud both have records, and always when the records on this
+/// phone are another account's (`otherAccount`: it signed out keeping them, or its sign-in ran out): they are never put
+/// into this account, nor replaced, without asking. `cloud` is nil when this account has no copy yet.
 struct FirstSyncQuestion {
     let phone: SyncPayload
-    let cloud: CloudCopy
+    let cloud: CloudCopy?
+    var otherAccount = false
 }
 
 enum FirstSyncStart {
     /// Done without asking (one side was empty).
     case done
-    /// Both sides have records: the person chooses.
+    /// Both sides have records, or the phone's are another account's: the person chooses.
     case ask(FirstSyncQuestion)
     /// The records on this phone could not be read (a damaged file): nothing is synced, so nothing is lost.
     case skipped
@@ -506,24 +509,43 @@ enum FirstSyncStart {
         }
         let cloud = try await authorized { try await self.backend.fetch(token: $0) }
         let phone = localPayload(store)
-        if let choice = SyncMerge.automaticChoice(phone: phone, cloud: cloud?.payload) {
+        // The records here are another account's (the one this phone last synced with: it signed out keeping them, or
+        // its sign-in ran out): never put into this account, nor replaced, without asking, whatever the cloud holds.
+        let owner = saved?.user ?? parted?.user
+        let otherAccount = phone.hasContent && owner != nil && owner != account.session?.userID
+        if !otherAccount, let choice = SyncMerge.automaticChoice(phone: phone, cloud: cloud?.payload) {
             try await finishFirstSync(choice, cloud: cloud)
             return .done
         }
-        guard let cloud else { return .skipped }
-        return .ask(FirstSyncQuestion(phone: phone, cloud: cloud))
+        return .ask(FirstSyncQuestion(phone: phone, cloud: cloud, otherAccount: otherAccount))
     }
 
     /// Carries out the first sign-in's answer. What is replaced is saved first in the recovery folder (§3).
     func finishFirstSync(_ choice: FirstSyncChoice, cloud: CloudCopy?) async throws {
         guard let store, readable(store), let user = account.session?.userID else { return }
         let phone = localPayload(store)
-        let result = SyncMerge.resolve(choice, phone: phone, cloud: cloud?.payload)
         if choice != .keepPhone, phone.hasContent { try store.saveRecoveryCopy(phone.records, label: "cloud-sync") }
         if choice == .keepPhone, let cloud, cloud.payload.hasContent { try store.saveRecoveryCopy(cloud.payload.records, label: "cloud-copy") }
-        if choice != .keepPhone { try write(result, into: store) }
+        let result: SyncPayload
+        switch choice {
+        case .keepPhone:
+            result = phone
+        case .fresh:
+            // 從空白開始: nothing of the other account's stays (its records, alerts and settings), then this account's
+            // own copy is written in; without one, the emptied phone is what goes up.
+            try clearForFreshStart(store)
+            if let cloud {
+                try write(cloud.payload, into: store)
+                result = cloud.payload
+            } else {
+                result = localPayload(store)
+            }
+        case .merge, .keepCloud:
+            result = SyncMerge.resolve(choice, phone: phone, cloud: cloud?.payload)
+            try write(result, into: store)
+        }
         var next = Saved(user: user, state: SyncState(), lastSynced: nil)
-        if choice == .keepCloud, let cloud {
+        if choice == .keepCloud || choice == .fresh, let cloud {
             next.state = SyncState(version: cloud.version, pending: false)
             next.lastSynced = Date()
             next.remember(cloud.payload)
@@ -536,6 +558,18 @@ enum FirstSyncStart {
         }
         status = .synced
         account.firstSyncDone()
+    }
+
+    /// 從空白開始: the records, the alerts and the synced settings emptied (onboarding stays done), as
+    /// `AccountStore.clear` empties them at 登出; the skin and the sound back to their defaults with them.
+    private func clearForFreshStart(_ store: PortfolioStore) throws {
+        applying = true
+        defer { applying = false }
+        try store.clearAll()
+        for setting in SyncSettings.all where setting.key != Onboarding.doneKey { defaults.removeObject(forKey: setting.key) }
+        SkinStore.shared.select("")
+        SkinStore.shared.soundOn = true
+        baseline = Self.fingerprint(localPayload(store))
     }
 
     // MARK: Leaving

@@ -183,6 +183,11 @@ final class SyncPayloadTests: XCTestCase {
         XCTAssertEqual(SyncMerge.resolve(.keepCloud, phone: phone, cloud: cloud).records.holdings.map(\.symbol), ["00878"])
         XCTAssertEqual(SyncMerge.resolve(.merge, phone: phone, cloud: cloud).records.holdings.count, 2)
         XCTAssertEqual(SyncMerge.resolve(.keepCloud, phone: phone, cloud: nil).records.holdings.map(\.symbol), ["0050"])
+        // 從空白開始: this account's own copy, or nothing at all; never the phone's.
+        XCTAssertEqual(SyncMerge.resolve(.fresh, phone: phone, cloud: cloud).records.holdings.map(\.symbol), ["00878"])
+        let blank = SyncMerge.resolve(.fresh, phone: phone, cloud: nil)
+        XCTAssertFalse(blank.hasContent)
+        XCTAssertTrue(blank.settings.isEmpty)
     }
 
     func testSyncStateSteps() {

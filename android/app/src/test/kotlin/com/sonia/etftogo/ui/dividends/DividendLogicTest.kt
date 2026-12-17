@@ -7,6 +7,8 @@ import com.sonia.etftogo.core.models.DividendStatus
 import com.sonia.etftogo.core.models.Holding
 import com.sonia.etftogo.core.models.Portfolio
 import com.sonia.etftogo.core.models.Strategy
+import com.sonia.etftogo.core.models.Trade
+import com.sonia.etftogo.core.models.TradeAction
 import com.sonia.etftogo.core.sources.OfficialDistribution
 import com.sonia.etftogo.core.support.DataChecks
 import java.time.Instant
@@ -176,6 +178,44 @@ class DividendLogicTest {
         assertTrue(form.legacy)
         assertEquals("1234.0", form.total)
         assertEquals(1234.0, (form.build(legacy, null) as DividendFormState.Result.Ok).dividend.amount)
+    }
+
+    @Test
+    fun theFormCountsTheSharesBackToTheDayBeforeTheExDate() {
+        val now = day("2026-06-20")
+        val start = DividendFormState(symbol = "0056", date = now, exDate = now)
+        val event = OfficialDistribution("2026-06-18", "2026-07-16", 0.866)
+        // 1,500 held now, 500 of them bought on the ex-date.
+        val applied = start.fillShares(1500.0).apply(event, "2026-06-20", 1000.0, 1500.0)
+        assertEquals("1000", applied.shares, "the form's own value follows the announced ex-date")
+        assertEquals("2026-06-18", applied.exDay)
+        assertTrue(applied.showsCountedBack)
+        // Typed over: kept, and the note goes.
+        val typed = applied.copy(shares = "1200")
+        assertTrue(!typed.showsCountedBack)
+        assertEquals("1200", typed.refill(800.0, 1500.0).shares)
+        assertEquals("300", start.copy(shares = "300").apply(event, "2026-06-20", 1000.0, 1500.0).shares, "帶入 never replaces a typed value")
+        // Still the form's own: follows another ex-date, and the note goes when nothing differs.
+        val moved = applied.refill(1500.0, 1500.0)
+        assertEquals("1500", moved.shares)
+        assertTrue(!moved.showsCountedBack)
+        // Everything bought on or after the ex-date: 0, with the note; nothing held at all: empty.
+        val none = start.fillShares(0.0, 1500.0)
+        assertEquals("0", none.shares)
+        assertTrue(none.showsCountedBack)
+        assertEquals("", none.refill(0.0, 0.0).shares)
+        assertEquals("", start.fillShares(0.0).shares)
+        assertEquals(null, start.copy(hasExDate = false).exDay)
+    }
+
+    @Test
+    fun recordSharesWithAnExDateAreThoseHeldTheDayBefore() {
+        val a = holding("0056", 1500.0)
+        val bought = Trade.amount(day("2026-06-18").plusSeconds(3600), TradeAction.BUY, "0056", "0056", 500.0, 15000.0, "")
+        val p = Portfolio(holdings = listOf(a), trades = listOf(bought))
+        assertEquals(1500.0, eligibleShares(p, "0056", a.id, null, "2026-06-20"), "no ex-date: held now")
+        assertEquals(1000.0, eligibleShares(p, "0056", a.id, "2026-06-18", "2026-06-20"))
+        assertEquals(1500.0, eligibleShares(p, "0056", null, "2026-06-19", "2026-06-20"))
     }
 
     @Test

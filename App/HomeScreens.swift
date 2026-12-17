@@ -392,7 +392,8 @@ struct OverviewView: View {
     }
     private func value(_ h: Holding, useValue: Bool) -> Double { useValue ? (store.marketValue(of: h) ?? 0) : h.cost }
 
-    /// 報酬與配息 at a glance (the promise on 怪獸's link): cost, value, the unrealized and the total return with dividends.
+    /// 報酬與配息 at a glance (the promise on 怪獸's link): cost, value, the unrealized and realized results and the total
+    /// return with dividends.
     private func summaryCard(_ summary: PortfolioSummary) -> some View {
         SkinSection("報酬與配息") {
             SkinFormRow("投入成本") { amount(summary.cost) }
@@ -402,10 +403,16 @@ struct OverviewView: View {
             }
             SkinDivider(seed: 22)
             SkinFormRow("未實現損益") { change(summary.unrealized, percent: summary.unrealizedPercent) }
+            // Only once something was sold: a newcomer sees no 0.
+            if summary.sells > 0 {
+                SkinDivider(seed: 25)
+                SkinFormRow("已實現損益") { change(summary.realized, percent: summary.realizedPercent) }
+                    .accessibilityIdentifier("overview-realized")
+            }
             SkinDivider(seed: 23)
             SkinFormRow("累計已領配息") { amount(summary.paidTotal) }
             SkinDivider(seed: 24)
-            SkinFormRow("含息總報酬", subtitle: "未實現損益＋已領配息") { change(summary.totalReturn, percent: summary.totalReturnPercent) }
+            SkinFormRow("含息總報酬", subtitle: "未實現＋已實現＋已領配息") { change(summary.totalReturn, percent: summary.totalReturnPercent) }
         }
         .accessibilityIdentifier("overview-summary")
     }

@@ -46,4 +46,10 @@ extension PortfolioStore {
         if let holding, let one = data.holdings.first(where: { $0.id == holding && $0.symbol == symbol }) { return one.shares }
         return data.holdings.filter { $0.symbol == symbol }.reduce(0) { $0 + $1.shares }
     }
+    /// 符合資格股數 for a record: with its ex-date known (`exDay`, a Taipei day), the shares held at the close before it
+    /// (`EligibleShares`); without one, the shares held now (`dividendShares`).
+    func eligibleShares(_ symbol: String, holding: UUID?, exDay: String?, splits: [SplitEvent] = []) -> Double {
+        guard let exDay else { return dividendShares(symbol, holding: holding) }
+        return EligibleShares.beforeExDate(data, symbol: symbol, exDate: exDay, today: DataChecks.day(), holding: holding, splits: splits)
+    }
 }

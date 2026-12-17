@@ -234,6 +234,8 @@ import UserNotifications
         defaults.removeObject(forKey: Self.appleNameKey)
         defaults.removeObject(forKey: Self.skippedKey)
         CloudSync.shared.forget()
+        // Emptied here: nothing on this phone is that account's any more, so whoever signs in next is not asked about it.
+        if clearPhone { defaults.removeObject(forKey: CloudSync.partedKey) }
         vault.remove()
         session = nil
         phase = .signedOut

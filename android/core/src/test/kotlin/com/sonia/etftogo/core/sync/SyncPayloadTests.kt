@@ -216,6 +216,11 @@ class SyncPayloadTests {
         assertEquals(listOf("00878"), SyncMerge.resolve(FirstSyncChoice.KEEP_CLOUD, phone, cloud).records.holdings.map { it.symbol })
         assertEquals(2, SyncMerge.resolve(FirstSyncChoice.MERGE, phone, cloud).records.holdings.size)
         assertEquals(listOf("0050"), SyncMerge.resolve(FirstSyncChoice.KEEP_CLOUD, phone, null).records.holdings.map { it.symbol })
+        // 從空白開始: this account's own copy, or nothing at all; never the phone's.
+        assertEquals(listOf("00878"), SyncMerge.resolve(FirstSyncChoice.FRESH, phone, cloud).records.holdings.map { it.symbol })
+        val blank = SyncMerge.resolve(FirstSyncChoice.FRESH, phone, null)
+        assertEquals(false, blank.hasContent)
+        assertEquals(emptyMap(), blank.settings)
     }
 
     @Test fun syncStateSteps() {

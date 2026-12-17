@@ -158,7 +158,9 @@ fun SignInPanel(store: AppStore, onFilm: Boolean = false, modifier: Modifier = M
 
 /**
  * The first sync after signing in (iPhone `FirstSyncScreen`; feature guide §2.3): done without asking when one side is
- * empty; otherwise the three answers, 合併 first. Offline or failed: 重試, or 換一個帳號.
+ * empty; otherwise the three answers, 合併 first. Records another account left on this phone are always asked about:
+ * 放進這個帳號 or 從空白開始 when this account's cloud is empty, else the three answers with none suggested (replacing
+ * this phone with the cloud's then leaves nothing of the other account's). Offline or failed: 重試, or 換一個帳號.
  */
 @Composable
 private fun FirstSyncScreen(store: AppStore) {
@@ -224,21 +226,35 @@ private fun FirstSyncScreen(store: AppStore) {
                     drawLine(ink, androidx.compose.ui.geometry.Offset(c + r, c - r), androidx.compose.ui.geometry.Offset(c - r, c + r), w, androidx.compose.ui.graphics.StrokeCap.Round)
                 }
             }
-            Text("手機和雲端都有資料", style = skinText(SkinFont.Title(24f), p.ink))
-            Text("這個帳號在雲端已經有備份，這支手機上也有紀錄。要怎麼處理？", style = skinText(SkinFont.Body(14f), p.sub))
+            val cloudCopy = q.cloud?.takeIf { it.payload.hasContent }
+            Text(FirstSyncWords.title(q.otherAccount), style = skinText(SkinFont.Title(24f), p.ink))
+            Text(FirstSyncWords.body(q.otherAccount, cloudCopy != null), style = skinText(SkinFont.Body(14f), p.sub))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Summary("這支手機", q.phone, null, Modifier.weight(1f))
-                Summary("雲端", q.cloud.payload, q.cloud.updatedAt, Modifier.weight(1f))
+                if (cloudCopy != null) Summary("雲端", cloudCopy.payload, cloudCopy.updatedAt, Modifier.weight(1f))
             }
             error?.let { Text(it, style = skinText(SkinFont.Body(13f), p.down)) }
-            SkinButton("合併兩邊（建議）", onClick = { finish(FirstSyncChoice.MERGE) }, stretch = true, enabled = !working,
-                modifier = Modifier.testTag("first-sync-merge"))
-            Text("兩邊的紀錄都保留，同一筆以手機上的為準", style = skinText(SkinFont.Body(11f), p.sub), textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth())
-            SkinButton("用雲端的取代這支手機", onClick = { confirming = FirstSyncChoice.KEEP_CLOUD }, primary = false, stretch = true,
-                enabled = !working, modifier = Modifier.testTag("first-sync-cloud"))
-            SkinButton("用這支手機的取代雲端", onClick = { confirming = FirstSyncChoice.KEEP_PHONE }, primary = false, stretch = true,
-                enabled = !working, modifier = Modifier.testTag("first-sync-phone"))
+            if (cloudCopy == null) {
+                // Another account's records and nothing in this account's cloud: take them in, or start empty.
+                SkinButton("放進這個帳號", onClick = { finish(FirstSyncChoice.KEEP_PHONE) }, primary = false, stretch = true,
+                    enabled = !working, modifier = Modifier.testTag("first-sync-adopt"))
+                Text("這些紀錄會上傳到這個帳號的雲端備份", style = skinText(SkinFont.Body(11f), p.sub), textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth())
+                SkinButton("不要，從空白開始", onClick = { confirming = FirstSyncChoice.FRESH }, primary = false, stretch = true,
+                    enabled = !working, modifier = Modifier.testTag("first-sync-fresh"))
+                Text("手機上的紀錄會先存成復原副本，再清空", style = skinText(SkinFont.Body(11f), p.sub), textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth())
+            } else {
+                SkinButton(if (q.otherAccount) "合併兩邊" else "合併兩邊（建議）", onClick = { finish(FirstSyncChoice.MERGE) },
+                    primary = !q.otherAccount, stretch = true, enabled = !working, modifier = Modifier.testTag("first-sync-merge"))
+                Text("兩邊的紀錄都保留，同一筆以手機上的為準", style = skinText(SkinFont.Body(11f), p.sub), textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth())
+                // Another account's records: the cloud's copy comes in on an emptied phone (no settings of the other's stay).
+                SkinButton("用雲端的取代這支手機", onClick = { confirming = if (q.otherAccount) FirstSyncChoice.FRESH else FirstSyncChoice.KEEP_CLOUD },
+                    primary = false, stretch = true, enabled = !working, modifier = Modifier.testTag("first-sync-cloud"))
+                SkinButton("用這支手機的取代雲端", onClick = { confirming = FirstSyncChoice.KEEP_PHONE }, primary = false, stretch = true,
+                    enabled = !working, modifier = Modifier.testTag("first-sync-phone"))
+            }
             if (working) CircularProgressIndicator(color = p.ink, modifier = Modifier.align(Alignment.CenterHorizontally))
             switchAccount()
         } else {
@@ -259,18 +275,40 @@ private fun FirstSyncScreen(store: AppStore) {
     }
 
     confirming?.let { choice ->
-        val cloud = choice == FirstSyncChoice.KEEP_CLOUD
+        val words = FirstSyncWords.confirm(choice, question?.cloud?.payload?.hasContent == true)
         AlertDialog(
             onDismissRequest = { confirming = null },
-            title = { Text(if (cloud) "用雲端的資料取代這支手機？" else "用這支手機的資料取代雲端？") },
-            text = { Text("被取代的那一份會先存成復原副本，之後仍可從「備份與雲端」找回。") },
+            title = { Text(words.title) },
+            text = { Text(words.message) },
             confirmButton = {
                 TextButton(onClick = { finish(choice) }, modifier = Modifier.testTag("first-sync-confirm")) {
-                    Text(if (cloud) "用雲端的取代" else "用這支手機的取代", color = p.up)
+                    Text(words.button, color = p.up)
                 }
             },
             dismissButton = { TextButton(onClick = { confirming = null }) { Text("取消") } },
         )
+    }
+}
+
+/** The first-sync question's words (iPhone `FirstSyncScreen`). */
+object FirstSyncWords {
+    fun title(otherAccount: Boolean) = if (otherAccount) "這支手機上有另一個帳號留下的紀錄" else "手機和雲端都有資料"
+
+    fun body(otherAccount: Boolean, cloudHasRecords: Boolean) = when {
+        !otherAccount -> "這個帳號在雲端已經有備份，這支手機上也有紀錄。要怎麼處理？"
+        cloudHasRecords -> "這支手機上的紀錄屬於之前登入的另一個帳號，這個帳號在雲端也已經有備份。要怎麼處理？"
+        else -> "這支手機上的紀錄屬於之前登入的另一個帳號，這個帳號的雲端還沒有資料。要把它們放進這個帳號嗎？"
+    }
+
+    class Confirm(val title: String, val message: String, val button: String)
+
+    /** Before replacing a side: what goes, and that a recovery copy is kept first. */
+    fun confirm(choice: FirstSyncChoice, cloudHasRecords: Boolean): Confirm = when {
+        choice == FirstSyncChoice.FRESH && !cloudHasRecords -> Confirm("從空白開始？",
+            "這支手機上另一個帳號的紀錄會先存成復原副本，之後仍可從「備份與雲端」找回，然後清空。", "從空白開始")
+        choice == FirstSyncChoice.KEEP_CLOUD || choice == FirstSyncChoice.FRESH -> Confirm("用雲端的資料取代這支手機？",
+            "被取代的那一份會先存成復原副本，之後仍可從「備份與雲端」找回。", "用雲端的取代")
+        else -> Confirm("用這支手機的資料取代雲端？", "被取代的那一份會先存成復原副本，之後仍可從「備份與雲端」找回。", "用這支手機的取代")
     }
 }
 

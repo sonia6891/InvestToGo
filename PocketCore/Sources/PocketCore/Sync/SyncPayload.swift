@@ -165,8 +165,9 @@ enum SyncError: Error, Equatable, LocalizedError {
     }
 }
 
-/// The three answers to the first sign-in when the phone and the cloud both have records (§3).
-enum FirstSyncChoice: Equatable { case merge, keepCloud, keepPhone }
+/// The answers to the first sign-in when the phone and the cloud both have records (§3). `fresh`: the records on this
+/// phone are another account's and are not wanted: this account starts from its own cloud copy, or from nothing.
+enum FirstSyncChoice: Equatable { case merge, keepCloud, keepPhone, fresh }
 
 enum SyncMerge {
     /// What the first sign-in does without asking: nothing to choose when one side is empty, nor when both hold the
@@ -281,6 +282,7 @@ enum SyncMerge {
         case .keepPhone: return phone
         case .keepCloud: return cloud ?? phone
         case .merge: return cloud.map { merge(phone: phone, cloud: $0) } ?? phone
+        case .fresh: return cloud ?? SyncPayload.make(records: Portfolio(), alerts: [], settings: [:])
         }
     }
 

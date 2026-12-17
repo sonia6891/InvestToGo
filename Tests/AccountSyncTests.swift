@@ -144,6 +144,55 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(Set(saved?.payload.records.holdings.map(\.symbol) ?? []), ["0050", "006208"])
     }
 
+    /// Where this phone stood with another account (not the unit-test host's), as `CloudSync` keeps it.
+    private func otherAccountsState() -> Data {
+        Data(#"{"user":"someone-else","state":{"version":1,"pending":false}}"#.utf8)
+    }
+
+    /// Another account signed out here keeping its records; this account's cloud is empty: asked, nothing goes up before
+    /// the answer, and 從空白開始 keeps a recovery copy, empties the phone and starts this account's copy empty.
+    @MainActor func testAnotherAccountsRecordsAreAskedAboutAndStartingEmptyKeepsARecoveryCopy() async throws {
+        let cloud = MemorySyncBackend()
+        let defaults = suite()
+        defaults.set(otherAccountsState(), forKey: CloudSync.partedKey)
+        let store = PortfolioStore(url: directory.appendingPathComponent("p.json"))
+        try store.save(holding("0050"))
+        let sync = CloudSync(backend: cloud, defaults: defaults)
+        sync.attach(store)
+        guard case .ask(let question) = try await sync.beginFirstSync() else { return XCTFail("Another account's records: asked") }
+        XCTAssertTrue(question.otherAccount)
+        XCTAssertNil(question.cloud)
+        let before = try await cloud.fetch(token: "t")
+        XCTAssertNil(before, "Nothing goes up before the answer")
+        try await sync.finishFirstSync(.fresh, cloud: question.cloud)
+        XCTAssertTrue(store.data.holdings.isEmpty)
+        XCTAssertEqual(store.recoveryCopies().map(\.counts.holdings), [1], "The other account's records are kept aside first")
+        let after = try await cloud.fetch(token: "t")
+        XCTAssertEqual(after?.version, 1)
+        XCTAssertEqual(after?.payload.hasContent, false)
+    }
+
+    /// The records of another account whose sign-in ran out here (where this phone stood with it is still kept), and
+    /// this account has a cloud copy of its own: asked, and 用雲端的取代 (從空白開始) brings in this account's copy alone.
+    @MainActor func testAnotherAccountsRecordsWithACloudCopyOfItsOwn() async throws {
+        let cloud = MemorySyncBackend()
+        var records = Portfolio(); records.holdings = [holding("006208")]
+        _ = try await cloud.save(token: "t", base: 0, payload: SyncPayload.make(records: records, alerts: [], settings: [:]), device: "other")
+        let defaults = suite()
+        defaults.set(otherAccountsState(), forKey: CloudSync.savedKey)
+        let store = PortfolioStore(url: directory.appendingPathComponent("p.json"))
+        try store.save(holding("0050"))
+        let sync = CloudSync(backend: cloud, defaults: defaults)
+        sync.attach(store)
+        guard case .ask(let question) = try await sync.beginFirstSync() else { return XCTFail("Another account's records: asked") }
+        XCTAssertTrue(question.otherAccount)
+        XCTAssertEqual(question.cloud?.payload.records.holdings.map(\.symbol), ["006208"])
+        try await sync.finishFirstSync(.fresh, cloud: question.cloud)
+        XCTAssertEqual(store.data.holdings.map(\.symbol), ["006208"])
+        let after = try await cloud.fetch(token: "t")
+        XCTAssertEqual(after?.version, 1, "The cloud's copy is taken as it is")
+    }
+
     /// A cloud whose answer to `fetch` comes back only after `during` has run: a change the person saves while the
     /// download is still on its way (a slow network).
     private final class SlowCloud: SyncBackend {

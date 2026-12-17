@@ -8,6 +8,8 @@ import com.sonia.etftogo.core.models.PriceHistory
 import com.sonia.etftogo.core.models.PricePoint
 import com.sonia.etftogo.core.models.Quote
 import com.sonia.etftogo.core.models.Strategy
+import com.sonia.etftogo.core.models.Trade
+import com.sonia.etftogo.core.models.TradeAction
 import com.sonia.etftogo.ui.HoldingForm
 import java.time.Instant
 import java.time.LocalDate
@@ -59,6 +61,41 @@ class PocketLogicTest {
         assertNull(partial.marketValue)
         assertNull(partial.totalReturn)
         assertEquals(500.0, partial.paidTotal)
+        // Nothing sold: buys in the log change nothing, and there is no 已實現損益 to show.
+        val buys = listOf(Trade.amount(Instant.EPOCH, TradeAction.BUY, "0050", "0050", 100.0, 10_000.0, ""))
+        val bought = PortfolioSummary.of(listOf(a, b), divs, buys) { if (it.symbol == "0050") 12000.0 else 4000.0 }
+        assertEquals(full.totalReturn, bought.totalReturn)
+        assertEquals(full.totalReturnPercent, bought.totalReturnPercent)
+        assertEquals(13000.0, bought.investedCost)
+        assertEquals(0, bought.sells)
+        assertNull(bought.realizedPercent)
+    }
+
+    @Test
+    fun theTotalReturnCountsWhatWasSold() {
+        val a = holding("0050", 100.0, 100.0)
+        val b = holding("0056", 100.0, 30.0, "元大")
+        val divs = listOf(Dividend(symbol = "0050", date = Instant.EPOCH, amount = 500.0, status = DividendStatus.PAID))
+        val trades = listOf(
+            // 100 shares of 0050 sold for 15,000 that had cost 10,000.
+            Trade.amount(Instant.EPOCH, TradeAction.SELL, "0050", "0050", 100.0, 15_000.0, "", realized = 5_000.0),
+            // An older sale without its result: at 0056's average cost now (50 × 30 = 1,500), sold for 1,200.
+            Trade.amount(Instant.EPOCH, TradeAction.SELL, "0056", "0056", 50.0, 1_200.0, "元大"),
+        )
+        val s = PortfolioSummary.of(listOf(a, b), divs, trades) { if (it.symbol == "0050") 12000.0 else 4000.0 }
+        assertEquals(3000.0, s.unrealized)
+        assertEquals(2, s.sells)
+        assertEquals(4_700.0, s.realized, 1e-9)
+        assertEquals(11_500.0, s.soldCost, 1e-9)
+        assertEquals(4_700.0 / 11_500 * 100, s.realizedPercent!!, 1e-9)
+        assertEquals(24_500.0, s.investedCost, 1e-9)
+        // 未實現 3,000 + 已實現 4,700 + 已領配息 500, on 累計投入成本 13,000 + 11,500.
+        assertEquals(8_200.0, s.totalReturn!!, 1e-9)
+        assertEquals(8_200.0 / 24_500 * 100, s.totalReturnPercent!!, 1e-9)
+        // Everything sold: no holdings, no market value, so no total to show.
+        val gone = PortfolioSummary.of(emptyList(), divs, trades) { null }
+        assertNull(gone.totalReturn)
+        assertEquals(2, gone.sells)
     }
 
     @Test

@@ -146,15 +146,21 @@ interface SyncLocal {
     fun write(payload: SyncPayload)
     /** The copy about to be replaced, kept in the recovery folder (`before-<label>-<uuid>.json`). */
     fun saveRecoveryCopy(records: Portfolio, label: String)
+    /** 從空白開始: the records, the alerts and the synced settings emptied (onboarding stays done), as 清除這支手機的資料. */
+    fun clear()
 }
 
-/** What the first sign-in asks when the phone and the cloud both have records (§3). */
-class FirstSyncQuestion(val phone: SyncPayload, val cloud: CloudCopy)
+/**
+ * What the first sign-in asks (§3): when the phone and the cloud both have records, and always when the records on this
+ * phone are another account's ([otherAccount]: it signed out keeping them, or its sign-in ran out): they are never put
+ * into this account, nor replaced, without asking. [cloud] is null when this account has no copy yet.
+ */
+class FirstSyncQuestion(val phone: SyncPayload, val cloud: CloudCopy?, val otherAccount: Boolean = false)
 
 sealed class FirstSyncStart {
     /** Done without asking (one side was empty). */
     data object Done : FirstSyncStart()
-    /** Both sides have records: the person chooses. */
+    /** Both sides have records, or the phone's are another account's: the person chooses. */
     class Ask(val question: FirstSyncQuestion) : FirstSyncStart()
     /** The records on this phone could not be read: nothing is synced, so nothing is lost. */
     data object Skipped : FirstSyncStart()
@@ -388,6 +394,15 @@ class CloudSync(
         }
     }
 
+    private fun clear() {
+        applying = true
+        try {
+            local.clear()
+        } finally {
+            applying = false
+        }
+    }
+
     // MARK: First sign-in
 
     /** Right after signing in, on a phone that has not synced with this account (§3 第一次登入). */
@@ -409,12 +424,15 @@ class CloudSync(
         }
         val cloud = authorized { backend.fetch(it) }
         val phone = local.payload()
-        SyncMerge.automaticChoice(phone, cloud?.payload)?.let { choice ->
+        // The records here are another account's (the one this phone last synced with: it signed out keeping them, or
+        // its sign-in ran out): never put into this account, nor replaced, without asking, whatever the cloud holds.
+        val owner = saved?.user ?: parted()?.user
+        val otherAccount = phone.hasContent && owner != null && owner != user
+        if (!otherAccount) SyncMerge.automaticChoice(phone, cloud?.payload)?.let { choice ->
             finishFirstSync(choice, cloud)
             return FirstSyncStart.Done
         }
-        cloud ?: return FirstSyncStart.Skipped
-        return FirstSyncStart.Ask(FirstSyncQuestion(phone, cloud))
+        return FirstSyncStart.Ask(FirstSyncQuestion(phone, cloud, otherAccount))
     }
 
     /** Carries out the first sign-in's answer. What is replaced is saved first in the recovery folder (§3). */
@@ -422,12 +440,20 @@ class CloudSync(
         if (!local.readable) return
         val user = account.session.value?.userID ?: return
         val phone = local.payload()
-        val result = SyncMerge.resolve(choice, phone, cloud?.payload)
         if (choice != FirstSyncChoice.KEEP_PHONE && phone.hasContent) local.saveRecoveryCopy(phone.records, "cloud-sync")
         if (choice == FirstSyncChoice.KEEP_PHONE && cloud != null && cloud.payload.hasContent) local.saveRecoveryCopy(cloud.payload.records, "cloud-copy")
-        if (choice != FirstSyncChoice.KEEP_PHONE) write(result)
+        val result = when (choice) {
+            FirstSyncChoice.KEEP_PHONE -> phone
+            // 從空白開始: nothing of the other account's stays (its records, alerts and settings), then this account's
+            // own copy is written in; without one, the emptied phone is what goes up.
+            FirstSyncChoice.FRESH -> {
+                clear()
+                cloud?.payload?.also(::write) ?: local.payload()
+            }
+            else -> SyncMerge.resolve(choice, phone, cloud?.payload).also(::write)
+        }
         val fresh = Saved(user, SyncState())
-        if (choice == FirstSyncChoice.KEEP_CLOUD && cloud != null) {
+        if ((choice == FirstSyncChoice.KEEP_CLOUD || choice == FirstSyncChoice.FRESH) && cloud != null) {
             baseline = fingerprint(local.payload())
             persist(fresh.copy(state = SyncState(cloud.version, false), lastSynced = now()).remembering(cloud.payload))
         } else if (!upload(result, cloud?.version ?: 0, fresh)) {

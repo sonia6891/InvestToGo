@@ -248,8 +248,11 @@ sealed class SyncError(text: String) : AppDataError(text) {
     data object NewerSchema : SyncError("雲端的資料來自較新版本的 App，請先更新 App 再同步。")
 }
 
-/** The three answers to the first sign-in when the phone and the cloud both have records (§3). */
-enum class FirstSyncChoice { MERGE, KEEP_CLOUD, KEEP_PHONE }
+/**
+ * The answers to the first sign-in when the phone and the cloud both have records (§3). [FRESH]: the records on this
+ * phone are another account's and are not wanted: this account starts from its own cloud copy, or from nothing.
+ */
+enum class FirstSyncChoice { MERGE, KEEP_CLOUD, KEEP_PHONE, FRESH }
 
 object SyncMerge {
     /**
@@ -364,6 +367,7 @@ object SyncMerge {
         FirstSyncChoice.KEEP_PHONE -> phone
         FirstSyncChoice.KEEP_CLOUD -> cloud ?: phone
         FirstSyncChoice.MERGE -> cloud?.let { merge(phone, it) } ?: phone
+        FirstSyncChoice.FRESH -> cloud ?: SyncPayload.make(Portfolio(), emptyList(), emptyMap())
     }
 
     private fun <T> joined(mine: List<T>, theirs: List<T>, id: (T) -> UUID): List<T> {
