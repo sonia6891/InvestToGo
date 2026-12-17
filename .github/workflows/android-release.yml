@@ -4,7 +4,7 @@ name: Android release bundle
 # Scripts/setup-android-release-secrets.ps1. With the PLAY_SERVICE_ACCOUNT_JSON secret as well, the bundle is uploaded
 # to Play's production track and sent for review (Scripts/play_publish.py; owner 2026-12-17: 「以后可以你自己用 API 送上去」),
 # with the full description from docs/listing-2.0/google-play-description.txt and the release notes beside it. Managed
-# publishing is on, so a reviewed release still waits for 「發布」 in Play Console. A tag ending in -dry (android-v2.0-dry)
+# publishing is off (owner 2026-12-17: 審查通過自動上架), so a release goes live as soon as Google approves it. A tag ending in -dry (android-v2.0-dry)
 # only validates the upload and sends nothing.
 on:
   workflow_dispatch:

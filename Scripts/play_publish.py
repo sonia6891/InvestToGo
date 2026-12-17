@@ -10,9 +10,9 @@ bundle is built. One edit, in order (Google's reference, developers.google.com/a
                                               title and short description are read back and kept as they are
   4b. edits.images (optional, --screens) DELETE + POST upload/…/listings/{lang}/phoneScreenshots: the phone screenshots
                                               replaced by the PNGs of a folder, in name order
-  5. edits.commit                      POST   …/edits/{edit}:commit           sends everything for review. With managed
-                                              publishing on (this app, 2026-12-14) a reviewed release still waits for
-                                              「發布」 in Play Console's 發布總覽.
+  5. edits.commit                      POST   …/edits/{edit}:commit           sends everything for review. Managed
+                                              publishing is off (owner 2026-12-17), so it goes live once Google
+                                              approves it.
 --dry-run does 1–4 and then edits.validate instead of commit, and deletes the edit: nothing reaches Play.
 
 Environment: PLAY_SERVICE_ACCOUNT_JSON (the service account key, invited in Play Console › 使用者和權限 with release
