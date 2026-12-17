@@ -2,7 +2,7 @@ import Foundation
 
 extension Calendar {
     /// The phone's time zone and week settings on the Gregorian calendar, for every year, month and day the app
-    /// works out. `Calendar.current` follows the phone's calendar setting: on the Japanese calendar 2026 is 令和 8 and
+    /// works out. `Calendar.current` follows the phone's calendar setting: on the Japanese calendar 2026 is Reiwa 8 and
     /// on the Buddhist one 2569, so a check such as `1990...year` stopped the app and reminders were set centuries
     /// out. Text the system formats for display (`Date.formatted`) still follows the person's setting.
     static var phone: Calendar {
