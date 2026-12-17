@@ -605,6 +605,8 @@ struct QuickLoginCard: View {
             Text("圖案密碼和 6 位數密碼一樣，只把加鹽雜湊放在這支 iPhone 的 Keychain，不寫入備份或匯出。圖案和密碼的錯誤次數合併計算，錯太多次會暫停一段時間。")
                 .font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
         }
+        // .contain keeps the card's id off its switches: without it SwiftUI gives every child "quick-login-card".
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("quick-login-card")
         .sheet(isPresented: $settingPattern) {
             PatternSetupSheet { note = $0 }
