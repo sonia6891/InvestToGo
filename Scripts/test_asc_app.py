@@ -359,6 +359,10 @@ class FakeASC:
                 assert data["type"] == "subscriptionIntroductoryOffers" and data["id"] == oid and set(attrs) == {"endDate"}, data
                 self.intros[oid]["endDate"] = attrs["endDate"]
                 return {"data": self.intro_json(oid)}
+            case ("DELETE", ["v1", "subscriptionIntroductoryOffers", oid]):
+                assert body is None, body
+                del self.intros[oid]
+                return {}
         raise AssertionError(f"unexpected call: {method} {route}")
 
     def intro_json(self, oid):
@@ -1300,6 +1304,49 @@ class IntroEndTests(unittest.TestCase):
         fake = self.made()
         self.assertFalse(any(m in ("PATCH", "POST", "DELETE") for m, *_ in self.end(fake, dry_run=True)))
         self.assertTrue(all(v["endDate"] is None for v in fake.intros.values()))
+
+
+class IntroDeleteTests(unittest.TestCase):
+    """`asc_app.py intro-delete` (owner 2026-12-18, 年底限定 called off): every half-price offer of the monthly plans is
+    deleted; the yearly plans are never touched; a dry run writes nothing; a second run finds nothing left."""
+    PRICED, POINTS = IntroTests.PRICED, IntroTests.POINTS
+    setUp = IntroTests.setUp
+    fake = IntroTests.fake
+    made = IntroEndTests.made
+
+    def delete(self, fake, dry_run=False):
+        before = len(fake.calls)
+        out = io.StringIO()
+        with mock.patch.object(asc_app, "call", fake), contextlib.redirect_stdout(out):
+            asc_app.intro_delete(dry_run=dry_run)
+        return fake.calls[before:], out.getvalue()
+
+    def test_every_half_price_offer_is_deleted_and_nothing_else_is_written(self):
+        fake = self.made()
+        self.assertTrue(fake.intros)
+        calls, out = self.delete(fake)
+        self.assertEqual(fake.intros, {})
+        self.assertTrue(all(m in ("GET", "DELETE") for m, *_ in calls))
+        self.assertTrue(all(r.startswith("v1/subscriptionIntroductoryOffers/") for m, r, *_ in calls if m == "DELETE"))
+        self.assertFalse(any("AY1" in r for m, r, *rest in calls if m != "GET"))
+        self.assertIn("台灣在內", out)
+        again, out = self.delete(fake)
+        self.assertFalse(any(m == "DELETE" for m, *_ in again))
+
+    def test_dry_run_writes_nothing(self):
+        fake = self.made()
+        kept = dict(fake.intros)
+        calls, out = self.delete(fake, dry_run=True)
+        self.assertFalse(any(m in ("PATCH", "POST", "DELETE") for m, *_ in calls))
+        self.assertEqual(fake.intros, kept)
+        self.assertIn("會刪", out)
+
+    def test_main_takes_intro_delete(self):
+        for argv, dry in ((["asc_app.py", "intro-delete"], False), (["asc_app.py", "intro-delete", "--dry-run"], True)):
+            with self.subTest(argv=argv), mock.patch.object(asc_app, "intro_delete") as run, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(asc_app.main(argv), 0)
+                run.assert_called_once_with(dry_run=dry)
 
 
 class ProductPageTests(unittest.TestCase):

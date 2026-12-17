@@ -9,7 +9,7 @@ on:
       asc_intro:
         description: 只跑一件蘋果後台的事、不建置 App：月繳首月半價（dry-run 只列出、apply 寫入），或撤回 1.0 改成 2.0 重新送審（resubmit2-dry-run 只列出、resubmit2 寫入）
         type: choice
-        options: ["off", "dry-run", "apply", "end-dry-run", "end", "resubmit2-dry-run", "resubmit2", "finish2-dry-run", "finish2", "beta-status", "custom-pages-dry-run", "custom-pages", "review-status", "resubmit3-dry-run", "resubmit3", "auto-release"]
+        options: ["off", "dry-run", "apply", "end-dry-run", "end", "delete-dry-run", "delete", "resubmit2-dry-run", "resubmit2", "finish2-dry-run", "finish2", "beta-status", "custom-pages-dry-run", "custom-pages", "review-status", "resubmit3-dry-run", "resubmit3", "auto-release"]
         default: "off"
 permissions:
   contents: read
@@ -777,11 +777,14 @@ jobs:
         run: |
           set -euo pipefail
           # dry-run / apply: create the offers; end-dry-run / end: set their end date (2027-01-01, so 12/31 is the last day).
+          # delete-dry-run / delete: delete them (owner 2026-12-18 called the 年底限定 offer off).
           case "$MODE" in
             dry-run) ARGS=(intro --dry-run) ;;
             apply) ARGS=(intro) ;;
             end-dry-run) ARGS=(intro-end --dry-run) ;;
             end) ARGS=(intro-end) ;;
+            delete-dry-run) ARGS=(intro-delete --dry-run) ;;
+            delete) ARGS=(intro-delete) ;;
             *) echo "::error::unknown asc_intro $MODE"; exit 1 ;;
           esac
           "$RUNNER_TEMP/asc-venv/bin/python" Scripts/asc_app.py "${ARGS[@]}"

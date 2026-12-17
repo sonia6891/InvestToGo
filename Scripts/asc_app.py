@@ -1463,6 +1463,46 @@ def intro_end(end: str = INTRO_END, dry_run: bool = False) -> None:
     print("首月半價結束日：試跑完成，沒有寫入。" if dry_run else "首月半價結束日：都設好了。")
 
 
+# The owner called the 年底限定 offer off on 2026-12-18 (「聖誕優惠拿掉，我不要了」, and chose 全部拿掉: the app's card and
+# both stores' first month at half price). Google Play's two first-month-half offers were deactivated in Play Console
+# that day. Here every half-price introductory offer of the two monthly plans is deleted with DELETE
+# /v1/subscriptionIntroductoryOffers/{id} (Apple's "Delete an introductory offer for a subscription"; Apple's help page
+# says an offer can't be edited once made, only deleted). The app's 年底限定 card and the plan page's 首月 line show only
+# while the App Store has the offer for this Apple ID (`HolidayIntroNotice`, `MemberPage.introCopy`), so they go with it.
+def intro_delete(dry_run: bool = False) -> None:
+    app = app_id()
+    group, products = plan_group(app, [plan.product for plan in INTRO_PLANS])
+    print(f"刪除月繳的首月半價（{'試跑，不寫入' if dry_run else '寫入'}）。")
+    left: list[str] = []
+    for plan in INTRO_PLANS:
+        sub = products.get(plan.product)
+        if sub is None:
+            left.append(f"{plan.label} 不在訂閱群組裡")
+            continue
+        done = 0
+        taiwan = False
+        for territory, offers in offers_by_territory(sub["id"]).items():
+            for offer in offers:
+                if not is_half_price_offer(offer):
+                    continue
+                if not dry_run:
+                    try:
+                        call("DELETE", f"subscriptionIntroductoryOffers/{offer['id']}")
+                    except ApiError as error:
+                        if status(error) in (401, 403):
+                            raise
+                        left.append(f"{plan.label} {territory}：{error}")
+                        continue
+                done += 1
+                taiwan = taiwan or territory == "TWN"
+        print(f"總結 {plan.label}：{'會刪' if dry_run else '已刪'} {done} 個地區（台灣{'在內' if taiwan else '不在內'}）。")
+    for item in left:
+        print(f"::warning::沒刪成：{item}")
+    if left:
+        raise Unfinished(f"首月半價還有 {len(left)} 項沒刪成，見上面的警告。")
+    print("首月半價：試跑完成，沒有寫入。" if dry_run else "首月半價：都刪掉了。")
+
+
 # finish2: the last step of resubmit2 without the web page. The App Review notes come from a template in the repo with
 # the challenge code left out ({CHALLENGE_CODE}); the code is read from the notes already in App Store Connect, so it
 # never sits in the public repo or a log. Items: the 2.0 version plus the subscription items the canceled submission
@@ -2381,6 +2421,8 @@ def main(argv: list[str]) -> int:
             intro("--dry-run" in argv[2:])
         elif command == "intro-end" and set(argv[2:]) <= {"--dry-run"}:
             intro_end(dry_run="--dry-run" in argv[2:])
+        elif command == "intro-delete" and set(argv[2:]) <= {"--dry-run"}:
+            intro_delete(dry_run="--dry-run" in argv[2:])
         elif command == "custom-pages":
             rest = argv[2:]
             dry = "--dry-run" in rest
@@ -2401,7 +2443,8 @@ def main(argv: list[str]) -> int:
         else:
             raise SystemExit("usage: asc_app.py rename <name> | subtitle <text> | testflight [build] | certificates"
                              " | listing <folder> | pocket [review-member-pocket.png] | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]"
-                             " | intro [--dry-run] | intro-end [--dry-run] | resubmit2 [--dry-run] [--texts DIR]")
+                             " | intro [--dry-run] | intro-end [--dry-run] | intro-delete [--dry-run]"
+                             " | resubmit2 [--dry-run] [--texts DIR]")
     except ApiError as error:
         print(f"::error::{error}")
         return 1
