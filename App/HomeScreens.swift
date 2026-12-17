@@ -891,7 +891,7 @@ struct PrivacyView: View {
             Card {
                 heading("廣告成效（Meta）")
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("為了知道廣告帶來多少下載，App 會用 Meta（Facebook）的工具回報：安裝、開啟 App，以及購買會員時的方案價格與幣別，連同工具運作所需的裝置基本資訊。")
+                    Text("為了知道廣告帶來多少下載，App 會用 Meta（Facebook）的工具回報：安裝、開啟 App、第一次記下一筆紀錄（只回報有記，不含內容），以及購買會員時的方案、價格與幣別，連同工具運作所需的裝置基本資訊。")
                     Text("不會傳送：持股、投資金額、配息與交易紀錄，也不傳送你的帳號、電子郵件或姓名。")
                     Text("不收集廣告識別碼，所以不會跳出「允許追蹤」的詢問。")
                 }.skinFont(.body(13)).skinForeground(\.sub).padding(.top, 6)

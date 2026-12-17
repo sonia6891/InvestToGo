@@ -21,7 +21,10 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        store.start(LaunchArgs.from(intent))
+        val launch = LaunchArgs.from(intent)
+        // Meta App Events: off without an app id (none yet on Android) and in UI tests (telemetry/MetaEvents.kt).
+        com.sonia.etftogo.telemetry.MetaEvents.start(application, launch.testing)
+        store.start(launch)
         routeFrom(intent)
         com.sonia.etftogo.lock.LockHost.attach(this)
         lifecycle.addObserver(object : DefaultLifecycleObserver {

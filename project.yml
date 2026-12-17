@@ -102,7 +102,7 @@ targets:
         FacebookDisplayName: 存股獸
         # App events are logged automatically, as in 喵的，又要上班了 (the owner, 2026-11-11: without installs and
         # purchases Meta's install ads never leave 學習中): installs, launches and in-app purchases go to Meta for
-        # ad measurement, and MetaEvents adds Subscribe by hand. No tracking prompt, so no advertising identifier is
+        # ad measurement, and MetaEvents adds Subscribe and, once, 完成教學 (the first record) by hand. No tracking prompt, so no advertising identifier is
         # collected; screen titles and app links (metadata) and the SDK's diagnostics stay off.
         FacebookAutoLogAppEventsEnabled: true
         FacebookAdvertiserIDCollectionEnabled: false

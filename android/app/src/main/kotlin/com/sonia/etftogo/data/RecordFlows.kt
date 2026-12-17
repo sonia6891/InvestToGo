@@ -122,6 +122,7 @@ fun AppData.saveDividend(dividend: Dividend, rewardNew: Boolean = false): String
         withDividendSeason(next, now)
     }
     if (result == null) addPendingReward(earned)
+    if (result == null && rewardNew) com.sonia.etftogo.telemetry.MetaEvents.firstRecord()
     return result
 }
 
@@ -166,7 +167,7 @@ fun AppData.applyTrade(
         if (logBuy && action == TradeAction.BUY) next = next.copy(game = (next.game ?: GameState()).logBuy(date, now).first)
         if (quickDCA != null) next = next.copy(quickDCA = quickDCA)
         next
-    }
+    }.also { if (it == null && logBuy && action == TradeAction.BUY) com.sonia.etftogo.telemetry.MetaEvents.firstRecord() }
 }
 
 /**

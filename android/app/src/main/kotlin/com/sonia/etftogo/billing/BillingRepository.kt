@@ -73,6 +73,15 @@ class BillingRepository(
                 if (purchases?.any { it.purchaseState == Purchase.PurchaseState.PENDING } == true) {
                     _message.value = MemberPage.pendingMessage
                 }
+                // Meta's Subscribe (telemetry/MetaEvents.kt): only the plan bought from the sheet just opened, once Play
+                // says it is paid. Renewals and restores never come through here with `bought` set.
+                if (bought != null) {
+                    val paid = purchases?.firstOrNull { bought in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
+                    val charged = chargedPrice(bought)
+                    if (paid != null && charged != null) {
+                        com.sonia.etftogo.telemetry.MetaEvents.subscribe(charged.first, charged.second, bought, paid.purchaseToken)
+                    }
+                }
                 scope.launch {
                     refresh()
                     // A change that starts at the next renewal leaves the old plan held: say it went through (iPhone).
@@ -207,6 +216,15 @@ class BillingRepository(
 
     private fun owned(p: Purchase) = OwnedPurchase(p.products, p.purchaseState == Purchase.PurchaseState.PURCHASED, p.isAcknowledged,
         p.purchaseToken, suspended = p.isSuspended, autoRenewing = p.isAutoRenewing)
+
+    /** What the sheet just sold charges now: the first pricing phase of the offer [purchase] opened, for Meta's Subscribe. */
+    private fun chargedPrice(productId: String): Pair<java.math.BigDecimal, String>? {
+        val details = _products.value[productId] ?: return null
+        val token = offerTokens[productId] ?: details.subscriptionOfferDetails?.firstOrNull()?.offerToken
+        val phase = details.subscriptionOfferDetails?.firstOrNull { it.offerToken == token }
+            ?.pricingPhases?.pricingPhaseList?.firstOrNull() ?: return null
+        return java.math.BigDecimal.valueOf(phase.priceAmountMicros, 6) to phase.priceCurrencyCode
+    }
 
     /** The offer to show and sell, and its price (the renewing price, plus Play's new-subscriber phase when offered). */
     private fun pick(d: ProductDetails): OfferPick.Pick? = OfferPick.choose(d.subscriptionOfferDetails.orEmpty().map { o ->

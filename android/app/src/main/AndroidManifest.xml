@@ -4,6 +4,13 @@
 
     <!-- Spec 7.5: the hosts in NetworkPolicy, HTTPS only (network_security_config). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Meta's SDK (telemetry/MetaEvents.kt) asks for the advertising id and the Privacy Sandbox ad APIs; the app uses
+         neither (no advertising id, as on the iPhone), so they are taken out of the merged manifest. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_CUSTOM_AUDIENCE" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_TOPICS" tools:node="remove" />
     <!-- 雲端同步: changes that waited offline are sent the moment the network is back (iPhone SYNC-ONLINE-RETRY). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 扣款日提醒 (onboarding page 3, 工具 › 提醒): asked when the reminder is turned on (Android 13+). The 年繳續訂提醒
@@ -49,6 +56,7 @@
         android:label="@string/app_name"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="false"
+        tools:replace="android:supportsRtl"
         android:theme="@style/Theme.ETFToGo">
         <!-- configChanges: the screen turning, a window resized (split screen, foldables), dark mode, font size and display
              size are handled by Compose in place instead of recreating the activity, which dropped what was typed in a
@@ -129,6 +137,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/share_paths" />
         </provider>
+        <!-- Meta App Events (telemetry/MetaEvents.kt), as on the iPhone: installs, launches and purchases are logged
+             automatically; no advertising id, no screen titles or app links, no sampled layout. The SDK's own start-up
+             provider is taken out, so Meta starts only from MainActivity and only with an app id (none yet). -->
+        <provider
+            android:name="com.facebook.internal.FacebookInitProvider"
+            android:authorities="${applicationId}.FacebookInitProvider"
+            tools:node="remove" />
+        <meta-data android:name="com.facebook.sdk.AutoLogAppEventsEnabled" android:value="true" />
+        <meta-data android:name="com.facebook.sdk.AdvertiserIDCollectionEnabled" android:value="false" />
+        <meta-data android:name="com.facebook.sdk.AutoLogMetaDataEnabled" android:value="false" />
+        <meta-data android:name="com.facebook.sdk.AutoLogProductImprovementEnabled" android:value="false" />
         <!-- 從截圖匯入: Google Play services downloads ML Kit's Chinese text model when the app is installed
              (developers.google.com/ml-kit/vision/text-recognition/v2/android). -->
         <meta-data

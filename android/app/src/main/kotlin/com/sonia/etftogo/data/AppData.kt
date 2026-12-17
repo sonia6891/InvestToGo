@@ -113,7 +113,8 @@ class AppData(
     fun update(change: (Portfolio) -> Portfolio): String? = write { store.commit(change(store.data), clock()) }
 
     /** 新增持有／編輯持有's 儲存 (iPhone `save(_:logBuy:)`): with [logBuy] a new holding with a date is this month's DCA. */
-    fun saveHolding(holding: Holding, logBuy: Boolean = false): String? = write { store.save(holding, logBuy, clock()) }
+    fun saveHolding(holding: Holding, logBuy: Boolean = false): String? =
+        write { store.save(holding, logBuy, clock()) }.also { if (it == null && logBuy) com.sonia.etftogo.telemetry.MetaEvents.firstRecord() }
 
     fun removeHolding(holding: Holding): String? = write { store.remove(holding) }
 

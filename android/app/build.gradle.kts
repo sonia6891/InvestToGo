@@ -44,6 +44,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
         buildConfigField("String", "PRIVACY_URL", "\"$privacyURL\"")
+        // Meta App Events (telemetry/MetaEvents.kt), the iPhone's META_APP_ID / META_CLIENT_TOKEN. Empty unless the build's
+        // environment sets them, and nothing sets them yet: Meta stays off until 存股獸's Meta app has Android added.
+        buildConfigField("String", "META_APP_ID", "\"${System.getenv("META_APP_ID").orEmpty().trim()}\"")
+        buildConfigField("String", "META_CLIENT_TOKEN", "\"${System.getenv("META_CLIENT_TOKEN").orEmpty().trim()}\"")
     }
 
     // The mascot's clips are WebP frames already: stored as they are, so they open as one mapped file.
@@ -375,6 +379,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.navigation.compose)
     implementation(libs.billing.ktx)
+    implementation(libs.facebook.core)
     implementation(libs.play.services.blockstore)
     implementation(libs.credentials)
     implementation(libs.credentials.play.services.auth)

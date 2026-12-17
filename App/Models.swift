@@ -342,6 +342,7 @@ import SwiftUI
             }
         }
         try commit(next)
+        if logBuy { MetaEvents.firstRecord() }
     }
     func remove(_ holding: Holding) throws {
         var next = data
@@ -411,6 +412,7 @@ import SwiftUI
         withDividendSeason(&next, now: now)
         try commit(next)
         if earned > 0 { pendingReward += earned }
+        if rewardNew { MetaEvents.firstRecord() }
     }
     /// Marks a record as received; a payment date still in the future becomes today. A record not received before earns
     /// the 記一筆配息 experience on that date (`rewardPaid`), shown by the root toast.
@@ -442,6 +444,7 @@ import SwiftUI
         }
         if let quickDCA { next.quickDCA = quickDCA }
         try commit(next)
+        if logBuy, action == .buy { MetaEvents.firstRecord() }
     }
     /// Applies a 買進 or 賣出 to the holdings of `next` and returns the trade to log for it (not logged here).
     /// `fallbackName`: the name of the holding an edit took away, for a code no longer on the list (an older non-ETF one).
