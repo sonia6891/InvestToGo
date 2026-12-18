@@ -69,7 +69,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # The App Store set (release asset, never in git). Play's metadata policy allows no price and no promotion in
           # screenshots, and at most 8 phone screenshots: 02-features (「前 7 天全開」) and 10-plans (prices) stay out.
-          LISTING_TAG: store-listing-2026-12-17
+          LISTING_TAG: store-listing-2026-12-19
           PLAY_SHOTS: "01-hero 03-lobby 04-pocket 05-dex 06-dividends 07-battle 08-report 09-skins"
         run: |
           set -euo pipefail
