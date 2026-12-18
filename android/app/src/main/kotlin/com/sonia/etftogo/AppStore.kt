@@ -166,7 +166,10 @@ class AppStore(app: Application) : AndroidViewModel(app) {
         launch.value("--skin")?.takeIf { launch.testing }?.let(data::selectSkin)
         // Records already on the phone mean the person has started (iPhone `Onboarding.adoptExisting`).
         val p = data.portfolio.value
-        if (p.holdings.isNotEmpty() || p.dividends.isNotEmpty() || !p.trades.isNullOrEmpty()) settings.putBool(AppSettings.Keys.onboarded, true)
+        if (p.holdings.isNotEmpty() || p.dividends.isNotEmpty() || !p.trades.isNullOrEmpty()) {
+            settings.putBool(AppSettings.Keys.onboarded, true)
+            if (!launch.testing) com.sonia.etftogo.telemetry.MetaEvents.recordsAtLaunch(app)
+        }
         _onboarded.value = settings.getBool(AppSettings.Keys.onboarded) ||
             (launch.testing && (launch.has("--skip-onboarding") || (launch.value("--open") != null && launch.value("--open") !in listOf("splash", "onboarding"))))
         // The game's one-time migrations and today's check-in (iPhone ETFToGoApp.init, RootView.checkIn).

@@ -54,6 +54,8 @@ enum Onboarding {
     /// Records already on the phone (an upgrade from a build before this flow existed) mean the user has started:
     /// the flow is marked done so they go straight to the lobby (final review M3).
     static func adoptExisting(_ p: Portfolio, defaults: UserDefaults = .standard) {
+        // Not new either for Meta: 記下第一筆 is never sent for someone who already had records (MetaEvents.firstRecord).
+        if hasRecords(p) { defaults.set(true, forKey: MetaEventValues.firstRecordKey) }
         guard !defaults.bool(forKey: doneKey), hasRecords(p) else { return }
         defaults.set(true, forKey: doneKey)
     }

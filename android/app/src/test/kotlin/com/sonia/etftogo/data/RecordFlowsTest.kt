@@ -124,6 +124,22 @@ class RecordFlowsTest {
         assertEquals(2, app.portfolio.value.trades!!.size)
     }
 
+    /** A sell that left fewer shares than the 買進 itself: a date-only edit still goes through, the holding untouched. */
+    @Test
+    fun aBuysDateCanBeFixedAfterASellLeftFewerSharesThanItBought() {
+        val app = data()
+        app.applyTrade(TradeAction.BUY, "0050", Instant.parse("2026-01-05T02:00:00Z"), 1000.0, 100_000.0, "國泰")
+        app.applyTrade(TradeAction.SELL, "0050", Instant.parse("2026-03-05T02:00:00Z"), 600.0, 70_000.0, "國泰")
+        val before = app.portfolio.value.holdings.single()
+        val buy = app.portfolio.value.trades!!.first { it.action == TradeAction.BUY }
+        val moved = Instant.parse("2026-01-06T02:00:00Z")
+        assertNull(app.replaceTrade(buy, TradeAction.BUY, "0050", moved, 1000.0, 100_000.0, "國泰"))
+        assertEquals(before, app.portfolio.value.holdings.single(), "the holding is left as it was")
+        val edited = app.portfolio.value.trades!!.first { it.id == buy.id }
+        assertEquals(moved, edited.date)
+        assertEquals(2, app.portfolio.value.trades!!.size)
+    }
+
     @Test
     fun undoingAFullSellBringsTheHoldingBackUnderItsOldId() {
         val app = data()

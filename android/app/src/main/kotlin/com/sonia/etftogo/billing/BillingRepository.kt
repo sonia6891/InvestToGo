@@ -67,7 +67,11 @@ class BillingRepository(
 
     private val purchasesListener = PurchasesUpdatedListener { result, purchases ->
         val bought = buying
-        buying = null
+        // A purchase Play holds as pending (paid later, e.g. at a store) keeps its plan here, so Meta's Subscribe is
+        // still sent when this listener hears it was paid.
+        val pendingBuy = bought != null && result.responseCode == BillingClient.BillingResponseCode.OK &&
+            purchases?.any { bought in it.products && it.purchaseState == Purchase.PurchaseState.PENDING } == true
+        if (!pendingBuy) buying = null
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
                 if (purchases?.any { it.purchaseState == Purchase.PurchaseState.PENDING } == true) {

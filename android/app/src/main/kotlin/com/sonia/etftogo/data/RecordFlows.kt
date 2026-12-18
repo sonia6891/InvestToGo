@@ -207,6 +207,10 @@ fun AppData.replaceTrade(old: Trade, action: TradeAction, symbol: String, date: 
         val sameAmounts = action == stored.action && symbol == stored.symbol && broker == stored.broker &&
             shares == stored.shares && abs(amount - stored.total) < 0.005
         if (!sameAmounts && hasLaterSell(stored, p.trades!!)) throw AppDataError(laterSellEdit)
+        // A later 賣出 may have left fewer shares than this 買進, so undoing it would fail: only the record's date moves.
+        if (sameAmounts && hasLaterSell(stored, p.trades!!)) {
+            return@update p.copy(trades = p.trades!!.toMutableList().also { it[index] = stored.copy(date = date) })
+        }
         val (reversed, removed) = reverse(stored, p)
         val next = reversed.copy(trades = reversed.trades!!.toMutableList().also { it.removeAt(index) })
         val before = next.holdings.map { it.id }.toSet()

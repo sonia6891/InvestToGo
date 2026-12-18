@@ -68,6 +68,14 @@ object MetaEvents {
         log.logEvent(AppEventsConstants.EVENT_NAME_COMPLETED_TUTORIAL, bundle(MetaEventValues.firstRecord))
     }
 
+    /**
+     * Records already on the phone at launch (an update from a build without this event, or records back from the
+     * cloud): this person is not new, so 記下第一筆 is never sent for them (iPhone `Onboarding.adoptExisting`).
+     */
+    fun recordsAtLaunch(app: Context) {
+        app.getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit().putBoolean(MetaEventValues.firstRecordKey, true).apply()
+    }
+
     private fun bundle(values: Map<String, String>) = Bundle().apply { values.forEach { (key, value) -> putString(key, value) } }
 }
 

@@ -514,6 +514,12 @@ import SwiftUI
         let sameAmounts = action == stored.action && symbol == stored.symbol && broker == stored.broker
             && shares == stored.shares && abs(amount - stored.total) < 0.005
         if !sameAmounts, Self.hasLaterSell(stored, in: next.trades ?? []) { throw AppDataError(Self.laterSellEdit) }
+        // A later 賣出 may have left fewer shares than this 買進, so undoing it would fail: only the record's date moves.
+        if sameAmounts, Self.hasLaterSell(stored, in: next.trades ?? []) {
+            next.trades?[index].date = date
+            try commit(next)
+            return
+        }
         let removed = try reverse(stored, in: &next)
         next.trades?.remove(at: index)
         let before = Set(next.holdings.map(\.id))

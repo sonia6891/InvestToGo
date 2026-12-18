@@ -241,13 +241,13 @@ object PrivacyPage {
     const val battle = "發出或接受挑戰時，你的暱稱和出戰的 5 張卡（含訓練等級）會存在雲端，只有對戰雙方看得到；對手看不到你的持股、金額和電子郵件。等待中的挑戰 7 天後失效，完成的對戰保留 1 年；刪除帳號時會一併刪除。"
     const val aiTitle = "AI 助手（會員＋AI）"
     val ai = listOf(
-        "只有按下送出時，畫面上「我只看這幾行喔」列出的內容才會經由我們的伺服器交給 AI 服務（Anthropic）產生回覆；不含帳號、電子郵件或姓名，不會被保存，也不會拿去訓練模型。伺服器只記每月用了幾次。內容僅供參考，不構成投資建議。",
+        "除了語音記帳（見下方），只有按下送出時，畫面上「我只看這幾行喔」列出的內容才會經由我們的伺服器交給 AI 服務（Anthropic）產生回覆；不含帳號、電子郵件或姓名，不會被保存，也不會拿去訓練模型。伺服器只記每月用了幾次。內容僅供參考，不構成投資建議。",
         "說明書重點與集保 PDF 匯入在手機上讀取 PDF，只有按下按鈕時才送出其中的文字。",
         // iPhone's third paragraph (Apple 的語音辨識) in Android's terms, as ui/ai/VoiceRecognizer.kt does it: the phone's own
         // recognizer when it has one that takes zh-TW (Android 12+), otherwise the phone's system recognition service.
         voice,
     )
-    const val voice = "語音記帳只在你點一下之後才聽：手機能自己辨識時（Android 12 以上、手機有中文語音模型）就在手機上辨識，否則交給手機的系統語音辨識服務（多數手機是 Google 的）；不會錄下來存檔，也不會傳到我們的伺服器；按下「整理成一筆」時只送出辨識出的文字。App 不會在背景聆聽。"
+    const val voice = "語音記帳只在你點一下之後才聽：手機能自己辨識時（Android 12 以上、手機有中文語音模型）就在手機上辨識，否則交給手機的系統語音辨識服務（多數手機是 Google 的）；不會錄下來存檔，也不會傳到我們的伺服器。說完後，辨識出的文字會連同你持有的 ETF 代號與名稱，經由我們的伺服器交給 AI 整理成一筆，你確認後才會記下。App 不會在背景聆聽。"
     const val fugle = "使用 Android Keystore 加密保存，只傳給富果官方 API，不寫入備份。"
     // Meta App Events (telemetry/MetaEvents.kt), iPhone's 「廣告成效（Meta）」 card in Android's terms. Shown only in a build that
     // reports to Meta (release builds made by the Android release workflow), so debug builds never claim it.
