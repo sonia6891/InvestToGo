@@ -205,5 +205,9 @@ class SplitAdjustTests {
         val twice = SplitAdjust.apply(once, SplitQuestion(once.holdings[1], split), 50.0)
         assertEquals(400.0, twice.trades!!.single().shares)
         assertEquals(2000.0, twice.holdings[1].shares)
+        // A trade bought years ago in the old unit, near today's price, is still converted.
+        val old = Trade.amount(Instant.parse("2016-03-01T04:00:00Z"), TradeAction.BUY, "0050", "0050", 1000.0, 60_000.0, "國泰")
+        val alone = SplitAdjust.apply(Portfolio(holdings = listOf(a), trades = listOf(old)), SplitQuestion(a, split), 50.0)
+        assertEquals(4000.0, alone.trades!!.single().shares)
     }
 }

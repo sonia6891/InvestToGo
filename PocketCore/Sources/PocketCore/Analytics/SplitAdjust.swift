@@ -130,11 +130,18 @@ enum SplitAdjust {
         var next = portfolio
         next.holdings[index].shares = shares
         next.holdings[index].unitCost = holding.unitCost / ratio
-        if trades, let log = next.trades {
+        // Another holding of the code at this broker, bought before the resume day, already in the new unit: 「幫我換算」
+        // converted the trades with it (on this phone or another that did not keep the trades key). A trade's own cost says
+        // nothing here: one bought years ago in the old unit can be near today's price.
+        let converted = portfolio.holdings.contains { other in
+            guard other.id != holding.id, other.symbol == holding.symbol, other.broker == holding.broker,
+                  other.shares > 0, other.unitCost > 0 else { return false }
+            if let bought = other.purchaseDate, DataChecks.day(bought) >= split.resumeDate { return false }
+            return !preSplit(other.unitCost, price: price, ratio: ratio)
+        }
+        if trades, !converted, let log = next.trades {
             next.trades = log.map { trade in
                 guard trade.symbol == holding.symbol, trade.broker == holding.broker, DataChecks.day(trade.date) < split.resumeDate else { return trade }
-                // A trade already in the new unit (converted on this phone or another) stays as it is.
-                if trade.unitCost > 0, !preSplit(trade.unitCost, price: price, ratio: ratio) { return trade }
                 var converted = trade
                 converted.shares = trade.shares * ratio
                 converted.unitCost = trade.unitCost / ratio

@@ -131,9 +131,11 @@ object SplitAdjust {
     /**
      * 「幫我換算」: the holding in the new unit and, with [trades], the trade log entries of the same code at the same
      * broker dated (Taipei) before the resume day (shares × ratio, cost per unit ÷ ratio; the money paid or received and
-     * the realized gain stay). A trade whose cost per unit against [price] is no longer in the old unit (converted already,
-     * on this phone or another) is left as it is. Dividend records are left as they are. Nothing changes when the holding
-     * is gone or its cost against [price] is no longer in the old unit (converted meanwhile, on this phone or another).
+     * the realized gain stay). The trades are left as they are when another holding of the same code at the same broker,
+     * bought before the resume day, is already in the new unit: 「幫我換算」 converted them with it (on this phone or another
+     * that did not keep [SplitQuestion.tradesKey]). A trade's own cost says nothing here: one bought years ago in the old
+     * unit can be near today's price. Dividend records are left as they are. Nothing changes when the holding is gone or
+     * its cost against [price] is no longer in the old unit (converted meanwhile, on this phone or another).
      */
     fun apply(portfolio: Portfolio, question: SplitQuestion, price: Double, trades: Boolean = true): Portfolio {
         val split = question.split
@@ -143,9 +145,12 @@ object SplitAdjust {
         val shares = convertedShares(holding.shares, ratio)
         if (!(shares > 0)) return portfolio
         val holdings = portfolio.holdings.map { if (it.id == holding.id) it.copy(shares = shares, unitCost = it.unitCost / ratio) else it }
-        val log = if (!trades) portfolio.trades else portfolio.trades?.map { trade ->
-            if (trade.symbol == holding.symbol && trade.broker == holding.broker && DataChecks.day(trade.date) < split.resumeDate &&
-                (!(trade.unitCost > 0) || preSplit(trade.unitCost, price, ratio)))
+        val converted = portfolio.holdings.any {
+            it.id != holding.id && it.symbol == holding.symbol && it.broker == holding.broker && it.shares > 0 && it.unitCost > 0 &&
+                (it.purchaseDate?.let { day -> DataChecks.day(day) < split.resumeDate } ?: true) && !preSplit(it.unitCost, price, ratio)
+        }
+        val log = if (!trades || converted) portfolio.trades else portfolio.trades?.map { trade ->
+            if (trade.symbol == holding.symbol && trade.broker == holding.broker && DataChecks.day(trade.date) < split.resumeDate)
                 trade.copy(shares = trade.shares * ratio, unitCost = trade.unitCost / ratio)
             else trade
         }
