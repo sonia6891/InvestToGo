@@ -62,6 +62,8 @@ final class GameStateTests: XCTestCase {
 
     func testExtremeImportedCountersRemainSafe() {
         var game = GameState()
+        game.celebratedCoins = -100
+        XCTAssertEqual(game.coinsSinceCelebration, 100)
         game.xp = Int.max - 1
         game.coins = Int.max
         game.celebratedCoins = Int.min

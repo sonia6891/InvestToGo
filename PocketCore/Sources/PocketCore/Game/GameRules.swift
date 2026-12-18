@@ -123,7 +123,11 @@ extension GameState {
     }
 
     /// Coins earned since the last LEVEL×UP was accepted.
-    var coinsSinceCelebration: Int { max(0, max(0, coins) - max(0, celebratedCoins)) }
+    var coinsSinceCelebration: Int {
+        guard coins > celebratedCoins else { return 0 }
+        let (delta, overflow) = coins.subtractingReportingOverflow(celebratedCoins)
+        return overflow ? Int.max : delta
+    }
 
     /// Records that LEVEL×UP for `level` was accepted (the level never goes back down), with the coins and
     /// achievements it showed.
