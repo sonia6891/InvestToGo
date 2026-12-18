@@ -252,11 +252,11 @@ enum MemberPage {
          Perk(id: skinsPerk, symbol: "paintpalette", title: "外觀", line: "\(themes) 款外觀隨你換")]
     }
 
-    // MARK: 會員＋AI 還多了這些
+    // MARK: 會員＋AI：怪獸會員全部，再加這 7 個 AI 幫手
 
     /// 會員＋AI's own perks (the owner, 2026-12-18: 「AI 的功能列出來的太弱了」, then no monthly counts and one plain
     /// line each): every AI tool with its pitch, as 怪獸會員's perks. Shown wherever the page offers 會員＋AI.
-    static let aiPerksTitle = "會員＋AI 還多了這些"
+    static let aiPerksTitle = "會員＋AI：怪獸會員全部，再加這 7 個 AI 幫手"
 
     /// 集保 PDF 幫讀 is the import's AI fallback, so it has no pitch of its own.
     static let pdfPerkLine = "集保對帳單匯不進來時，我幫你讀"
@@ -299,7 +299,7 @@ enum MemberPage {
                    features: [.activeTracking, .scenarios, .valueAnalysis, .reverseLookup],
                    detail: "主動式追蹤・多情境試算・價值分析・成分股反查"),
         CompareRow(title: "全部外觀主題", pocket: true, ai: true, features: []),
-        CompareRow(title: "AI 工具 7 種", pocket: false, ai: true, features: [],
+        CompareRow(title: "7 個 AI 幫手", pocket: false, ai: true, features: [],
                    detail: "問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳・PDF 幫讀"),
     ]
 

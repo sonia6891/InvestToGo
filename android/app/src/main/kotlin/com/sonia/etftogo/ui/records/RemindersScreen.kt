@@ -76,7 +76,7 @@ import java.time.ZoneId
 /** Words of 提醒中心 that do not depend on Compose (iPhone `ReminderCenterView`). */
 object ReminderCenterText {
     /** The iPhone says 「iPhone 設定 › 通知」; on Android the same place is the phone's 設定 for the app. */
-    const val denied = "未取得通知權限，可到手機的「設定」開啟存股獸的通知。"
+    const val denied = "通知還沒開。到手機「設定」打開存股獸的通知，我才叫得到你。"
     fun exScheduled(count: Int): String = if (count > 0) "已排 $count 天的除息提醒。" else "目前沒有即將除息的持有或自選 ETF。"
     fun paymentScheduled(count: Int): String = "已排 $count 則提醒。"
     fun priceLine(member: Boolean, active: Int): String {

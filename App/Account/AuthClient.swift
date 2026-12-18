@@ -63,7 +63,7 @@ enum AuthError: Error, Equatable, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .offline: return "需要網路才能登入，請連上網路後重試。"
+        case .offline: return "要有網路才能登入，連上再試一次。"
         case .cancelled: return nil
         case .expired: return "登入已過期，請重新登入；手機上的資料都還在。"
         case .refused(let text): return "登入沒有成功：\(text)"

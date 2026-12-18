@@ -341,11 +341,11 @@ final class MemberPageTests: XCTestCase {
         XCTAssertTrue(perks.allSatisfy { !$0.symbol.isEmpty && !$0.line.isEmpty })
     }
 
-    /// 會員＋AI 還多了這些 (the owner 2026-12-18: the AI tools were listed too weakly; then no monthly counts): every AI
+    /// 會員＋AI：怪獸會員全部，再加這 7 個 AI 幫手 (the owner 2026-12-18: the AI tools were listed too weakly; then no monthly counts): every AI
     /// tool once, each in its own pitch, and nothing it does not do.
     @MainActor func testAIPerksListEveryTool() {
         let perks = MemberPage.aiPerks()
-        XCTAssertEqual(MemberPage.aiPerksTitle, "會員＋AI 還多了這些")
+        XCTAssertEqual(MemberPage.aiPerksTitle, "會員＋AI：怪獸會員全部，再加這 7 個 AI 幫手")
         XCTAssertEqual(perks.count, AIKind.allCases.count)
         XCTAssertEqual(Set(perks.map(\.id)), Set(AIKind.allCases.map(\.rawValue)), "Every AI tool, once")
         XCTAssertEqual(perks.map(\.title), ["問怪獸", "組合體檢", "語音記帳", "配息公告白話解讀", "說明書重點", "集保 PDF 幫讀", "怪獸戰報"])
@@ -405,7 +405,7 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(MemberPage.speech(row, showsAI: true), "回測・目標反推：怪獸會員有，會員＋AI 有")
         XCTAssertEqual(MemberPage.speech(row, showsAI: false), "回測・目標反推：怪獸會員有")
         let aiOnly = MemberPage.compareRows[MemberPage.compareRows.count - 1]
-        XCTAssertEqual(MemberPage.speech(aiOnly, showsAI: true), "AI 工具 7 種，問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳・PDF 幫讀：怪獸會員沒有，會員＋AI 有")
+        XCTAssertEqual(MemberPage.speech(aiOnly, showsAI: true), "7 個 AI 幫手，問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳・PDF 幫讀：怪獸會員沒有，會員＋AI 有")
     }
 
     /// After the 7 days there is no free version: the page never names one.

@@ -88,9 +88,9 @@ fun BackupScreen() {
         if (uri == null) return@rememberLauncherForActivityResult
         pending = null; preview = null; message = ""
         try {
-            val bytes = (context.contentResolver.openInputStream(uri) ?: throw com.sonia.etftogo.core.support.AppDataError("無法讀取這個檔案，請重新選擇。")).use { it.readBytes() }
+            val bytes = (context.contentResolver.openInputStream(uri) ?: throw com.sonia.etftogo.core.support.AppDataError("這個檔案打不開，換一個試試。")).use { it.readBytes() }
             preview = decodeBackupFile(bytes); pending = bytes
-        } catch (e: Exception) { message = e.message ?: "無法讀取這份備份。" }
+        } catch (e: Exception) { message = e.message ?: "這份備份讀不出來。" }
     }
 
     SkinPage(testTag = "backup") {
@@ -136,7 +136,7 @@ fun BackupScreen() {
             SkinSection("復原副本", subtitle = "匯入或第一次雲端同步前自動留下，最多 ${RecoveryCopies.cap} 份",
                 footer = restoreMessage.ifEmpty { null }) {
                 if (copies.isEmpty()) {
-                    Text("目前沒有復原副本", style = skinText(SkinFont.Body(14f), p.sub),
+                    Text("還沒有復原副本", style = skinText(SkinFont.Body(14f), p.sub),
                         modifier = Modifier.padding(vertical = 12.dp).testTag("backup-recovery-empty"))
                 } else {
                     copies.forEachIndexed { i, copy ->

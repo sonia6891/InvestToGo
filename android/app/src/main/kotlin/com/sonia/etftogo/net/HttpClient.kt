@@ -96,12 +96,12 @@ class HttpClient(private val connectTimeoutMs: Int = 15_000, private val readTim
                     connection.outputStream.use { it.write(body) }
                 }
                 val code = connection.responseCode
-                if (code !in 200..299) throw AppDataError("資料來源暫時無法連線（HTTP $code），請稍後再試。")
+                if (code !in 200..299) throw AppDataError("資料來源暫時連不上（HTTP $code），請稍後再試。")
                 connection.inputStream.use { it.readBytes() }
             } catch (error: AppDataError) {
                 throw error
             } catch (error: Exception) {
-                throw AppDataError("無法連線，請檢查網路後再試一次。")
+                throw AppDataError("連不上網路，檢查一下再試一次。")
             } finally {
                 connection.disconnect()
             }

@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 /** 主動式追蹤's rules and words (iPhone `ActiveTrackingView` statics, `trackedActiveFunds`). */
 object ActiveTracking {
     const val supported = "目前支援元大、國泰、富邦、群益、復華、中信六家投信。"
-    const val unsupportedNote = "統一、野村等其他投信暫不支援；在設定的「富果行情連線」存自己的金鑰就能讀到。"
+    const val unsupportedNote = "統一、野村這些投信還看不到；在設定的「富果行情連線」存自己的金鑰就能讀到。"
 
     fun refreshesOnAppear(member: Boolean, testing: Boolean, offline: Boolean) = member && !testing && !offline
 

@@ -377,8 +377,8 @@ class MarketData(
 /** What a failed request says to the person. */
 fun failureText(error: Throwable): String = when (error) {
     is AppDataError -> error.text
-    is java.io.IOException -> "無法連線，請檢查網路後再試一次。"
-    else -> error.message ?: "發生錯誤，請稍後再試。"
+    is java.io.IOException -> "連不上網路，檢查一下再試一次。"
+    else -> error.message ?: "出了點問題，等一下再試。"
 }
 
 /** The bundled last closes (iPhone `MarketSnapshot`, App/Resources/market-data.json). */

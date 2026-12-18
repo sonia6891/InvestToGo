@@ -55,7 +55,7 @@ object FundDetailText {
 
     /** Under the price: 「2026/12/11 收盤價」, or the quote's day and when it was fetched. */
     fun updated(quote: Quote?, zone: ZoneId = ZoneId.systemDefault()): String {
-        if (quote == null) return "尚無報價・按「更新報價」取得"
+        if (quote == null) return "還沒有報價・按「更新報價」"
         if (quote.isDailyClose) return "${slashDay(quote.date)} 收盤價"
         return "報價日期 ${quote.date} · 取得於 ${fetchedText(quote.fetchedAt, zone)}"
     }

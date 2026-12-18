@@ -65,7 +65,7 @@ class HoldingsClient(
          * Thrown when the fund is not from one of the six companies and no 富果 key is saved ([unsupportedMessage] adds
          * the company's name, when known, and the way around it).
          */
-        const val UNSUPPORTED = "這家投信暫不支援"
+        const val UNSUPPORTED = "這家投信還看不到"
         /** Thrown when the company's page could not be read (and 富果 could not step in). */
         const val UNAVAILABLE = "暫時取不到，稍後再試"
         /** How far back [newestDay] looks: 農曆年 closes the market for six days or more in a row, a weekend on each side. */

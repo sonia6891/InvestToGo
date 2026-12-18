@@ -104,9 +104,11 @@ import kotlin.math.sin
  */
 enum class DockItem(val raw: String, val title: String) {
     FIND("find", "找 ETF"), DIVIDENDS("dividends", "配息"), POCKET("pocket", "怪獸"), TOOLS("tools", "工具"),
+    // AI 助手 is the fifth, so its edge shows on the bar's first page (使用者 2026-12-19: the AI tools were too hard to find).
+    AI("ai", "AI 助手"),
     COMPARE("compare", "三檔比較"), REMINDERS("reminders", "提醒中心"), GOAL("goal", "領息目標"), COMBO("combo", "組合試算"),
     DIVCAL("divcal", "配息行事曆"), CALC("calc", "定期定額"), DEX("dex", "圖鑑"), ACHIEVEMENTS("achievements", "成就"),
-    BATTLE("battle", "對戰"), SHOP("shop", "金幣商店"), AI("ai", "AI 助手"), MEMBER("member", "訂閱"),
+    BATTLE("battle", "對戰"), SHOP("shop", "金幣商店"), MEMBER("member", "訂閱"),
     SKINS("skins", "外觀主題"), BACKUP("backup", "備份");
 
     /** The black-gold skin's 3D object, standing on its own with no tile behind it (使用者 2026-12-13: every icon 3D; later the same day: take the frames off). */
@@ -184,7 +186,8 @@ enum class DockItem(val raw: String, val title: String) {
          * Nothing stored yet reads as the defaults; an emptied list stays empty.
          */
         fun favorites(stored: String?, showsAI: Boolean): List<DockItem> {
-            if (stored == null) return defaultFavorites
+            // Never changed: the defaults, with AI 助手 first where its tools lead somewhere.
+            if (stored == null) return if (showsAI) listOf(AI) + defaultFavorites else defaultFavorites
             return stored.split(",").mapNotNull(::of).distinct().filter { it != AI || showsAI }.take(maxFavorites)
         }
 

@@ -34,7 +34,7 @@ class HoldingFormTest {
     fun eachMistakeSaysWhatToFix() {
         assertEquals(HoldingForm.Result.Error("請輸入正確的 ETF 代號，例如 0050、00878。"), build("", "10", "100"))
         assertEquals(HoldingForm.Result.Error("目前只支援 ETF，請輸入 ETF 名單中的代號。"), build("2330", "10", "100"))
-        assertEquals(HoldingForm.Result.Error("持有股數須大於 0。"), build("0050", "0", "100"))
+        assertEquals(HoldingForm.Result.Error("持有股數要大於 0。"), build("0050", "0", "100"))
         assertEquals(HoldingForm.Result.Error("請填寫總成本（含手續費）。"), build("0050", "10", ""))
     }
 

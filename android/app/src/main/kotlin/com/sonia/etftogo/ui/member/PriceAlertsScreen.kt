@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 /** 到價提醒's words and checks (iPhone `PriceAlertsView`'s statics). */
 object PriceAlertText {
     /** Android's wording of iPhone's 「未取得通知權限，可到 iPhone 設定 › 通知 開啟。」. */
-    const val notificationsOff = "未取得通知權限，可到手機的「設定」開啟存股獸的通知。"
+    const val notificationsOff = "通知還沒開。到手機「設定」打開存股獸的通知，我才叫得到你。"
     /** iPhone's sentence. The background check is PriceAlertWork (about hourly, WorkManager). */
     const val note = "沒有富果金鑰時以每日收盤價判斷，不保證即時。"
 
@@ -78,8 +78,8 @@ object PriceAlertText {
     /** The price typed into the form, read with the phone region's decimal separator, or what is wrong with it. */
     fun price(text: String, decimalSeparator: Char = regionDecimalSeparator()): Double {
         val price = typedNumber(text, decimalSeparator)
-        if (price == null || !(price > 0)) throw AppDataError("請輸入大於 0 的價格。")
-        if (price > AlertEngine.maxPrice) throw AppDataError("價格太大了，請確認後再試。")
+        if (price == null || !(price > 0)) throw AppDataError("價格要大於 0。")
+        if (price > AlertEngine.maxPrice) throw AppDataError("價格太大了，看一下有沒有打錯。")
         return price
     }
 
@@ -126,7 +126,7 @@ fun PriceAlertsScreen(symbol: String? = null) {
     fun add() {
         formError = null
         if (!DataChecks.code(code) || (store.market.funds.none { it.id == code } && store.market.quote(code) == null)) {
-            formError = "找不到這個代號，請確認後再試。"; return
+            formError = "找不到這個代號，看一下有沒有打錯。"; return
         }
         val price = try { PriceAlertText.price(targetText) } catch (e: Exception) { formError = e.message; return }
         val next = try { Portfolio(alerts = alerts).addAlert(code, above, price).first } catch (e: Exception) { formError = e.message; return }

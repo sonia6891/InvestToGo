@@ -89,7 +89,7 @@ final class SnapshotDiffTests: XCTestCase {
     /// B4. A fund company's day against a day from 富果 or an imported file is not compared: the two list holdings
     /// differently, and the difference would read as 新增 and 剔除.
     func testDifferentSourcesAreNotCompared() {
-        XCTAssertEqual(SnapshotDiff.mixedSources, "兩次資料來源不同，暫不比較。")
+        XCTAssertEqual(SnapshotDiff.mixedSources, "兩次的資料來源不一樣，先不比。")
         var old = snapshot("2026-11-11", [("A", 10), ("B", 5), ("C", 3)])
         var new = snapshot("2026-11-13", [("A", 12), ("B", 5), ("D", 4)])
         old.source = "群益投信"

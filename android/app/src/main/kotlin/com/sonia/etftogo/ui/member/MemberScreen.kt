@@ -281,7 +281,7 @@ private fun Perks(lockedOut: Boolean, onOpen: (AppRoute) -> Unit) {
     }
 }
 
-/** 會員＋AI 還多了這些 (iPhone `aiPerks`): every AI tool, in the same cards as 怪獸會員's perks ([MemberPage.aiPerks]). */
+/** 會員＋AI：怪獸會員全部，再加這 7 個 AI 幫手 (iPhone `aiPerks`): every AI tool, in the same cards as 怪獸會員's perks ([MemberPage.aiPerks]). */
 @Composable
 private fun AIPerks() {
     SkinSectionHeading(MemberPage.aiPerksTitle)
@@ -332,6 +332,7 @@ private fun PlanCard(
     ) {
         if (held) SkinTag("目前方案") else if (item == MemberPage.Plan.POCKET && paired) SkinTag("推薦")
         Text(item.title, style = skinText(SkinFont.Title(15f), text))
+        if (paired) Text(MemberPage.planNote(item), style = skinText(SkinFont.Body(11f), detail), modifier = Modifier.testTag("member-plan-note-${item.rawValue}"))
         if (quote != null) {
             // The list price is a label while Play is asked; Play's own text replaces it.
             val intro = quote.intro.takeIf { live }
@@ -437,7 +438,7 @@ private fun AIToolList(hasAI: Boolean, onOpen: (AppRoute) -> Unit) {
 
 /**
  * The AI tools as the 會員 page lists them (iPhone `AITool` then `AIDocTool`). Each [Tool.pitch] is the tool's one line
- * everywhere: its lock card, the lists and 會員＋AI 還多了這些 ([pitch]).
+ * everywhere: its lock card, the lists and 會員＋AI：怪獸會員全部，再加這 7 個 AI 幫手 ([pitch]).
  */
 object AITools {
     data class Tool(val id: String, val title: String, val pitch: String, val route: AppRoute?)

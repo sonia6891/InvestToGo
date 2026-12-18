@@ -84,7 +84,7 @@ class SnapshotDiffTests {
 
     /** B4. A fund company's day against a day from 富果 or an imported file is not compared. */
     @Test fun differentSourcesAreNotCompared() {
-        assertEquals("兩次資料來源不同，暫不比較。", SnapshotDiff.mixedSources)
+        assertEquals("兩次的資料來源不一樣，先不比。", SnapshotDiff.mixedSources)
         var old = snapshot("2026-11-11", listOf("A" to 10.0, "B" to 5.0, "C" to 3.0), "群益投信")
         var new = snapshot("2026-11-13", listOf("A" to 12.0, "B" to 5.0, "D" to 4.0), "富果／投信揭露資料")
         val mixed = SnapshotDiff.compare(old, new)

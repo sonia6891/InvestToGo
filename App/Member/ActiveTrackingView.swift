@@ -90,7 +90,7 @@ struct ActiveTrackingView: View {
     static let supported = "目前支援元大、國泰、富邦、群益、復華、中信六家投信。"
     /// The companies with active ETFs whose pages are not read, and the way round it (ACTIVE-ISSUERS: none of their
     /// pages could be checked well enough to read them yet).
-    static let unsupportedNote = "統一、野村等其他投信暫不支援；在設定的「富果行情連線」存自己的金鑰就能讀到。"
+    static let unsupportedNote = "統一、野村這些投信還看不到；在設定的「富果行情連線」存自己的金鑰就能讀到。"
     private static let testing = ProcessInfo.processInfo.arguments.contains("--ui-testing")
 
     /// Whether opening the screen refreshes the list by itself: for a member, online, and never in a UI test (whose

@@ -414,7 +414,7 @@ enum ScreenshotReader {
     /// Two readings in one pass over the image: with language correction for the Chinese, and without it so codes
     /// and figures are never "corrected" (ScreenshotImport.combine takes each word from the right one).
     static func lines(_ data: Data) throws -> [String] {
-        guard let image = UIImage(data: data), let picture = image.cgImage else { throw AppDataError("無法讀取這張圖片。") }
+        guard let image = UIImage(data: data), let picture = image.cgImage else { throw AppDataError("這張圖片讀不出來。") }
         let corrected = request(correction: true), plain = request(correction: false)
         try VNImageRequestHandler(cgImage: picture, orientation: orientation(image.imageOrientation)).perform([corrected, plain])
         return ScreenshotImport.lines(from: ScreenshotImport.combine(corrected: boxes(corrected), raw: boxes(plain)))

@@ -53,7 +53,7 @@ actor HoldingsClient {
 
     /// Thrown when the fund is not from one of the six companies and no 富果 key is saved (`unsupportedMessage` adds
     /// the company's name, when known, and the way around it).
-    static let unsupported = "這家投信暫不支援"
+    static let unsupported = "這家投信還看不到"
 
     /// 「統一投信暫不支援；在設定的「富果行情連線」存自己的金鑰，就能讀到它的成分股。」: which company, and that a 富果 key
     /// fills the gap (ACTIVE-ISSUERS). A name that names no known company gets the plain message with the same hint.

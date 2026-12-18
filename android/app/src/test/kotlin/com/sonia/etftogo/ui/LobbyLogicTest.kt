@@ -67,12 +67,12 @@ class LobbyLogicTest {
     fun theBarPutsTheToolsFirst() {
         val bar = DockItem.bar(showsAI = true)
         assertEquals(listOf(DockItem.FIND, DockItem.DIVIDENDS, DockItem.POCKET, DockItem.TOOLS), bar.take(4))
-        assertEquals(listOf(DockItem.COMPARE, DockItem.REMINDERS, DockItem.GOAL, DockItem.COMBO), bar.subList(4, 8))
+        assertEquals(listOf(DockItem.AI, DockItem.COMPARE, DockItem.REMINDERS, DockItem.GOAL), bar.subList(4, 8))
         for (game in listOf(DockItem.BATTLE, DockItem.SHOP, DockItem.SKINS)) assertTrue(bar.indexOf(game) >= 12, "$game")
         assertEquals(bar.size, bar.toSet().size)
         assertEquals(DockItem.entries.size, bar.size)
-        assertEquals(listOf("找 ETF", "配息", "怪獸", "工具", "三檔比較", "提醒中心", "領息目標", "組合試算", "配息行事曆", "定期定額",
-            "圖鑑", "成就", "對戰", "金幣商店", "AI 助手", "訂閱", "外觀主題", "備份"), bar.map { it.title })
+        assertEquals(listOf("找 ETF", "配息", "怪獸", "工具", "AI 助手", "三檔比較", "提醒中心", "領息目標", "組合試算", "配息行事曆", "定期定額",
+            "圖鑑", "成就", "對戰", "金幣商店", "訂閱", "外觀主題", "備份"), bar.map { it.title })
     }
 
     @Test
@@ -81,6 +81,9 @@ class LobbyLogicTest {
         assertTrue(DockItem.AI in DockItem.bar(showsAI = true))
         assertEquals(listOf(DockItem.DEX), DockItem.favorites("ai,dex", showsAI = false))
         assertEquals(listOf(DockItem.AI, DockItem.DEX), DockItem.favorites("ai,dex", showsAI = true))
+        // Never changed: AI 助手 leads the defaults where its tools lead somewhere.
+        assertEquals(listOf(DockItem.AI) + DockItem.defaultFavorites, DockItem.favorites(null, showsAI = true))
+        assertEquals(DockItem.defaultFavorites, DockItem.favorites(null, showsAI = false))
     }
 
     @Test

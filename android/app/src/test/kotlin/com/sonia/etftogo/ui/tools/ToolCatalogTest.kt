@@ -18,7 +18,7 @@ class ToolCatalogTest {
 
     @Test fun theFiveHeadingsInOrder() {
         val shown = ToolCatalog.sections(showsAI = true)
-        assertEquals(listOf("試算", "研究比較", "提醒與紀錄", "AI 助手", "資料與設定"), shown.map { it.title })
+        assertEquals(listOf("AI 助手", "試算", "研究比較", "提醒與紀錄", "資料與設定"), shown.map { it.title })
         assertEquals(ToolCatalog.order, shown.map { it.code })
         assertEquals("會員＋AI", shown.single { it.code == "AI" }.subtitle)
         assertTrue(shown.filter { it.code != "AI" }.all { it.subtitle == null })

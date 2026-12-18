@@ -39,7 +39,7 @@ import kotlin.coroutines.resumeWithException
 object ScreenshotReader {
     suspend fun lines(context: Context, uri: Uri): List<String> {
         val image = withContext(Dispatchers.IO) {
-            try { InputImage.fromFilePath(context, uri) } catch (_: Exception) { throw AppDataError("無法讀取這張圖片。") }
+            try { InputImage.fromFilePath(context, uri) } catch (_: Exception) { throw AppDataError("這張圖片讀不出來。") }
         }
         val recognizer = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
         try {

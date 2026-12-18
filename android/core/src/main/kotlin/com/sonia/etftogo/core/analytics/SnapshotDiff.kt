@@ -40,7 +40,7 @@ object SnapshotDiff {
     /** How many weight changes are listed. */
     const val limit = 10
     /** Said in place of the lists when the two days are not from the same source. */
-    const val mixedSources = "兩次資料來源不同，暫不比較。"
+    const val mixedSources = "兩次的資料來源不一樣，先不比。"
 
     /**
      * `changed` holds what is in both with |Δweight| ≥ 0.01, the largest move first, ten at most. Two days from

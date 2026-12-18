@@ -69,7 +69,7 @@ object ShareFiles {
     } catch (_: ActivityNotFoundException) {
         null
     } catch (e: Exception) {
-        e.message ?: "無法分享這個檔案。"
+        e.message ?: "這個檔案分享不出去。"
     }
 
     fun shareBytes(context: Context, name: String, bytes: ByteArray): String? = share(context, name) { it.write(bytes) }

@@ -155,7 +155,7 @@ struct PriceAlertsView: View {
         formError = nil
         let symbol = code
         guard DataChecks.code(symbol), store.funds.contains(where: { $0.id == symbol }) || store.quote(symbol) != nil else {
-            formError = "找不到這個代號，請確認後再試。"; return
+            formError = "找不到這個代號，看一下有沒有打錯。"; return
         }
         let price: Double
         do { price = try Self.price(from: targetText) } catch { formError = error.localizedDescription; return }
@@ -172,8 +172,8 @@ struct PriceAlertsView: View {
 
     /// The price typed into the form, read with the phone region's decimal separator, or what is wrong with it.
     static func price(from text: String, decimalSeparator: String? = Locale.current.decimalSeparator) throws -> Double {
-        guard let price = typedNumber(text, decimalSeparator: decimalSeparator), price > 0 else { throw AppDataError("請輸入大於 0 的價格。") }
-        guard price <= AlertEngine.maxPrice else { throw AppDataError("價格太大了，請確認後再試。") }
+        guard let price = typedNumber(text, decimalSeparator: decimalSeparator), price > 0 else { throw AppDataError("價格要大於 0。") }
+        guard price <= AlertEngine.maxPrice else { throw AppDataError("價格太大了，看一下有沒有打錯。") }
         return price
     }
 

@@ -196,7 +196,7 @@ private fun Holdings(summary: PocketSummary, hidden: Boolean) {
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val quoted = store.market.quote(row.holding.symbol) != null
-                    Text(row.value?.let { shown(money(it), hidden) } ?: if (quoted) "外幣報價" else "尚無報價",
+                    Text(row.value?.let { shown(money(it), hidden) } ?: if (quoted) "外幣報價" else "還沒有報價",
                         style = skinText(SkinFont.Mono(13f), if (row.value == null) p.sub else p.ink))
                     if (hidden) Text("＊＊＊＊", style = skinText(SkinFont.Mono(11f), p.sub))
                     else SkinChange(row.gainPercent, Modifier.testTag("pocket-change-${row.holding.symbol}"))
@@ -217,7 +217,14 @@ private fun More(holdings: List<com.sonia.etftogo.core.models.Holding>) {
     val nav = LocalNavigator.current
     val p = LocalSkin.current.palette
     val dates = holdings.mapNotNull { store.market.quote(it.symbol)?.date }.sorted()
+    val access by store.membership.access.collectAsStateWithLifecycle()
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // The AI tools that read these holdings, where they are looked at (使用者 2026-12-19: the AI tools were too hard to find).
+        if (access.aiOnSale || access.hasAI) SkinCard(Modifier.testTag("pocket-ai")) {
+            SkinLinkRow("問怪獸", com.sonia.etftogo.ui.member.AITools.pitch("ask"), { nav.push(AppRoute.AskPocket) }, Modifier.testTag("pocket-ai-ask"))
+            Line()
+            SkinLinkRow("組合體檢", com.sonia.etftogo.ui.member.AITools.pitch("checkup"), { nav.push(AppRoute.Checkup) }, Modifier.testTag("pocket-ai-checkup"))
+        }
         SkinCard {
             SkinLinkRow("資產總覽", "報酬、配息與配置一次看", { nav.push(AppRoute.Overview) }, Modifier.testTag("home-overview"))
             Line()
@@ -229,7 +236,7 @@ private fun More(holdings: List<com.sonia.etftogo.core.models.Holding>) {
             Line()
             SkinLinkRow("提醒中心", "除息、入帳、扣款日通知你", { nav.push(AppRoute.Reminders) }, Modifier.testTag("home-reminders"))
         }
-        Text("報價日期 ${dates.lastOrNull()?.replace("-", "/") ?: "—"} · 下拉更新 · 行情更新不等於券商持股同步", style = skinText(SkinFont.Mono(10f), p.sub))
+        Text("報價日期 ${dates.lastOrNull()?.replace("-", "/") ?: "—"} · 下拉更新 · 報價會更新，持股要自己記", style = skinText(SkinFont.Mono(10f), p.sub))
         if (SellCosts.enabled(store.data.settings) && holdings.any { !SellCosts.isSet(it.broker, store.data.settings) }) {
             Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).clickable(role = Role.Button) { nav.push(AppRoute.Settings) }
                 .testTag("home-fee-hint"), contentAlignment = Alignment.CenterStart) {

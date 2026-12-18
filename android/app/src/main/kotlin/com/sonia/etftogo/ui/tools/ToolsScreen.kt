@@ -97,7 +97,7 @@ data class ToolSection(val code: String, val title: String, val subtitle: String
  */
 object ToolCatalog {
     /** 各區代號，照顯示順序。 */
-    val order = listOf("SIMULATE", "RESEARCH", "RECORDS", "AI", "DATA")
+    val order = listOf("AI", "SIMULATE", "RESEARCH", "RECORDS", "DATA")
 
     /**
      * 系統字級到這個倍數以上就算「大字體」，改成一排兩個（iPhone 用 `isAccessibilitySize`；Android 沒有同樣的分界，
@@ -120,9 +120,10 @@ object ToolCatalog {
 
     /** 顯示的各區。AI 助手只在它的工具通往某處時才出現（iPhone `MembershipStore.showsAITools`）：這裡有賣，或工具已打開。 */
     fun sections(showsAI: Boolean): List<ToolSection> {
-        val list = mutableListOf(simulate, research, records)
+        // AI 助手 first (使用者 2026-12-19: the AI tools were too hard to find).
+        val list = mutableListOf<ToolSection>()
         if (showsAI) list.add(ai)
-        list.add(data)
+        list.addAll(listOf(simulate, research, records, data))
         return list
     }
 

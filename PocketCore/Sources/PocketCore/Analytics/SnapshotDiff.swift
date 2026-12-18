@@ -34,7 +34,7 @@ enum SnapshotDiff {
     /// How many weight changes are listed.
     static let limit = 10
     /// Said in place of the lists when the two days are not from the same source.
-    static let mixedSources = "兩次資料來源不同，暫不比較。"
+    static let mixedSources = "兩次的資料來源不一樣，先不比。"
 
     /// `changed` holds what is in both with |Δweight| ≥ 0.01, the largest move first, ten at most. Two days from
     /// different sources are not compared (`mixedSources`): one source's missing rows would read as 剔除, the

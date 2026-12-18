@@ -170,7 +170,7 @@ fun OnboardingFlow(data: AppData, startPage: Int = 1, onFinish: () -> Unit) {
     }
     val permissionLock = com.sonia.etftogo.ui.shell.LocalAppStore.current.lock
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) remindOn() else { remind = false; note = "未取得通知權限，可到手機的「設定」開啟存股獸的通知。" }
+        if (granted) remindOn() else { remind = false; note = "通知還沒開。到手機「設定」打開存股獸的通知，我才叫得到你。" }
     }
     fun setRemind(value: Boolean) {
         if (!value || day == null) { remind = false; note = null; return }

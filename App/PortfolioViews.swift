@@ -91,7 +91,7 @@ struct PocketHoldingRow: View {
     let row: PocketSummary.Row
     let color: Color
     let hidden: Bool
-    /// Has a quote, but not in NT$ (so no value): 「外幣報價」 rather than 「尚無報價」.
+    /// Has a quote, but not in NT$ (so no value): 「外幣報價」 rather than 「還沒有報價」.
     var quoted = false
     var body: some View {
         HStack(spacing: 12) {
@@ -103,7 +103,7 @@ struct PocketHoldingRow: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 4) {
-                Text(row.value.map { shown(money($0), hidden: hidden) } ?? (quoted ? "外幣報價" : "尚無報價"))
+                Text(row.value.map { shown(money($0), hidden: hidden) } ?? (quoted ? "外幣報價" : "還沒有報價"))
                     .skinFont(.mono(13)).foregroundStyle(skin.color(row.value == nil ? \SkinColors.sub : \SkinColors.ink))
                 if hidden {
                     Text("＊＊＊＊").skinFont(.mono(11)).skinForeground(\.sub)
@@ -691,7 +691,7 @@ struct HoldingFormView: View {
         let keepsLegacyCode = existing?.symbol == code
         guard DataChecks.code(code) || keepsLegacyCode else { error = "請輸入正確的 ETF 代號，例如 0050、00878。"; return }
         guard fund != nil || keepsLegacyCode else { error = "目前只支援 ETF，請輸入 ETF 名單中的代號。"; return }
-        guard s > 0 else { error = "持有股數須大於 0。"; return }
+        guard s > 0 else { error = "持有股數要大於 0。"; return }
         guard t >= 0 else { error = "請填寫總成本（含手續費）。"; return }
         let typedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let strategy = existing.map { $0.symbol == code ? $0.strategy : (fund?.strategy ?? .unclassified) } ?? (fund?.strategy ?? .unclassified)

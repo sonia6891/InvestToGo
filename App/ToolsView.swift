@@ -1264,7 +1264,7 @@ struct BackupView: View {
         SkinSection("復原副本", subtitle: "匯入或第一次雲端同步前自動留下，最多 \(RecoveryCopies.cap) 份",
                     footer: restoreMessage.isEmpty ? nil : restoreMessage) {
             if copies.isEmpty {
-                Text("目前沒有復原副本").skinFont(.body(14)).skinForeground(\.sub).padding(.vertical, 12)
+                Text("還沒有復原副本").skinFont(.body(14)).skinForeground(\.sub).padding(.vertical, 12)
                     .accessibilityIdentifier("backup-recovery-empty")
             } else {
                 ForEach(copies.indices, id: \.self) { i in

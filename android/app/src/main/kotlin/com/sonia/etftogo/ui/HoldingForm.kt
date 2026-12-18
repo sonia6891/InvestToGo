@@ -40,7 +40,7 @@ data class HoldingForm(val symbol: String, val name: String, val shares: String,
         val keepsLegacyCode = existing?.symbol == code
         if (!DataChecks.code(code) && !keepsLegacyCode) return Result.Error("請輸入正確的 ETF 代號，例如 0050、00878。")
         if (fund == null && !keepsLegacyCode) return Result.Error("目前只支援 ETF，請輸入 ETF 名單中的代號。")
-        if (!(s > 0)) return Result.Error("持有股數須大於 0。")
+        if (!(s > 0)) return Result.Error("持有股數要大於 0。")
         if (!(t >= 0)) return Result.Error("請填寫總成本（含手續費）。")
         val typed = name.trim()
         val strategy = existing?.let { if (it.symbol == code) it.strategy else fund?.strategy ?: Strategy.UNCLASSIFIED } ?: (fund?.strategy ?: Strategy.UNCLASSIFIED)

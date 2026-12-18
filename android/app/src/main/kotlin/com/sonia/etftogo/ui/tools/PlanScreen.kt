@@ -50,7 +50,7 @@ import com.sonia.etftogo.ui.shell.LocalAppStore
 object PlanLogic {
     val defaultPlan = LegacyPlan(300000.0, 10000.0, 20, 0.06, 0.04, 4, 1.0, 0.0)
     const val OUT_OF_RANGE = "輸入超出範圍，請檢查金額、年數（1–50 年）與比率。"
-    const val SAVED = "已試算並儲存設定。"
+    const val SAVED = "算好了，設定也存起來了。"
     const val DISCLAIMER = "配息不是額外報酬。僅供參考，不是投資建議。"
     val frequencies = listOf(1, 2, 4, 12)
 

@@ -733,7 +733,7 @@ struct FundDetail: View {
         }
     }
     private var updatedText: String {
-        guard let quote else { return "尚無報價・按「更新報價」取得" }
+        guard let quote else { return "還沒有報價・按「更新報價」" }
         if quote.isDailyClose { return "\(quote.date.replacingOccurrences(of: "-", with: "/")) 收盤價" }
         return "報價日期 \(quote.date) · 取得於 \(quote.fetchedAt.formatted(date: .abbreviated, time: .shortened))"
     }

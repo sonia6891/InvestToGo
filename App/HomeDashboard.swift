@@ -207,7 +207,7 @@ struct HomeView: View {
                         .buttonStyle(.plain).accessibilityIdentifier("home-reminders")
                 }
             }
-            Text("報價日期 \(dates.last?.replacingOccurrences(of: "-", with: "/") ?? "—") · 下拉更新 · 行情更新不等於券商持股同步")
+            Text("報價日期 \(dates.last?.replacingOccurrences(of: "-", with: "/") ?? "—") · 下拉更新 · 報價會更新，持股要自己記")
                 .skinFont(.mono(10)).skinForeground(\.sub).fixedSize(horizontal: false, vertical: true)
             if SellCosts.enabled, holdings.contains(where: { !SellCosts.isSet(for: $0.broker) }) {
                 NavigationLink(value: AppRoute.settings) {

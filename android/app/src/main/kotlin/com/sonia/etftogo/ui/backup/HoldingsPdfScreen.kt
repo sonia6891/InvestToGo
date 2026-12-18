@@ -180,7 +180,7 @@ fun HoldingsPdfScreen() {
                 if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
             }
             if (size != null && size > PDFText.fileLimit) throw PDFText.Failure(PDFText.Problem.UNREADABLE)
-            val bytes = (context.contentResolver.openInputStream(uri) ?: throw com.sonia.etftogo.core.support.AppDataError("無法讀取這個檔案，請重新選擇。")).use { it.readBytes() }
+            val bytes = (context.contentResolver.openInputStream(uri) ?: throw com.sonia.etftogo.core.support.AppDataError("這個檔案打不開，換一個試試。")).use { it.readBytes() }
             if (bytes.size > PDFText.fileLimit) throw PDFText.Failure(PDFText.Problem.UNREADABLE)
             read(bytes, null)
         } catch (e: Exception) { message = e.message }

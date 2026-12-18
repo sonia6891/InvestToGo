@@ -426,9 +426,9 @@ final class PriceAlertMonitorTests: XCTestCase {
     @MainActor func testPriceTypedIntoTheForm() {
         XCTAssertEqual(try PriceAlertsView.price(from: "18.5"), 18.5)
         XCTAssertEqual(try PriceAlertsView.price(from: "1,000,000"), AlertEngine.maxPrice, "The largest price is still taken")
-        XCTAssertThrowsError(try PriceAlertsView.price(from: "1000000.01")) { XCTAssertEqual($0.localizedDescription, "價格太大了，請確認後再試。") }
+        XCTAssertThrowsError(try PriceAlertsView.price(from: "1000000.01")) { XCTAssertEqual($0.localizedDescription, "價格太大了，看一下有沒有打錯。") }
         for text in ["", "0", "-5", "abc"] {
-            XCTAssertThrowsError(try PriceAlertsView.price(from: text), text) { XCTAssertEqual($0.localizedDescription, "請輸入大於 0 的價格。") }
+            XCTAssertThrowsError(try PriceAlertsView.price(from: text), text) { XCTAssertEqual($0.localizedDescription, "價格要大於 0。") }
         }
         // Where "," is the decimal point (de-DE), "18,5" is 18.5 and "1.000" is a thousand.
         XCTAssertEqual(try PriceAlertsView.price(from: "18,5", decimalSeparator: ","), 18.5)

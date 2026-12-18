@@ -162,14 +162,14 @@ object MemberPage {
         Perk(skinsPerk, "外觀", "$themes 款外觀隨你換"),
     )
 
-    // 會員＋AI 還多了這些
+    // 會員＋AI：怪獸會員全部，再加這 7 個 AI 幫手
 
     /**
      * 會員＋AI's own perks (iPhone `MemberPage.aiPerksTitle` and `aiPerks`; the owner, 2026-12-18: 「AI 的功能列出來的太弱了」):
      * every AI tool once, in the same cards as 怪獸會員's perks, each with the tool's own line ([AITools]). Shown wherever
      * the page offers 會員＋AI.
      */
-    const val aiPerksTitle = "會員＋AI 還多了這些"
+    const val aiPerksTitle = "會員＋AI：怪獸會員全部，再加這 7 個 AI 幫手"
 
     /** 集保 PDF 幫讀 is the import's AI reading, so it has no pitch of its own. */
     const val pdfPerkLine = "集保對帳單匯不進來時，我幫你讀"
@@ -202,7 +202,7 @@ object MemberPage {
             listOf(MemberFeature.ACTIVE_TRACKING, MemberFeature.SCENARIOS, MemberFeature.VALUE_ANALYSIS, MemberFeature.REVERSE_LOOKUP),
             "主動式追蹤・多情境試算・價值分析・成分股反查"),
         CompareRow("全部外觀主題", true, true, emptyList()),
-        CompareRow("AI 工具 7 種", false, true, emptyList(), "問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳・PDF 幫讀"),
+        CompareRow("7 個 AI 幫手", false, true, emptyList(), "問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳・PDF 幫讀"),
     )
 
     fun rows(showsAI: Boolean): List<CompareRow> = if (showsAI) compareRows else compareRows.filter { it.pocket }
@@ -217,6 +217,9 @@ object MemberPage {
         val name = row.detail?.let { "${row.title}，$it" } ?: row.title
         return "$name：" + parts.joinToString("，")
     }
+
+    /** The one line on each plan's card that says how the two differ (使用者 2026-12-19: people could not tell them apart). */
+    fun planNote(plan: Plan): String = if (plan == Plan.POCKET) "全部工具和外觀主題" else "怪獸會員全部，再加 7 個 AI 幫手"
 
     /** 會員＋AI's line (iPhone `AITool.planLine`). */
     const val aiPlanLine = "怪獸會員全部功能・問怪獸・組合體檢・配息白話解讀・怪獸戰報・說明書重點・語音記帳"

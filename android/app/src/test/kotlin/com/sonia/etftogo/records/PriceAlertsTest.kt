@@ -35,8 +35,8 @@ class PriceAlertsTest {
     @Test fun priceTypedIntoTheForm() {
         assertEquals(18.5, PriceAlertText.price("18.5"))
         assertEquals(AlertEngine.maxPrice, PriceAlertText.price("1,000,000"))
-        assertEquals("價格太大了，請確認後再試。", assertFailsWith<Exception> { PriceAlertText.price("1000000.01") }.message)
-        for (text in listOf("", "0", "-5", "abc")) assertEquals("請輸入大於 0 的價格。", assertFailsWith<Exception> { PriceAlertText.price(text) }.message, text)
+        assertEquals("價格太大了，看一下有沒有打錯。", assertFailsWith<Exception> { PriceAlertText.price("1000000.01") }.message)
+        for (text in listOf("", "0", "-5", "abc")) assertEquals("價格要大於 0。", assertFailsWith<Exception> { PriceAlertText.price(text) }.message, text)
         // Where "," is the decimal point (de-DE), "18,5" is 18.5 and "1.000" is a thousand.
         assertEquals(18.5, PriceAlertText.price("18,5", ','))
         assertEquals(1000.0, PriceAlertText.price("1.000", ','))

@@ -139,7 +139,7 @@ struct PlanView: View {
             // Saving a plan finishes the newbie quest 設定第一筆定投 (once ever), in the same write.
             var data = store.data; data.legacyPlan = next
             var game = data.game ?? GameState(); _ = game.complete(.firstPlanSet, now: Date()); data.game = game
-            try store.commit(data); message = "已試算並儲存設定。"
+            try store.commit(data); message = "算好了，設定也存起來了。"
         } catch { message = error.localizedDescription }
     }
 }

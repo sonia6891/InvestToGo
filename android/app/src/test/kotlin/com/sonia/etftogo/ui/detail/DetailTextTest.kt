@@ -53,7 +53,7 @@ class DetailTextTest {
     }
 
     @Test fun updatedLine() {
-        assertEquals("尚無報價・按「更新報價」取得", FundDetailText.updated(null))
+        assertEquals("還沒有報價・按「更新報價」", FundDetailText.updated(null))
         val close = Quote("0050", 190.0, null, "2026-12-11", Instant.parse("2026-12-11T05:30:00Z"), "TWD", source = OPEN_DATA_SOURCE)
         assertEquals("2026/12/11 收盤價", FundDetailText.updated(close))
         val live = close.copy(source = null)

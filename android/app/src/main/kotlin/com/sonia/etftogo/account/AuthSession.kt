@@ -55,7 +55,7 @@ data class AuthSession(
 /** iPhone `AuthError`, with the same words. */
 sealed class AuthError(message: String?) : Exception(message) {
     /** No network, or the server did not answer. */
-    data object Offline : AuthError("需要網路才能登入，請連上網路後重試。")
+    data object Offline : AuthError("要有網路才能登入，連上再試一次。")
     /** The person closed the sign-in sheet: nothing is said. */
     data object Cancelled : AuthError(null)
     /** The refresh token was refused (revoked, signed out elsewhere, too old): sign in again. */

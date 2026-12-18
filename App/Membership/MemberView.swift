@@ -693,7 +693,7 @@ struct MemberView: View {
         }
     }
 
-    /// 會員＋AI 還多了這些: every AI tool in one plain line, on the same cards as 怪獸會員's perks.
+    /// 會員＋AI：怪獸會員全部，再加這 7 個 AI 幫手: every AI tool in one plain line, on the same cards as 怪獸會員's perks.
     private var aiPerks: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: MemberPage.aiPerksTitle)

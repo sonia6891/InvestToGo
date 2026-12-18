@@ -105,7 +105,7 @@ class AppData(
             if (store.lastUnlocks.isNotEmpty()) _pendingUnlocks.value = _pendingUnlocks.value + store.lastUnlocks
             null
         } catch (error: Exception) {
-            error.message ?: "無法儲存，請再試一次。"
+            error.message ?: "沒存成功，再試一次。"
         }
     }
 
@@ -141,7 +141,7 @@ class AppData(
             _alerts.value = store.alerts
             null
         } catch (error: Exception) {
-            error.message ?: "無法儲存，請再試一次。"
+            error.message ?: "沒存成功，再試一次。"
         }
     }
 
@@ -167,19 +167,19 @@ class AppData(
     fun saveComponents(value: ComponentSnapshot): String? = try {
         value.validate()
         update { p -> p.copy(components = p.components.orEmpty() + (value.symbol to value)).remember(value) }
-    } catch (error: Exception) { error.message ?: "無法儲存，請再試一次。" }
+    } catch (error: Exception) { error.message ?: "沒存成功，再試一次。" }
 
     /** A fund's price history (iPhone `saveHistory`). */
     fun saveHistory(value: PriceHistory): String? = try {
         value.validate()
         update { p -> p.copy(histories = p.histories.orEmpty() + (value.symbol to value)) }
-    } catch (error: Exception) { error.message ?: "無法儲存，請再試一次。" }
+    } catch (error: Exception) { error.message ?: "沒存成功，再試一次。" }
 
     /** A fund's fee record (iPhone `saveFee`). */
     fun saveFee(value: FeeRecord): String? = try {
         value.validate()
         update { p -> p.copy(fees = p.fees.orEmpty() + (value.symbol to value)) }
-    } catch (error: Exception) { error.message ?: "無法儲存，請再試一次。" }
+    } catch (error: Exception) { error.message ?: "沒存成功，再試一次。" }
 
     /**
      * Refreshed quotes merged into the records as they are now (iPhone `keepFetched`): a saved quote fetched later stays,
