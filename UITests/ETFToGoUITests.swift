@@ -584,7 +584,7 @@ final class ETFToGoUITests: XCTestCase {
         if app.menuItems["全選"].waitForExistence(timeout: 2) { app.menuItems["全選"].tap() }
         symbol.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
         symbol.typeText("9999")
-        XCTAssertTrue(app.staticTexts["找不到這檔 ETF"].waitForExistence(timeout: 5), "An unknown code is refused")
+        XCTAssertTrue(app.staticTexts["找不到這檔 ETF，請確認代號。"].waitForExistence(timeout: 5), "An unknown code is refused")
         XCTAssertFalse(app.buttons["quick-dca-save"].isEnabled, "Nothing can be saved for it")
     }
 
@@ -843,7 +843,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 5), "Page 4 offers 開始")
         XCTAssertEqual(start.label, "開始")
         for button in ["login-later", "login-apple", "login-google", "login-email"] { XCTAssertFalse(app.buttons[button].exists, "\(button) is gone") }
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '已登入，持股與紀錄會自動備份到雲端'")).firstMatch.exists, "Says where the data lives")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '已登入，持股和紀錄會自動同步到雲端'")).firstMatch.exists, "Says where the data lives")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '同意服務條款'")).firstMatch.exists, "No terms line")
         sleep(1); capture(app, "onboarding-4-start")
         start.tap()
