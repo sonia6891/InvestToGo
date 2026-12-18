@@ -48,7 +48,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FONTS = ROOT / "App" / "Resources" / "Fonts"
 # The commit that added the full fonts; `git show` reads them back from history.
 FULL_FONTS_COMMIT = "a5573d2"
-TOTAL_LIMIT = 4_000_000
+TOTAL_LIMIT = 4_050_000  # was 4,000,000; the 2026-12-18/19 copy added 9 characters (4,006,812 bytes)
 # How many characters of Scripts/common-chars.txt are kept on top of the app's own text. Most of the first ones are
 # already in the app's text, so 50 adds one character. Check the size gate before raising it (see the docstring).
 INSURANCE = 50
