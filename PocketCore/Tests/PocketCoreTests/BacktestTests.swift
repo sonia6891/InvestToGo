@@ -32,6 +32,18 @@ final class BacktestTests: XCTestCase {
         XCTAssertEqual(ca.dividends, 100, accuracy: 1e-6)
     }
 
+    func testReinvestmentWaitsForFirstCloseAfterSplit() {
+        let history = SymbolHistory(bars: bars([("2024-01-02", 10), ("2024-01-10", 0), ("2024-01-20", 5)]),
+            dividends: [DividendEvent(symbol: "X", exDate: "2024-01-09", cash: 1),
+                        DividendEvent(symbol: "X", exDate: "2024-01-16", cash: 0.5)],
+            splits: [SplitEvent(symbol: "X", resumeDate: "2024-01-15", ratio: 2)], suspect: false)
+        for reinvest in [true, false] {
+            let result = Backtest.run(input(jan, jan, reinvest: reinvest), history: ["X": history])
+            XCTAssertEqual(result.dividends, 200, accuracy: 0.001)
+            XCTAssertEqual(result.endValue, 1200, accuracy: 0.001)
+        }
+    }
+
     func testSplitDoesNotLookLikeACrash() {
         let h = SymbolHistory(bars: bars([("2025-06-02", 100), ("2025-06-18", 25), ("2025-07-01", 25)]),
                               dividends: [], splits: [SplitEvent(symbol: "X", resumeDate: "2025-06-18", ratio: 4)],

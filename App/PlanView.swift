@@ -5,6 +5,7 @@ import Charts
 /// 股息複利試算: the design's form on top of the legacy plan model (monthly compounding, distributions paid out of the position).
 struct PlanView: View {
     @EnvironmentObject var store: PortfolioStore
+    @State private var frequency = 4
     @State private var plan = LegacyPlan(principal: 300000, monthly: 10000, years: 20, totalReturn: 0.06, distributionRate: 0.04, frequency: 4, reinvest: 1, deductionRate: 0)
     @State private var principal = "300000"
     @State private var monthly = "10000"
@@ -25,7 +26,7 @@ struct PlanView: View {
                 FieldRow(title: "股息再投入", bar: true) { Toggle("將領到的股息自動再投入", isOn: $reinvest).font(.caption).tint(Palette.blue) }
                 DisclosureGroup("進階：配息假設") {
                     FieldRow(title: "預估殖利率") { UnitField(placeholder: "%", text: $yieldPercent, unit: "%") }
-                    FieldRow(title: "每年配息次數") { Picker("每年配息次數", selection: $plan.frequency) { ForEach([1, 2, 4, 12], id: \.self) { Text("\($0) 次").tag($0) } }.labelsHidden() }
+                    FieldRow(title: "每年配息次數") { Picker("每年配息次數", selection: $frequency) { ForEach([1, 2, 4, 12], id: \.self) { Text("\($0) 次").tag($0) } }.labelsHidden() }
                     FieldRow(title: "配息扣費比例") { UnitField(placeholder: "%", text: $deductionPercent, unit: "%") }
                 }.font(.caption.bold()).foregroundStyle(Palette.muted).padding(.top, 6)
             }
@@ -52,32 +53,39 @@ struct PlanView: View {
             Text("年化報酬率換算月複利，配息從投資部位扣除，扣費後依設定再投入或保留現金，每月底追加投入。配息不是額外報酬；這是情境試算，不是歷史績效或保證收益。").font(.caption).foregroundStyle(Palette.muted)
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("股息複利試算").font(.headline).foregroundStyle(Palette.ink); Text("模擬長期投入與股息再投入的複利效果").font(.caption2).foregroundStyle(Palette.muted) } } }
+        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("股息複利試算").font(.headline).foregroundStyle(Palette.ink); Text("看看每月投入和股息再投入能累積多少").font(.caption2).foregroundStyle(Palette.muted) } } }
         .onAppear {
             guard !loaded else { return }; loaded = true
             if let saved = store.data.legacyPlan { plan = saved }
             // No plan saved yet: start from the monthly amount chosen in onboarding (final review I5).
             else if let chosen = Onboarding.monthlyDefault() { plan.monthly = Double(chosen) }
-            principal = String(Int(plan.principal)); monthly = String(Int(plan.monthly)); years = String(plan.years)
+            frequency = plan.frequency
+            principal = PortfolioInput.sharesText(plan.principal); monthly = PortfolioInput.sharesText(plan.monthly); years = String(plan.years)
             returnPercent = decimal(plan.totalReturn * 100); yieldPercent = decimal(plan.distributionRate * 100); deductionPercent = decimal(plan.deductionRate * 100); reinvest = plan.reinvest > 0
         }
     }
     private func run() {
         var next = plan
-        next.principal = Double(principal.replacingOccurrences(of: ",", with: "")) ?? -1
-        next.monthly = Double(monthly.replacingOccurrences(of: ",", with: "")) ?? -1
-        next.years = Int(years) ?? 0
-        next.totalReturn = (Double(returnPercent) ?? 0) / 100
-        next.distributionRate = (Double(yieldPercent) ?? 0) / 100
-        next.deductionRate = (Double(deductionPercent) ?? 0) / 100
+        guard let initial = PortfolioInput.number(principal), let contribution = PortfolioInput.number(monthly),
+              let duration = Int(years), let rate = PortfolioInput.number(returnPercent),
+              let yieldRate = PortfolioInput.number(yieldPercent), let fee = PortfolioInput.number(deductionPercent) else {
+            message = "請確認金額、年期和各項比例都已填好。沒有扣費請填 0。"
+            return
+        }
+        next.frequency = frequency
+        next.principal = initial
+        next.monthly = contribution
+        next.years = duration
+        next.totalReturn = rate / 100
+        next.distributionRate = yieldRate / 100
+        next.deductionRate = fee / 100
         next.reinvest = reinvest ? 1 : 0
         do {
             try next.validate()
-            plan = next
             // Saving a plan finishes the newbie quest 設定第一筆定投 (once ever), in the same write.
             var data = store.data; data.legacyPlan = next
             var game = data.game ?? GameState(); _ = game.complete(.firstPlanSet, now: Date()); data.game = game
-            try store.commit(data); message = "已試算並儲存設定。"
+            try store.commit(data); plan = next; message = "已試算並儲存設定。"
         } catch { message = error.localizedDescription }
     }
 }

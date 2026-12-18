@@ -16,6 +16,33 @@ final class SyncPayloadTests: XCTestCase {
         return store
     }
 
+    func testConcurrentDeletionAndUnrelatedEditAcrossDevices() throws {
+        var records = Portfolio()
+        records.holdings = [holding("0050")]
+        records.dividends = [dividend("0050")]
+        records.log(.buy, records.holdings[0])
+        records.favorites = ["0050"]
+        let old = SyncPayload.make(records: records, alerts: [PriceAlert(symbol: "0050", above: true, price: 120)], settings: [:])
+        let ancestor = try JSONDecoder().decode(SyncAncestor.self, from: JSONEncoder().encode(SyncAncestor(old)))
+        var edited = old
+        edited.records.holdings.append(holding("0056"))
+        edited.records.favorites.insert("0056")
+        let empty = SyncPayload.make(records: Portfolio(), alerts: [], settings: [:])
+        for (a, b) in [(empty, edited), (edited, empty)] {
+            let merged = SyncMerge.merge(phone: a, cloud: b, ancestor: ancestor).records
+            XCTAssertEqual(merged.holdings.map(\.symbol), ["0056"])
+            XCTAssertTrue(merged.dividends.isEmpty)
+            XCTAssertNil(merged.trades)
+            XCTAssertNil(merged.alerts)
+            XCTAssertEqual(merged.favorites, ["0056"])
+        }
+        edited.records.holdings[0].shares = 200
+        for other in [old, empty] {
+            XCTAssertEqual(SyncMerge.merge(phone: other, cloud: edited, ancestor: ancestor).records.holdings.first?.shares, 200)
+        }
+        XCTAssertEqual(SyncMerge.merge(phone: empty, cloud: old).records.holdings.count, 1)
+    }
+
     // §4: the caches are left out, the alerts travel in the records.
     func testMakeDropsCachesAndCarriesAlerts() throws {
         var records = Portfolio()

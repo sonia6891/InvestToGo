@@ -44,6 +44,21 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(store.data.holdings.map(\.symbol), ["0050"], "The records stay")
     }
 
+    @MainActor func testSignOutWarnsIfDeviceCopyCouldNotBeCleared() throws {
+        let vault = MemorySessionVault(AccountStore.testSession)
+        let account = AccountStore(vault: vault, defaults: suite(), simulated: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("unreadable.json")
+        let bytes = Data("broken".utf8)
+        try bytes.write(to: url)
+        let store = PortfolioStore(url: url)
+        XCTAssertTrue(store.readFailed)
+        account.signOut(clearPhone: true, store: store)
+        XCTAssertEqual(account.phase, .signedOut)
+        XCTAssertNotNil(account.notice)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
     @MainActor func testSessionExpiresAMinuteEarly() {
         var session = AccountStore.testSession
         let now = Date()
@@ -119,6 +134,31 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(Set(store.data.holdings.map(\.symbol)), expected)
         let copy = try await backend.fetch(token: "t")
         XCTAssertEqual(Set(copy?.payload.records.holdings.map(\.symbol) ?? []), expected)
+    }
+
+    @MainActor func testDeleteSurvivesRestartAndConcurrentNewHolding() async throws {
+        let cloud = MemorySyncBackend()
+        let defaults = suite()
+        let a = PortfolioStore(url: directory.appendingPathComponent("phone-a.json"))
+        let b = PortfolioStore(url: directory.appendingPathComponent("phone-b.json"))
+        let original = holding("0050")
+        try a.save(original)
+        var first: CloudSync? = CloudSync(backend: cloud, defaults: defaults)
+        first?.attach(a)
+        _ = try await first?.beginFirstSync()
+        first = nil
+        let second = CloudSync(backend: cloud, defaults: suite())
+        second.attach(b)
+        _ = try await second.beginFirstSync()
+        try a.remove(original)
+        try b.save(holding("0056"))
+        await second.sync()
+        let restarted = CloudSync(backend: cloud, defaults: defaults)
+        restarted.attach(a)
+        await restarted.sync(check: true)
+        await second.sync(check: true)
+        XCTAssertEqual(a.data.holdings.map(\.symbol), ["0056"])
+        XCTAssertEqual(b.data.holdings.map(\.symbol), ["0056"])
     }
 
     /// Phone A signs in first (its records go up), adds a holding (sent on the next sync); phone B, empty, signs in to

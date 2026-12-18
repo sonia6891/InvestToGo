@@ -26,6 +26,12 @@ import Foundation
     /// The account this phone has finished its first sync with.
     nonisolated static let syncedUserKey = "account.syncedUser"
     private var refreshing: Task<AuthSession, Error>?
+    private var sessionID = UUID()
+    private func endRefresh() {
+        sessionID = UUID()
+        refreshing?.cancel()
+        refreshing = nil
+    }
 
     nonisolated static func simulatedLaunch(arguments: [String] = ProcessInfo.processInfo.arguments,
                                             environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
@@ -80,6 +86,7 @@ import Foundation
     }
 
     private func accept(_ next: AuthSession) {
+        endRefresh()
         try? vault.save(next)
         session = next
         notice = nil
@@ -108,18 +115,24 @@ import Foundation
         guard let current = session else { throw AuthError.expired }
         if simulated { return current.accessToken }
         if !force, !current.expiring() { return current.accessToken }
-        if let refreshing { return try await refreshing.value.accessToken }
+        let expected = sessionID
+        if let refreshing {
+            let next = try await refreshing.value
+            guard expected == sessionID, next.userID == session?.userID else { throw AuthError.cancelled }
+            return next.accessToken
+        }
         let task = Task { try await AuthAPI.refresh(current) }
         refreshing = task
-        defer { refreshing = nil }
+        defer { if expected == sessionID { refreshing = nil } }
         do {
             let next = try await task.value
             // Signed out meanwhile: the refreshed session is not kept (and nothing is said: it was the person's choice).
-            guard session?.userID == next.userID else { throw AuthError.cancelled }
+            guard expected == sessionID, session?.userID == next.userID else { throw AuthError.cancelled }
             try? vault.save(next)
             session = next
             return next.accessToken
         } catch AuthError.expired {
+            guard expected == sessionID else { throw AuthError.cancelled }
             expire(AuthError.expired.localizedDescription)
             throw AuthError.expired
         }
@@ -127,6 +140,7 @@ import Foundation
 
     /// Back to the sign-in screen with the records kept; signing in with the same account carries on syncing.
     private func expire(_ message: String?) {
+        endRefresh()
         vault.remove()
         session = nil
         phase = .signedOut
@@ -145,13 +159,18 @@ import Foundation
     /// 登出: `clearPhone` empties the records here too (asked, default no).
     func signOut(clearPhone: Bool, store: PortfolioStore) {
         let ending = session
-        if clearPhone { clear(store) }
+        endRefresh()
+        var warning: String?
+        if clearPhone {
+            do { try clear(store) }
+            catch { warning = "已登出，但這支手機的資料沒有全部清除。請先解鎖手機，再登入原帳號確認。" }
+        }
         defaults.removeObject(forKey: Self.syncedUserKey)
         CloudSync.shared.forget()
         vault.remove()
         session = nil
         phase = .signedOut
-        notice = nil
+        notice = warning
         if let ending, !simulated { Task.detached { await AuthAPI.signOut(ending) } }
     }
 
@@ -159,17 +178,20 @@ import Foundation
     /// cloud copy is deleted; then this phone signs out, emptying its records when `clearPhone`.
     func deleteAccount(clearPhone: Bool, store: PortfolioStore) async throws {
         guard let current = session else { return }
+        let expected = sessionID
         var code: String?
         if current.provider == "apple", !simulated {
             code = try await AppleSignIn.request().authorizationCode
         }
+        guard expected == sessionID else { throw AuthError.cancelled }
         try await CloudSync.shared.deleteCloud(appleCode: code)
+        guard expected == sessionID else { return }
         signOut(clearPhone: clearPhone, store: store)
     }
 
     /// The records, the alerts and the synced settings removed (the sign-in screen follows, so onboarding is kept done).
-    private func clear(_ store: PortfolioStore) {
-        try? store.clearAll()
+    private func clear(_ store: PortfolioStore) throws {
+        try store.clearAll()
         for setting in SyncSettings.all where setting.key != Onboarding.doneKey { defaults.removeObject(forKey: setting.key) }
         SkinStore.shared.select("")
         SkinStore.shared.soundOn = true

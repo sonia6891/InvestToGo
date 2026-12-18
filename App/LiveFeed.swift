@@ -160,6 +160,7 @@ struct LiveStatus: Equatable {
     private var apiKey = ""
     private var active = false
     private var loop: Task<Void, Never>?
+    private var delayedSync: Task<Void, Never>?
     private var socket: URLSessionWebSocketTask?
     private var generation = 0
     private var authed = false
@@ -225,7 +226,8 @@ struct LiveStatus: Equatable {
             loop = Task { [weak self] in
                 while !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 2_500_000_000)
-                    await self?.step()
+                    guard !Task.isCancelled, let self else { return }
+                    await self.step()
                 }
             }
         }
@@ -234,6 +236,7 @@ struct LiveStatus: Equatable {
     /// The app left the foreground: close the stream, stop requests, keep the last prices of holdings and watchlist.
     func stop() {
         active = false; wasWanted = false
+        delayedSync?.cancel(); delayedSync = nil
         loop?.cancel(); loop = nil
         closeSocket()
         keepLastPrices()
@@ -246,9 +249,11 @@ struct LiveStatus: Equatable {
     }
     /// Which symbols matter changed (a detail page opened, holdings or watchlist edited).
     func syncSoon() {
-        Task { [weak self] in
+        guard active, delayedSync == nil else { return }
+        delayedSync = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
-            guard let self else { return }
+            guard !Task.isCancelled, let self else { return }
+            self.delayedSync = nil
             self.sync()
         }
     }

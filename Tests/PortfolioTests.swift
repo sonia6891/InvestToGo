@@ -86,6 +86,34 @@ final class PortfolioTests: XCTestCase {
         XCTAssertEqual(store.data.trades?.last?.shares, 3000)
         XCTAssertEqual(PortfolioStore(url: url).data.trades?.count, 3)
     }
+    func testReminderInputTracksPaymentChangesWithoutChangingID() {
+        var item = Dividend(symbol: "0050", date: Date(), amount: 120, status: .announced)
+        let initial = DividendScheduleEntry(item)
+        item.note = "備註"
+        XCTAssertEqual(initial, DividendScheduleEntry(item))
+        item.status = .paid
+        XCTAssertNotEqual(initial, DividendScheduleEntry(item))
+        item.status = .announced
+        item.amount += 1
+        XCTAssertNotEqual(initial, DividendScheduleEntry(item))
+        item.amount = 120
+        item.date.addTimeInterval(86400)
+        XCTAssertNotEqual(initial, DividendScheduleEntry(item))
+    }
+
+    @MainActor func testInvalidTradeCannotCorruptNextLaunch() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("data.json")
+        let store = PortfolioStore(url: url)
+        try store.applyTrade(.buy, symbol: "0056", date: Date(), shares: 1, amount: 35, broker: "測試")
+        XCTAssertThrowsError(try store.applyTrade(.buy, symbol: "0056", date: Date(), shares: 1e10, amount: 40, broker: "測試"))
+        XCTAssertThrowsError(try store.applyTrade(.buy, symbol: "0056", date: Date(), shares: 0.001, amount: 1e9, broker: "測試"))
+        let reloaded = PortfolioStore(url: url)
+        XCTAssertFalse(reloaded.readFailed)
+        XCTAssertEqual(reloaded.data.holdings.first { $0.broker == "測試" }?.shares, 1)
+    }
+
     @MainActor func testBuyAndSellAdjustHolding() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

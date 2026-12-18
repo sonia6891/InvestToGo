@@ -77,6 +77,18 @@ final class GameTriggerStoreTests: XCTestCase {
         XCTAssertEqual(game(s).counter(.reconciled), 1)
     }
 
+    @MainActor func testAnnouncedDividendOnlyPaysOnceOnConfirmation() throws {
+        let s = store()
+        try s.save(Holding(symbol: "00878", name: "測試", shares: 100, unitCost: 20, broker: "", strategy: .income))
+        let pending = Dividend(symbol: "00878", date: Date(), amount: 150, status: .announced)
+        try s.saveDividend(pending, rewardNew: true)
+        XCTAssertEqual(s.pendingReward, 0)
+        try s.confirmPaid(pending)
+        try s.confirmPaid(pending)
+        XCTAssertEqual(s.pendingReward, 20)
+        XCTAssertEqual(game(s).counter(.dividendLogged), 1)
+    }
+
     @MainActor func testDeletingAndLoggingADividendAgainEarnsNothing() throws {
         let s = store()
         try s.save(Holding(symbol: "00878", name: "國泰永續高股息", shares: 1000, unitCost: 20, broker: "", strategy: .income))

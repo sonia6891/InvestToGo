@@ -305,7 +305,7 @@ import SwiftUI
             if old.symbol != holding.symbol || old.shares != holding.shares || old.unitCost != holding.unitCost || old.broker != holding.broker { next.log(.adjust, holding) }
         } else {
             next.holdings.append(holding)
-            next.log(.buy, holding, date: holding.purchaseDate ?? Date(), amount: holding.cost)
+            next.log(.buy, holding, date: holding.purchaseDate ?? Date(), amount: holding.cost <= 1e12 ? holding.cost : nil)
             if logBuy, let bought = holding.purchaseDate {
                 var game = next.game ?? GameState()
                 _ = game.logBuy(on: bought, now: now)
@@ -334,11 +334,7 @@ import SwiftUI
     }
     func record(_ dividend: Dividend) throws { var next = data; next.dividends.append(dividend); withDividendSeason(&next, now: Date()); try commit(next) }
     func markPaid(_ dividend: Dividend) throws {
-        var next = data
-        guard let i = next.dividends.firstIndex(where: { $0.id == dividend.id }) else { return }
-        next.dividends[i].status = .paid
-        withDividendSeason(&next, now: Date())
-        try commit(next)
+        _ = try confirmPaid(dividend)
     }
     func addToComparison(_ symbol: String) {
         let list = data.comparison ?? []
@@ -357,9 +353,9 @@ import SwiftUI
             next.dividends[i] = dividend
         } else {
             next.dividends.append(dividend)
-            if rewardNew {
+            if rewardNew && dividend.status == .paid {
                 var game = next.game ?? GameState()
-                let before = game.xp
+                let before = max(0, game.xp)
                 let held = next.holdings.contains { $0.symbol == dividend.symbol }
                 _ = game.logDividend(symbol: dividend.symbol, paid: dividend.date, held: held, now: now); next.game = game
                 earned = game.xp - before
@@ -373,12 +369,24 @@ import SwiftUI
     @discardableResult func confirmPaid(_ dividend: Dividend) throws -> Dividend {
         var next = data
         guard let i = next.dividends.firstIndex(where: { $0.id == dividend.id }) else { return dividend }
+        let wasPending = next.dividends[i].status != .paid
         next.dividends[i].status = .paid
         next.dividends[i].source = DividendSource.broker.rawValue
         if next.dividends[i].date > Date() { next.dividends[i].date = Calendar.current.startOfDay(for: Date()) }
+        var earned = 0
+        let paid = next.dividends[i]
+        if wasPending && paid.amount > 0 {
+            var game = next.game ?? GameState()
+            let before = max(0, game.xp)
+            let held = next.holdings.contains { $0.symbol == paid.symbol }
+            _ = game.logDividend(symbol: paid.symbol, paid: paid.date, held: held, now: Date())
+            earned = game.xp - before
+            next.game = game
+        }
         withDividendSeason(&next, now: Date())
         try commit(next)
-        return next.dividends[i]
+        if earned > 0 { pendingReward += earned }
+        return paid
     }
     /// A buy adds to the holding of the same ETF and broker (re-averaging its cost) or creates one;
     /// a sell reduces it at its average cost, records the realised result and removes it at zero.
@@ -410,7 +418,10 @@ import SwiftUI
             if next.holdings[i].shares <= 1e-9 { next.holdings.remove(at: i) }
         }
         let holdingName = target.map { data.holdings[$0].name }
-        next.log(Trade(date: date, action: action, symbol: symbol, name: fundName ?? holdingName ?? symbol, shares: shares, amount: amount, broker: broker.isEmpty ? (target.map { data.holdings[$0].broker } ?? "") : broker, realized: realized))
+        let trade = Trade(date: date, action: action, symbol: symbol, name: fundName ?? holdingName ?? symbol, shares: shares, amount: amount, broker: broker.isEmpty ? (target.map { data.holdings[$0].broker } ?? "") : broker, realized: realized)
+        guard trade.isValid else { throw AppDataError("請確認股數、成交金額和券商名稱。") }
+        if action == .buy, let i = target ?? next.holdings.indices.last { try next.holdings[i].validate() }
+        next.log(trade)
         if logBuy, action == .buy {
             var game = next.game ?? GameState()
             _ = game.logBuy(on: date, now: now)
@@ -547,6 +558,7 @@ import SwiftUI
     }
     /// 登出 or 刪除帳號 with 「清除這支手機的資料」: the records and the alerts emptied (caches go with them).
     func clearAll() throws {
+        guard !alertsUnknown else { throw AppDataError("請先解鎖手機，再清除資料。") }
         try commit(Portfolio())
         if !alerts.isEmpty { try saveAlerts([]) }
         LobbyShownStore().reset()

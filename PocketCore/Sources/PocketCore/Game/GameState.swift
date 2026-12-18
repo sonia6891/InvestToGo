@@ -63,7 +63,7 @@ struct GameState: Codable, Equatable {
     /// When the migrations first ran on this phone: dividends paid before it are history typed in, and earn nothing.
     var migratedAt: Date? = nil
 
-    mutating func count(_ key: CounterKey) { counts[key.rawValue, default: 0] += 1 }
+    mutating func count(_ key: CounterKey) { counts[key.rawValue] = min(Int.max - 1, max(0, counter(key))) + 1 }
     func counter(_ key: CounterKey) -> Int { counts[key.rawValue, default: 0] }
 
     /// Spec 5.3: a newbie is someone who has not started a DCA yet.

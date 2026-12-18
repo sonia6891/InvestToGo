@@ -310,7 +310,10 @@ struct RootView: View {
         .task(id: reminderInputs) { if !store.recordsLocked && !store.readFailed { await DCAReminders.sync(reminderInputs) } }
         .onChange(of: phase) { _, value in if value == .background { store.live.stop(); PriceAlertMonitor.scheduleNext(); CloudSync.shared.leaving() } }
         // Locked records are empty, not gone: the reminders already scheduled stay until they can be read.
-        .task(id: store.data.dividends.map(\.id)) { if !store.recordsLocked { await DividendReminders.syncIfEnabled(store.data.dividends) } }
+        .task(id: store.recordsLocked || store.readFailed ? nil : store.data.dividends.map(DividendScheduleEntry.init)) {
+            guard !store.recordsLocked, !store.readFailed else { return }
+            await DividendReminders.syncIfEnabled(store.data.dividends)
+        }
         .alert("存股獸", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) { Button("知道了", role: .cancel) { store.message = nil } } message: { Text(store.message ?? "") }
     }
 

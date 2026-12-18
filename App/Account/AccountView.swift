@@ -64,7 +64,7 @@ struct AccountView: View {
             Button("清除這支手機的資料並登出", role: .destructive) { account.signOut(clearPhone: true, store: store) }
             Button("取消", role: .cancel) { }
         } message: {
-            Text("已同步的資料會留在雲端。清除手機資料前，請確認同步已完成，否則可能會失去最近的紀錄。")
+            Text("已同步的資料會留在雲端。清除前請確認同步已完成。還沒同步的紀錄會一起刪除。")
         }
         .confirmationDialog("刪除帳號與雲端資料？", isPresented: $deleting, titleVisibility: .visible) {
             Button("刪除，並清除這支手機的資料", role: .destructive) { Task { await delete(clearPhone: true) } }
