@@ -51,7 +51,7 @@
 
 ## 建置與儲存
 
-Xcode 26.6 / iOS 17 以上。執行 `xcodegen generate` 產生 ETFToGo.xcodeproj；原生 App，不含 WebView。測試預覽 Bundle ID `tw.sonia.etftogo.uireview`；正式封存覆蓋為 `com.sonia.etftogo`，延續既有 TestFlight App。
+Xcode 27 / iOS 17 以上。執行 `xcodegen generate` 產生 ETFToGo.xcodeproj；原生 App，不含 WebView。測試預覽 Bundle ID `tw.sonia.etftogo.uireview`；正式封存覆蓋為 `com.sonia.etftogo`，延續既有 TestFlight App。
 
 GitHub native-ui workflow 執行編譯、單元及操作測試，保留結果與截圖。正式簽署沿用既有私人簽署環境的獨立 ETF 分支，秘密不寫入本工程。App Store Connect App ID 6822974128。
 

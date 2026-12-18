@@ -45,15 +45,19 @@ jobs:
     # <skin>-<screen>.png, then one contact sheet laid out like the canvas. Its own job beside `simulator` so the
     # 65 launches never push that job past its limit.
     needs: core
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - name: Generate complete Xcode project
         run: |
           set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
-          test "$(xcodebuild -version | head -n 1)" = 'Xcode 26.6'
+          # The xcode-27 image carries one major Xcode (macOS 27, Apple silicon); pick its newest Xcode 27, or keep the
+          # image default when the app is named differently. From April 2027 App Store uploads need the iOS 27 SDK.
+          XCODE_APP=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [[ -n "$XCODE_APP" ]]; then sudo xcode-select -s "$XCODE_APP/Contents/Developer"; fi
+          xcodebuild -version
+          case "$(xcodebuild -version | head -n 1)" in 'Xcode 27'*) ;; *) echo "::error::Expected Xcode 27"; exit 1 ;; esac
           brew install xcodegen
           xcodegen generate
       - name: Boot an available iPhone simulator
@@ -139,7 +143,7 @@ jobs:
           retention-days: 14
   simulator:
     needs: core
-    runs-on: macos-26
+    runs-on: xcode-27
     # The UI tests and the per-skin launches (five skins, 收成 included; 100 is the old 90 plus its launches), then
     # the Release compile and the App Store screens below (up to about 15 more: two of them wait for real data, a
     # first 回測 download alone takes about four minutes).
@@ -149,9 +153,12 @@ jobs:
       - name: Generate complete Xcode project
         run: |
           set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          # The xcode-27 image carries one major Xcode (macOS 27, Apple silicon); pick its newest Xcode 27, or keep the
+          # image default when the app is named differently. From April 2027 App Store uploads need the iOS 27 SDK.
+          XCODE_APP=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [[ -n "$XCODE_APP" ]]; then sudo xcode-select -s "$XCODE_APP/Contents/Developer"; fi
           xcodebuild -version
-          test "$(xcodebuild -version | head -n 1)" = 'Xcode 26.6'
+          case "$(xcodebuild -version | head -n 1)" in 'Xcode 27'*) ;; *) echo "::error::Expected Xcode 27"; exit 1 ;; esac
           brew install xcodegen
           xcodegen generate
           xcodebuild -list -project ETFToGo.xcodeproj
