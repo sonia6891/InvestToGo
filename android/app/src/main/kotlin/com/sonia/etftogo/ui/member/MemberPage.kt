@@ -135,7 +135,7 @@ object MemberPage {
         return "新朋友前 ${MemberOpenInfo.days} 天我全部打開・還剩 ${info.daysLeft} 天"
     }
 
-    fun openEnds(end: String): String = "可以用到 $end。不用綁卡，時間到要訂閱才能繼續用喔。"
+    fun openEnds(end: String): String = "可以用到 $end。不用綁卡，時間到之後會員工具要訂閱，記帳可以繼續免費用。"
 
     /** The line under 怪獸會員 (iPhone `MemberView.tag`). */
     fun tag(member: Boolean, ai: Boolean): String = when {

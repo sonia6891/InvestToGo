@@ -321,7 +321,7 @@ final class MemberPageTests: XCTestCase {
         let banner = MemberPage.openBanner(day2, open: true, member: false, demoMember: false, answered: true) ?? ""
         XCTAssertFalse(banner.contains("試用"), "It is not an App Store trial")
         XCTAssertFalse(banner.contains("免費"), "There is no free version to name")
-        XCTAssertEqual(MemberPage.openEnds("12/14 20:00"), "可以用到 12/14 20:00。不用綁卡，時間到要訂閱才能繼續用喔。",
+        XCTAssertEqual(MemberPage.openEnds("12/14 20:00"), "可以用到 12/14 20:00。不用綁卡，時間到之後會員工具要訂閱，記帳可以繼續免費用。",
                        "No card, and a plan is needed afterwards")
     }
 

@@ -298,19 +298,22 @@ enum MemberOpenCopy {
     static func day1Ends(_ end: String) -> String { "可以用到 \(end)" }
     static let noPayment = "不用綁卡，時間到也不會自動扣錢喔。"
     static let day1Lead = "這 \(MemberOpenInfo.days) 天，所有工具和外觀主題隨你玩，只有 AI 工具要另外訂。"
-    static let day1After = "\(MemberOpenInfo.days) 天後要訂閱才能繼續用喔。你記的東西我都幫你顧著，一筆都不會少。"
+    static let day1After = "\(MemberOpenInfo.days) 天後，會員工具和外觀主題要訂閱才能用；記帳、持股、配息和提醒可以一直免費用。你記的東西一筆都不會少。"
     // The last day's note.
     static let lastDayTitle = "今天是免費全開的最後一天喔！"
-    static func lastDayEnds(_ end: String) -> String { "\(end) 之後，要訂閱我才能繼續陪你存股。" }
-    static let lastDayKept = "沒綁卡就不會扣錢。你記的東西我都幫你留著，一訂閱馬上回來！"
+    static func lastDayEnds(_ end: String) -> String { "\(end) 之後，會員工具和外觀主題要訂閱才能用，記帳可以繼續免費用。" }
+    static let lastDayKept = "沒綁卡就不會扣錢。你記的東西都還在，基本版可以一直用。"
     // The paywall's card (`MemberView(lockedOut: true)`).
     static let paywallTitle = "嗚…免費 \(MemberOpenInfo.days) 天結束了"
     /// The title for someone who was a member on this phone and whose subscription lapsed (`MemberOpenDays.wasMember`).
     static let paywallLapsedTitle = "嗚…會員到期了"
     /// 會員＋AI is named only while it is on the page (`MembershipStore.showsAIPlan`).
     static func paywallLead(ai: Bool) -> String {
-        "訂閱\(ai ? "怪獸會員或會員＋AI" : "怪獸會員")，我就能繼續陪你存股！你記的東西我都幫你顧著，一訂閱馬上回來。"
+        "訂閱\(ai ? "怪獸會員或會員＋AI" : "怪獸會員")，全部工具和外觀主題就回來！不訂也沒關係，基本版可以繼續記帳、看持股、記配息。"
     }
+    /// Under the paywall's card (owner, 2026-12-19: the app is not locked after the 7 days; a basic version stays).
+    static let basic = "先用基本版"
+    static let basicNote = "基本版免費：記帳、看持股、記配息、提醒都能繼續用。"
     static let renews = "訂閱會自動續訂，不想用了隨時到 App Store 的訂閱設定取消。價格以 App Store 顯示的為準。"
     static let look = "看看怪獸會員"
     static let plans = "看看方案"

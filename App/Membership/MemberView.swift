@@ -58,6 +58,15 @@ enum PlanPrice {
     @Published private(set) var purchasing = false
     /// The paid plans this Apple ID holds, current and not refunded (StoreKit's own record of its purchases).
     @Published private(set) var owned: Set<String> = []
+    /// 「先用基本版」 was chosen on this phone (owner, 2026-12-19): the plan page no longer takes the lobby's place; the
+    /// member tools and themes still wait for a plan.
+    static let basicKey = "member.basic"
+    @Published private(set) var basicChosen = UserDefaults.standard.bool(forKey: MembershipStore.basicKey)
+
+    func chooseBasic() {
+        UserDefaults.standard.set(true, forKey: Self.basicKey)
+        basicChosen = true
+    }
     var isMember: Bool { !owned.isEmpty }
     /// The plans the held subscriptions renew into (the App Store's renewal info, `autoRenewPreference`): a plan
     /// bought here that starts at the next renewal (月繳 ↔ 年繳, 會員＋AI → 怪獸會員) is in it before it is in `owned`.
@@ -184,7 +193,7 @@ enum PlanPrice {
     /// `--member-open`, the unit-test host): the member tools stay closed and the rest works. Reads `open`, `owned`
     /// and `answered`, so views observing the store redraw on a change.
     var paywalled: Bool {
-        guard !isMember, !demoMember, !developer, answered || paywallSkipsAnswer, let end = open.end, !open.clockBehind else { return false }
+        guard !basicChosen, !isMember, !demoMember, !developer, answered || paywallSkipsAnswer, let end = open.end, !open.clockBehind else { return false }
         return open.ended || memberOpen.date >= end
     }
 
@@ -533,7 +542,12 @@ struct MemberView: View {
     private var content: some View {
         Page {
             header
-            if lockedOut { paywallCard } else { openBanner }
+            if lockedOut {
+                paywallCard
+                basicEntry
+            } else {
+                openBanner
+            }
             perks
             if membership.showsAIPlan { aiPerks }
             VStack(alignment: .leading, spacing: 12) {
@@ -610,6 +624,19 @@ struct MemberView: View {
         if member { return "你是怪獸會員！外觀主題隨你換" }
         if let end = open?.end { return "全開中・\(MemberOpenCopy.endText(end)) 結束" }
         return "看懂・規劃・回顧"
+    }
+
+    /// 「先用基本版」 under the paywall's card (owner, 2026-12-19): the records, the holdings, the dividends and the
+    /// reminders stay free; the member tools and themes wait for a plan.
+    private var basicEntry: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { membership.chooseBasic() } label: { Text(MemberOpenCopy.basic) }
+                .buttonStyle(SkinButtonStyle(primary: false))
+                .accessibilityIdentifier("member-basic")
+            Text(MemberOpenCopy.basicNote).skinFont(.body(11)).skinForeground(\.sub)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The paywall's card (`lockedOut`): the 7 days are over, a plan brings the app back, nothing is lost.
@@ -857,6 +884,10 @@ struct MemberView: View {
                 }
                 if let line = perMonthLine(id) {
                     Text(line).skinFont(.body(11)).foregroundStyle(detail).fixedSize(horizontal: false, vertical: true)
+                }
+                if paired {
+                    Text(MemberPage.planNote(ai: item == .ai)).skinFont(.body(11)).foregroundStyle(detail)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(14)

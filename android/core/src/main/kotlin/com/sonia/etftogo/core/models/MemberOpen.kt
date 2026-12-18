@@ -325,19 +325,22 @@ object MemberOpenCopy {
     /** Where the store has no 會員＋AI plan, nothing is said about one. */
     val day1LeadNoAI = "這 ${MemberOpenInfo.days} 天，所有工具和外觀主題隨你玩。"
     fun day1Lead(ai: Boolean): String = if (ai) day1Lead else day1LeadNoAI
-    val day1After = "${MemberOpenInfo.days} 天後要訂閱才能繼續用喔。你記的東西我都幫你顧著，一筆都不會少。"
+    val day1After = "${MemberOpenInfo.days} 天後，會員工具和外觀主題要訂閱才能用；記帳、持股、配息和提醒可以一直免費用。你記的東西一筆都不會少。"
     // The last day's note.
     const val lastDayTitle = "今天是免費全開的最後一天喔！"
-    fun lastDayEnds(end: String): String = "$end 之後，要訂閱我才能繼續陪你存股。"
-    const val lastDayKept = "沒綁卡就不會扣錢。你記的東西我都幫你留著，一訂閱馬上回來！"
+    fun lastDayEnds(end: String): String = "$end 之後，會員工具和外觀主題要訂閱才能用，記帳可以繼續免費用。"
+    const val lastDayKept = "沒綁卡就不會扣錢。你記的東西都還在，基本版可以一直用。"
     // The paywall's card.
     val paywallTitle = "嗚…免費 ${MemberOpenInfo.days} 天結束了"
     /** The title for someone who was a member on this phone and whose subscription lapsed ([MemberOpenDays.wasMember]). */
     const val paywallLapsedTitle = "嗚…會員到期了"
     /** 會員＋AI is named only while it is on the page. */
-    fun paywallLead(ai: Boolean): String = "訂閱${if (ai) "怪獸會員或會員＋AI" else "怪獸會員"}，我就能繼續陪你存股！你記的東西我都幫你顧著，一訂閱馬上回來。"
+    fun paywallLead(ai: Boolean): String = "訂閱${if (ai) "怪獸會員或會員＋AI" else "怪獸會員"}，全部工具和外觀主題就回來！不訂也沒關係，基本版可以繼續記帳、看持股、記配息。"
     /** iPhone names the App Store here; the Android screens carry their own store wording. */
     const val renews = "訂閱會自動續訂，不想用了隨時到 App Store 的訂閱設定取消。價格以 App Store 顯示的為準。"
+    /** Under the paywall's card (使用者 2026-12-19: 7 天到了不鎖整個 App，留基本版). */
+    const val basic = "先用基本版"
+    const val basicNote = "基本版免費：記帳、看持股、記配息、提醒都能繼續用。"
     const val look = "看看怪獸會員"
     const val plans = "看看方案"
     const val start = "好，開始！"

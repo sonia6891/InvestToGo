@@ -7,9 +7,10 @@ import UniformTypeIdentifiers
 /// after them (使用者: 「我們不是遊戲，只是看起來很像遊戲的存股」).
 enum DockItem: String, CaseIterable, Hashable, Identifiable {
     case find, dividends, pocket, tools
-    case compare, reminders, goal, combo
-    case divcal, calc, dex, achievements
-    case battle, shop, ai, member
+    // AI 助手 is the fifth, so its edge shows on the bar's first page (owner, 2026-12-19: the AI tools were too hard to find).
+    case ai, compare, reminders, goal
+    case combo, divcal, calc, dex
+    case achievements, battle, shop, member
     case skins, backup
 
     var id: String { rawValue }
@@ -118,7 +119,8 @@ enum DockItem: String, CaseIterable, Hashable, Identifiable {
     /// 「我的常用」 as stored: ids joined by commas. Unknown ids (an item renamed later) are dropped, repeats kept once,
     /// at most `maxFavorites`. Nothing stored yet reads as the defaults; an emptied list stays empty.
     static func favorites(_ stored: String?, showsAI: Bool) -> [DockItem] {
-        guard let stored else { return defaultFavorites }
+        // Never changed: the defaults, with AI 助手 first where its tools lead somewhere.
+        guard let stored else { return showsAI ? [.ai] + defaultFavorites : defaultFavorites }
         var seen = Set<DockItem>()
         let list = stored.split(separator: ",").compactMap { DockItem(rawValue: String($0)) }.filter { seen.insert($0).inserted }
         return Array(list.filter { $0 != .ai || showsAI }.prefix(maxFavorites))

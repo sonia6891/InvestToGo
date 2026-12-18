@@ -26,6 +26,8 @@ import java.time.Instant
  * [days] is null until the 7 days' record has been read (at launch, after the Block Store copy is put back); until
  * then nothing is open by the 7 days and nothing is locked.
  */
+const val BASIC_KEY = "member.basic"
+
 class MembershipStore(
     val billing: BillingGateway,
     private val scope: CoroutineScope,
@@ -34,6 +36,8 @@ class MembershipStore(
     private val developer: StateFlow<Boolean> = MutableStateFlow(false),
     /** `--ui-testing --demo-ai`: the AI tools open with canned answers. */
     private val demoAI: Boolean = false,
+    /** Where 「先用基本版」 is kept (this phone's settings); null in tests that never choose it. */
+    private val settings: com.sonia.etftogo.core.support.KeyValueStore? = null,
 ) {
     var days: MemberOpenDays? = null
         private set
@@ -44,14 +48,23 @@ class MembershipStore(
     /** A note (day 1, last day) has been shown or closed: read again. */
     private val _notesTick = MutableStateFlow(0)
 
+    /** 「先用基本版」 (使用者 2026-12-19): after the 7 days the app is not locked; the member tools and themes wait for a plan. */
+    private val _basic = MutableStateFlow(settings?.getBool(BASIC_KEY) ?: false)
+
     val access: StateFlow<MemberAccess> = combine(
-        combine(billing.entitlement, billing.gaveUp) { e, g -> e to g }, _open, _judged, billing.quotes, developer,
-    ) { (e, gaveUp), open, at, quotes, dev ->
-        MemberAccess(e, open, at, developer = dev, skipsAnswer = skipsAnswer, aiOnSale = MembershipProducts.ai.any { it in quotes }, playGaveUp = gaveUp, demoAI = demoAI)
+        combine(billing.entitlement, billing.gaveUp) { e, g -> e to g }, combine(_open, _basic) { o, b -> o to b }, _judged, billing.quotes, developer,
+    ) { (e, gaveUp), (open, basic), at, quotes, dev ->
+        MemberAccess(e, open, at, developer = dev, skipsAnswer = skipsAnswer, aiOnSale = MembershipProducts.ai.any { it in quotes }, playGaveUp = gaveUp, demoAI = demoAI, basic = basic)
     }.stateIn(
         scope, SharingStarted.Eagerly,
-        MemberAccess(billing.entitlement.value, MemberOpenInfo.off, Instant.EPOCH, developer = developer.value, skipsAnswer = skipsAnswer, demoAI = demoAI),
+        MemberAccess(billing.entitlement.value, MemberOpenInfo.off, Instant.EPOCH, developer = developer.value, skipsAnswer = skipsAnswer, demoAI = demoAI, basic = _basic.value),
     )
+
+    /** 「先用基本版」 on the plan page after the 7 days: kept on this phone, and the lobby comes back. */
+    fun chooseBasic() {
+        settings?.putBool(BASIC_KEY, true)
+        _basic.value = true
+    }
 
     val paywalled: StateFlow<Boolean> = access.map { it.paywalled }.stateIn(scope, SharingStarted.Eagerly, false)
 

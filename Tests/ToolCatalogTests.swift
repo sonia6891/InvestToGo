@@ -9,7 +9,7 @@ final class ToolCatalogTests: XCTestCase {
 
     func testTheFiveHeadingsInOrder() {
         let shown = ToolCatalog.sections(showsAI: true)
-        XCTAssertEqual(shown.map(\.title), ["試算", "研究比較", "提醒與紀錄", "AI 助手", "資料與設定"])
+        XCTAssertEqual(shown.map(\.title), ["AI 助手", "試算", "研究比較", "提醒與紀錄", "資料與設定"])
         XCTAssertEqual(shown.map(\.code), ToolCatalog.order)
     }
 

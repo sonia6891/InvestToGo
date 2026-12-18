@@ -63,6 +63,64 @@ enum AICopy {
     static let signIn = "先登入帳號我才能幫你喔（設定 › 帳號與雲端備份）。"
 }
 
+/// 用 AI 之前的同意 (owner, 2026-12-19; App Review Guideline 5.1.2(i): say which third-party AI gets the data and ask
+/// first). Shown once, in the door of every 會員＋AI screen, before the tool itself; nothing is sent until
+/// 「我同意，開始用」. The same facts as 隱私與安全's AI section; Android's `AIConsent` uses the same words.
+enum AIConsent {
+    /// Kept on this phone only.
+    static let key = "ai.consent"
+    static let title = "用 AI 之前，先跟你說一聲"
+    static let lines = [
+        "你按送出的內容，會經過我們的伺服器，交給 Anthropic 的 Claude 來回答。",
+        "送什麼出去，畫面上都會先寫給你看；語音記帳是說完就送出。",
+        "不含你的帳號、電子郵件或姓名，不會被保存，也不會拿去訓練 AI。",
+    ]
+    static let agree = "我同意，開始用"
+    static let note = "不同意就不會送出任何東西。細節在設定 › 隱私與安全。"
+
+    /// Whether to ask now. UI tests open the AI screens straight away (`--ui-testing --demo-ai`), so they are not
+    /// asked unless they pass `--ai-consent`.
+    static func needed(agreed: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        if agreed { return false }
+        return !arguments.contains("--ui-testing") || arguments.contains("--ai-consent")
+    }
+}
+
+/// The consent card, then `content` once agreed (`AIGate`, `AIDocGate`).
+struct AIConsentGate<Content: View>: View {
+    @AppStorage(AIConsent.key) private var agreed = false
+    private let content: () -> Content
+
+    init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        if AIConsent.needed(agreed: agreed) {
+            SkinCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(AIConsent.title).skinFont(.title(18)).skinForeground(\.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(AIConsent.lines, id: \.self) { line in
+                        Text("・" + line).skinFont(.body(13)).skinForeground(\.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button { agreed = true } label: { Text(AIConsent.agree) }
+                        .buttonStyle(SkinButtonStyle(primary: true, seed: 7))
+                        .accessibilityIdentifier("ai-consent-agree")
+                    Text(AIConsent.note).skinFont(.body(11)).skinForeground(\.sub)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("ai-consent")
+        } else {
+            content()
+        }
+    }
+}
+
 /// The door of every 會員＋AI screen: the tool itself for a 會員＋AI subscriber (or `--demo-ai`), otherwise what the
 /// tool does and the way to the plan. Unlike `MemberLock` there is no sample beneath: an AI answer is never faked,
 /// and 前 7 天全開 does not open these (each answer costs a model call).
@@ -79,7 +137,7 @@ struct AIGate<Content: View>: View {
 
     var body: some View {
         if membership.hasAI {
-            content()
+            AIConsentGate(content: content)
         } else {
             lockCard
                 .accessibilityElement(children: .contain)

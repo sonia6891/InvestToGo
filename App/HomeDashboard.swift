@@ -13,6 +13,7 @@ struct DiscoverRequest: Equatable {
 /// strip of the skin's card. A pocket emptied after some trading still reaches its 交易紀錄 and 資產總覽.
 struct HomeView: View {
     @EnvironmentObject var store: PortfolioStore
+    @ObservedObject private var membership = MembershipStore.shared
     @Environment(\.skin) private var skin
     @Environment(\.lobbyNavigation) private var navigation
     @AppStorage("hideAmounts") private var hidden = false
@@ -187,6 +188,18 @@ struct HomeView: View {
     private func more(_ holdings: [Holding]) -> some View {
         let dates = holdings.compactMap { store.quote($0.symbol)?.date }.sorted()
         return VStack(alignment: .leading, spacing: 10) {
+            // The AI tools that read these holdings, where they are looked at (owner, 2026-12-19: the AI tools were too hard to find).
+            if membership.showsAITools {
+                SkinCard {
+                    VStack(spacing: 0) {
+                        NavigationLink(value: AppRoute.askPocket) { SkinLinkRow(title: AITool.ask.title, subtitle: AITool.ask.pitch) }
+                            .buttonStyle(.plain).accessibilityIdentifier("pocket-ai-ask")
+                        divider
+                        NavigationLink(value: AppRoute.checkup) { SkinLinkRow(title: AITool.checkup.title, subtitle: AITool.checkup.pitch) }
+                            .buttonStyle(.plain).accessibilityIdentifier("pocket-ai-checkup")
+                    }
+                }
+            }
             SkinCard {
                 VStack(spacing: 0) {
                     NavigationLink(value: AppRoute.overview) { SkinLinkRow(title: "資產總覽", subtitle: "報酬、配息與配置一次看") }

@@ -384,6 +384,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.navigation.compose)
     implementation(libs.billing.ktx)
+    implementation(libs.play.review.ktx)
     implementation(libs.facebook.core)
     implementation(libs.play.services.blockstore)
     implementation(libs.credentials)

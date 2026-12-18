@@ -223,7 +223,7 @@ enum MemberPage {
     }
 
     /// The banner's second line: when the 7 days end, that no card is bound, and that a plan is needed afterwards.
-    static func openEnds(_ end: String) -> String { "可以用到 \(end)。不用綁卡，時間到要訂閱才能繼續用喔。" }
+    static func openEnds(_ end: String) -> String { "可以用到 \(end)。不用綁卡，時間到之後會員工具要訂閱，記帳可以繼續免費用。" }
 
     // MARK: 怪獸會員幫你做什麼
 
@@ -256,6 +256,9 @@ enum MemberPage {
 
     /// 會員＋AI's own perks (the owner, 2026-12-18: 「AI 的功能列出來的太弱了」, then no monthly counts and one plain
     /// line each): every AI tool with its pitch, as 怪獸會員's perks. Shown wherever the page offers 會員＋AI.
+    /// The one line on each plan's card that says how the two differ (owner, 2026-12-19: people could not tell them apart).
+    static func planNote(ai: Bool) -> String { ai ? "怪獸會員全部，再加 7 個 AI 幫手" : "全部工具和外觀主題" }
+
     static let aiPerksTitle = "會員＋AI：怪獸會員全部，再加這 7 個 AI 幫手"
 
     /// 集保 PDF 幫讀 is the import's AI fallback, so it has no pitch of its own.

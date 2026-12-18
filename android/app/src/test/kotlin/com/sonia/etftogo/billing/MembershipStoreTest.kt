@@ -42,6 +42,20 @@ class MembershipStoreTest {
 
     @AfterTest fun tearDown() = scope.cancel()
 
+    /** 使用者 2026-12-19: 7 天到了不鎖整個 App. 「先用基本版」 brings the lobby back; the member tools and themes stay closed. */
+    @Test
+    fun choosingTheBasicVersionLiftsThePaywallButOpensNoMemberTool() {
+        billing.entitlement.value = Entitlement(answered = true)
+        now = start.plusSeconds(7 * 86_400 + 5)
+        store.refreshOpen()
+        assertTrue(store.paywalled.value)
+        store.chooseBasic()
+        assertFalse(store.paywalled.value)
+        assertFalse(store.access.value.has(com.sonia.etftogo.core.models.MemberFeature.BACKTEST))
+        assertFalse(store.access.value.wearsMemberSkins)
+        assertFalse(store.access.value.hasAI)
+    }
+
     @Test
     fun day8WithoutAPlanIsThePaywallAndAPurchaseLiftsIt() {
         billing.entitlement.value = Entitlement(answered = true)

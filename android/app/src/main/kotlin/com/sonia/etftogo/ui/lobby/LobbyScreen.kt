@@ -167,6 +167,8 @@ fun LobbyScreen(sheetUp: Boolean, banner: @Composable () -> Unit, notesUp: Boole
             data.settings.getString(AppSettings.Keys.startedDay))
     }
     val free = !sheetUp && modal == null && levelUp == null && !notesUp
+    // Google Play 的評分視窗, on the third day of use (review/ReviewPrompt.kt).
+    com.sonia.etftogo.review.ReviewAsk(data.settings, free, testing)
     // 「我的常用」 (使用者 2026-12-13): ids joined by commas; nothing stored until the person first changes it.
     var favoritesStored by remember { mutableStateOf(data.settings.getString(AppSettings.Keys.lobbyFavorites)) }
     val showsAI = access.aiOnSale || access.hasAI

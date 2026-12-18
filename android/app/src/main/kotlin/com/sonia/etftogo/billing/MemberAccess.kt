@@ -23,6 +23,8 @@ data class MemberAccess(
     val playGaveUp: Boolean = false,
     /** `--ui-testing --demo-ai` (iPhone `MembershipStore.demoAI`): the AI tools open, with canned answers (`AIDemoTransport`). */
     val demoAI: Boolean = false,
+    /** 「先用基本版」 was chosen on this phone ([MembershipStore.chooseBasic]): the plan page no longer takes the lobby's place. */
+    val basic: Boolean = false,
 ) {
     /** Play's answer, or the kept one when Play cannot be asked: the paywall and the notes may be decided. */
     private val settled: Boolean get() = entitlement.answered || skipsAnswer || playGaveUp
@@ -54,7 +56,7 @@ data class MemberAccess(
      * member never sees it flash). Never with the days off (no start).
      */
     val paywalled: Boolean get() {
-        if (isMember || demoMember || developer) return false
+        if (isMember || demoMember || developer || basic) return false
         if (!settled) return false
         val end = open.end ?: return false
         if (open.clockBehind) return false

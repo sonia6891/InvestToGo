@@ -9,6 +9,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -20,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonia.etftogo.core.design.SkinArtName
+import com.sonia.etftogo.core.models.AIConsent
 import com.sonia.etftogo.core.models.MemberFeature
 import com.sonia.etftogo.nav.AppRoute
 import com.sonia.etftogo.nav.LocalNavigator
@@ -82,7 +86,7 @@ fun ColumnScope.MemberLock(
 @Composable
 fun ColumnScope.AILock(title: String, pitch: String, tag: String, note: String = AILockCopy.explains, content: @Composable ColumnScope.() -> Unit) {
     val access by LocalAppStore.current.membership.access.collectAsStateWithLifecycle()
-    if (access.hasAI) content()
+    if (access.hasAI) AIConsentGate(content)
     else {
         val p = LocalSkin.current.palette
         val nav = LocalNavigator.current
@@ -94,6 +98,32 @@ fun ColumnScope.AILock(title: String, pitch: String, tag: String, note: String =
                 Text(pitch, style = skinText(SkinFont.Body(13f), p.sub), textAlign = TextAlign.Center)
                 if (access.aiOnSale) SkinButton(MemberLockCopy.lookAI, onClick = { nav.push(AppRoute.MemberAI) }, modifier = Modifier.testTag("ai-lock-open"))
                 Text(note, style = skinText(SkinFont.Body(11f), p.sub), textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+/**
+ * 「用 AI 之前，先跟你說一聲」 ([AIConsent]): once, before the first AI tool opens; [content] only after 「我同意，開始用」.
+ * iPhone `AIConsentGate`.
+ */
+@Composable
+private fun ColumnScope.AIConsentGate(content: @Composable ColumnScope.() -> Unit) {
+    val store = LocalAppStore.current
+    val testing = com.sonia.etftogo.ui.design.LocalUiTesting.current
+    var agreed by remember { mutableStateOf(store.data.settings.getBool(AIConsent.KEY)) }
+    if (!AIConsent.needed(agreed, testing, store.args.has("--ai-consent"))) content()
+    else {
+        val p = LocalSkin.current.palette
+        SkinCard(Modifier.testTag("ai-consent")) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(AIConsent.title, style = skinText(SkinFont.Title(18f), p.ink))
+                AIConsent.lines.forEach { Text("・$it", style = skinText(SkinFont.Body(13f), p.ink)) }
+                SkinButton(AIConsent.agree, onClick = {
+                    store.data.settings.putBool(AIConsent.KEY, true)
+                    agreed = true
+                }, modifier = Modifier.testTag("ai-consent-agree"))
+                Text(AIConsent.note, style = skinText(SkinFont.Body(11f), p.sub))
             }
         }
     }

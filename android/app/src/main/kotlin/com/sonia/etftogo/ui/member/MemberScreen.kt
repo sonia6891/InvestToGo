@@ -154,7 +154,7 @@ fun MemberScreen(
         CompositionLocalProvider(LocalGameBarSpace provides 0.dp) {
             SkinPage(Modifier.weight(1f), testTag = if (lockedOut) "member-page-locked" else "member-page") {
                 Header(access.isMember, access.entitlement.isAIMember)
-                if (lockedOut) PaywallCard(membership.wasMember, showsAI) else OpenBanner()
+                if (lockedOut) { PaywallCard(membership.wasMember, showsAI); BasicEntry() } else OpenBanner()
                 Perks(lockedOut, onOpen)
                 if (showsAI) AIPerks()
                 // 月繳／年繳 and the plans.
@@ -267,6 +267,20 @@ private fun PaywallCard(wasMember: Boolean, ai: Boolean) {
     SkinCard(Modifier.testTag("member-paywall-card").semantics(mergeDescendants = true) { heading() }) {
         Text(MemberPage.paywallTitle(wasMember), style = skinText(SkinFont.Title(18f), p.ink))
         Text(MemberOpenCopy.paywallLead(ai), style = skinText(SkinFont.Body(13f), p.sub), modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/**
+ * 「先用基本版」 under the paywall's card (使用者 2026-12-19: 7 天到了不鎖整個 App): the records, the holdings, the dividends
+ * and the reminders stay free; the member tools and themes wait for a plan. iPhone `basicEntry`.
+ */
+@Composable
+private fun BasicEntry() {
+    val p = LocalSkin.current.palette
+    val membership = LocalAppStore.current.membership
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SkinButton(MemberOpenCopy.basic, onClick = { membership.chooseBasic() }, primary = false, modifier = Modifier.testTag("member-basic"))
+        Text(MemberOpenCopy.basicNote, style = skinText(SkinFont.Body(11f), p.sub))
     }
 }
 

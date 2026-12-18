@@ -50,7 +50,7 @@ struct ToolSection: Identifiable {
 /// 提醒與紀錄, AI 助手 and 資料與設定; 怪獸會員's tools wear the crown).
 enum ToolCatalog {
     /// Section codes in the order they are shown.
-    static let order = ["SIMULATE", "RESEARCH", "RECORDS", "AI", "DATA"]
+    static let order = ["AI", "SIMULATE", "RESEARCH", "RECORDS", "DATA"]
 
     /// Icons per row: three, or two at the accessibility text sizes so the names still fit.
     static func columns(accessibility: Bool) -> Int { accessibility ? 2 : 3 }
@@ -58,9 +58,10 @@ enum ToolCatalog {
     /// The sections shown. AI 助手 only when its tools lead somewhere (`MembershipStore.showsAITools`): the plan is on
     /// sale here, or the tools are open.
     static func sections(showsAI: Bool, now: Date = Date()) -> [ToolSection] {
-        var list = [simulate, research, records]
+        // AI 助手 first (owner, 2026-12-19: the AI tools were too hard to find).
+        var list: [ToolSection] = []
         if showsAI { list.append(ai(now: now)) }
-        list.append(data)
+        list.append(contentsOf: [simulate, research, records, data])
         return list
     }
 

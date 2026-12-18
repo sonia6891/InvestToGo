@@ -176,6 +176,7 @@ struct UpcomingDividend: Identifiable, Equatable {
 /// appear there with one next step (`DividendStarter`, 2026-12-13 redesign).
 struct DividendsView: View {
     @EnvironmentObject var store: PortfolioStore
+    @ObservedObject private var membership = MembershipStore.shared
     @ObservedObject private var connectivity = Connectivity.shared
     @Environment(\.skin) private var skin
     @Environment(\.lobbyNavigation) private var navigation
@@ -214,6 +215,7 @@ struct DividendsView: View {
                 HarvestSection().enterStagger(4)
                 upcoming.enterStagger(5)
                 logButton(primary: false).frame(maxWidth: .infinity).enterStagger(6)
+                aiEntry
                 more
             }
         }
@@ -380,6 +382,16 @@ struct DividendsView: View {
         NavigationLink(value: AppRoute.dividendForm(id: nil, symbol: nil, officialEx: nil)) { Text("記一筆配息") }
             .buttonStyle(PressableOver(base: SkinButtonStyle(primary: primary, seed: SkinSeed.of("記一筆配息"))))
             .accessibilityIdentifier("dividends-log")
+    }
+
+    /// 問怪獸, where the dividends are looked at (owner, 2026-12-19); only when the AI tools lead somewhere.
+    @ViewBuilder private var aiEntry: some View {
+        if membership.showsAITools {
+            SkinCard {
+                NavigationLink(value: AppRoute.askPocket) { SkinLinkRow(title: AITool.ask.title, subtitle: "配息看不懂的地方，直接問我") }
+                    .buttonStyle(.plain).accessibilityIdentifier("dividends-ai-ask")
+            }
+        }
     }
 
     /// The record lists, the calendar and statistics, below the page.

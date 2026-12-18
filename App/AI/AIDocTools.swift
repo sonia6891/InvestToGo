@@ -47,7 +47,7 @@ struct AIDocGate<Content: View>: View {
 
     var body: some View {
         if membership.hasAI {
-            content()
+            AIConsentGate(content: content)
         } else {
             lockCard
                 .accessibilityElement(children: .contain)

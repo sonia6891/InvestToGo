@@ -71,6 +71,7 @@ fun DividendsScreen() {
     val p = LocalSkin.current.palette
     val scope = rememberCoroutineScope()
     val portfolio by store.data.portfolio.collectAsStateWithLifecycle()
+    val access by store.membership.access.collectAsStateWithLifecycle()
     val official by store.market.official.collectAsStateWithLifecycle()
     val failed by store.market.officialFailed.collectAsStateWithLifecycle()
     val offline by store.market.offline.collectAsStateWithLifecycle()
@@ -106,6 +107,10 @@ fun DividendsScreen() {
             Upcoming(heldOfficial(portfolio, official, now), portfolio.dividends, portfolio.holdings.isEmpty(), hidden)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 SkinButton("記一筆配息", onClick = { nav.push(AppRoute.DividendForm()) }, primary = false, modifier = Modifier.testTag("dividends-log"))
+            }
+            // 問怪獸, where the dividends are looked at (使用者 2026-12-19); only when the AI tools lead somewhere.
+            if (access.aiOnSale || access.hasAI) SkinCard(Modifier.padding(top = 8.dp).testTag("dividends-ai")) {
+                SkinLinkRow("問怪獸", "配息看不懂的地方，直接問我", { nav.push(AppRoute.AskPocket) }, Modifier.testTag("dividends-ai-ask"))
             }
             SkinCard(Modifier.padding(top = 8.dp)) {
                 SkinLinkRow("近期配息", "每筆狀態與官方公告一鍵加入", { nav.push(AppRoute.RecentDividends) }, Modifier.testTag("dividends-recent"))

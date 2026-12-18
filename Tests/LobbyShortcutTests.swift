@@ -149,7 +149,7 @@ final class LobbyShortcutTests: XCTestCase {
     func testTheBarPutsTheToolsFirst() {
         let bar = DockItem.bar(showsAI: true)
         XCTAssertEqual(Array(bar.prefix(4)), [.find, .dividends, .pocket, .tools])
-        XCTAssertEqual(Array(bar[4..<8]), [.compare, .reminders, .goal, .combo])
+        XCTAssertEqual(Array(bar[4..<8]), [.ai, .compare, .reminders, .goal])
         for game in [DockItem.battle, .shop, .skins] { XCTAssertGreaterThanOrEqual(bar.firstIndex(of: game) ?? 0, 12, "\(game)") }
         XCTAssertEqual(Set(bar).count, bar.count)
         XCTAssertEqual(bar.count, DockItem.allCases.count)
@@ -164,6 +164,7 @@ final class LobbyShortcutTests: XCTestCase {
 
     func testFavoritesReadBackAsStored() {
         XCTAssertEqual(DockItem.favorites(nil, showsAI: false), [.dex, .compare, .divcal, .achievements], "the approved mock's four")
+        XCTAssertEqual(DockItem.favorites(nil, showsAI: true), [.ai, .dex, .compare, .divcal, .achievements], "AI 助手 first where it leads somewhere")
         XCTAssertEqual(DockItem.favorites("", showsAI: false), [], "an emptied list stays empty")
         XCTAssertEqual(DockItem.favorites("battle,gone,battle,find", showsAI: false), [.battle, .find], "unknown ids and repeats dropped")
         let nine = DockItem.allCases.prefix(9).map(\.rawValue).joined(separator: ",")

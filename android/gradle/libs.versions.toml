@@ -14,6 +14,9 @@ billing = "9.2.1"
 # Meta App Events only (telemetry/MetaEvents.kt), the iPhone's SDK version. Newest on Maven Central, checked 2026-12-18
 # (repo1.maven.org/maven2/com/facebook/android/facebook-core/maven-metadata.xml).
 facebook = "19.0.1"
+# Google Play 的評分視窗（In-App Review）。Google Maven 上最新版，2026-12-19 查過
+# (dl.google.com/android/maven2/com/google/android/play/review-ktx/maven-metadata.xml)。
+playReview = "2.0.2"
 # 前 7 天全開 survives a reinstall (app/billing/MemberOpenStorage.kt). Newest on Google Maven, checked 2026-12-12.
 blockstore = "16.4.0"
 # Sign in with Google through Credential Manager (developer.android.com/identity/sign-in/credential-manager-siwg-implementation).
@@ -76,6 +79,7 @@ lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
 billing-ktx = { module = "com.android.billingclient:billing-ktx", version.ref = "billing" }
+play-review-ktx = { module = "com.google.android.play:review-ktx", version.ref = "playReview" }
 facebook-core = { module = "com.facebook.android:facebook-core", version.ref = "facebook" }
 play-services-blockstore = { module = "com.google.android.gms:play-services-auth-blockstore", version.ref = "blockstore" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
