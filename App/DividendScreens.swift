@@ -473,6 +473,23 @@ struct DividendDoneView: View {
     }
 }
 
+enum PortfolioInput {
+    static func number(_ raw: String, empty: Double? = nil) -> Double? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return empty }
+        if text.contains(",") {
+            guard text.range(of: #"^[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]+)?$"#, options: .regularExpression) != nil else { return nil }
+        }
+        guard let value = Double(text.replacingOccurrences(of: ",", with: "")), value.isFinite else { return nil }
+        return value
+    }
+
+    static func sharesText(_ shares: Double) -> String {
+        let text = String(shares)
+        return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
+    }
+}
+
 struct DividendFormView: View {
     @EnvironmentObject var store: PortfolioStore
     @Environment(\.dismiss) private var dismiss
@@ -505,7 +522,7 @@ struct DividendFormView: View {
         Page {
             Card {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("ETF 代號／名稱").font(.caption.bold()).foregroundStyle(Palette.muted)
+                    Text("ETF 代號").font(.caption.bold()).foregroundStyle(Palette.muted)
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
                         TextField("例如 0050", text: $symbol).textInputAutocapitalization(.characters).autocorrectionDisabled().accessibilityIdentifier("dividend-symbol")
@@ -519,7 +536,7 @@ struct DividendFormView: View {
                         Spacer(minLength: 4)
                         Button("帶入") { apply(event) }.font(.caption.bold())
                     }.padding(10).background(Palette.green.opacity(0.1), in: RoundedRectangle(cornerRadius: 12)).padding(.top, 8)
-                    if event.pay.isEmpty { Text("公告沒有發放日：帶入後請依投信公告填寫發放日期。").font(.caption).foregroundStyle(Palette.muted) }
+                    if event.pay.isEmpty { Text("這筆資料缺少發放日，帶入後請查照投信公告填寫。").font(.caption).foregroundStyle(Palette.muted) }
                 }
                 VStack(spacing: 2) {
                     FieldRow(title: "符合資格股數") { UnitField(placeholder: "股數", text: $shares, unit: "股", identifier: "dividend-shares") }
@@ -529,6 +546,9 @@ struct DividendFormView: View {
                     }
                     FieldRow(title: "每股配息金額") { UnitField(placeholder: "每股", text: $perShare, unit: "元", identifier: "dividend-per-share") }
                     FieldRow(title: "發放日期") { DatePicker("發放日期", selection: $date, displayedComponents: .date).labelsHidden() }
+                    if needsPayDate {
+                        Button("確認使用上方的發放日期") { needsPayDate = false; error = nil }
+                    }
                     FieldRow(title: "除息日（可選）") { HStack { Toggle("有除息日", isOn: $hasExDate).labelsHidden(); if hasExDate { DatePicker("除息日", selection: $exDate, displayedComponents: .date).labelsHidden() } } }
                     FieldRow(title: "扣繳費用（可選）") { UnitField(placeholder: "0", text: $deduction, unit: "元") }
                     FieldRow(title: "紀錄類型") { Picker("紀錄類型", selection: $source) { ForEach(DividendSource.allCases) { Text("\($0.rawValue)（\($0.status.rawValue)）").tag($0) } }.labelsHidden() }
@@ -542,7 +562,7 @@ struct DividendFormView: View {
                 Button { save() } label: { Text("儲存紀錄").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14).foregroundStyle(.white).background(Palette.hero, in: RoundedRectangle(cornerRadius: 14)) }.buttonStyle(PressableStyle()).accessibilityIdentifier("save-dividend")
                 Button { dismiss() } label: { Text("取消").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14).foregroundStyle(Palette.ink).background(Palette.card, in: RoundedRectangle(cornerRadius: 14)) }
             }.buttonStyle(.plain)
-            Text("紀錄類型決定狀態：證券帳務＝已入帳、投信公告＝已公告、自行預估＝預估。公告與預估不計入已入帳股息。").font(.caption).foregroundStyle(Palette.muted)
+            Text("股息到帳後，請選「證券帳務」。選「投信公告」或「自行預估」的紀錄，先不計入已入帳股息。").font(.caption).foregroundStyle(Palette.muted)
         }
         .navigationTitle(id == nil ? "新增配息紀錄" : "編輯配息紀錄").navigationBarTitleDisplayMode(.inline)
         // The number pads have no return key: 「完成」 above the keyboard closes it.
@@ -557,8 +577,10 @@ struct DividendFormView: View {
         .onAppear(perform: load)
     }
     private var preview: String? {
-        guard let s = Double(shares), let p = Double(perShare), s > 0, p > 0 else { return nil }
-        let gross = (s * p).rounded(), ded = Double(deduction) ?? 0
+        guard let s = PortfolioInput.number(shares), let p = PortfolioInput.number(perShare),
+              let ded = PortfolioInput.number(deduction, empty: 0), s > 0, p > 0, ded >= 0 else { return nil }
+        let gross = (s * p).rounded()
+        guard gross.isFinite, gross >= ded else { return nil }
         return "應得股息 \(money(gross)) 元\(ded > 0 ? " − 扣繳 \(money(ded)) 元" : "") ＝ \(source == .broker ? "實際入帳" : "預計入帳") \(money(gross - ded)) 元"
     }
     private func load() {
@@ -567,7 +589,7 @@ struct DividendFormView: View {
             symbol = item.symbol; date = item.date; note = item.note ?? ""
             source = DividendSource(rawValue: item.source ?? "") ?? (item.status == .paid ? .broker : (item.status == .announced ? .announcement : .estimate))
             if let ex = item.exDate { hasExDate = true; exDate = ex }
-            if let s = item.shares, let p = item.perShare { shares = decimal(s).replacingOccurrences(of: ",", with: ""); perShare = String(p); deduction = item.deduction.map { String($0) } ?? "" }
+            if let s = item.shares, let p = item.perShare { shares = PortfolioInput.sharesText(s); perShare = String(p); deduction = item.deduction.map { String($0) } ?? "" }
             else { legacy = true; total = String(item.amount) }
             return
         }
@@ -576,27 +598,28 @@ struct DividendFormView: View {
     }
     private func fillShares() {
         let held = store.dividendShares(code, holding: holdingID)
-        if held > 0 { shares = String(Int(held)) }
+        if held > 0 { shares = PortfolioInput.sharesText(held) }
     }
     private func apply(_ event: OfficialDistribution) {
         if let amount = event.amount { perShare = String(amount) }
         hasExDate = true; exDate = DataChecks.date(event.ex) ?? exDate
         // Without a payment day (the open data has none) the date stays for the viewer, and it is an announcement.
-        if let pay = DataChecks.date(event.pay) { date = pay; source = event.pay > DataChecks.day() ? .announcement : .broker } else { source = .announcement; needsPayDate = true }
+        if let pay = DataChecks.date(event.pay) { needsPayDate = false; date = pay; source = event.pay > DataChecks.day() ? .announcement : .broker } else { source = .announcement; needsPayDate = true }
         if shares.isEmpty { fillShares() }
     }
     private func save() {
         error = nil
         guard DataChecks.code(code) else { error = "請輸入正確的 ETF 代號。"; return }
-        guard !needsPayDate else { error = "公告沒有發放日，請依投信公告選擇發放日期再儲存。"; return }
-        let ded = Double(deduction.replacingOccurrences(of: ",", with: "")) ?? 0
+        guard !needsPayDate else { error = "請先核對投信公告，再選擇或確認發放日期。"; return }
+        guard let ded = PortfolioInput.number(deduction, empty: 0), ded >= 0 else { error = "請輸入正確的扣繳費用，沒有扣費可留白。"; return }
         var item = store.data.dividends.first { $0.id == id } ?? Dividend(symbol: code, date: date, amount: 0, status: source.status)
         item.symbol = code; item.date = date; item.status = source.status; item.source = source.rawValue
         if let holdingID { item.holdingID = holdingID }
         item.exDate = hasExDate ? exDate : nil; item.note = note.isEmpty ? nil : String(note.prefix(80))
-        if let s = Double(shares.replacingOccurrences(of: ",", with: "")), let p = Double(perShare), s > 0, p > 0 {
+        if let s = PortfolioInput.number(shares), let p = PortfolioInput.number(perShare), s > 0, p > 0 {
+            guard (s * p).isFinite, (s * p).rounded() >= ded else { error = "請確認股息金額，扣繳費用不能超過應得股息。"; return }
             item.shares = s; item.perShare = p; item.deduction = ded; item.amount = (s * p).rounded() - ded
-        } else if legacy, let value = Double(total.replacingOccurrences(of: ",", with: "")), value > 0 {
+        } else if legacy, shares.isEmpty, perShare.isEmpty, let value = PortfolioInput.number(total), value > 0 {
             item.amount = value
         } else { error = "請填寫符合資格股數與每股配息金額。"; return }
         // 「記一筆配息」: a new record earns the flat +20 in the same write (once per code and payment month); the root
