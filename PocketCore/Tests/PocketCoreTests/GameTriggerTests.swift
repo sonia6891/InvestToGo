@@ -8,6 +8,15 @@ final class GameTriggerTests: XCTestCase {
     }
     private let now = GameRules.taipei.date(from: DateComponents(year: 2026, month: 11, day: 12, hour: 12))!
 
+    func testFutureDayInSameMonthDoesNotConsumeReward() {
+        var game = GameState()
+        XCTAssertTrue(game.logBuy(on: date(2026, 11, 13), now: now).isEmpty)
+        XCTAssertTrue(game.dcaMonths.isEmpty)
+        XCTAssertEqual(game.xp, 0)
+        XCTAssertTrue(game.logBuy(on: now, now: now).contains(.monthlyDCA))
+        XCTAssertTrue(game.logBuy(on: now, now: now).isEmpty)
+    }
+
     // MARK: Migration
 
     func testMigrationBackfillsMonthsFromBuysAndPurchaseDatesWithoutExperience() {

@@ -296,6 +296,7 @@ struct RootView: View {
             // 口袋會員前 7 天全開: judged again on every return, wherever the app is (not only over the lobby), so the
             // tools close at the end on any screen.
             MembershipStore.shared.refreshOpen()
+            if MembershipStore.shared.answered { await MembershipStore.shared.refreshMembership() }
             // 雲端同步: another phone's changes are fetched on the way back (at most every 30 seconds).
             await CloudSync.shared.returned()
             guard !ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }

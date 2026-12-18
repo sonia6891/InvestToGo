@@ -49,15 +49,15 @@ import Charts
     }
 
     /// Reads the cache (no network) to see how much is left to download for these codes.
-    func refreshEstimate(symbols: [String], markets: [String: String], listed: [String: YearMonth], years: Int,
+    func refreshEstimate(symbols: [String], markets: [String: String], listed: [String: YearMonth], years: Int, reinvest: Bool = true,
                          client: OfficialHistoryClient = .shared) async {
         guard !running else { return }
         // Not `fromFugle`: that belongs to the result on screen, and a finished run's source does not change.
-        keySaved = client.usesFugle
+        keySaved = reinvest && client.usesFugle
         let window = Self.window(years: years)
         var seconds = 0
         for symbol in symbols {
-            seconds += await client.estimatedSeconds(symbol: symbol, market: markets[symbol], listed: listed[symbol], from: window.start, to: window.end)
+            seconds += await client.estimatedSeconds(symbol: symbol, market: markets[symbol], listed: listed[symbol], from: window.start, to: window.end, allowFugle: reinvest)
         }
         guard !Task.isCancelled, !running else { return }
         estimate = seconds
@@ -69,7 +69,7 @@ import Charts
         runID += 1
         let id = runID
         running = true; progress = 0; error = nil; notFound = nil; result = nil
-        fromFugle = client.usesFugle
+        fromFugle = reinvest && client.usesFugle
         keySaved = fromFugle
         task = Task {
             let window = Self.window(years: years)
@@ -77,7 +77,7 @@ import Charts
             var history: [String: SymbolHistory] = [:]
             var current = ""
             do {
-                var fugle = client.usesFugle
+                var fugle = reinvest && client.usesFugle
                 var i = 0
                 while i < legs.count {
                     let leg = legs[i], index = i
@@ -113,6 +113,13 @@ import Charts
                 }
             }
         }
+    }
+
+    func invalidateInput() {
+        cancel()
+        result = nil
+        error = nil
+        notFound = nil
     }
 
     func cancel() {
@@ -230,7 +237,7 @@ struct BacktestView: View {
         let codes = symbols
         let weights = weightTexts.map { Double($0) ?? 0 }
         guard !codes.isEmpty, weights.allSatisfy({ $0 > 0 }), abs(weights.reduce(0, +) - 100) < 0.01,
-              let monthly = Double(monthlyText.replacingOccurrences(of: ",", with: "")), monthly > 0, monthly <= 10_000_000 else { return nil }
+              let monthly = PortfolioInput.number(monthlyText), monthly > 0, monthly <= 10_000_000 else { return nil }
         var legs: [(symbol: String, weight: Double)] = []
         for (i, code) in codes.enumerated() { legs.append((symbol: code, weight: weights[i] / 100)) }
         return (legs: legs, monthly: monthly)
@@ -247,14 +254,17 @@ struct BacktestView: View {
             .font(.caption).foregroundStyle(Palette.muted)
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("回測").font(.headline).foregroundStyle(Palette.ink); Text("如果幾年前就開始每月投入").font(.caption2).foregroundStyle(Palette.muted) } } }
+        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("回測").font(.headline).foregroundStyle(Palette.ink); Text("如果當時每月都投入，現在會有多少？").font(.caption2).foregroundStyle(Palette.muted) } } }
         .onAppear { if years != span { years = span } }
         .onDisappear { model.cancel() }
+        .onChange(of: [savedSymbols, savedWeights, monthlyText, String(years), String(reinvest)]) { _, _ in
+            model.invalidateInput()
+        }
         // Works out the wait from what is already on the phone; again when the codes or span change or a run ends.
-        .task(id: "\(savedSymbols)|\(years)|\(model.running)") {
+        .task(id: "\(savedSymbols)|\(years)|\(reinvest)|\(model.running)") {
             guard MembershipStore.shared.has(.backtest) else { return }
             let facts = catalogueFacts
-            await model.refreshEstimate(symbols: symbols, markets: facts.markets, listed: facts.listed, years: span)
+            await model.refreshEstimate(symbols: symbols, markets: facts.markets, listed: facts.listed, years: span, reinvest: reinvest)
         }
     }
 
@@ -321,7 +331,7 @@ struct BacktestView: View {
                     .padding(.top, 6).accessibilityIdentifier("backtest-estimate")
             }
             Toggle("配息再投入", isOn: $reinvest).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).padding(.top, 12)
-            Text(reinvest ? "配息在除息日以收盤價買回。" : "配息領現金，計入期末市值。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 2)
+            Text(reinvest ? "配息在除息日以收盤價買回。" : "股息保留為現金，最後和持股市值一起計算。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 2)
         }
         if model.running {
             Card {
@@ -331,7 +341,7 @@ struct BacktestView: View {
                     Text(estimateLine).font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                 }
                 if !model.fromFugle {
-                    Text("年數越長、檔數越多就越久：每個月份要向交易所要一次資料，每次間隔 2 秒；下載過的月份會留在手機裡。")
+                    Text("回測期間越長、檔數越多，下載就越久。每次向交易所查詢會間隔 2 秒，下載過的資料會保留在手機裡。")
                         .font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                 }
                 Button("取消") { model.cancel() }.buttonStyle(.bordered).padding(.top, 10).accessibilityIdentifier("backtest-cancel")
@@ -354,6 +364,7 @@ struct BacktestView: View {
     }
 
     private var sourceLine: String {
+        if !reinvest { return "配息領現金時，使用證交所或櫃買中心的交易資料。" }
         guard model.result != nil || model.running else { return "資料來源：證交所／櫃買中心；有儲存富果金鑰時先用富果還原價，取不到就用交易所資料。" }
         return model.fromFugle ? "資料來源：富果（還原日收盤價）" : "資料來源：證交所／櫃買中心（日收盤價、除權息、ETF 分割）"
     }

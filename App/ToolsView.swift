@@ -22,8 +22,8 @@ struct ToolsView: View {
         ("存錢目標反推", "目標金額換算每月投入", .goalPlanner, "tool-goal-planner", true),
         ("回測", "幾年前開始每月投，現在是多少", .backtest, "tool-backtest", true),
         ("主動式追蹤", "主動式 ETF 新增、剔除了哪些持股", .activeTracking, "tool-active-tracking", true),
-        ("到價提醒", "價格到了你設定的數字就通知", .priceAlerts, "tool-price-alerts", true),
-        ("口袋月報／年報", "領息與習慣整理成一張可分享的卡", .report, "tool-report", true),
+        ("到價提醒", "檢查報價時，到了設定價格就通知你", .priceAlerts, "tool-price-alerts", true),
+        ("口袋月報／年報", "把領息和存股紀錄做成分享卡", .report, "tool-report", true),
         ("備份資料", "匯出／匯入", .backup, "tool-backup", false),
     ]
 
@@ -63,7 +63,7 @@ struct ToolsView: View {
                     }
                 }
             }
-            Text("試算都是情境假設，不是預測或保證；比較與透視使用你取得的實際資料。").skinFont(.body(12)).skinForeground(\.sub)
+            Text("試算結果會隨假設條件改變，無法保證未來報酬。比較與透視則使用已取得的資料。").skinFont(.body(12)).skinForeground(\.sub)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -238,7 +238,7 @@ struct CalculatorView: View {
     @State private var years = "10"
     @State private var rate = "4"
     var body: some View {
-        let a = Double(initial) ?? -1, b = Double(monthly) ?? -1, y = Int(years) ?? 0, r = Double(rate) ?? 0
+        let a = PortfolioInput.number(initial) ?? -1, b = PortfolioInput.number(monthly) ?? -1, y = Int(years) ?? 0, r = PortfolioInput.number(rate) ?? .nan
         let valid = a >= 0 && b >= 0 && a <= 1e12 && b <= 1e9 && (1...40).contains(y) && r > -50 && r < 50
         let total = valid ? Projection.value(initial: a, monthly: b, years: y, annualPercent: r) : 0
         let principal = valid ? a + b * Double(y * 12) : 0
@@ -258,9 +258,9 @@ struct CalculatorView: View {
                         if let pct = TrendText.percent(total - principal, of: principal) { TrendText(percent: pct, amount: total - principal, font: .body) }
                         else { Text(TrendText.arrowed(total - principal)).foregroundStyle(Palette.trend(total - principal)) }
                     }.padding(.top, 6)
-                } else { Text("請輸入有效且非負的本金與每月投入，年數 1–40 年。").font(.subheadline).foregroundStyle(Palette.red).padding(.top, 8) }
+                } else { Text("本金和每月投入都要填 0 或正數。年期請填 1～40 年，年報酬率須大於 −50% 且小於 50%。").font(.subheadline).foregroundStyle(Palette.red).padding(.top, 8) }
             }
-            Text("假設報酬按月平均複利、每月底投入，不含稅費與通膨。這是情境試算，不是預測或保證；負報酬情境下可能虧損本金。").font(.caption).foregroundStyle(Palette.muted)
+            Text("假設每月底投入、按月複利，不含稅費及通膨。試算結果僅供參考，實際投資可能虧損本金。").font(.caption).foregroundStyle(Palette.muted)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("定期定額試算").font(.headline).foregroundStyle(Palette.ink); Text("固定每月投入，試算累積成果").font(.caption2).foregroundStyle(Palette.muted) } } }
@@ -312,13 +312,29 @@ struct GoalView: View {
         .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("領息目標試算").font(.headline).foregroundStyle(Palette.ink); Text("設定每月領息目標，試算所需資金").font(.caption2).foregroundStyle(Palette.muted) } } }
         .onAppear {
             if capital < 0 { capital = store.data.cost.rounded() }
-            targetText = String(Int(target)); capitalText = String(Int(max(capital, 0))); yieldText = decimal(assumedYield)
+            targetText = PortfolioInput.sharesText(target)
+            capitalText = PortfolioInput.sharesText(max(capital, 0))
+            yieldText = PortfolioInput.sharesText(assumedYield)
         }
     }
     private func apply() {
-        if let value = Double(targetText.replacingOccurrences(of: ",", with: "")), value >= 0 { target = value }
-        if let value = Double(capitalText.replacingOccurrences(of: ",", with: "")), value >= 0 { capital = value }
-        if let value = Double(yieldText), value > 0, value <= 30 { assumedYield = value; ConfirmFeedback.confirm(SkinStore.shared.skin) } else { store.message = "請輸入 0–30% 之間的殖利率。" }
+        guard let income = PortfolioInput.number(targetText), income > 0,
+              let funds = PortfolioInput.number(capitalText), funds >= 0 else {
+            store.message = "每月領息目標要大於 0，預計投入資金可填 0。"
+            return
+        }
+        guard let percent = PortfolioInput.number(yieldText), percent > 0, percent <= 30 else {
+            store.message = "殖利率要大於 0%，最高可填 30%。"
+            return
+        }
+        guard (income * 12 / (percent / 100)).isFinite, (funds * percent).isFinite else {
+            store.message = "金額超出試算範圍，請確認輸入的數字。"
+            return
+        }
+        target = income
+        capital = funds
+        assumedYield = percent
+        ConfirmFeedback.confirm(SkinStore.shared.skin)
     }
     private func result(_ title: String, _ value: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) { Text(title).font(.caption2).foregroundStyle(Palette.muted); Text(value).font(.subheadline.bold()).monospacedDigit().foregroundStyle(color).minimumScaleFactor(0.6).lineLimit(1) }

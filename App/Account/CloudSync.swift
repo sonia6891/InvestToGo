@@ -159,6 +159,7 @@ enum FirstSyncStart {
     /// The payload as last sent or written back, sorted-keys JSON: a change is anything that differs from it.
     private var baseline: Data?
     private var debounce: Task<Void, Never>?
+    private var sessionGeneration = UUID()
     private var running = false
     private var runAgain = false
     /// The cloud's copy is being written into the records: the saves that causes are not changes of the person's.
@@ -253,6 +254,7 @@ enum FirstSyncStart {
         }
         guard check || saved.state.pending else { return }
         if running { runAgain = true; return }
+        let generation = sessionGeneration
         running = true
         status = .syncing
         do {
@@ -266,7 +268,7 @@ enum FirstSyncStart {
             status = .failed(error.localizedDescription)
         }
         running = false
-        lastCheck = Date()
+        if generation == sessionGeneration { lastCheck = Date() } else { status = .idle }
         if runAgain { runAgain = false; await sync() }
     }
 
@@ -303,7 +305,15 @@ enum FirstSyncStart {
     private func exchange() async throws {
         for _ in 0..<3 {
             guard let store, readable(store), var saved = current else { return }
+            let generation = sessionGeneration
             let cloud = try await authorized { try await self.backend.fetch(token: $0) }
+            guard generation == sessionGeneration, current?.user == saved.user,
+                  account.phase == .ready, readable(store) else { throw CancellationError() }
+            // A local edit can happen while fetch is suspended, before the debounce fires.
+            if current?.state.pending == true || Self.canonical(localPayload(store)) != baseline {
+                saved.state.pending = true
+                persist(saved)
+            }
             // The copy this phone knew is gone: the account was deleted on another phone. This phone signs out and
             // keeps its records; nothing is uploaded to bring the deleted copy back.
             if cloud == nil, saved.state.version > 0 {
@@ -342,9 +352,16 @@ enum FirstSyncStart {
 
     /// True when the cloud took it; false when another phone wrote first (the caller goes round again).
     private func upload(_ payload: SyncPayload, base: Int, saved: inout Saved) async throws -> Bool {
+        let generation = sessionGeneration
+        let sentUser = saved.user
+        guard let store, readable(store), account.session?.userID == sentUser else { throw CancellationError() }
+        let before = Self.canonical(localPayload(store))
         let answer = try await authorized { try await self.backend.save(token: $0, base: base, payload: payload, device: Self.device) }
+        guard generation == sessionGeneration, account.session?.userID == sentUser, readable(store) else { throw CancellationError() }
         guard answer.saved else { return false }
-        saved.state = SyncState(version: answer.version, pending: false)
+        let changedDuringSave = Self.canonical(localPayload(store)) != before
+        saved.state = SyncState(version: answer.version, pending: changedDuringSave)
+        if changedDuringSave { changed() }
         saved.lastSynced = Date()
         persist(saved)
         baseline = Self.canonical(payload)
@@ -353,11 +370,24 @@ enum FirstSyncStart {
 
     /// A call with the access token, refreshed and tried once more when the server refuses it.
     private func authorized<T>(_ call: (String) async throws -> T) async throws -> T {
+        let generation = sessionGeneration
+        guard let user = account.session?.userID else { throw AuthError.expired }
+        func checkSession() throws {
+            guard generation == sessionGeneration, user == account.session?.userID else { throw CancellationError() }
+        }
         let token = try await account.accessToken()
+        try checkSession()
         do {
-            return try await call(token)
+            let result = try await call(token)
+            try checkSession()
+            return result
         } catch SyncTransportError.unauthorized {
-            return try await call(account.accessToken(refresh: true))
+            try checkSession()
+            let renewed = try await account.accessToken(refresh: true)
+            try checkSession()
+            let result = try await call(renewed)
+            try checkSession()
+            return result
         }
     }
 
@@ -427,12 +457,16 @@ enum FirstSyncStart {
         }
         status = .synced
         account.firstSyncDone()
+        if pending { changed() }
     }
 
     // MARK: Leaving
 
     /// 登出: this phone forgets where it stood with the account (signing in again asks again, nothing lost).
     func forget() {
+        sessionGeneration = UUID()
+        runAgain = false
+        lastCheck = nil
         debounce?.cancel()
         debounce = nil
         baseline = nil

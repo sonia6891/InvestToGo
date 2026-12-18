@@ -101,16 +101,16 @@ struct ActiveTrackingView: View {
         let funds = store.trackedActiveFunds
         if funds.isEmpty {
             Card {
-                Text("你持有或收藏的 ETF 裡還沒有主動式 ETF。").font(.subheadline.bold()).foregroundStyle(Palette.ink)
+                Text("目前沒有可追蹤的主動式 ETF。").font(.subheadline.bold()).foregroundStyle(Palette.ink)
                     .accessibilityIdentifier("active-tracking-empty")
-                Text("把主動式 ETF 加進收藏或持有，就會出現在這裡。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 6)
+                Text("收藏一檔主動式 ETF，或把它加到持股，就能在這裡追蹤。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 6)
             }
         } else {
             Card {
                 Button(busy ? "更新中…" : "更新") { task?.cancel(); task = Task { await refresh(funds.map(\.id)) } }
                     .buttonStyle(.borderedProminent).disabled(busy)
                     .accessibilityIdentifier("active-tracking-refresh")
-                Text("每檔一天更新一次；變化是最新兩次持股的比較。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
+                Text("每檔每天更新一次，顯示最近兩次公布的持股差異。").font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
             }
             ForEach(funds) { card($0) }
         }

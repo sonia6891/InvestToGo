@@ -73,7 +73,7 @@ struct DCAHistoryView: View {
         SkinCard {
             VStack(alignment: .leading, spacing: 8) {
                 Text("回補漏掉的月份").skinFont(.title(14)).skinForeground(\.ink)
-                Text("\(month.year) 年 \(month.month) 月沒有買入紀錄，連勝從那裡斷開。若那個月其實有買、只是忘了記，可以把之後的一筆買入記為回補那個月，連勝就會接回來。")
+                Text("\(month.year) 年 \(month.month) 月沒有買進紀錄。如果當月有買，只是忘了記，可以補上這個月的連勝。回補不會新增交易，也不會增加經驗值。")
                     .skinFont(.body(13)).skinForeground(\.sub)
                     .fixedSize(horizontal: false, vertical: true)
                 SkinButton("記為回補") { try? store.markDCABackfill(month) }

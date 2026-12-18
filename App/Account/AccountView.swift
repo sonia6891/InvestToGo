@@ -41,10 +41,10 @@ struct AccountView: View {
             }
             Card {
                 Text("會同步的資料").font(.headline).foregroundStyle(Palette.ink)
-                Text("持股、交易與配息紀錄、收藏與比較清單、到價提醒、記一筆預設、遊戲進度與圖鑑、試算與目標設定、外觀主題、提醒設定。每次修改後幾秒內自動上傳；換手機登入同一個帳號就會回來。")
+                Text("持股、交易、配息、收藏、比較清單、遊戲進度和圖鑑都會同步。「記一筆」的預設值、試算、目標、主題和提醒設定也會保留。換手機前，請先確認同步完成。")
                     .font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6)
                 Text("不會同步的資料").font(.headline).foregroundStyle(Palette.ink).padding(.top, 10)
-                Text("富果金鑰、App 上鎖密碼與 Face ID 只存在這支手機；會員資格由 Apple 管理，換手機用「恢復購買」；報價與走勢會自動重新下載。")
+                Text("富果金鑰和 App 上鎖設定不會同步。換手機後，請重新設定密碼或 Face ID。報價和走勢會自動下載。會員請用原本的 Apple 帳號「恢復購買」。")
                     .font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 6)
             }
             if let message { Text(message).font(.footnote).foregroundStyle(Palette.red) }
@@ -55,7 +55,7 @@ struct AccountView: View {
                 .font(.subheadline).frame(maxWidth: .infinity).disabled(working)
                 .accessibilityIdentifier("account-delete")
             if working { ProgressView().frame(maxWidth: .infinity) }
-            Text("刪除後，雲端上這個帳號的 存股獸資料會全部刪除且無法復原；用 Apple 登入的帳號會同時撤銷對 存股獸的授權。")
+            Text("這個帳號在存股獸的雲端資料會永久刪除，無法復原。如果你用 Apple 登入，也會一併取消對存股獸的授權。")
                 .font(.caption).foregroundStyle(Palette.muted)
         }
         .navigationTitle("帳號與雲端備份").navigationBarTitleDisplayMode(.inline)
@@ -64,7 +64,7 @@ struct AccountView: View {
             Button("清除這支手機的資料並登出", role: .destructive) { account.signOut(clearPhone: true, store: store) }
             Button("取消", role: .cancel) { }
         } message: {
-            Text("雲端備份不受影響，之後登入同一個帳號就會回來。")
+            Text("已同步的資料會留在雲端。清除手機資料前，請確認同步已完成，否則可能會失去最近的紀錄。")
         }
         .confirmationDialog("刪除帳號與雲端資料？", isPresented: $deleting, titleVisibility: .visible) {
             Button("刪除，並清除這支手機的資料", role: .destructive) { Task { await delete(clearPhone: true) } }

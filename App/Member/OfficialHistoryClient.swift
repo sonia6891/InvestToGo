@@ -149,8 +149,8 @@ actor OfficialHistoryClient {
     /// Roughly how long `history` will spend downloading what is not on the phone yet, in seconds: 2 s for each
     /// request, 8 s for each of 證交所's half-year dividend tables (they are slow to answer). 0 with a 富果 key.
     /// Only reads the cache. Without a listing month it counts every month, so it can run high.
-    func estimatedSeconds(symbol: String, market: String?, listed: YearMonth? = nil, from: YearMonth, to: YearMonth) -> Int {
-        guard DataChecks.code(symbol), !fugleKeySaved() else { return 0 }
+    func estimatedSeconds(symbol: String, market: String?, listed: YearMonth? = nil, from: YearMonth, to: YearMonth, allowFugle: Bool = true) -> Int {
+        guard DataChecks.code(symbol), !(allowFugle && fugleKeySaved()) else { return 0 }
         let months = plan(from: from, to: to, listed: listed)
         guard let firstMonth = months.first, let last = months.last else { return 0 }
         let now = clock()
