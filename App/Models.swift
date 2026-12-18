@@ -558,6 +558,7 @@ import SwiftUI
     }
     /// 登出 or 刪除帳號 with 「清除這支手機的資料」: the records and the alerts emptied (caches go with them).
     func clearAll() throws {
+        guard !alertsUnknown else { throw AppDataError("請先解鎖手機，再清除資料。") }
         try commit(Portfolio())
         if !alerts.isEmpty { try saveAlerts([]) }
         LobbyShownStore().reset()

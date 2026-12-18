@@ -44,6 +44,21 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(store.data.holdings.map(\.symbol), ["0050"], "The records stay")
     }
 
+    @MainActor func testSignOutWarnsIfDeviceCopyCouldNotBeCleared() throws {
+        let vault = MemorySessionVault(AccountStore.testSession)
+        let account = AccountStore(vault: vault, defaults: suite(), simulated: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("unreadable.json")
+        let bytes = Data("broken".utf8)
+        try bytes.write(to: url)
+        let store = PortfolioStore(url: url)
+        XCTAssertTrue(store.readFailed)
+        account.signOut(clearPhone: true, store: store)
+        XCTAssertEqual(account.phase, .signedOut)
+        XCTAssertNotNil(account.notice)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
     @MainActor func testSessionExpiresAMinuteEarly() {
         var session = AccountStore.testSession
         let now = Date()
