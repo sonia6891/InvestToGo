@@ -121,6 +121,31 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(Set(copy?.payload.records.holdings.map(\.symbol) ?? []), expected)
     }
 
+    @MainActor func testDeleteSurvivesRestartAndConcurrentNewHolding() async throws {
+        let cloud = MemorySyncBackend()
+        let defaults = suite()
+        let a = PortfolioStore(url: directory.appendingPathComponent("phone-a.json"))
+        let b = PortfolioStore(url: directory.appendingPathComponent("phone-b.json"))
+        let original = holding("0050")
+        try a.save(original)
+        var first: CloudSync? = CloudSync(backend: cloud, defaults: defaults)
+        first?.attach(a)
+        _ = try await first?.beginFirstSync()
+        first = nil
+        let second = CloudSync(backend: cloud, defaults: suite())
+        second.attach(b)
+        _ = try await second.beginFirstSync()
+        try a.remove(original)
+        try b.save(holding("0056"))
+        await second.sync()
+        let restarted = CloudSync(backend: cloud, defaults: defaults)
+        restarted.attach(a)
+        await restarted.sync(check: true)
+        await second.sync(check: true)
+        XCTAssertEqual(a.data.holdings.map(\.symbol), ["0056"])
+        XCTAssertEqual(b.data.holdings.map(\.symbol), ["0056"])
+    }
+
     /// Phone A signs in first (its records go up), adds a holding (sent on the next sync); phone B, empty, signs in to
     /// the same account and gets everything without being asked.
     @MainActor func testTwoPhonesThroughTheCloud() async throws {

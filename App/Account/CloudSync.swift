@@ -272,7 +272,7 @@ enum FirstSyncStart {
         }
         running = false
         if generation == sessionGeneration { lastCheck = Date() } else { status = .idle }
-        if runAgain { runAgain = false; await sync(check: true) }
+        if runAgain { runAgain = false; await sync() }
     }
 
     /// Back in front: the cloud is asked at most every 30 seconds.
@@ -406,6 +406,9 @@ enum FirstSyncStart {
     /// The records, the alerts and the settings become the payload's; the caches already on this phone (quotes, price
     /// histories, the holdings history) stay.
     private func write(_ payload: SyncPayload, into store: PortfolioStore) throws {
+        // A union can exceed backup limits even when each input passed validation.
+        // Validate before overwriting either the local records or the alert file.
+        _ = try SyncPayload.decode(payload.encoded())
         applying = true
         defer { applying = false }
         var next = payload.records

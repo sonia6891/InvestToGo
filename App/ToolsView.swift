@@ -341,25 +341,60 @@ struct GoalView: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(10).background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 12))
     }
 }
+struct DividendScheduleEntry: Equatable {
+    let id: UUID
+    let symbol: String
+    let date: Date
+    let amount: Double
+    let status: DividendStatus
+
+    init(_ item: Dividend) {
+        id = item.id
+        symbol = item.symbol
+        date = item.date
+        amount = item.amount
+        status = item.status
+    }
+}
+
 enum DividendReminders {
+    @MainActor private static var update: Task<Int, Never>?
+    @MainActor private static var revision = UUID()
     static let key = "dividendReminders"
     /// Leaves room under the 64 pending notifications iOS allows for the twelve months of debit-day reminders.
     static let limit = 40
     private static let prefix = "dividend-"
-    static func syncIfEnabled(_ dividends: [Dividend]) async {
-        guard UserDefaults.standard.bool(forKey: key) else { return }
+    @MainActor static func syncIfEnabled(_ dividends: [Dividend]) async {
+        guard !Task.isCancelled, UserDefaults.standard.bool(forKey: key) else { return }
         await sync(dividends)
     }
     static func requestAccess() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
     }
     /// Schedules a 09:00 reminder on the expected payment day of each announced or estimated dividend.
-    @discardableResult static func sync(_ dividends: [Dividend]) async -> Int {
-        await clear()
+    @MainActor @discardableResult static func sync(_ dividends: [Dividend]) async -> Int {
+        let previous = update
+        previous?.cancel()
+        let id = UUID()
+        revision = id
+        let task = Task { @MainActor in
+            _ = await previous?.value
+            guard !Task.isCancelled else { return 0 }
+            return await replace(dividends)
+        }
+        update = task
+        let count = await task.value
+        if revision == id { update = nil }
+        return count
+    }
+
+    @MainActor private static func replace(_ dividends: [Dividend]) async -> Int {
+        await removePending()
         let center = UNUserNotificationCenter.current()
         let now = Date()
         var scheduled = 0
         for item in dividends.filter({ $0.status != .paid }).sorted(by: { $0.date < $1.date }) where scheduled < limit {
+            guard !Task.isCancelled else { break }
             var parts = Calendar.current.dateComponents([.year, .month, .day], from: item.date)
             parts.hour = 9
             guard let fire = Calendar.current.date(from: parts), fire > now else { continue }
@@ -372,7 +407,8 @@ enum DividendReminders {
         }
         return scheduled
     }
-    static func clear() async {
+    @MainActor static func clear() async { _ = await sync([]) }
+    private static func removePending() async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
         center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
@@ -400,7 +436,7 @@ struct ReminderCenterView: View {
                 Toggle(isOn: Binding(get: { enabled }, set: { value in Task { await setEnabled(value) } })) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("配息入帳提醒").font(.headline).foregroundStyle(Palette.ink)
-                        Text("在已公告／預估配息的預計入帳日早上 9 點通知").font(.caption).foregroundStyle(Palette.muted)
+                        Text("預計入帳當天早上 9 點，提醒你確認股息。").font(.caption).foregroundStyle(Palette.muted)
                     }
                 }.tint(Palette.blue).disabled(working)
                 if let note { Text(note).font(.caption).foregroundStyle(Palette.muted).padding(.top, 10) }
@@ -463,14 +499,14 @@ struct ReminderCenterView: View {
             guard await DividendReminders.requestAccess() else { enabled = false; note = "未取得通知權限，可到 iPhone 設定 › 通知 開啟。"; return }
             enabled = true
             let count = await DividendReminders.sync(store.data.dividends)
-            note = "已排程 \(count) 則提醒。新增或刪除配息紀錄時會自動更新。"
+            note = "已排程 \(count) 則提醒。修改配息或確認入帳後，提醒會自動更新。"
             // Finishes 設定除息提醒 when it is this month's quest.
             try? store.updateGame { _ = $0.complete(.reminderSet, now: Date()) }
             ConfirmFeedback.confirm(SkinStore.shared.skin)
         } else {
             enabled = false
             await DividendReminders.clear()
-            note = "已關閉並清除排程提醒。"
+            note = "已關閉配息提醒。"
         }
     }
 }
