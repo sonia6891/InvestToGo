@@ -1,4 +1,4 @@
-Expedited review requested. Fixes the 2.1(a) rejection (iPad Air, iPadOS 27.2.1): Sign in with Apple did nothing on tap; it now responds and its sheet opens over the app. Also fixed: signing in again after signing out re-asked how to combine identical data, with no way to close.
+We withdrew our earlier 2.0 submission to send this newer build. It still has the fix for the 2.1(a) rejection (iPad Air, iPadOS 27.2.1): Sign in with Apple now responds on tap and its sheet opens over the app.
 
 Sign-in is required: Sign in with Apple (any Apple ID works, no demo account needed) or Google. Every record (holdings, trades, dividends, alerts, game progress, settings) is backed up to the account so it survives a lost phone, and battles need an account-bound nickname and decks the server checks against that backup. Apple's name is only used to suggest a battle nickname.
 
@@ -6,11 +6,11 @@ After sign-in: first sync, a short onboarding, then the lobby (the main screen w
 
 Account deletion: Lobby > 怪獸 > 設定 (gear) > 帳號與雲端備份 > 「刪除帳號與雲端資料」 (after the 7 days without a subscription: on the paywall). Apple accounts re-authenticate and the token is revoked via Apple's REST API. It deletes the whole account: everything this app keeps on the server (backup, battles, nickname) and the sign-in record itself. The sign-in service is shared with our other apps, so only when the same person also has data in one of them is the bare sign-in record kept, for that app.
 
-Subscriptions (all four submitted with this version, one group): 怪獸會員 (tw.sonia.etftogo.member.pocket.monthly / .yearly) and 會員＋AI (tw.sonia.etftogo.member.ai.monthly / .yearly). Lobby > 會員: a 月繳／年繳 switch (opens on 年繳), prices per period, Terms (Apple EULA), Privacy and 恢復購買 at the bottom. New subscribers get an introductory offer on the two monthly plans: the first month at half price (pay as you go, 1 month), then the regular monthly price; the plan page shows both. The yearly plans have no offer. No free trial. The AI tools need 會員＋AI.
+Subscriptions (all four submitted with this version, one group): 怪獸會員 (tw.sonia.etftogo.member.pocket.monthly / .yearly) and 會員＋AI (tw.sonia.etftogo.member.ai.monthly / .yearly). Lobby > 會員: a 月繳／年繳 switch (opens on 年繳), prices per period, Terms (Apple EULA), Privacy and 恢復購買 at the bottom. No introductory offers, no free trial of a subscription. The AI tools need 會員＋AI, except 10 answers in the first 7 days (counted per account on our server). Answers come from Anthropic's Claude; a consent sheet says so before the first use.
 
 Member tools (crown badge), under 工具: 回測, 存錢目標反推, 到價提醒, 怪獸月報／年報, 主動式追蹤, and 重疊成分 in 持股透視.
 
-First 7 days: a fresh install has every feature, member tool and theme for 7 days (not the AI tools); no payment details, no automatic charge. From day 8 without a subscription a paywall replaces the app: plans, purchase, 恢復購買, Terms, Privacy, sign out, account deletion, 管理訂閱 and backup export. Nothing is deleted; subscribing brings the lobby back.
+First 7 days: a fresh install has every member tool and theme, plus the 10 AI answers; no payment details, no automatic charge. From day 8 without a subscription the plans page opens (purchase, 恢復購買, Terms, Privacy, sign out, account deletion, 管理訂閱, backup export) with 「先用基本版」: records, holdings, dividends, alerts and the games stay free; member tools and themes need a subscription. Nothing is deleted.
 
 Card battles: bottom bar > 對戰 (daily check-in and the daily quiz are at the top of that page). Pick a nickname, choose 5 collected cards, share the 6-digit code; the friend accepts with 5 cards and both see the same replay. Battle numbers are game rules, unrelated to any fund's fees, yield or price. Challenge waiting for you: {CHALLENGE_CODE} (from the developer's account 存股獸老闆, valid until 2027-01-15). A new account needs 5 cards first: open any 5 funds in 找 ETF (a fund's page adds its card), then 對戰 > type {CHALLENGE_CODE} > 應戰.
 

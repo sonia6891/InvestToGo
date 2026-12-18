@@ -2168,6 +2168,208 @@ def resubmit3(dry_run: bool = False, texts_dir: str | None = None) -> None:
 
 # auto-release (owner 2026-12-17: 「帮我改自动发布」): the 2.0 version goes on sale by itself once App Review approves it
 # (releaseType AFTER_APPROVAL on appStoreVersions) instead of waiting for 「發布此版本」.
+# resubmit4 (owner 2026-12-19: 「苹果的还没有审核，那你就把那版就拉下来，重新再送审」): 2.0 is waiting for review with an older
+# build. The one open submission that holds the 2.0 version is canceled (PATCH reviewSubmissions {canceled: true}, as
+# resubmit2 did), the version becomes editable again, the newest VALID 2.0 build is attached, the store texts, the
+# review notes (repo template, challenge code read from the notes already there) and, when a pictures folder is given,
+# the screenshots are replaced; then a new submission takes the version and everything the canceled one held (the 4
+# subscriptions and their group, kinds 18 and 19 of the item ids, and the custom product pages, kind 20) and is sent.
+# It is sent only when the version and all subscription items went in; a custom page that will not go in is a warning.
+# Safe to run again: a run that stopped after the cancel finds the version editable and goes on from there.
+CARRIED_KINDS = {**ITEM_KINDS, "20": ("appCustomProductPageVersion", "appCustomProductPageVersions")}
+
+
+def replace_screenshots(version_id: str, folder: pathlib.Path, dry_run: bool) -> None:
+    loc = zh_hant_localization(version_id)
+    sets = call("GET", f"appStoreVersionLocalizations/{loc['id']}/appScreenshotSets?limit=50")["data"]
+    for sub, display in SHOT_SETS:
+        pictures = sorted(p for p in (folder / sub).glob("*.png") if not p.name.startswith("_"))
+        if not pictures:
+            print(f"  {display}（{sub}）：資料夾沒有圖，不動。")
+            continue
+        if dry_run:
+            print(f"  {display}（{sub}）：會換成 {len(pictures)} 張。")
+            continue
+        found = next((s for s in sets if s["attributes"]["screenshotDisplayType"] == display), None)
+        if found is None:
+            found = call("POST", "appScreenshotSets", {"data": {"type": "appScreenshotSets",
+                "attributes": {"screenshotDisplayType": display},
+                "relationships": {"appStoreVersionLocalization": {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"]}}}}})["data"]
+        old = call("GET", f"appScreenshotSets/{found['id']}/appScreenshots?limit=50")["data"]
+        for shot in old:
+            call("DELETE", f"appScreenshots/{shot['id']}")
+        print(f"  {display}（{sub}）：拿掉舊的 {len(old)} 張，上傳 {len(pictures)} 張")
+        ids = [upload_screenshot(found["id"], p) for p in pictures]
+        call("PATCH", f"appScreenshotSets/{found['id']}/relationships/appScreenshots",
+             {"data": [{"type": "appScreenshots", "id": i} for i in ids]})
+
+
+def resubmit4(dry_run: bool = False, texts_dir: str | None = None, shots_dir: str | None = None) -> None:
+    print("試跑：只讀取、列出會做什麼，不寫入。" if dry_run else f"撤回等審中的 {NEW_VERSION}，換新組建、文字和截圖後重新送審。")
+    texts = listing_texts(pathlib.Path(texts_dir)) if texts_dir else {}
+    shots = pathlib.Path(shots_dir) if shots_dir else None
+    if shots is not None and not shots.is_dir():
+        raise ApiError(f"找不到截圖資料夾 {shots_dir}；什麼都沒改。")
+    app = app_id()
+    versions = [v for v in listing(f"apps/{app}/appStoreVersions?filter[platform]=IOS&limit=200")[0]
+                if v["attributes"].get("versionString") == NEW_VERSION]
+    if len(versions) != 1:
+        raise ApiError(f"找不到唯一的 iOS {NEW_VERSION} 版本（{len(versions)} 個）；什麼都沒改。")
+    version = versions[0]
+    vid, state = version["id"], version_state(version)
+    print(f"版本 {NEW_VERSION}（{vid}）：{state}")
+    if state in APPROVED_STATES:
+        raise ApiError(f"版本已經是 {state}（核准或上架了），不能撤回；什麼都沒改。")
+
+    print(f"步驟 1：TestFlight 上最新的 {NEW_VERSION} 組建")
+    build = newest_build(app, NEW_VERSION)
+    current = call("GET", f"appStoreVersions/{vid}/build").get("data") or {}
+    print(f"  版本現在的組建：{(current.get('attributes') or {}).get('version') or '沒有'}；最新：{build['attributes'].get('version')}")
+    if current.get("id") == build["id"] and state in IN_REVIEW_STATES:
+        raise ApiError("等審中的已經是最新的組建（新組建可能還在處理）；什麼都沒改。")
+
+    # The submissions that matter: the open one holding the version (to cancel), or, on a second run, the newest
+    # canceled one (its items are what goes into the new submission).
+    subs = listing(f"reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=200")[0]
+    open_subs = [s for s in subs if s["attributes"].get("state") in OPEN_SUBMISSIONS]
+    for s in open_subs:
+        print(f"  進行中的送審 {s['id']}：{s['attributes'].get('state')}")
+    source = None
+    if state in IN_REVIEW_STATES:
+        holding = [s for s in open_subs if s["attributes"].get("state") in CANCELLABLE]
+        if len(holding) != 1 or len(open_subs) != 1:
+            raise ApiError(f"找不到唯一一份等審中的 iOS 送審（進行中 {len(open_subs)} 份）；什麼都沒改。")
+        source = holding[0]
+    elif state in EDITABLE:
+        if [s for s in open_subs if s["attributes"].get("state") != "CANCELING"]:
+            raise ApiError("版本可以改了，但還有別的進行中的送審；什麼都沒改，請看 App Store Connect。")
+        done = sorted((s for s in subs if s["attributes"].get("state") in ALREADY_CANCELED and s["attributes"].get("submittedDate")),
+                      key=lambda s: s["attributes"]["submittedDate"], reverse=True)
+        if not done:
+            raise ApiError("找不到上一份送審；什麼都沒改。")
+        source = done[0]
+        print(f"  版本已經可以修改（上一次已撤回），項目照上一份送審 {source['id']}。")
+    else:
+        raise ApiError(f"版本是 {state}，不是等審中也不是可修改；什麼都沒改，請看 App Store Connect。")
+    sid = source["id"]
+
+    carried = []
+    for item in listing(f"reviewSubmissions/{sid}/items?limit=200")[0]:
+        kind = decoded_item(item["id"])
+        if kind and kind[0] in CARRIED_KINDS:
+            key, kind_type = CARRIED_KINDS[kind[0]]
+            carried.append((key, {"type": kind_type, "id": kind[1]}))
+        else:
+            print(f"  項目種類 {(kind or ('?',))[0]}：{item['attributes'].get('state')}（版本本身，或認不出來，不另外帶）")
+    needed = [c for c in carried if c[0] in SUBSCRIPTION_KEYS]
+    print(f"  要帶過去：訂閱項目 {len(needed)} 個、自訂產品頁 {len(carried) - len(needed)} 個")
+    if len(needed) != 5:
+        raise ApiError(f"送審裡的訂閱項目是 {len(needed)} 個，不是 5 個（4 個訂閱＋群組）；什麼都沒改。")
+
+    old_notes = ((review_detail(vid) or {}).get("attributes") or {}).get("notes") or ""
+    notes = filled_notes(old_notes)
+    if notes is None:
+        print("::warning::審查備註裡找不到唯一的 6 位數對戰碼（或範本太長），審查備註維持原樣。")
+    print("要寫的文字：" + (", ".join(f"{k} {len(v)} 字" for k, v in texts.items()) or "沒有") +
+          (f"；審查備註 {len(notes.encode('utf-8'))} bytes" if notes else ""))
+
+    print(f"步驟 2：撤回送審 {sid}（{source['attributes'].get('state')}）")
+    if source["attributes"].get("state") in CANCELLABLE:
+        if dry_run:
+            print("  會撤回（canceled = true），再等版本變成可以修改。")
+        else:
+            answer = call("PATCH", f"reviewSubmissions/{sid}", {"data": {"type": "reviewSubmissions", "id": sid,
+                          "attributes": {"canceled": True}}})
+            print(f"  已撤回，送審狀態 {((answer.get('data') or {}).get('attributes') or {}).get('state')}")
+    else:
+        print("  已經撤回過了。")
+    if not dry_run:
+        wait_until_editable(vid)
+
+    print(f"步驟 3：版本換成組建 {build['attributes'].get('version')}")
+    if current.get("id") == build["id"]:
+        print("  已經是這個組建。")
+    elif dry_run:
+        print(f"  會換成組建 {build['attributes'].get('version')}（{build['id']}）。")
+    else:
+        call("PATCH", f"appStoreVersions/{vid}/relationships/build", {"data": {"type": "builds", "id": build["id"]}})
+        print("  已換。")
+
+    print("步驟 4：商店文字和審查備註")
+    if dry_run and state not in EDITABLE:
+        print("  （試跑：版本撤回後才讀得到可改的文字，這裡只列大小）")
+    update_texts(vid, texts, notes, dry_run)
+
+    print("步驟 5：截圖")
+    if shots is None:
+        print("  沒有給截圖資料夾，截圖不動。")
+    else:
+        replace_screenshots(vid, shots, dry_run)
+
+    print("步驟 6：建立新的送審並送出")
+    wanted = [("appStoreVersion", {"type": "appStoreVersions", "id": vid})] + carried
+    if dry_run:
+        print("  會建立一份新的 iOS 送審，加入：" + ", ".join(k for k, _ in wanted))
+        print("  版本和 5 個訂閱項目都加進去才會送出。試跑完成，沒有寫入。")
+        return
+    # The canceled submission has to be over before a new one can be made.
+    deadline = time.time() + WAIT_SECONDS
+    while True:
+        busy = [s for s in listing(f"reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=200")[0]
+                if s["attributes"].get("state") in OPEN_SUBMISSIONS]
+        drafts = [s for s in busy if s["attributes"].get("state") == "READY_FOR_REVIEW"]
+        if not [s for s in busy if s not in drafts]:
+            break
+        if time.time() > deadline:
+            raise ApiError("撤回的送審還沒結束，沒辦法建立新的；稍後再跑一次，已經做好的不會重做。")
+        time.sleep(POLL_SECONDS)
+    if drafts:
+        submission_id = drafts[0]["id"]
+        print(f"  用還沒送出的草稿 {submission_id}。")
+    else:
+        submission_id = call("POST", "reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
+                             "relationships": {"app": {"data": {"type": "apps", "id": app}}}}})["data"]["id"]
+        print(f"  建立了新的 iOS 送審 {submission_id}。")
+    failed, skipped = [], []
+    for key, ref in wanted:
+        try:
+            add_item(submission_id, key, ref)
+            print(f"  加入 {key}")
+        except ApiError as error:
+            if status(error) == 409 and "already" in str(error).lower():
+                print(f"  {key} 已經在裡面")
+            elif key == "appCustomProductPageVersion":
+                skipped.append(key)
+                print(f"::warning::自訂產品頁加不進去（之後可以單獨送）：{error}")
+            else:
+                failed.append(key)
+                print(f"::warning::{key} 加不進去：{error}")
+    if failed:
+        print(f"::warning::{web_step(submission_id)}")
+        raise Unfinished(f"{len(failed)} 個項目加不進送審（{', '.join(failed)}），沒有送出；版本、組建、文字都已換好。")
+    answer = call("PATCH", f"reviewSubmissions/{submission_id}", {"data": {"type": "reviewSubmissions", "id": submission_id,
+                  "attributes": {"submitted": True}}})
+    print(f"已送出：送審狀態 {((answer.get('data') or {}).get('attributes') or {}).get('state')}"
+          + (f"；自訂產品頁 {len(skipped)} 個沒放進去" if skipped else ""))
+    print(f"送出後 版本 {NEW_VERSION}：{version_state(read_version(vid))}")
+
+
+def resubmit4_args(args: list[str]) -> tuple[bool, str | None, str | None] | None:
+    """(dry run, texts folder, pictures folder) from `[--dry-run] [--texts DIR] [--shots DIR]`."""
+    dry_run, texts, shots, rest = False, None, None, list(args)
+    while rest:
+        arg = rest.pop(0)
+        if arg == "--dry-run" and not dry_run:
+            dry_run = True
+        elif arg == "--texts" and rest and texts is None:
+            texts = rest.pop(0)
+        elif arg == "--shots" and rest and shots is None:
+            shots = rest.pop(0)
+        else:
+            return None
+    return dry_run, texts, shots
+
+
 def auto_release(dry_run: bool = False) -> None:
     versions = [v for v in listing(f"apps/{app_id()}/appStoreVersions?filter[platform]=IOS&limit=200")[0]
                 if v["attributes"].get("versionString") == NEW_VERSION]
@@ -2440,6 +2642,8 @@ def main(argv: list[str]) -> int:
             auto_release("--dry-run" in argv[2:])
         elif command == "resubmit3" and resubmit2_args(argv[2:]) is not None:
             resubmit3(*resubmit2_args(argv[2:]))
+        elif command == "resubmit4" and resubmit4_args(argv[2:]) is not None:
+            resubmit4(*resubmit4_args(argv[2:]))
         else:
             raise SystemExit("usage: asc_app.py rename <name> | subtitle <text> | testflight [build] | certificates"
                              " | listing <folder> | pocket [review-member-pocket.png] | subscription [review.png] | yearly [ai-yearly.png|-] [pocket-yearly.png|-]"
