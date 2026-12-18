@@ -1,0 +1,51 @@
+name: StockBeast full audit
+on:
+  push:
+    branches: ['codex/check-stockbeast-3-56104ee']
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: swift test --package-path PocketCore
+      - if: always()
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fonts"
+          "$RUNNER_TEMP/fonts/bin/pip" install --quiet fonttools==4.66.1
+          "$RUNNER_TEMP/fonts/bin/python" Scripts/subset_fonts.py --check
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate complete Xcode project
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+          test "$(xcodebuild -version | head -n 1)" = 'Xcode 26.6'
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -list -project ETFToGo.xcodeproj
+      - name: Boot an available iPhone simulator
+        id: device
+        run: |
+          set -euo pipefail
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for runtime,items in d["devices"].items() if "iOS" in runtime for x in items if "iPhone" in x["name"]))')
+          echo "udid=$DEVICE" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
+      - name: Build and run iPhone tests
+        env:
+          DEVICE: ${{ steps.device.outputs.udid }}
+        run: |
+          set -eo pipefail
+          xcodebuild test -project ETFToGo.xcodeproj -scheme ETFToGo -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath build/DerivedData -parallel-testing-enabled NO -only-testing:ETFToGoTests CODE_SIGNING_ALLOWED=NO 2>&1 | tee tests.log | grep -E 'error:|failed|Executed |TEST |Testing started' 
