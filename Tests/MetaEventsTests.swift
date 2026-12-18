@@ -1,0 +1,45 @@
+import XCTest
+@testable import ETFToGo
+
+/// Meta App Events: the one `Subscribe` is sent by hand from `MembershipStore.purchase`, and Meta is off
+/// without an app id and client token (the 存股獸 Meta app does not exist yet), in UI tests and under XCTest.
+/// Everything here is the pure seam; the SDK itself is never started by these tests.
+final class MetaEventsTests: XCTestCase {
+    private func make(_ appID: String?, _ clientToken: String? = "client-token", arguments: [String] = [], environment: [String: String] = [:]) -> MetaEventsConfig? {
+        MetaEventsConfig.make(appID: appID, clientToken: clientToken, arguments: arguments, environment: environment)
+    }
+
+    func testMissingOrBlankValuesGiveNoConfig() {
+        for appID in [nil, "", " ", "  \n\t "] as [String?] {
+            XCTAssertNil(make(appID), "app id \(String(describing: appID)) must leave Meta off")
+        }
+        for token in [nil, "", " "] as [String?] {
+            XCTAssertNil(make("1234567890", token), "client token \(String(describing: token)) must leave Meta off")
+        }
+    }
+
+    func testUnexpandedBuildSettingGivesNoConfig() {
+        // An Info.plist whose $(META_APP_ID) was never substituted is not an app id.
+        XCTAssertNil(make("$(META_APP_ID)"))
+        XCTAssertNil(make("not an app id"))
+    }
+
+    func testValidValuesGiveConfigWithNothingElseOn() throws {
+        let config = try XCTUnwrap(make("123456789012345"))
+        XCTAssertEqual(config.appID, "123456789012345")
+        XCTAssertEqual(config.clientToken, "client-token")
+        XCTAssertFalse(config.autoLogAppEventsEnabled, "the SDK's automatic events stay off: Subscribe is sent by hand, once")
+        XCTAssertFalse(config.advertiserIDCollectionEnabled, "no advertiser id is collected (no ATT prompt)")
+    }
+
+    func testSurroundingWhitespaceIsTrimmed() throws {
+        let config = try XCTUnwrap(make(" 1234567890 ", " token "))
+        XCTAssertEqual(config.appID, "1234567890")
+        XCTAssertEqual(config.clientToken, "token")
+    }
+
+    func testUITestingAndXCTestGiveNoConfig() {
+        XCTAssertNil(make("1234567890", arguments: ["--ui-testing"]))
+        XCTAssertNil(make("1234567890", environment: ["XCTestConfigurationFilePath": "/tmp/x.xctestconfiguration"]))
+    }
+}

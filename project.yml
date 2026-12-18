@@ -19,6 +19,11 @@ packages:
   Sentry:
     url: https://github.com/getsentry/sentry-cocoa
     exactVersion: 8.58.4
+  # Meta (Facebook) App Events: only the one Subscribe sent by hand when a membership purchase succeeds
+  # (App/Telemetry/MetaEvents.swift). Pinned like Sentry, to the current stable release.
+  Facebook:
+    url: https://github.com/meta/facebook-ios-sdk
+    exactVersion: 19.0.1
 targets:
   ETFToGo:
     type: application
@@ -26,6 +31,8 @@ targets:
     dependencies:
       - package: Sentry
         product: Sentry
+      - package: Facebook
+        product: FacebookCore
       # The 連續定投 widget, embedded in the app.
       - target: ETFToGoWidget
     # PocketCore's sources and data are compiled into the app; the same files form a SwiftPM package for Linux tests.
@@ -58,6 +65,20 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         # Sentry's DSN; empty in Debug (and so in CI, which builds Debug), the project DSN in Release.
         SentryDSN: '$(SENTRY_DSN)'
+        # Meta (Facebook) App Events (App/Telemetry/MetaEvents.swift): the app id and client token come from
+        # the build settings below, empty until the 存股獸 Meta app exists — Meta then stays off, exactly as
+        # Sentry does without a DSN. The display name is the name that app will be registered under.
+        FacebookAppID: '$(META_APP_ID)'
+        FacebookClientToken: '$(META_CLIENT_TOKEN)'
+        FacebookDisplayName: 存股獸
+        # The SDK's automatic events stay off (MetaEvents sets the same in code): the Subscribe sent by hand
+        # on a successful purchase is the only event this app ever sends.
+        FacebookAutoLogAppEventsEnabled: false
+        LSApplicationQueriesSchemes:
+          - fbapi
+          - fb-messenger-share-api
+          - fbauth2
+          - fbshareextension
         # The App Group the widget's file lives in (WidgetFile); the unsigned simulator build may have no container.
         ETFAppGroup: '$(APP_GROUP_ID)'
         # The widget opens the lobby through etftogo://lobby (AppURL); Google sign-in comes back through
@@ -66,6 +87,11 @@ targets:
           - CFBundleURLName: tw.sonia.etftogo
             CFBundleURLSchemes:
               - etftogo
+          # The Facebook SDK's callback scheme, fb<app id>: it follows META_APP_ID, so it is complete the
+          # moment the id is filled in below.
+          - CFBundleURLName: tw.sonia.etftogo.facebook
+            CFBundleURLSchemes:
+              - fb$(META_APP_ID)
         # 到價提醒 (PriceAlertMonitor): the background refresh task that checks prices when iOS allows it. The
         # identifier is the one the code registers; it does not have to match the bundle id.
         BGTaskSchedulerPermittedIdentifiers:
@@ -84,10 +110,16 @@ targets:
       configs:
         # Written into project.pbxproj as a quoted string, not an .xcconfig, so the `//` is not a comment there.
         # CI checks the resolved Release value with -showBuildSettings.
+        # Meta App Events stays off until the 存股獸 Meta app exists: its app id and client token are then
+        # filled in here (Release at least), as the Sentry DSN was.
         Debug:
           SENTRY_DSN: ''
+          META_APP_ID: ''
+          META_CLIENT_TOKEN: ''
         Release:
           SENTRY_DSN: 'https://879ab668f46097254e4b9af68234f109@o4512394043260928.ingest.us.sentry.io/4512422000197632'
+          META_APP_ID: ''
+          META_CLIENT_TOKEN: ''
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(ETF_APP_BUNDLE_ID)
         # Empty by default (Automatic signing ignores it); the TestFlight run names the app's manual profile.
