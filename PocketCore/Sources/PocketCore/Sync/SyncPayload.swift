@@ -145,6 +145,36 @@ enum SyncError: Error, Equatable, LocalizedError {
 /// The three answers to the first sign-in when the phone and the cloud both have records (§3).
 enum FirstSyncChoice: Equatable { case merge, keepCloud, keepPhone }
 
+/// Device-local fingerprints of the last acknowledged version. No amounts or names
+/// are copied into preferences. Without a common ancestor, never infer deletion.
+struct SyncAncestor: Codable, Equatable {
+    typealias Digests = [String: Data]
+    let holdings, dividends, trades, alerts: Digests
+    let favorites: Set<Data>
+
+    static func digest<T: Encodable>(_ item: T) -> Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let bytes = try? encoder.encode(item) else { return nil }
+        return Data(SHA256Digest.hash(bytes))
+    }
+
+    private static func index<T: Identifiable & Encodable>(_ rows: [T]) -> Digests where T.ID == UUID {
+        var result: Digests = [:]
+        for row in rows { result[row.id.uuidString] = digest(row) }
+        return result
+    }
+
+    init(_ payload: SyncPayload) {
+        let records = payload.records
+        holdings = Self.index(records.holdings)
+        dividends = Self.index(records.dividends)
+        trades = Self.index(records.trades ?? [])
+        alerts = Self.index(records.alerts ?? [])
+        favorites = Set(records.favorites.compactMap { Self.digest($0) })
+    }
+}
+
 enum SyncMerge {
     /// What the first sign-in does without asking: nothing to choose when one side is empty.
     static func automaticChoice(phone: SyncPayload, cloud: SyncPayload?) -> FirstSyncChoice? {
@@ -155,15 +185,21 @@ enum SyncMerge {
     /// The two copies together, as importing a backup puts them together: records matched by their stable ids
     /// (the phone's copy of a record both have wins), lists joined, the phone's settings kept and the cloud's added
     /// where the phone has none. Game progress: the one with more experience (a fresh one never wins over progress).
-    /// A record deleted on one side and still on the other comes back; that is the price of never losing one.
-    static func merge(phone: SyncPayload, cloud: SyncPayload) -> SyncPayload {
+    /// With a common version, deletion beats an unchanged copy, but an edit beats deletion.
+    static func merge(phone: SyncPayload, cloud: SyncPayload, ancestor: SyncAncestor? = nil) -> SyncPayload {
         var next = phone.records
         let other = cloud.records
-        next.holdings = joined(phone.records.holdings, other.holdings)
-        next.dividends = joined(phone.records.dividends, other.dividends)
-        let trades = joined(phone.records.trades ?? [], other.trades ?? [])
+        next.holdings = joined(phone.records.holdings, other.holdings, base: ancestor?.holdings)
+        next.dividends = joined(phone.records.dividends, other.dividends, base: ancestor?.dividends)
+        let trades = joined(phone.records.trades ?? [], other.trades ?? [], base: ancestor?.trades)
         next.trades = trades.isEmpty ? nil : trades
         next.favorites.formUnion(other.favorites)
+        if let ancestor {
+            let oneSide = phone.records.favorites.symmetricDifference(other.favorites)
+            for symbol in oneSide {
+                if let hash = SyncAncestor.digest(symbol), ancestor.favorites.contains(hash) { next.favorites.remove(symbol) }
+            }
+        }
         next.comparison = next.comparison ?? other.comparison
         next.combo = next.combo ?? other.combo
         next.quickDCA = next.quickDCA ?? other.quickDCA
@@ -173,8 +209,7 @@ enum SyncMerge {
         next.components = filled(next.components, other.components)
         next.fees = filled(next.fees, other.fees)
         // 到價提醒: the phone's first, then the cloud's it does not have, while there is room.
-        var alerts = phone.records.alerts ?? []
-        for item in other.alerts ?? [] where !alerts.contains(where: { $0.id == item.id }) && alerts.count < AlertEngine.limit { alerts.append(item) }
+        let alerts = Array(joined(phone.records.alerts ?? [], other.alerts ?? [], base: ancestor?.alerts).prefix(AlertEngine.limit))
         next.alerts = alerts.isEmpty ? nil : alerts
         next.game = game(phone.records.game, other.game)
         let settings = phone.settings.merging(cloud.settings) { mine, _ in mine }
@@ -190,9 +225,23 @@ enum SyncMerge {
         }
     }
 
-    private static func joined<T: Identifiable>(_ mine: [T], _ theirs: [T]) -> [T] where T.ID == UUID {
-        let ids = Set(mine.map(\.id))
-        return mine + theirs.filter { !ids.contains($0.id) }
+    private static func joined<T: Identifiable & Encodable>(_ mine: [T], _ theirs: [T],
+            base: SyncAncestor.Digests?) -> [T] where T.ID == UUID {
+        var remaining = Dictionary(theirs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var result: [T] = []
+        for row in mine {
+            let other = remaining.removeValue(forKey: row.id)
+            if let prior = base?[row.id.uuidString], SyncAncestor.digest(row) == prior {
+                if let other { result.append(other) }
+            } else {
+                result.append(row)
+            }
+        }
+        for row in theirs where remaining.removeValue(forKey: row.id) != nil {
+            if let prior = base?[row.id.uuidString], SyncAncestor.digest(row) == prior { continue }
+            result.append(row)
+        }
+        return result
     }
     private static func filled<V>(_ mine: [String: V]?, _ theirs: [String: V]?) -> [String: V]? {
         guard let theirs, !theirs.isEmpty else { return mine }

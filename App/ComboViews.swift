@@ -8,9 +8,9 @@ extension ComboScenario {
 }
 extension PortfolioStore {
     var combo: ComboSettings { data.combo ?? ComboSettings() }
-    func saveCombo(_ value: ComboSettings) {
+    @discardableResult func saveCombo(_ value: ComboSettings) -> Bool {
         var next = data; next.combo = value
-        do { try commit(next) } catch { message = error.localizedDescription }
+        do { try commit(next); return true } catch { message = error.localizedDescription; return false }
     }
     /// ETF lines only: records of other codes kept from older versions are left out.
     func comboLines(_ c: ComboSettings) -> [ComboLine] {
@@ -108,7 +108,7 @@ struct ComboView: View {
         var next = c
         next.excluded = []; next.snapshotAt = Date()
         if next.source == 1 { next.source = 0; next = store.comboWithSimulation(next) }
-        store.saveCombo(next)
+        guard store.saveCombo(next) else { return }
         store.message = store.data.holdings.isEmpty ? "還沒有持有可以帶入。" : "已帶入目前持有與市值。"
     }
     private func group(title: String, icon: String, tint: Color, lines: [ComboLine], total: Double, colors: [Color]) -> some View {
@@ -126,7 +126,7 @@ struct ComboView: View {
                 lineRow(line, color: colors[index % colors.count], source: c.source)
             }
             Button {
-                if c.source == 0 { store.saveCombo(store.comboWithSimulation(c)); store.message = "已切換到模擬組合，可以自由增減，不影響實際持有。" }
+                if c.source == 0 { guard store.saveCombo(store.comboWithSimulation(c)) else { return }; store.message = "已切換到模擬組合，可以自由增減，不影響實際持有。" }
                 adding = true
             } label: {
                 Label("新增 ETF", systemImage: "plus").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 10).background(Palette.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
@@ -182,29 +182,28 @@ struct ComboItemSheet: View {
                 }
                 HStack { TextField("試算金額", text: $amount).keyboardType(.decimalPad).accessibilityIdentifier("combo-amount"); Text("元").foregroundStyle(Palette.muted) }
                 if let error { Text(error).font(.caption).foregroundStyle(Palette.red) }
-                if let existing { Button("從模擬組合移除", role: .destructive) { var next = store.combo; next.simulated.removeAll { $0.symbol == existing.symbol }; store.saveCombo(next); dismiss() } }
+                if let existing { Button("從模擬組合移除", role: .destructive) { var next = store.combo; next.simulated.removeAll { $0.symbol == existing.symbol }; if store.saveCombo(next) { dismiss() } } }
             }
             .navigationTitle(existing != nil ? "調整試算金額" : "新增 ETF").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { save() } }
             }
-            .onAppear { if let existing { amount = String(Int(existing.amount.rounded())) } }
+            .onAppear { if let existing { amount = PortfolioInput.sharesText(existing.amount) } }
         }
         .presentationDetents([.medium])
     }
     private func save() {
         let code = existing?.symbol ?? symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let value = Double(amount.replacingOccurrences(of: ",", with: "")) ?? 0
+        let value = PortfolioInput.number(amount) ?? 0
         if existing == nil {
             guard DataChecks.code(code), store.name(for: code) != code else { error = "找不到這個代號，請確認。"; return }
-            guard store.isETF(code) else { error = "這不是 ETF，試算只收 ETF。"; return }
+            guard store.isETF(code) else { error = "目前只能用 ETF 試算，請確認代號。"; return }
         }
         guard value > 0, value <= 1e12 else { error = "請填寫大於 0 的試算金額。"; return }
         var next = store.combo
         if let i = next.simulated.firstIndex(where: { $0.symbol == code }) { next.simulated[i].amount = value } else { next.simulated.append(ComboItem(symbol: code, amount: value)) }
-        store.saveCombo(next)
-        dismiss()
+        if store.saveCombo(next) { dismiss() } else { error = store.message }
     }
 }
 /// Which 組合試算 scenario a person lands on, and which choices wear the member's crown (`MemberFeature.scenarios`:
@@ -296,7 +295,7 @@ struct ComboSettingsView: View {
     private func load() {
         guard !loaded else { return }; loaded = true
         let c = store.combo
-        monthly = String(Int(c.monthly))
+        monthly = PortfolioInput.sharesText(c.monthly)
         etfReturn = decimal(c.etfReturn)
         etfYield = decimal(c.etfYield ?? store.comboDefaultYield(c))
         startOfMonth = c.startOfMonth; years = c.years; reinvest = c.reinvest; buyFee = c.buyFee
@@ -321,7 +320,7 @@ struct ComboSettingsView: View {
     }
     private func run() {
         error = nil
-        func number(_ text: String) -> Double? { Double(text.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)) }
+        func number(_ text: String) -> Double? { PortfolioInput.number(text) }
         guard let m = number(monthly), m >= 0, m <= 1e9 else { error = "每月投資金額請填 0 以上的金額。"; return }
         guard let re = number(etfReturn), abs(re) < 50 else { error = "年總報酬請填 −50% 到 50% 之間。"; return }
         var next = store.combo
@@ -331,7 +330,7 @@ struct ComboSettingsView: View {
         }
         next.monthly = m; next.stockPercent = 0; next.etfReturn = re
         next.startOfMonth = startOfMonth; next.years = years; next.reinvest = reinvest; next.buyFee = buyFee; next.scenario = scenario
-        store.saveCombo(next)
+        guard store.saveCombo(next) else { error = store.message; return }
         showResult = true
     }
 }

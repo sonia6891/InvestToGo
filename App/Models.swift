@@ -305,7 +305,7 @@ import SwiftUI
             if old.symbol != holding.symbol || old.shares != holding.shares || old.unitCost != holding.unitCost || old.broker != holding.broker { next.log(.adjust, holding) }
         } else {
             next.holdings.append(holding)
-            next.log(.buy, holding, date: holding.purchaseDate ?? Date(), amount: holding.cost)
+            next.log(.buy, holding, date: holding.purchaseDate ?? Date(), amount: holding.cost <= 1e12 ? holding.cost : nil)
             if logBuy, let bought = holding.purchaseDate {
                 var game = next.game ?? GameState()
                 _ = game.logBuy(on: bought, now: now)
@@ -410,7 +410,10 @@ import SwiftUI
             if next.holdings[i].shares <= 1e-9 { next.holdings.remove(at: i) }
         }
         let holdingName = target.map { data.holdings[$0].name }
-        next.log(Trade(date: date, action: action, symbol: symbol, name: fundName ?? holdingName ?? symbol, shares: shares, amount: amount, broker: broker.isEmpty ? (target.map { data.holdings[$0].broker } ?? "") : broker, realized: realized))
+        let trade = Trade(date: date, action: action, symbol: symbol, name: fundName ?? holdingName ?? symbol, shares: shares, amount: amount, broker: broker.isEmpty ? (target.map { data.holdings[$0].broker } ?? "") : broker, realized: realized)
+        guard trade.isValid else { throw AppDataError("請確認股數、成交金額和券商名稱。") }
+        if action == .buy, let i = target ?? next.holdings.indices.last { try next.holdings[i].validate() }
+        next.log(trade)
         if logBuy, action == .buy {
             var game = next.game ?? GameState()
             _ = game.logBuy(on: date, now: now)

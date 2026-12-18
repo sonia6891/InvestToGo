@@ -169,6 +169,7 @@ enum FirstSyncStart {
     /// Where this phone stands, for the account it was last synced with.
     private struct Saved: Codable {
         var user: String
+        var ancestor: SyncAncestor? = nil
         var state: SyncState
         var lastSynced: Date?
     }
@@ -246,9 +247,11 @@ enum FirstSyncStart {
     /// otherwise the network is used only when there is something to send.
     func sync(check: Bool = false) async {
         guard let store, account.phase == .ready, var saved = current, readable(store) else { return }
-        let bytes = Self.canonical(localPayload(store))
+        let local = localPayload(store)
+        let bytes = Self.canonical(local)
+        let changedOnDisk = baseline == nil && (saved.ancestor.map { $0 != SyncAncestor(local) } ?? false)
         if baseline == nil { baseline = bytes }
-        if bytes != baseline, !saved.state.pending {
+        if (changedOnDisk || bytes != baseline), !saved.state.pending {
             saved.state.pending = true
             persist(saved)
         }
@@ -269,12 +272,12 @@ enum FirstSyncStart {
         }
         running = false
         if generation == sessionGeneration { lastCheck = Date() } else { status = .idle }
-        if runAgain { runAgain = false; await sync() }
+        if runAgain { runAgain = false; await sync(check: true) }
     }
 
     /// Back in front: the cloud is asked at most every 30 seconds.
     func returned() async {
-        if let lastCheck, Date().timeIntervalSince(lastCheck) < 30 { return }
+        if !pending, let lastCheck, Date().timeIntervalSince(lastCheck) < 30 { return }
         await sync(check: true)
     }
 
@@ -323,17 +326,20 @@ enum FirstSyncStart {
             // A cloud copy older than the one this phone knew was started again elsewhere: never downloaded over
             // this phone's records, always merged.
             if let cloud, cloud.version < saved.state.version {
+                saved.ancestor = nil
                 saved.state = SyncState(version: 0, pending: true)
             }
             let local = localPayload(store)
             switch saved.state.step(cloudVersion: cloud?.version) {
             case .none:
+                if saved.ancestor == nil, let cloud { saved.ancestor = SyncAncestor(cloud.payload) }
                 saved.lastSynced = Date()
                 persist(saved)
                 return
             case .download:
                 guard let cloud else { return }
                 try write(cloud.payload, into: store)
+                saved.ancestor = SyncAncestor(cloud.payload)
                 saved.state = SyncState(version: cloud.version, pending: false)
                 saved.lastSynced = Date()
                 persist(saved)
@@ -342,7 +348,7 @@ enum FirstSyncStart {
                 if try await upload(local, base: cloud?.version ?? 0, saved: &saved) { return }
             case .mergeThenUpload:
                 guard let cloud else { return }
-                let merged = SyncMerge.merge(phone: local, cloud: cloud.payload)
+                let merged = SyncMerge.merge(phone: local, cloud: cloud.payload, ancestor: saved.ancestor)
                 try write(merged, into: store)
                 if try await upload(merged, base: cloud.version, saved: &saved) { return }
             }
@@ -360,6 +366,7 @@ enum FirstSyncStart {
         guard generation == sessionGeneration, account.session?.userID == sentUser, readable(store) else { throw CancellationError() }
         guard answer.saved else { return false }
         let changedDuringSave = Self.canonical(localPayload(store)) != before
+        saved.ancestor = SyncAncestor(payload)
         saved.state = SyncState(version: answer.version, pending: changedDuringSave)
         if changedDuringSave { changed() }
         saved.lastSynced = Date()
@@ -446,6 +453,7 @@ enum FirstSyncStart {
         if choice != .keepPhone { try write(result, into: store) }
         var next = Saved(user: user, state: SyncState(), lastSynced: nil)
         if choice == .keepCloud, let cloud {
+            next.ancestor = SyncAncestor(cloud.payload)
             next.state = SyncState(version: cloud.version, pending: false)
             next.lastSynced = Date()
             persist(next)

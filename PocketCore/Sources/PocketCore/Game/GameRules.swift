@@ -41,7 +41,7 @@ enum GameRules {
         case 2: return 100
         case 3: return 250
         case 4: return 450
-        default: return 700 + (level - 5) * 300
+        default: return level - 5 > (Int.max - 700) / 300 ? Int.max : 700 + (level - 5) * 300
         }
     }
 
@@ -58,7 +58,7 @@ enum GameRules {
     static func progress(xp: Int) -> (into: Int, needed: Int) {
         let x = max(0, xp), level = level(xp: x)
         let start = xpToReach(level: level)
-        return (x - start, xpToReach(level: level + 1) - start)
+        return (x - start, level >= 5 ? 300 : xpToReach(level: level + 1) - start)
     }
 }
 
@@ -104,8 +104,13 @@ extension GameState {
     /// go into `xpByMonth` under the Taipei month of `date`, the moment they were earned.
     mutating func award(_ e: XPEvent, at date: Date = Date()) {
         let gain = GameRules.xp[e] ?? 0
-        xp += gain; coins += gain
-        if gain > 0 { xpByMonth[YearMonth(date).key, default: 0] += gain }
+        let credited = min(gain, Int.max - max(0, xp))
+        xp = max(0, xp) + credited
+        coins = min(max(coins, 0), Int.max - gain) + gain
+        if credited > 0 {
+            let key = YearMonth(date).key
+            xpByMonth[key] = min(max(0, xpByMonth[key] ?? 0), Int.max - credited) + credited
+        }
         lastAward = e
         count(e.counterKey)
     }
@@ -118,7 +123,7 @@ extension GameState {
     }
 
     /// Coins earned since the last LEVEL×UP was accepted.
-    var coinsSinceCelebration: Int { max(0, coins - celebratedCoins) }
+    var coinsSinceCelebration: Int { max(0, max(0, coins) - max(0, celebratedCoins)) }
 
     /// Records that LEVEL×UP for `level` was accepted (the level never goes back down), with the coins and
     /// achievements it showed.

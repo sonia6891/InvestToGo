@@ -420,10 +420,10 @@ struct HoldingFormView: View {
                 VStack(spacing: 2) {
                     FieldRow(title: "持有股數") { UnitField(placeholder: "1,000 股 = 1 張", text: $shares, unit: "股", identifier: "holding-shares") }
                     FieldRow(title: "總成本（含手續費）") { UnitField(placeholder: "實際付出金額", text: $total, unit: "元", identifier: "holding-cost") }
-                    FieldRow(title: "購入日期") { DatePicker("購入日期", selection: $date, displayedComponents: .date).labelsHidden() }
+                    FieldRow(title: "購入日期") { DatePicker("購入日期", selection: $date, in: ...Date(), displayedComponents: .date).labelsHidden() }
                     BrokerFeeRows(broker: $broker, rate: $feeRate, identifier: "holding-broker")
                 }.padding(.top, 10)
-                if let s = Double(shares.replacingOccurrences(of: ",", with: "")), let t = Double(total.replacingOccurrences(of: ",", with: "")), s > 0, t > 0 { Text("平均成本 \(priceText(t / s)) 元／股").font(.caption).foregroundStyle(Palette.muted).padding(.top, 8) }
+                if let s = PortfolioInput.number(shares), let t = PortfolioInput.number(total), s > 0, t > 0 { Text("平均成本 \(priceText(t / s)) 元／股").font(.caption).foregroundStyle(Palette.muted).padding(.top, 8) }
                 if let error { Text(error).font(.caption).foregroundStyle(Palette.red).padding(.top, 6) }
             }
             HStack(spacing: 12) {
@@ -449,18 +449,18 @@ struct HoldingFormView: View {
         guard !loaded else { return }; loaded = true
         if let h = existing {
             symbol = h.symbol; name = h.name; shares = h.shares == h.shares.rounded() ? String(Int(h.shares)) : String(h.shares)
-            total = String((h.cost * 100).rounded() / 100); broker = h.broker; date = h.purchaseDate ?? Date()
+            total = PortfolioInput.sharesText(h.cost); broker = h.broker; date = h.purchaseDate ?? Date()
         } else if let known = store.funds.first(where: { $0.id == symbol })?.name { name = known }
     }
     private func save() {
         let code = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let s = Double(shares.replacingOccurrences(of: ",", with: "")) ?? 0, t = Double(total.replacingOccurrences(of: ",", with: "")) ?? -1
+        let s = PortfolioInput.number(shares) ?? 0, t = PortfolioInput.number(total) ?? -1
         let fund = store.funds.first { $0.id == code }
         guard DataChecks.code(code) else { error = "請輸入正確的 ETF 代號，例如 0050、00878。"; return }
         guard fund != nil else { error = "目前只支援 ETF，請輸入 ETF 名單中的代號。"; return }
         guard s > 0 else { error = "持有股數須大於 0。"; return }
         guard t >= 0 else { error = "請填寫總成本（含手續費）。"; return }
-        let h = Holding(id: existing?.id ?? UUID(), symbol: code, name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? (fund?.name ?? "") : name.trimmingCharacters(in: .whitespacesAndNewlines), shares: s, unitCost: t / s, broker: broker.trimmingCharacters(in: .whitespacesAndNewlines), strategy: existing.map { $0.symbol == code ? $0.strategy : (fund?.strategy ?? .unclassified) } ?? (fund?.strategy ?? .unclassified), sourceAccount: existing?.sourceAccount, purchaseDate: date)
+        let h = Holding(id: existing?.id ?? UUID(), symbol: code, name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? (fund?.name ?? "") : name.trimmingCharacters(in: .whitespacesAndNewlines), shares: s, unitCost: existing.flatMap { $0.shares == s && $0.cost == t ? $0.unitCost : nil } ?? (t / s), broker: broker.trimmingCharacters(in: .whitespacesAndNewlines), strategy: existing.map { $0.symbol == code ? $0.strategy : (fund?.strategy ?? .unclassified) } ?? (fund?.strategy ?? .unclassified), sourceAccount: existing?.sourceAccount, purchaseDate: date)
         SellCosts.remember(feeRate, for: broker)
         do { try store.save(h, logBuy: existing == nil); ConfirmFeedback.confirm(SkinStore.shared.skin); dismiss() } catch { self.error = error.localizedDescription }
     }
@@ -488,7 +488,7 @@ struct TradeFormView: View {
                     if let known = store.funds.first(where: { $0.id == code })?.name { Text(known).font(.caption).foregroundStyle(Palette.muted) }
                 }
                 VStack(spacing: 2) {
-                    FieldRow(title: "交易日期") { DatePicker("交易日期", selection: $date, displayedComponents: .date).labelsHidden() }
+                    FieldRow(title: "交易日期") { DatePicker("交易日期", selection: $date, in: ...Date(), displayedComponents: .date).labelsHidden() }
                     FieldRow(title: "股數") { UnitField(placeholder: "股數", text: $shares, unit: "股") }
                     FieldRow(title: kind == 1 ? "成交金額（扣除費用後）" : "成交金額（含手續費）") { UnitField(placeholder: "金額", text: $amount, unit: "元") }
                     BrokerFeeRows(broker: $broker, rate: $feeRate)
@@ -499,13 +499,13 @@ struct TradeFormView: View {
                 Button { dismiss() } label: { Text("取消").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14).foregroundStyle(Palette.ink).background(Palette.card, in: RoundedRectangle(cornerRadius: 14)) }
                 Button { save() } label: { Text("儲存紀錄").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14).foregroundStyle(.white).background(Palette.hero, in: RoundedRectangle(cornerRadius: 14)) }
             }.buttonStyle(.plain)
-            Text(kind == 1 ? "賣出會從同一券商的持有扣除股數，平均成本不變；股數歸零時移除該筆持有。" : "買進會加到同一檔、同一券商的持有並重新計算平均成本；沒有時新增一筆持有。").font(.caption).foregroundStyle(Palette.muted)
+            Text(kind == 1 ? "賣出後會扣掉這家券商的持股，平均成本不變。全部賣出後，這筆持股就會移除。" : "在同一家券商買進同一檔 ETF，會一起計算平均成本。第一次買進則會新增一筆持股。").font(.caption).foregroundStyle(Palette.muted)
         }
         .navigationTitle("新增交易紀錄").navigationBarTitleDisplayMode(.inline)
     }
     private func save() {
         error = nil
-        guard let s = Double(shares.replacingOccurrences(of: ",", with: "")), let a = Double(amount.replacingOccurrences(of: ",", with: "")) else { error = "請填寫股數與成交金額。"; return }
+        guard let s = PortfolioInput.number(shares), let a = PortfolioInput.number(amount) else { error = "請填寫股數與成交金額。"; return }
         SellCosts.remember(feeRate, for: broker)
         do {
             try store.applyTrade(kind == 1 ? .sell : .buy, symbol: symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(), date: date, shares: s, amount: a, broker: broker.trimmingCharacters(in: .whitespacesAndNewlines), logBuy: true)

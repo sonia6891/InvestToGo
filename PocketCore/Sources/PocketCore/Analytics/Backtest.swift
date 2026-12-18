@@ -116,10 +116,11 @@ enum Backtest {
             var endState: [YearMonth: MonthEnd] = [:]
 
             for bar in bars {
-                guard let bm = month(of: bar.date), bm >= input.start, bm <= input.end else { continue }
+                guard bar.close.isFinite, bar.close > 0, let bm = month(of: bar.date), bm >= input.start, bm <= input.end else { continue }
                 if firstMonth == nil { firstMonth = bm }
                 // (1) splits and (2) dividends due by this bar, in date order (split first on a tie); a dividend is
                 // paid on the shares held at its date and reinvested at this close (next bar if its ex-date has none)
+                var pendingCash = 0.0
                 while true {
                     let sd = si < splits.count && splits[si].resumeDate <= bar.date ? splits[si].resumeDate : nil
                     let dd = di < dividends.count && dividends[di].exDate <= bar.date ? dividends[di].exDate : nil
@@ -128,10 +129,14 @@ enum Backtest {
                     } else if dd != nil {
                         let amount = shares * dividends[di].cash
                         totalDividends += amount
-                        if input.reinvest, bar.close > 0 { shares += amount / bar.close } else { legCash += amount }
+                        pendingCash += amount
                         di += 1
                     } else { break }
                 }
+                // Cash cannot buy shares until this close. It is not eligible for
+                // intervening splits or dividends while there is no trading bar.
+                if input.reinvest, bar.close > 0 { shares += pendingCash / bar.close }
+                else { legCash += pendingCash }
                 // (3) monthly buy on the leg's first bar of the month
                 if !boughtMonths.contains(bm), bar.close > 0 {
                     boughtMonths.insert(bm)

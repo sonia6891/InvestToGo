@@ -60,6 +60,19 @@ final class GameStateTests: XCTestCase {
         XCTAssertEqual(g.longestStreak, 12)
     }
 
+    func testExtremeImportedCountersRemainSafe() {
+        var game = GameState()
+        game.xp = Int.max - 1
+        game.coins = Int.max
+        game.celebratedCoins = Int.min
+        game.counts[CounterKey.questDone.rawValue] = Int.max
+        game.award(.questDone)
+        XCTAssertEqual(game.xp, Int.max)
+        XCTAssertEqual(game.coinsSinceCelebration, Int.max)
+        XCTAssertEqual(game.counter(.questDone), Int.max)
+        XCTAssertEqual(GameRules.progress(xp: game.xp).needed, 300)
+    }
+
     func testAwardAddsXPAndCoins() {
         var g = GameState()
         g.award(.questDone)
