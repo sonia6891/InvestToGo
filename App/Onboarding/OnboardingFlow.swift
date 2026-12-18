@@ -204,7 +204,7 @@ struct OnboardingFlow: View {
 
     private var habitPage: some View {
         VStack(alignment: .leading, spacing: 18) {
-            heading(1, "想養成哪個習慣？", "之後的本月任務會跟著它挑。")
+            heading(1, "想養成哪個習慣？", "存股獸會依照你的選擇，幫你挑每月任務。")
             ForEach(Habit.allCases, id: \.self) { item in habitCard(item) }
         }
     }
@@ -237,9 +237,9 @@ struct OnboardingFlow: View {
 
     static func habitText(_ habit: Habit) -> (title: String, subtitle: String) {
         switch habit {
-        case .dca: return ("定期定額", "每月固定買一點，不看盤也能存")
-        case .dividends: return ("領息", "記下每一筆配息，看它慢慢變多")
-        case .savingGoal: return ("存錢目標", "朝一個目標，一個月一個月存")
+        case .dca: return ("定期定額", "每個月固定投入一筆錢")
+        case .dividends: return ("領息", "記下每筆股息，看看今年領了多少")
+        case .savingGoal: return ("存錢目標", "訂個目標，看看還差多少就能存到")
         }
     }
 
@@ -297,7 +297,7 @@ struct OnboardingFlow: View {
 
     private var reminderPage: some View {
         VStack(alignment: .leading, spacing: 18) {
-            heading(3, "什麼時候提醒你？", "選每月扣款的日子。")
+            heading(3, "什麼時候提醒你？", "先選每月扣款日，再設定提醒時間。")
             Text("扣款日").skinFont(.title(16)).foregroundStyle(skin.color(\.ink))
             HStack(spacing: 4) {
                 ForEach(Onboarding.days, id: \.self) { value in dayButton(value) }
@@ -311,7 +311,7 @@ struct OnboardingFlow: View {
                     .tint(skin.color(\.accent))
                     .disabled(day == nil)
                     .accessibilityIdentifier("remind-toggle")
-                    if day == nil { Text("先選扣款日，才能開提醒。").skinFont(.body(12)).foregroundStyle(skin.color(\.sub)) }
+                    if day == nil { Text("選好扣款日，就能開啟提醒。").skinFont(.body(12)).foregroundStyle(skin.color(\.sub)) }
                     DatePicker(selection: $remindTime, displayedComponents: .hourAndMinute) {
                         Text("提醒時間").skinFont(.body(14))
                     }
@@ -348,7 +348,7 @@ struct OnboardingFlow: View {
         if await DividendReminders.requestAccess() {
             remind = true; note = nil
         } else {
-            remind = false; note = "未取得通知權限，可到 iPhone 設定 › 通知 開啟。"
+            remind = false; note = "請到 iPhone 的「設定」→「通知」，允許存股獸傳送通知。"
         }
     }
 
@@ -358,7 +358,7 @@ struct OnboardingFlow: View {
     /// data lives.
     private var loginPage: some View {
         VStack(alignment: .leading, spacing: 18) {
-            heading(4, "準備好了", "已登入，持股與紀錄會自動備份到雲端")
+            heading(4, "準備好了", "你已登入，持股和紀錄會自動同步到雲端。")
             SkinStage(size: 160) { MascotMotion().padding(12) }
                 .accessibilityHidden(true)
                 .frame(maxWidth: .infinity)

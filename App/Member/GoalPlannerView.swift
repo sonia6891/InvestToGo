@@ -7,26 +7,25 @@ struct GoalPlannerView: View {
     @State private var currentText = "0"
     @State private var returnText = "6"
 
-    private func number(_ text: String) -> Double? { Double(text.replacingOccurrences(of: ",", with: "")) }
 
     var body: some View {
         Page {
             MemberLock(.goalPlanner) { planner } preview: { preview }
-            Text("情境試算，不是預測或保證。").font(.caption).foregroundStyle(Palette.muted)
+            Text("試算結果會隨假設的報酬率改變，實際報酬可能不同。").font(.caption).foregroundStyle(Palette.muted)
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("存錢目標反推").font(.headline).foregroundStyle(Palette.ink); Text("設定目標，算出每月要投多少").font(.caption2).foregroundStyle(Palette.muted) } } }
+        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("存錢目標反推").font(.headline).foregroundStyle(Palette.ink); Text("想存到這筆錢，每月要投入多少？").font(.caption2).foregroundStyle(Palette.muted) } } }
     }
 
     @ViewBuilder private var planner: some View {
         Card {
             FieldRow(title: "目標金額", bar: true) { UnitField(placeholder: "目標", text: $targetText, unit: "元") }
             FieldRow(title: "年數", bar: true) { UnitField(placeholder: "年", text: $yearsText, unit: "年") }
-            FieldRow(title: "目前已有", bar: true) { UnitField(placeholder: "已有", text: $currentText, unit: "元") }
-            FieldRow(title: "假設年報酬", bar: true) { UnitField(placeholder: "%", text: $returnText, unit: "%") }
+            FieldRow(title: "已存金額", bar: true) { UnitField(placeholder: "已有", text: $currentText, unit: "元") }
+            FieldRow(title: "假設年報酬率", bar: true) { UnitField(placeholder: "%", text: $returnText, unit: "%") }
         }
-        let target = number(targetText), years = Int(yearsText), current = number(currentText) ?? 0, annual = number(returnText)
-        if let target, let years, let annual, target > 0, (1...60).contains(years), current >= 0, abs(annual) <= 30 {
+        let target = PortfolioInput.number(targetText), years = Int(yearsText), current = PortfolioInput.number(currentText, empty: 0), annual = PortfolioInput.number(returnText)
+        if let target, let years, let current, let annual, target > 0, (1...60).contains(years), current >= 0, abs(annual) <= 30 {
             let rows = GoalPlanner.scenarios(target: target, years: years, current: current, annualReturn: annual)
             let base = rows[1].monthly
             Card {
@@ -44,7 +43,7 @@ struct GoalPlannerView: View {
                 }
             }
         } else {
-            Card { Text("請輸入目標金額、1–60 年、目前已有金額與 −30 到 30 之間的年報酬。").font(.subheadline).foregroundStyle(Palette.muted) }
+            Card { Text("目標金額要大於 0，已存金額可填 0。年數請填 1～60 年，年報酬率請填 −30%～30%。").font(.subheadline).foregroundStyle(Palette.muted) }
         }
     }
 

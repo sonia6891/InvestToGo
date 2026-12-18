@@ -3,6 +3,19 @@ import CoreGraphics
 @testable import ETFToGo
 
 final class PortfolioTests: XCTestCase {
+    func testPortfolioInputPreservesFractionalSharesAndValidatesAmounts() {
+        for shares in [12.5, 0.12567, 1000.0] {
+            XCTAssertEqual(PortfolioInput.number(PortfolioInput.sharesText(shares)), shares)
+        }
+        XCTAssertEqual(PortfolioInput.sharesText(1000), "1000")
+        XCTAssertEqual(PortfolioInput.number(" 1,000.50 "), 1000.5)
+        XCTAssertEqual(PortfolioInput.number(" ", empty: 0), 0)
+        XCTAssertEqual(PortfolioInput.number("-3.5"), -3.5)
+        for invalid in ["1,00", "abc", "NaN", "inf", "1e999"] {
+            XCTAssertNil(PortfolioInput.number(invalid, empty: 0))
+        }
+    }
+
     func testNoMarketValueWithoutCompleteQuotes() {
         var data = Portfolio.sample
         XCTAssertEqual(data.marketValue, 348500)

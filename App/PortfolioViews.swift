@@ -187,7 +187,7 @@ struct TradeLogSection: View {
                     }
                 }
             }
-            Text("交易紀錄是你在這裡的操作與手動輸入，不是券商成交回報。新增買進／賣出會同步調整持有股數。").font(.caption).foregroundStyle(Palette.muted)
+            Text("這裡只顯示你在 App 裡記下的交易。新增買進或賣出紀錄時，持股會跟著更新。實際成交內容請以券商回報為準。").font(.caption).foregroundStyle(Palette.muted)
         }
         .sheet(item: $selected) { TradeDetailSheet(trade: $0).silencesScrollTop() }
     }
@@ -234,7 +234,7 @@ struct TradeDetailSheet: View {
                     }
                     if !trade.broker.isEmpty { LabeledContent("券商", value: trade.broker) }
                 }
-                Section { Button("刪除紀錄", role: .destructive) { confirm = true } } footer: { Text("刪除交易紀錄不會改動目前的持有股數；需要時請到持有明細編輯。") }
+                Section { Button("刪除紀錄", role: .destructive) { confirm = true } } footer: { Text("刪除紀錄後，持股數量會維持不變。要調整股數，請到「持有明細」修改。") }
             }
             .navigationTitle("交易明細").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }

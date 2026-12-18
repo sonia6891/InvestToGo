@@ -37,7 +37,7 @@ struct QuickDCASheet: View {
                             .accessibilityIdentifier("quick-dca-symbol")
                     }
                     if !code.isEmpty, !known {
-                        Text("找不到這檔 ETF").font(.footnote).foregroundStyle(.red).accessibilityIdentifier("quick-dca-error")
+                        Text("找不到這檔 ETF，請確認代號。").font(.footnote).foregroundStyle(.red).accessibilityIdentifier("quick-dca-error")
                     }
                     LabeledContent("金額") {
                         HStack(spacing: 4) {
@@ -51,7 +51,7 @@ struct QuickDCASheet: View {
                     VStack(alignment: .leading, spacing: 4) {
                         LabeledContent("股數") {
                             HStack(spacing: 4) {
-                                TextField("成交股數", text: Binding(get: { sharesText }, set: { sharesText = $0; sharesEdited = true }))
+                                TextField("成交股數", text: Binding(get: { sharesText }, set: { sharesText = $0; sharesEdited = true; note = nil }))
                                     .keyboardType(.numberPad).multilineTextAlignment(.trailing).monospacedDigit()
                                     .accessibilityIdentifier("quick-dca-shares")
                                 Text("股").foregroundStyle(.secondary)
@@ -63,7 +63,7 @@ struct QuickDCASheet: View {
                         TextField("例如 國泰證券", text: $broker).multilineTextAlignment(.trailing).accessibilityIdentifier("quick-dca-broker")
                     }
                 } footer: {
-                    Text("記好後會出現在交易紀錄，之後都能修改或刪除。")
+                    Text("儲存後會更新持股。刪除交易紀錄時，持股不會跟著扣回。")
                 }
                 Section {
                     Button(action: save) { Text("記好了").frame(maxWidth: .infinity) }
