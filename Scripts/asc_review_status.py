@@ -52,6 +52,12 @@ def main() -> int:
     for group in get(f"apps/{app}/subscriptionGroups?limit=10")["data"]:
         for sub in get(f"subscriptionGroups/{group['id']}/subscriptions?limit=20")["data"]:
             show(f"subscription {sub['attributes'].get('productId')}", sub["attributes"], ("name", "state", "subscriptionPeriod", "groupLevel"))
+    print("== Categories ==")
+    for info in get(f"apps/{app}/appInfos?limit=10")["data"]:
+        ids = {}
+        for name in ("primaryCategory", "secondaryCategory", "primarySubcategoryOne", "primarySubcategoryTwo"):
+            ids[name] = ((get(f"appInfos/{info['id']}/{name}").get("data")) or {}).get("id")
+        print(f"app info {info['id']}: {info['attributes'].get('state') or info['attributes'].get('appStoreState')} {json.dumps(ids, ensure_ascii=False)}")
     print("== In-app purchases ==")
     for iap in get(f"apps/{app}/inAppPurchasesV2?limit=50")["data"]:
         show(f"iap {iap['attributes'].get('productId')}", iap["attributes"], ("name", "state", "inAppPurchaseType"))
