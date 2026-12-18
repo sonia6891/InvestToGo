@@ -153,4 +153,16 @@ class AIClientTest {
         assertEquals(0.03, box.height, 1e-9)
         assertIs<Double>(box.midY)
     }
+
+    /** 前 7 天的 AI 試用 (使用者 2026-12-19): the server's `trial_over`, and the 10 answers always said. */
+    @Test fun theSevenDaysTrialSaysWhatIsLeftAndWhenItIsSpent() {
+        val over = AIError.from(402, """{"error":"trial_over","trial":true,"used":10,"cap":10}""".toByteArray())
+        assertEquals(AIError.TrialOver, over)
+        assertFalse(over.retries)
+        assertEquals("免費試用還剩 7 次", AIUsageCopy.line(3, 10, trial = true))
+        assertEquals("免費試用用完了", AIUsageCopy.line(10, 10, trial = true))
+        assertNull(AIUsageCopy.line(3, 200), "a month's count is only said when few are left")
+        assertTrue(AIUsageCount(AIUsageCount.TRIAL, 1, 10).trial)
+        assertFalse(AIUsageCount("2026-12", 1, 200).trial)
+    }
 }

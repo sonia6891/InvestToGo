@@ -688,6 +688,9 @@ struct AIUsageCount: Codable, Equatable {
     var used: Int
     var cap: Int
     var left: Int { max(0, cap - used) }
+    /// The 7 days' 10 answers, not a month's count (the server sends "trial" as the month).
+    static let trialMonth = "trial"
+    var trial: Bool { month == Self.trialMonth }
 }
 
 /// Every kind's count this month (`AIClient.usage()`).
@@ -698,12 +701,15 @@ struct AIUsage: Decodable, Equatable {
     }
     var month: String
     var kinds: [String: Count]
+    /// 前 7 天的 AI 試用 as the server has it; nil from a server without it.
+    var trial: Count? = nil
     init(month: String, kinds: [String: Count]) { self.month = month; self.kinds = kinds }
-    enum CodingKeys: String, CodingKey { case month, kinds }
+    enum CodingKeys: String, CodingKey { case month, kinds, trial }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         month = c.text(.month)
         kinds = ((try? c.decodeIfPresent([String: Count].self, forKey: .kinds)) ?? nil) ?? [:]
+        trial = (try? c.decodeIfPresent(Count.self, forKey: .trial)) ?? nil
     }
     func count(_ kind: AIKind) -> AIUsageCount? {
         kinds[kind.rawValue].map { AIUsageCount(month: month, used: $0.used, cap: $0.cap) }

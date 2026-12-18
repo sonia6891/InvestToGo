@@ -136,7 +136,7 @@ struct AIGate<Content: View>: View {
     }
 
     var body: some View {
-        if membership.hasAI {
+        if membership.hasAI || membership.aiTrial {
             AIConsentGate(content: content)
         } else {
             lockCard

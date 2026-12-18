@@ -86,7 +86,7 @@ fun ColumnScope.MemberLock(
 @Composable
 fun ColumnScope.AILock(title: String, pitch: String, tag: String, note: String = AILockCopy.explains, content: @Composable ColumnScope.() -> Unit) {
     val access by LocalAppStore.current.membership.access.collectAsStateWithLifecycle()
-    if (access.hasAI) AIConsentGate(content)
+    if (access.hasAI || access.aiTrial) AIConsentGate(content)
     else {
         val p = LocalSkin.current.palette
         val nav = LocalNavigator.current

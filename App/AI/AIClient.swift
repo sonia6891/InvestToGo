@@ -17,6 +17,8 @@ enum AIError: Error, Equatable, LocalizedError {
     case notSignedIn
     /// No 會員＋AI subscription on this Apple ID (or the server could not confirm one).
     case notMember
+    /// 前 7 天的 10 次試用用完了 (the server's `trial_over`).
+    case trialOver
     /// This month's uses of this kind are spent; `cap` when the server said how many there are.
     case limitReached(cap: Int?)
     /// The subscription has been used by too many accounts this month.
@@ -41,6 +43,7 @@ enum AIError: Error, Equatable, LocalizedError {
         switch self {
         case .notSignedIn: return "先登入帳號，我才能幫你喔。"
         case .notMember: return "這是會員＋AI 才有的功能，訂閱就能用！"
+        case .trialOver: return "免費試用的 10 次用完了，訂會員＋AI 就能繼續用！"
         case .limitReached(let cap):
             if let cap { return "這個月的 \(cap) 次用完了，下個月 1 號再來找我！" }
             return "這個月的次數用完了，下個月 1 號再來找我！"
@@ -56,7 +59,7 @@ enum AIError: Error, Equatable, LocalizedError {
     }
 
     /// The screen offers the 會員＋AI plan instead of 「再試一次」.
-    var leadsToPlan: Bool { self == .notMember }
+    var leadsToPlan: Bool { self == .notMember || self == .trialOver }
 
     /// The server's answer when it is not a 200: its `error` token first, else the HTTP status.
     static func from(status: Int, body: Data) -> AIError {
@@ -65,6 +68,7 @@ enum AIError: Error, Equatable, LocalizedError {
         switch decoded?.error ?? "" {
         case "not_signed_in": return .notSignedIn
         case "member_required": return .notMember
+        case "trial_over": return .trialOver
         case "limit": return .limitReached(cap: decoded?.cap)
         case "shared": return .shared
         case "refused": return .refused
@@ -123,15 +127,17 @@ struct AIClient {
             token: { try await AccountStore.shared.accessToken() },
             entitlement: {
                 AIClient.entitlement(purchase: await AIClient.currentEntitlement(),
-                                     developer: await MainActor.run { MembershipStore.shared.developer })
+                                     developer: await MainActor.run { MembershipStore.shared.developer },
+                                     trial: await MainActor.run { MembershipStore.shared.aiTrial })
             },
             send: { body, token in try await AIClient.post(body, token: token) })
     }
 
     /// What is sent as `entitlement`: the 會員＋AI purchase's JWS; for a 開發者帳號 without one, an empty string, and the
     /// server checks the developer list itself (etftogo-ai `developerSubscription`); otherwise nil (`AIError.notMember`).
-    nonisolated static func entitlement(purchase: String?, developer: Bool) -> String? {
-        purchase ?? (developer ? "" : nil)
+    /// The same empty string during 前 7 天的 AI 試用 (`MembershipStore.aiTrial`): the server counts the account's 10 answers.
+    nonisolated static func entitlement(purchase: String?, developer: Bool, trial: Bool = false) -> String? {
+        purchase ?? ((developer || trial) ? "" : nil)
     }
 
     // MARK: Kinds

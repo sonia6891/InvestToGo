@@ -297,7 +297,7 @@ enum MemberOpenCopy {
     static let day1Title = "前 \(MemberOpenInfo.days) 天，我全部打開給你用！"
     static func day1Ends(_ end: String) -> String { "可以用到 \(end)" }
     static let noPayment = "不用綁卡，時間到也不會自動扣錢喔。"
-    static let day1Lead = "這 \(MemberOpenInfo.days) 天，所有工具和外觀主題隨你玩，只有 AI 工具要另外訂。"
+    static let day1Lead = "這 \(MemberOpenInfo.days) 天，所有工具和外觀主題隨你玩，AI 工具也能免費試 10 次。"
     static let day1After = "\(MemberOpenInfo.days) 天後，會員工具和外觀主題要訂閱才能用；記帳、持股、配息和提醒可以一直免費用。你記的東西一筆都不會少。"
     // The last day's note.
     static let lastDayTitle = "今天是免費全開的最後一天喔！"

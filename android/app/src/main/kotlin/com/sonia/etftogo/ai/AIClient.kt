@@ -29,6 +29,8 @@ enum class AIKind(val raw: String) {
 sealed class AIError(message: String) : Exception(message) {
     data object NotSignedIn : AIError("先登入帳號，我才能幫你喔。")
     data object NotMember : AIError("這是會員＋AI 才有的功能，訂閱就能用！")
+    /** 前 7 天的 10 次試用用完了 (the server's `trial_over`). */
+    data object TrialOver : AIError("免費試用的 10 次用完了，訂會員＋AI 就能繼續用！")
     data class LimitReached(val cap: Int?) : AIError(
         if (cap != null) "這個月的 $cap 次用完了，下個月 1 號再來找我！" else "這個月的次數用完了，下個月 1 號再來找我！")
     data object Shared : AIError("這個訂閱這個月登入太多帳號了，換回原本的帳號就能用。")
@@ -56,6 +58,7 @@ sealed class AIError(message: String) : Exception(message) {
             when (token) {
                 "not_signed_in" -> return NotSignedIn
                 "member_required" -> return NotMember
+                "trial_over" -> return TrialOver
                 "limit" -> return LimitReached(cap)
                 "shared" -> return Shared
                 "refused" -> return Refused
@@ -80,7 +83,14 @@ sealed class AIError(message: String) : Exception(message) {
 }
 
 /** iPhone `AIUsageCount`: this month's count for one kind. */
-data class AIUsageCount(val month: String, val used: Int, val cap: Int)
+data class AIUsageCount(val month: String, val used: Int, val cap: Int) {
+    /** The 7 days' 10 answers, not a month's count (the server sends "trial" as the month). */
+    val trial: Boolean get() = month == TRIAL
+
+    companion object {
+        const val TRIAL = "trial"
+    }
+}
 
 /** An answer and this month's count for its kind (null when the server did not send one). */
 data class AIAnswer<T>(val output: T, val usage: AIUsageCount?)
@@ -96,6 +106,8 @@ enum class AIHoldingsSource(val raw: String) { PDF("pdf"), SCREENSHOT("screensho
 sealed interface AIProof {
     data class GooglePlay(val purchaseToken: String, val productId: String) : AIProof
     data object Developer : AIProof
+    /** 前 7 天的 AI 試用: no purchase to send; the server counts the account's 10 answers. */
+    data object Trial : AIProof
 
     companion object {
         fun of(entitlement: Entitlement, developer: Boolean): AIProof? {
@@ -159,6 +171,13 @@ class AIClient(
         if (status != 200) throw AIError.from(status, data)
         val usage = runCatching { parse(data)["usage"]!!.jsonObject }.getOrElse { throw AIError.Failed }
         val month = (usage["month"] as? JsonPrimitive)?.contentOrNull ?: ""
+        // During the 7 days' trial: how many of the 10 are spent, whatever the kind.
+        if (runCatching { proof() }.getOrNull() == AIProof.Trial) {
+            val trial = usage["trial"] as? JsonObject
+            val spent = (trial?.get("used") as? JsonPrimitive)?.intOrNull
+            val all = (trial?.get("cap") as? JsonPrimitive)?.intOrNull
+            if (spent != null && all != null) return AIUsageCount(AIUsageCount.TRIAL, spent, all)
+        }
         val count = (usage["kinds"] as? JsonObject)?.get(kind.raw) as? JsonObject ?: return null
         val used = (count["used"] as? JsonPrimitive)?.intOrNull ?: return null
         val cap = (count["cap"] as? JsonPrimitive)?.intOrNull ?: return null
@@ -173,7 +192,7 @@ class AIClient(
             put("kind", kind.raw)
             when (proof) {
                 is AIProof.GooglePlay -> putJsonObject("googlePlay") { put("purchaseToken", proof.purchaseToken); put("productId", proof.productId) }
-                AIProof.Developer -> put("entitlement", "")
+                AIProof.Developer, AIProof.Trial -> put("entitlement", "")
             }
             put("input", input)
         }

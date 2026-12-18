@@ -99,6 +99,9 @@ enum PlanPrice {
     /// Whether the AI tools open. 前 7 天全開 does not open them: each answer is a paid model call, and the
     /// server asks for the 會員＋AI subscription itself (or finds the account on the developer list).
     var hasAI: Bool { isAIMember || demoAI || developer }
+    /// 前 7 天的 AI 試用 (owner, 2026-12-19: 10 answers in all during the 7 days, counted by the server,
+    /// Backend/supabase/20261219_etftogo_ai_trial.sql): the AI screens open and the server says when the 10 are spent.
+    var aiTrial: Bool { openNow && !hasAI }
     /// The App Store has one of 會員＋AI's products (and so its price) for this storefront.
     var aiOnSale: Bool { MembershipProducts.ai.contains { products[$0] != nil } }
     /// The App Store has at least one yearly plan for this storefront: the 會員 page then offers 月繳／年繳.

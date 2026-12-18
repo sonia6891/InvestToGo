@@ -102,6 +102,13 @@ final class AIClientTests: XCTestCase {
     func testServerRefusalsBecomeTheScreensWords() {
         func error(_ status: Int, _ body: String) -> AIError { AIError.from(status: status, body: Data(body.utf8)) }
         XCTAssertEqual(error(402, #"{"error":"member_required","message":"…"}"#), .notMember)
+        // 前 7 天的 10 次試用用完了: its own words, and the screen still offers the plan.
+        XCTAssertEqual(error(402, #"{"error":"trial_over","trial":true,"used":10,"cap":10}"#), .trialOver)
+        XCTAssertTrue(AIError.trialOver.leadsToPlan)
+        XCTAssertEqual(AIUsageCopy.line(used: 3, cap: 10, trial: true), "免費試用還剩 7 次")
+        XCTAssertEqual(AIUsageCopy.line(used: 10, cap: 10, trial: true), "免費試用用完了")
+        XCTAssertEqual(AIClient.entitlement(purchase: nil, developer: false, trial: true), "")
+        XCTAssertNil(AIClient.entitlement(purchase: nil, developer: false))
         XCTAssertEqual(error(429, #"{"error":"limit","month":"2026-12","used":20,"cap":20}"#), .limitReached(cap: 20))
         // The subscription's count (one cap shared by its accounts, the same number as an account's) ran out.
         XCTAssertEqual(error(429, #"{"error":"limit","month":"2026-12","used":20,"cap":20,"scope":"subscription"}"#),

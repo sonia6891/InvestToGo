@@ -65,7 +65,9 @@ fun AppStore.aiClient(): AIClient =
         // 會員＋AI kept from an earlier launch while Play has not answered yet (offline): no purchase token to send, so
         // it can be tried again once Play answers, rather than reading as no 會員＋AI at all.
         AIProof.of(entitlement.value, developer.value)
-            ?: if (entitlement.value.owned.any { it in com.sonia.etftogo.billing.MembershipProducts.ai }) throw com.sonia.etftogo.ai.AIError.Offline else null
+            ?: if (entitlement.value.owned.any { it in com.sonia.etftogo.billing.MembershipProducts.ai }) throw com.sonia.etftogo.ai.AIError.Offline
+            // 前 7 天的 AI 試用: nothing to prove, the server counts the 10.
+            else if (membership.access.value.aiTrial) AIProof.Trial else null
     },
         // A long prospectus can take the model a while: more room than cloud sync's timeouts (iPhone: 90 seconds).
         HttpClient(readTimeoutMs = 90_000))
@@ -119,7 +121,7 @@ fun AIErrorCard(error: AIError, retry: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(error.message ?: "", style = skinText(SkinFont.Body(13f), p.ink))
             when {
-                error == AIError.NotMember -> if (access.aiOnSale) SkinButton("看看會員＋AI", onClick = { nav.push(AppRoute.MemberAI) })
+                error == AIError.NotMember || error == AIError.TrialOver -> if (access.aiOnSale) SkinButton("看看會員＋AI", onClick = { nav.push(AppRoute.MemberAI) })
                 error == AIError.NotSignedIn -> SkinButton("前往帳號", onClick = { nav.push(AppRoute.Account) })
                 error.retries -> SkinButton("再試一次", onClick = retry, primary = false, modifier = Modifier.testTag("ai-retry"))
             }
@@ -140,15 +142,17 @@ fun AIUsageLine(usage: AIUsageCount?, kind: AIKind, client: AIClient) {
         if (usage == null && opened == null) opened = runCatching { client.usage(kind) }.getOrNull()
     }
     // Only when few are left (the owner, 2026-12-18: no monthly counts said for their own sake).
-    (usage ?: opened)?.let { shown -> AIUsageCopy.line(shown.used, shown.cap) }?.let { line ->
+    (usage ?: opened)?.let { shown -> AIUsageCopy.line(shown.used, shown.cap, shown.trial) }?.let { line ->
         Text(line, style = skinText(SkinFont.Mono(11f), p.sub), modifier = Modifier.testTag("ai-usage"))
     }
 }
 
 /** The usage line's words: nothing while plenty is left, then how many are left this month (iPhone `AIUsageCopy`). */
 object AIUsageCopy {
-    fun line(used: Int, cap: Int): String? {
+    fun line(used: Int, cap: Int, trial: Boolean = false): String? {
         val left = maxOf(cap - used, 0)
+        // The 7 days' 10 answers are always said: they are few, and they are the reason to try.
+        if (trial) return if (left == 0) "免費試用用完了" else "免費試用還剩 $left 次"
         if (cap <= 0 || left > maxOf(3, cap / 10)) return null
         return if (left == 0) "這個月用完了" else "這個月還剩 $left 次"
     }

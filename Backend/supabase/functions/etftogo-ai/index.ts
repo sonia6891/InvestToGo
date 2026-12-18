@@ -106,6 +106,9 @@ const ERRORS: Record<string, [number, string]> = {
   bad_request: [400, "資料格式不對，請更新 App 後再試。"],
   too_large: [413, "內容太長了，請縮短一點再試。"],
   member_required: [402, "這是會員＋AI 的功能。"],
+  // 前 7 天的 10 次試用用完了 (20261219_etftogo_ai_trial.sql). 402 like member_required, so an app that does not know
+  // the token still offers the plan.
+  trial_over: [402, "免費試用的 10 次用完了，訂會員＋AI 就能繼續用。"],
   shared: [403, "這個訂閱這個月已在太多帳號使用。"],
   limit: [429, "這個月的次數用完了，下個月 1 號會重新計算。"],
   refused: [422, "這個問題 AI 不方便回答，換個問法試試。"],
@@ -247,6 +250,34 @@ async function ask(ai: Anthropic, plan: Plan): Promise<Json> {
  * The account is on etftogo.developers (asked through etftogo_is_developer() as the user, the same question the app's
  * DeveloperAccess asks). False on any failure: a developer who cannot be confirmed is treated like anyone else.
  */
+// 前 7 天的 AI 試用 (owner 2026-12-19: 10 answers during the account's 7 open days, without a purchase;
+// Backend/supabase/20261219_etftogo_ai_trial.sql). Taken and given back in SQL as the user, each with its own proof
+// signed with ETFTOGO_AI_KEY, so only this function can do either.
+interface Trial {
+  used: number;
+  cap: number;
+}
+
+async function takeTrial(proof: string, authorization: string): Promise<Trial> {
+  const result = await rpc("etftogo_ai_trial_take", { p_proof: proof }, authorization);
+  if (!isObject(result)) throw new Failure("not_ready");
+  if (typeof result.error === "string") {
+    if (result.error === "limit") throw new Failure("trial_over", { trial: true, used: result.used, cap: result.cap });
+    if (result.error === "bad_proof") throw new Failure("not_ready");
+    // No 7-day start on record, or the 7 days are over: as before the trial existed.
+    throw new Failure("member_required");
+  }
+  return { used: num(result.used), cap: num(result.cap) };
+}
+
+async function giveBackTrial(proof: string, billed: boolean, authorization: string): Promise<void> {
+  try {
+    await rpc("etftogo_ai_trial_back", { p_proof: proof, p_billed: billed }, authorization);
+  } catch {
+    // A use that cannot be given back is not worth failing the answer over.
+  }
+}
+
 async function isDeveloper(authorization: string): Promise<boolean> {
   try {
     return (await rpc("etftogo_is_developer", {}, authorization)) === true;
@@ -307,8 +338,10 @@ Deno.serve(async (request) => {
   if (kind === "usage") {
     try {
       const usage = await rpc("etftogo_ai_usage", {}, authorization);
+      // The 7 days' trial beside the month's counts; left out when its SQL is not there yet.
+      const trial = await rpc("etftogo_ai_trial", {}, authorization).catch(() => null);
       console.log(JSON.stringify({ kind, status: 200 }));
-      return respond(200, { kind, usage: isObject(usage) ? usage : {} });
+      return respond(200, { kind, usage: isObject(usage) ? { ...usage, ...(isObject(trial) ? { trial } : {}) } : {} });
     } catch (error) {
       return failure(kind, error instanceof Failure ? error : new Failure("not_ready"));
     }
@@ -317,9 +350,37 @@ Deno.serve(async (request) => {
   const subscription = await verifyEntitlement(body.entitlement, entitlementRules(key)) ??
     await verifyGooglePlay(body.googlePlay, googlePlayRules(key), serviceAccount(playServiceAccountJson())) ??
     await developerSubscription(key, uid, () => isDeveloper(authorization));
-  if (!subscription) return failure(kind, new Failure("member_required"));
-
   const plan = isObject(body.input) ? PLANS[kind as Kind](body.input) : null;
+  if (!subscription) {
+    // No purchase and not a developer: one of the 7 days' 10 answers, if the account still has any.
+    if (!plan) return failure(kind, new Failure("bad_request"));
+    if (sentChars(plan) > BUDGET[kind as Kind]) return failure(kind, new Failure("too_large"));
+    let trial: Trial;
+    try {
+      trial = await takeTrial(await hmacHex(key, `take:${uid}:trial`), authorization);
+    } catch (error) {
+      // Anything but 「the 10 are spent」 (the SQL not applied yet, the database not answering) reads as it did before
+      // the trial existed: this is a 會員＋AI tool.
+      return failure(kind, error instanceof Failure && error.token === "trial_over" ? error : new Failure("member_required"));
+    }
+    const back = await hmacHex(key, `take:${uid}:trial-back`);
+    try {
+      const output = await ask(ai, plan);
+      if (request.signal.aborted) {
+        await giveBackTrial(back, true, authorization);
+        console.log(JSON.stringify({ kind, status: 499, trial: true }));
+        return failure(kind, new Failure("ai_failed"));
+      }
+      console.log(JSON.stringify({ kind, status: 200, trial: true }));
+      return respond(200, { kind, output, usage: { month: "trial", used: trial.used, cap: trial.cap } });
+    } catch (error) {
+      await giveBackTrial(back, billed(error), authorization);
+      if (error instanceof Failure) return failure(kind, error);
+      console.log(JSON.stringify({ kind, model_error: error instanceof Anthropic.APIError ? error.status : (error as Error)?.name }));
+      return failure(kind, new Failure("ai_failed"));
+    }
+  }
+
   if (!plan) return failure(kind, new Failure("bad_request"));
   // Cannot happen while every input is cut to LIMITS (plans_test.ts builds each kind at its largest); kept so a later
   // change to a prompt or a limit refuses before counting a use instead of sending an oversized request.

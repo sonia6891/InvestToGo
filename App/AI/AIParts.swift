@@ -75,7 +75,7 @@ struct AIErrorCard: View {
 
     @ViewBuilder private var action: some View {
         switch error {
-        case .notMember:
+        case .notMember, .trialOver:
             if membership.aiOnSale {
                 SkinButton("看看會員＋AI") { navigation.push(.memberAI) }
             }
@@ -100,7 +100,7 @@ struct AIUsageLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Only when few are left (the owner, 2026-12-18: no monthly counts said for their own sake).
-            if let shown = usage ?? opened, let line = AIUsageCopy.line(used: shown.used, cap: shown.cap) {
+            if let shown = usage ?? opened, let line = AIUsageCopy.line(used: shown.used, cap: shown.cap, trial: shown.trial) {
                 Text(line).skinFont(.mono(11)).skinForeground(\.sub)
                     .accessibilityIdentifier("ai-usage")
             }
@@ -108,15 +108,23 @@ struct AIUsageLine: View {
         .task {
             guard usage == nil, opened == nil, let kind else { return }
             let client = AIClient.live
-            opened = (try? await client.usage())?.count(kind)
+            let all = try? await client.usage()
+            // During the 7 days' trial: how many of the 10 are spent, whatever the kind.
+            if MembershipStore.shared.aiTrial, let trial = all?.trial {
+                opened = AIUsageCount(month: AIUsageCount.trialMonth, used: trial.used, cap: trial.cap)
+            } else {
+                opened = all?.count(kind)
+            }
         }
     }
 }
 
 /// The usage line's words: nothing while plenty is left, then how many are left this month.
 enum AIUsageCopy {
-    static func line(used: Int, cap: Int) -> String? {
+    static func line(used: Int, cap: Int, trial: Bool = false) -> String? {
         let left = max(cap - used, 0)
+        // The 7 days' 10 answers are always said: they are few, and they are the reason to try.
+        if trial { return left == 0 ? "免費試用用完了" : "免費試用還剩 \(left) 次" }
         guard cap > 0, left <= max(3, cap / 10) else { return nil }
         return left == 0 ? "這個月用完了" : "這個月還剩 \(left) 次"
     }

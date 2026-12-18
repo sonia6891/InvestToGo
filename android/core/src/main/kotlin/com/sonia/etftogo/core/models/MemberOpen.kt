@@ -321,7 +321,7 @@ object MemberOpenCopy {
     val day1Title = "前 ${MemberOpenInfo.days} 天，我全部打開給你用！"
     fun day1Ends(end: String): String = "可以用到 $end"
     const val noPayment = "不用綁卡，時間到也不會自動扣錢喔。"
-    val day1Lead = "這 ${MemberOpenInfo.days} 天，所有工具和外觀主題隨你玩，只有 AI 工具要另外訂。"
+    val day1Lead = "這 ${MemberOpenInfo.days} 天，所有工具和外觀主題隨你玩，AI 工具也能免費試 10 次。"
     /** Where the store has no 會員＋AI plan, nothing is said about one. */
     val day1LeadNoAI = "這 ${MemberOpenInfo.days} 天，所有工具和外觀主題隨你玩。"
     fun day1Lead(ai: Boolean): String = if (ai) day1Lead else day1LeadNoAI

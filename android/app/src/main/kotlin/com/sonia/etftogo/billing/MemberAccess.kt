@@ -44,6 +44,12 @@ data class MemberAccess(
     /** The AI tools: 會員＋AI only (the 7 days never open them: each answer is a paid model call). */
     val hasAI: Boolean get() = entitlement.isAIMember || developer || demoAI
 
+    /**
+     * 前 7 天的 AI 試用 (使用者 2026-12-19: 10 answers in all during the 7 days, counted by the server,
+     * Backend/supabase/20261219_etftogo_ai_trial.sql): the AI screens open and the server says when the 10 are spent.
+     */
+    val aiTrial: Boolean get() = openNow && !hasAI
+
     /** 全部外觀主題 are a member's, and so the 7 days'. */
     val wearsMemberSkins: Boolean get() = isMember || openNow || developer
 
