@@ -220,6 +220,8 @@ enum FirstSyncStart {
         debounce = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
+            // Only cancel the delay. Its own defaults writes must not cancel a network exchange.
+            self?.debounce = nil
             await self?.sync()
         }
     }

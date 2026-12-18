@@ -334,11 +334,7 @@ import SwiftUI
     }
     func record(_ dividend: Dividend) throws { var next = data; next.dividends.append(dividend); withDividendSeason(&next, now: Date()); try commit(next) }
     func markPaid(_ dividend: Dividend) throws {
-        var next = data
-        guard let i = next.dividends.firstIndex(where: { $0.id == dividend.id }) else { return }
-        next.dividends[i].status = .paid
-        withDividendSeason(&next, now: Date())
-        try commit(next)
+        _ = try confirmPaid(dividend)
     }
     func addToComparison(_ symbol: String) {
         let list = data.comparison ?? []
@@ -357,9 +353,9 @@ import SwiftUI
             next.dividends[i] = dividend
         } else {
             next.dividends.append(dividend)
-            if rewardNew {
+            if rewardNew && dividend.status == .paid {
                 var game = next.game ?? GameState()
-                let before = game.xp
+                let before = max(0, game.xp)
                 let held = next.holdings.contains { $0.symbol == dividend.symbol }
                 _ = game.logDividend(symbol: dividend.symbol, paid: dividend.date, held: held, now: now); next.game = game
                 earned = game.xp - before
@@ -373,12 +369,24 @@ import SwiftUI
     @discardableResult func confirmPaid(_ dividend: Dividend) throws -> Dividend {
         var next = data
         guard let i = next.dividends.firstIndex(where: { $0.id == dividend.id }) else { return dividend }
+        let wasPending = next.dividends[i].status != .paid
         next.dividends[i].status = .paid
         next.dividends[i].source = DividendSource.broker.rawValue
         if next.dividends[i].date > Date() { next.dividends[i].date = Calendar.current.startOfDay(for: Date()) }
+        var earned = 0
+        let paid = next.dividends[i]
+        if wasPending && paid.amount > 0 {
+            var game = next.game ?? GameState()
+            let before = max(0, game.xp)
+            let held = next.holdings.contains { $0.symbol == paid.symbol }
+            _ = game.logDividend(symbol: paid.symbol, paid: paid.date, held: held, now: Date())
+            earned = game.xp - before
+            next.game = game
+        }
         withDividendSeason(&next, now: Date())
         try commit(next)
-        return next.dividends[i]
+        if earned > 0 { pendingReward += earned }
+        return paid
     }
     /// A buy adds to the holding of the same ETF and broker (re-averaging its cost) or creates one;
     /// a sell reduces it at its average cost, records the realised result and removes it at zero.

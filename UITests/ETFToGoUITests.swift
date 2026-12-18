@@ -127,7 +127,7 @@ final class ETFToGoUITests: XCTestCase {
         XCTAssertTrue(symbol.waitForExistence(timeout: 5), "「＋ 加一檔」 opens the holding form", file: file, line: line)
         symbol.tap(); symbol.typeText("0050")
         let name = app.textFields["holding-name"]
-        if (name.value as? String) == "名稱（清單沒有時填寫）" { name.tap(); name.typeText("Test ETF") }
+        if (name.value as? String) == "名稱（留白會自動帶入）" { name.tap(); name.typeText("Test ETF") }
         app.textFields["holding-shares"].tap(); app.textFields["holding-shares"].typeText("1000")
         app.textFields["holding-cost"].tap(); app.textFields["holding-cost"].typeText("50")
         if let broker { app.textFields["holding-broker"].tap(); app.textFields["holding-broker"].typeText(broker) }

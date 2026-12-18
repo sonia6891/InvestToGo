@@ -425,7 +425,7 @@ struct DividendDetailView: View {
                     NavigationLink(value: AppRoute.dividendForm(id: item.id, symbol: nil, officialEx: nil)) { Label("編輯", systemImage: "pencil").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12).background(Palette.card, in: RoundedRectangle(cornerRadius: 14)) }
                     Button(role: .destructive) { deleting = true } label: { Label("刪除", systemImage: "trash").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12).foregroundStyle(Palette.red).background(Palette.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 14)) }
                 }.buttonStyle(.plain)
-                Text("扣繳費用可填二代健保補充保費、匯費等實際扣除的金額；實際入帳金額以券商帳務為準。").font(.caption).foregroundStyle(Palette.muted)
+                Text("券商扣掉的二代健保補充保費、匯費等，都可以填在「扣繳費用」。入帳金額請以券商明細為準。").font(.caption).foregroundStyle(Palette.muted)
                     .confirmationDialog("刪除這筆配息紀錄？", isPresented: $deleting, titleVisibility: .visible) {
                         Button("確認刪除", role: .destructive) { do { try store.removeDividend(item); dismiss() } catch { store.message = error.localizedDescription } }
                     }
@@ -451,7 +451,7 @@ struct DividendDoneView: View {
                     // The art is 384 px, sharp up to 128 pt at @3x; at 180 pt it was stretched and looked blurry.
                     Artwork(name: "div-confirm", size: 128)
                     Text("配息已入帳！").font(.title.bold()).foregroundStyle(Palette.ink)
-                    Text("此筆配息已依實際入帳金額完成紀錄").font(.subheadline).foregroundStyle(Palette.muted)
+                    Text("這筆股息已記為入帳。").font(.subheadline).foregroundStyle(Palette.muted)
                 }.frame(maxWidth: .infinity)
                 Card {
                     HStack(spacing: 10) {
@@ -509,6 +509,7 @@ struct DividendFormView: View {
     @State private var loaded = false
     /// 帶入 of an announcement without a payment day (the open data has none): the date is the viewer's to set.
     @State private var needsPayDate = false
+    @State private var originalDividend: Data?
     private let officialEx: String?
     /// Recorded from one holding: its shares, not every holding of the code.
     private let holdingID: UUID?
@@ -586,6 +587,7 @@ struct DividendFormView: View {
     private func load() {
         guard !loaded else { return }; loaded = true
         if let id, let item = store.data.dividends.first(where: { $0.id == id }) {
+            originalDividend = SyncAncestor.digest(item)
             symbol = item.symbol; date = item.date; note = item.note ?? ""
             source = DividendSource(rawValue: item.source ?? "") ?? (item.status == .paid ? .broker : (item.status == .announced ? .announcement : .estimate))
             if let ex = item.exDate { hasExDate = true; exDate = ex }
@@ -610,9 +612,25 @@ struct DividendFormView: View {
     private func save() {
         error = nil
         guard DataChecks.code(code) else { error = "請輸入正確的 ETF 代號。"; return }
+        if let id {
+            guard let saved = store.data.dividends.first(where: { $0.id == id }),
+                  let originalDividend, SyncAncestor.digest(saved) == originalDividend else {
+                error = "這筆配息已更新或刪除，請回到配息明細重新確認。"
+                return
+            }
+        }
+        if let holdingID, !store.data.holdings.contains(where: { $0.id == holdingID && $0.symbol == code }) {
+            error = "代號和持股不符，請確認這筆配息的 ETF 代號。"
+            return
+        }
+        if source == .broker && Calendar.current.startOfDay(for: date) > Calendar.current.startOfDay(for: Date()) {
+            error = "發放日還沒到，請選「投信公告」或「自行預估」。"
+            return
+        }
         guard !needsPayDate else { error = "請先核對投信公告，再選擇或確認發放日期。"; return }
         guard let ded = PortfolioInput.number(deduction, empty: 0), ded >= 0 else { error = "請輸入正確的扣繳費用，沒有扣費可留白。"; return }
         var item = store.data.dividends.first { $0.id == id } ?? Dividend(symbol: code, date: date, amount: 0, status: source.status)
+        if item.symbol != code { item.holdingID = nil }
         item.symbol = code; item.date = date; item.status = source.status; item.source = source.rawValue
         if let holdingID { item.holdingID = holdingID }
         item.exDate = hasExDate ? exDate : nil; item.note = note.isEmpty ? nil : String(note.prefix(80))

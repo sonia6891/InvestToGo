@@ -9,6 +9,7 @@ extension ComboScenario {
 extension PortfolioStore {
     var combo: ComboSettings { data.combo ?? ComboSettings() }
     @discardableResult func saveCombo(_ value: ComboSettings) -> Bool {
+        guard value.isValid else { message = "請確認試算金額和比例。模擬組合最多可加入 60 檔。"; return false }
         var next = data; next.combo = value
         do { try commit(next); return true } catch { message = error.localizedDescription; return false }
     }

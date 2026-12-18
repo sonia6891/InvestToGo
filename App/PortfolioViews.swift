@@ -403,19 +403,20 @@ struct HoldingFormView: View {
     @State private var error: String?
     @State private var confirmDelete = false
     @State private var loaded = false
+    @State private var originalHolding: Data?
     init(id: UUID?, symbol: String?) { self.id = id; _symbol = State(initialValue: symbol ?? "") }
     private var existing: Holding? { id.flatMap { id in store.data.holdings.first { $0.id == id } } }
     var body: some View {
         Page {
             Card {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("搜尋 ETF 代號、名稱").font(.caption.bold()).foregroundStyle(Palette.muted)
+                    Text("ETF 代號與名稱").font(.caption.bold()).foregroundStyle(Palette.muted)
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
-                        TextField("例如 2330 或 0050", text: $symbol).textInputAutocapitalization(.characters).autocorrectionDisabled().accessibilityIdentifier("holding-symbol")
+                        TextField("例如 0050 或 00878", text: $symbol).textInputAutocapitalization(.characters).autocorrectionDisabled().accessibilityIdentifier("holding-symbol")
                         if !symbol.isEmpty { Button { symbol = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.muted) }.accessibilityLabel("清除代號") }
                     }.padding(11).background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 12))
-                    TextField("名稱（清單沒有時填寫）", text: $name).padding(11).background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 12)).accessibilityIdentifier("holding-name")
+                    TextField("名稱（留白會自動帶入）", text: $name).padding(11).background(Palette.cardSoft, in: RoundedRectangle(cornerRadius: 12)).accessibilityIdentifier("holding-name")
                 }
                 VStack(spacing: 2) {
                     FieldRow(title: "持有股數") { UnitField(placeholder: "1,000 股 = 1 張", text: $shares, unit: "股", identifier: "holding-shares") }
@@ -448,19 +449,27 @@ struct HoldingFormView: View {
     private func load() {
         guard !loaded else { return }; loaded = true
         if let h = existing {
+            originalHolding = SyncAncestor.digest(h)
             symbol = h.symbol; name = h.name; shares = h.shares == h.shares.rounded() ? String(Int(h.shares)) : String(h.shares)
             total = PortfolioInput.sharesText(h.cost); broker = h.broker; date = h.purchaseDate ?? Date()
         } else if let known = store.funds.first(where: { $0.id == symbol })?.name { name = known }
     }
     private func save() {
         let code = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if id != nil {
+            guard let existing, let originalHolding, SyncAncestor.digest(existing) == originalHolding else {
+                error = "這筆持股已更新或刪除，請回到持有明細重新確認。"
+                return
+            }
+        }
         let s = PortfolioInput.number(shares) ?? 0, t = PortfolioInput.number(total) ?? -1
         let fund = store.funds.first { $0.id == code }
         guard DataChecks.code(code) else { error = "請輸入正確的 ETF 代號，例如 0050、00878。"; return }
         guard fund != nil else { error = "目前只支援 ETF，請輸入 ETF 名單中的代號。"; return }
         guard s > 0 else { error = "持有股數須大於 0。"; return }
         guard t >= 0 else { error = "請填寫總成本（含手續費）。"; return }
-        let h = Holding(id: existing?.id ?? UUID(), symbol: code, name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? (fund?.name ?? "") : name.trimmingCharacters(in: .whitespacesAndNewlines), shares: s, unitCost: existing.flatMap { $0.shares == s && $0.cost == t ? $0.unitCost : nil } ?? (t / s), broker: broker.trimmingCharacters(in: .whitespacesAndNewlines), strategy: existing.map { $0.symbol == code ? $0.strategy : (fund?.strategy ?? .unclassified) } ?? (fund?.strategy ?? .unclassified), sourceAccount: existing?.sourceAccount, purchaseDate: date)
+        let useFundName = existing.map { $0.symbol != code && $0.name == name } ?? false
+        let h = Holding(id: existing?.id ?? UUID(), symbol: code, name: useFundName || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? (fund?.name ?? "") : name.trimmingCharacters(in: .whitespacesAndNewlines), shares: s, unitCost: existing.flatMap { $0.shares == s && $0.cost == t ? $0.unitCost : nil } ?? (t / s), broker: broker.trimmingCharacters(in: .whitespacesAndNewlines), strategy: existing.map { $0.symbol == code ? $0.strategy : (fund?.strategy ?? .unclassified) } ?? (fund?.strategy ?? .unclassified), sourceAccount: existing?.sourceAccount, purchaseDate: date)
         SellCosts.remember(feeRate, for: broker)
         do { try store.save(h, logBuy: existing == nil); ConfirmFeedback.confirm(SkinStore.shared.skin); dismiss() } catch { self.error = error.localizedDescription }
     }
