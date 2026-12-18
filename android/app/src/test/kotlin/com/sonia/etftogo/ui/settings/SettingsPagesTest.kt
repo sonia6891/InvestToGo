@@ -74,7 +74,7 @@ class SettingsPagesTest {
         assertFalse("當機回報" in PrivacyPage.storage, "Android sends no crash reports, so the page does not mention them")
         // The Meta card shows only in a build that reports to Meta: release builds, never this debug build.
         assertFalse(PrivacyPage.showsMeta())
-        assertTrue(PrivacyPage.showsMeta("3562977643885655", "token"))
+        assertTrue(PrivacyPage.showsMeta("1234567890", "token"))
         assertTrue("不含內容" in PrivacyPage.meta.first() && "廣告 ID" in PrivacyPage.meta.last())
         assertEquals("版本 1.0", AboutPage.version("1.0"))
         assertEquals("https://data.gov.tw/license", AboutPage.licenseUrl)
