@@ -58,8 +58,6 @@ import com.sonia.etftogo.ui.design.skinText
 import com.sonia.etftogo.ui.shell.LocalAppStore
 import java.time.Instant
 import java.time.ZoneId
-import com.sonia.etftogo.ui.member.HolidayIntroNotice
-import com.sonia.etftogo.ui.member.rememberHolidayNotice
 
 /** One line of 通知中心 (iPhone `AppNotice`). */
 data class AppNotice(val id: String, val kind: String, val art: SkinArtName, val text: String, val day: String, val route: AppRoute?) {
@@ -102,11 +100,10 @@ data class AppNotice(val id: String, val kind: String, val art: SkinArtName, val
         }
 
         /**
-         * Built from the dividend records, official notices for held codes, fired 到價提醒, the 年底限定 offer while it
-         * runs for this person ([holiday], `HolidayIntroNotice`) and app news; newest day first.
+         * Built from the dividend records, official notices for held codes, fired 到價提醒 and app news;
+         * newest day first.
          */
-        fun all(p: Portfolio, alerts: List<PriceAlert>, official: OfficialDividends, now: Instant, zone: ZoneId = ZoneId.systemDefault(),
-                holiday: HolidayIntroNotice? = null): List<AppNotice> {
+        fun all(p: Portfolio, alerts: List<PriceAlert>, official: OfficialDividends, now: Instant, zone: ZoneId = ZoneId.systemDefault()): List<AppNotice> {
             val today = now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant()
             val todayText = DataChecks.day(now)
             val past = today.atZone(zone).minusDays(60).toInstant()
@@ -137,9 +134,6 @@ data class AppNotice(val id: String, val kind: String, val art: SkinArtName, val
                 items += AppNotice("alert-${alert.id.toString().uppercase()}-${fired.epochSecond}", "到價提醒", SkinArtName.GOAL,
                     "${alert.symbol} 已到你設定的價格（${alert.condition}）", DataChecks.day(fired), AppRoute.PriceAlerts)
             }
-            // 年底限定｜新訂戶首月半價 (使用者 2026-12-13): the lobby card's ✕ does not take it off this list (iPhone).
-            if (holiday != null) items += AppNotice(HolidayIntroNotice.noticeID, holiday.title, SkinArtName.CROWN, holiday.line,
-                HolidayIntroNotice.noticeDay, AppRoute.Member)
             items += appNews
             return items.sortedByDescending { it.day }
         }
@@ -167,7 +161,7 @@ fun NoticesScreen() {
     val official by store.market.official.collectAsStateWithLifecycle()
     var stored by remember { mutableStateOf(s.getString(AppSettings.Keys.readNotices) ?: "") }
     var tab by remember { mutableIntStateOf(0) }
-    val all = AppNotice.all(portfolio, alerts, official, store.data.now(), holiday = rememberHolidayNotice(dismissed = ""))
+    val all = AppNotice.all(portfolio, alerts, official, store.data.now())
     val read = AppNotice.readIDs(stored)
     val started = s.getString(AppSettings.Keys.startedDay)
     val unread = all.filter { AppNotice.isUnread(it, read, started) }
