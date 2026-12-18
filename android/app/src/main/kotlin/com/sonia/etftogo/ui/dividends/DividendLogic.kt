@@ -64,8 +64,10 @@ fun dividendShares(p: Portfolio, symbol: String, holding: UUID?): Double {
  * 符合資格股數 for a record (iPhone `eligibleShares`): with its ex-date known ([exDay], a Taipei day), the shares held at
  * the close before it ([EligibleShares]); without one, the shares held now ([dividendShares]).
  */
-fun eligibleShares(p: Portfolio, symbol: String, holding: UUID?, exDay: String?, today: String, splits: List<SplitEvent> = emptyList()): Double =
-    if (exDay == null) dividendShares(p, symbol, holding) else EligibleShares.beforeExDate(p, symbol, exDay, today, holding, splits)
+fun eligibleShares(p: Portfolio, symbol: String, holding: UUID?, exDay: String?, today: String, splits: List<SplitEvent> = emptyList(),
+                   price: Pair<Double, String>? = null): Double =
+    if (exDay == null) dividendShares(p, symbol, holding)
+    else EligibleShares.beforeExDate(p, symbol, exDay, today, holding, splits, price?.first, price?.second)
 
 /**
  * 配息's figures for the current year (iPhone `DividendYear`): received so far, in how many payments, the months that had

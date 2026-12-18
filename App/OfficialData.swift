@@ -50,6 +50,8 @@ extension PortfolioStore {
     /// (`EligibleShares`); without one, the shares held now (`dividendShares`).
     func eligibleShares(_ symbol: String, holding: UUID?, exDay: String?, splits: [SplitEvent] = []) -> Double {
         guard let exDay else { return dividendShares(symbol, holding: holding) }
-        return EligibleShares.beforeExDate(data, symbol: symbol, exDate: exDay, today: DataChecks.day(), holding: holding, splits: splits)
+        let latest = SplitQuestions.price(self, symbol)
+        return EligibleShares.beforeExDate(data, symbol: symbol, exDate: exDay, today: DataChecks.day(), holding: holding, splits: splits,
+                                           price: latest?.price, priceDay: latest?.day)
     }
 }

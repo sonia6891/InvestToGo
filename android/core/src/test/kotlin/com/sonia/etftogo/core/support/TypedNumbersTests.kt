@@ -29,6 +29,11 @@ class TypedNumbersTests {
         assertEquals(-20.0, typedNumber("-20", '.'))
         assertEquals(0.5, typedNumber(".5", '.'))
         assertEquals(3000.0, typedNumber("３，０００", '.'), "A Chinese keyboard's fullwidth digits and comma")
+        // Grouped by 萬, as some write in Taiwan.
+        assertEquals(10000.0, typedNumber("1,0000", '.'), "Not 1")
+        assertEquals(1234567890.0, typedNumber("12,3456,7890", '.'))
+        assertEquals(30000L, typedWhole("3,0000", '.'))
+        assertEquals(1.0, typedNumber("1,0000", ','), "Where ',' is the decimal point it stays one")
     }
 
     @Test fun aSeparatorThatCannotBeGroupingIsTheDecimalPoint() {

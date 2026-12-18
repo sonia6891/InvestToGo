@@ -102,7 +102,7 @@ fun MemberOpenNotes(ready: Boolean, hidden: Boolean = false, onMember: () -> Uni
             if (note == MemberOpenNote.DAY1) {
                 end?.let { Text(MemberOpenCopy.day1Ends(it), style = heading) }
                 Text(MemberOpenCopy.noPayment, style = lead)
-                Text(MemberOpenCopy.day1Lead, style = lead)
+                Text(MemberOpenCopy.day1Lead(access.showsAIPlan), style = lead)
                 Text(MemberOpenCopy.day1After, style = lead)
                 SkinButton(MemberOpenCopy.start, onClick = { close(false) }, stretch = true)
                 SkinButton(MemberOpenCopy.look, onClick = { close(true) }, primary = false, stretch = true)

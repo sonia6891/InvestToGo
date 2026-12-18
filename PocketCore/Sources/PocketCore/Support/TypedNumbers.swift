@@ -41,7 +41,9 @@ private func typedParts(_ text: String, decimalSeparator: String?) -> TypedParts
     let fraction: String? = pieces.count == 2 ? String(pieces[1]) : nil
     if let fraction, fraction.contains(group) { return nil }
     let groups = pieces[0].split(separator: group, omittingEmptySubsequences: false).map(String.init)
-    let grouped = groups.count == 1 || (!groups[0].isEmpty && groups.dropFirst().allSatisfy { $0.count == 3 })
+    // Grouped by thousands, or by 萬 (「1,0000」, 「12,3456」, as some write in Taiwan) where "," is not the decimal point.
+    let grouped = groups.count == 1 || (!groups[0].isEmpty &&
+        (groups.dropFirst().allSatisfy { $0.count == 3 } || (point == "." && groups.dropFirst().allSatisfy { $0.count == 4 })))
     let parts: TypedParts
     if grouped {
         parts = TypedParts(negative: negative, whole: groups.joined(), fraction: fraction)

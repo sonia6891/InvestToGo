@@ -133,6 +133,8 @@ enum SplitAdjust {
         if trades, let log = next.trades {
             next.trades = log.map { trade in
                 guard trade.symbol == holding.symbol, trade.broker == holding.broker, DataChecks.day(trade.date) < split.resumeDate else { return trade }
+                // A trade already in the new unit (converted on this phone or another) stays as it is.
+                if trade.unitCost > 0, !preSplit(trade.unitCost, price: price, ratio: ratio) { return trade }
                 var converted = trade
                 converted.shares = trade.shares * ratio
                 converted.unitCost = trade.unitCost / ratio

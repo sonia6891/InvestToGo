@@ -131,8 +131,9 @@ object SplitAdjust {
     /**
      * 「幫我換算」: the holding in the new unit and, with [trades], the trade log entries of the same code at the same
      * broker dated (Taipei) before the resume day (shares × ratio, cost per unit ÷ ratio; the money paid or received and
-     * the realized gain stay). Dividend records are left as they are. Nothing changes when the holding is gone or its cost
-     * against [price] is no longer in the old unit (converted meanwhile, on this phone or another).
+     * the realized gain stay). A trade whose cost per unit against [price] is no longer in the old unit (converted already,
+     * on this phone or another) is left as it is. Dividend records are left as they are. Nothing changes when the holding
+     * is gone or its cost against [price] is no longer in the old unit (converted meanwhile, on this phone or another).
      */
     fun apply(portfolio: Portfolio, question: SplitQuestion, price: Double, trades: Boolean = true): Portfolio {
         val split = question.split
@@ -143,7 +144,8 @@ object SplitAdjust {
         if (!(shares > 0)) return portfolio
         val holdings = portfolio.holdings.map { if (it.id == holding.id) it.copy(shares = shares, unitCost = it.unitCost / ratio) else it }
         val log = if (!trades) portfolio.trades else portfolio.trades?.map { trade ->
-            if (trade.symbol == holding.symbol && trade.broker == holding.broker && DataChecks.day(trade.date) < split.resumeDate)
+            if (trade.symbol == holding.symbol && trade.broker == holding.broker && DataChecks.day(trade.date) < split.resumeDate &&
+                (!(trade.unitCost > 0) || preSplit(trade.unitCost, price, ratio)))
                 trade.copy(shares = trade.shares * ratio, unitCost = trade.unitCost / ratio)
             else trade
         }

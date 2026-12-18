@@ -302,11 +302,15 @@ object BacktestForm {
     fun sourceLine(hasResultOrRunning: Boolean, fromFugle: Boolean): String =
         if (!hasResultOrRunning) SOURCE_IDLE else if (fromFugle) SOURCE_FUGLE else SOURCE_EXCHANGES
 
-    /** Under 12 months a yearly rate overstates (3.9% in a few weeks would read 36.6%): not given (iPhone `annualText`). */
+    /**
+     * Over a few months a yearly rate overstates (3.9% in a few weeks would read 36.6%): not given (iPhone `annualText`).
+     * 「1 年前」 has 11 months while this month's first close is not in yet (no point past the latest price), and is still a year.
+     */
     const val SHORT_SPAN = "未滿一年，不換算年化"
+    const val YEAR_MONTHS = 11
 
     fun annualText(result: BacktestResult): String = when {
-        result.curve.isNotEmpty() && result.curve.size < 12 -> SHORT_SPAN
+        result.curve.isNotEmpty() && result.curve.size < YEAR_MONTHS -> SHORT_SPAN
         else -> result.xirr?.let { percentText(it * 100) } ?: "年化報酬不適用"
     }
 

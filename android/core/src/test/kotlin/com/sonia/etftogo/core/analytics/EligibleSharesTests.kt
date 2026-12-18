@@ -121,4 +121,24 @@ class EligibleSharesTests {
         val p = Portfolio(holdings = listOf(holding(100.0)))
         assertEquals(700.0, held(p, splits = listOf(SplitEvent("0056", "2026-06-25", 1.0 / 7))))
     }
+
+    /** A split between the ex-date and today: today's price tells which records were converted (「幫我換算」) and which were not. */
+    @Test fun todaysPriceTellsConvertedAndUnconvertedRecordsApart() {
+        // 1 → 4 resuming 12/8, after an ex-date of 11/20; 50 today in the new unit (200 before). 1000 held at the
+        // ex-date, 100 more bought on 11/25 at 200.
+        val split = SplitEvent("0050", "2026-12-08", 4.0)
+        fun h(shares: Double, cost: Double) = Holding(symbol = "0050", name = "0050", shares = shares, unitCost = cost, broker = "", strategy = Strategy.INCOME)
+        fun t(shares: Double) = Trade.amount(noon("2026-11-25"), TradeAction.BUY, "0050", "0050", shares, 20_000.0, "")
+        fun of(p: Portfolio, priceDay: String = "2026-12-18", price: Double = 50.0) =
+            EligibleShares.beforeExDate(p, "0050", "2026-11-20", "2026-12-18", splits = listOf(split), price = price, priceDay = priceDay)
+        // Nothing converted: 1100 in the old unit.
+        assertEquals(1000.0, of(Portfolio(holdings = listOf(h(1100.0, 200.0)), trades = listOf(t(100.0)))))
+        // 「幫我換算」: the holding and the trade both in the new unit.
+        assertEquals(1000.0, of(Portfolio(holdings = listOf(h(4400.0, 50.0)), trades = listOf(t(400.0)))))
+        // The holding recorded in the new unit, the trade left in the old one.
+        assertEquals(1000.0, of(Portfolio(holdings = listOf(h(4400.0, 50.0)), trades = listOf(t(100.0)))))
+        // A price from before the split tells nothing: read as without a price.
+        assertEquals(1000.0, of(Portfolio(holdings = listOf(h(4400.0, 50.0)), trades = listOf(t(100.0))), priceDay = "2026-12-05", price = 200.0))
+    }
 }
+

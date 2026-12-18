@@ -193,4 +193,17 @@ class SplitAdjustTests {
         assertEquals(8.63, record.trailingAmount("006208", Instant.parse("2026-12-17T04:00:00Z"), split)!!, 1e-12)
         assertEquals(8.63, record.trailingAmount("006208", Instant.parse("2027-02-01T04:00:00Z"))!!, 1e-12)
     }
+
+    /** A second phone that never kept that the trades were converted does not convert them again. */
+    @Test fun tradesAlreadyInTheNewUnitAreNotConvertedAgain() {
+        val split = SplitEvent("0050", "2026-12-08", 4.0)
+        val a = Holding(symbol = "0050", name = "0050", shares = 1000.0, unitCost = 200.0, broker = "國泰", strategy = Strategy.INCOME)
+        val b = a.copy(id = java.util.UUID.randomUUID(), shares = 500.0)
+        val buy = Trade.amount(Instant.parse("2026-11-25T04:00:00Z"), TradeAction.BUY, "0050", "0050", 100.0, 20_000.0, "國泰")
+        val once = SplitAdjust.apply(Portfolio(holdings = listOf(a, b), trades = listOf(buy)), SplitQuestion(a, split), 50.0)
+        assertEquals(400.0, once.trades!!.single().shares)
+        val twice = SplitAdjust.apply(once, SplitQuestion(once.holdings[1], split), 50.0)
+        assertEquals(400.0, twice.trades!!.single().shares)
+        assertEquals(2000.0, twice.holdings[1].shares)
+    }
 }

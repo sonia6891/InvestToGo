@@ -106,7 +106,9 @@ fun PlanScreen() {
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     var loaded by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (loaded) return@LaunchedEffect
+        // Back after the system closed the app in the background: the fields are kept, and the result is the plan last
+        // saved (開始試算 saves it), not the default one.
+        if (loaded) { plan = PlanLogic.opening(store.data.portfolio.value.legacyPlan, store.onboardingMonthly()); return@LaunchedEffect }
         loaded = true
         plan = PlanLogic.opening(store.data.portfolio.value.legacyPlan, store.onboardingMonthly())
         val f = PlanLogic.fields(plan)

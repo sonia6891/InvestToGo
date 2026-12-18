@@ -322,6 +322,9 @@ object MemberOpenCopy {
     fun day1Ends(end: String): String = "可以用到 $end"
     const val noPayment = "不用綁卡，時間到也不會自動扣錢喔。"
     val day1Lead = "這 ${MemberOpenInfo.days} 天，所有工具和外觀主題隨你玩，只有 AI 工具要另外訂。"
+    /** Where the store has no 會員＋AI plan, nothing is said about one. */
+    val day1LeadNoAI = "這 ${MemberOpenInfo.days} 天，所有工具和外觀主題隨你玩。"
+    fun day1Lead(ai: Boolean): String = if (ai) day1Lead else day1LeadNoAI
     val day1After = "${MemberOpenInfo.days} 天後要訂閱才能繼續用喔。你記的東西我都幫你顧著，一筆都不會少。"
     // The last day's note.
     const val lastDayTitle = "今天是免費全開的最後一天喔！"
@@ -344,7 +347,7 @@ object MemberOpenCopy {
     val skinNotice = "免費 ${MemberOpenInfo.days} 天結束了，我先把外觀換回黑金囉"
 
     val everything: List<String> get() = listOf(
-        day1Title, day1Ends("11/25（三）14:30"), noPayment, day1Lead, day1After, lastDayTitle, lastDayEnds("11/25（三）14:30"),
+        day1Title, day1Ends("11/25（三）14:30"), noPayment, day1Lead, day1LeadNoAI, day1After, lastDayTitle, lastDayEnds("11/25（三）14:30"),
         lastDayKept, paywallTitle, paywallLapsedTitle, paywallLead(true), paywallLead(false), renews, look, plans, start, gotIt, close, skinNotice,
     )
 }

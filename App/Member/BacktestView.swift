@@ -440,8 +440,9 @@ struct BacktestView: View {
                     }
                     row("投入總額", "\(money(result.invested)) 元")
                     row("累計領息", model.fromFugle ? "已含在還原價" : "\(money(result.dividends)) 元")
-                    // Under 12 months a yearly rate overstates (3.9% in a few weeks would read 36.6%): not given.
-                    if !result.curve.isEmpty, result.curve.count < 12 { row("年化報酬", "未滿一年，不換算年化") }
+                    // Over a few months a yearly rate overstates (3.9% in a few weeks would read 36.6%): not given. 「1 年前」
+                    // has 11 months while this month's first close is not in yet, and is still a year.
+                    if !result.curve.isEmpty, result.curve.count < 11 { row("年化報酬", "未滿一年，不換算年化") }
                     else if let xirr = result.xirr { row("年化報酬", percentText(xirr * 100)) } else { row("年化報酬", "年化報酬不適用") }
                     row("最大回落", "\(decimal(result.maxDrawdown * 100))%")
                     chart(result)

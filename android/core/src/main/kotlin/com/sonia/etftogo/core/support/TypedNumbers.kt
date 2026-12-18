@@ -18,7 +18,8 @@ private class TypedParts(val negative: Boolean, val whole: String, val fraction:
  * Reads [text] the way the region writes numbers. Surrounding whitespace is ignored, and so are spaces, U+00A0, U+202F
  * and U+3000 anywhere (French groups with the first three). Where the decimal separator is ',' (de-DE, fr-FR, vi-VN …), ',' is the
  * decimal point and '.' groups thousands; elsewhere '.' is the decimal point and ',' groups. A lone separator that
- * cannot be grouping, because three digits do not follow it ("150,5" in zh-TW, "150.5" in de-DE), is the decimal point,
+ * cannot be grouping, because three digits (or, for ',' where '.' is the decimal point, four: 萬) do not follow it
+ * ("150,5" in zh-TW, "150.5" in de-DE), is the decimal point,
  * so a number typed with the other separator is not read as a far larger one. Fullwidth digits, '，' and '．' (a Chinese
  * keyboard's) count as their ASCII forms. Null for anything that is not one plain number: empty, letters, exponents,
  * several decimal points, or grouping in the wrong places.
@@ -44,7 +45,9 @@ private fun typedParts(text: String, decimalSeparator: Char): TypedParts? {
     val fraction = if (point in body) body.substringAfter(point) else null
     if (fraction != null && group in fraction) return null
     val groups = body.substringBefore(point).split(group)
-    val grouped = groups.size == 1 || (groups.first().isNotEmpty() && groups.drop(1).all { it.length == 3 })
+    // Grouped by thousands, or by 萬 (「1,0000」, 「12,3456」, as some write in Taiwan) where ',' is not the decimal point.
+    val grouped = groups.size == 1 || (groups.first().isNotEmpty() &&
+        (groups.drop(1).all { it.length == 3 } || (point == '.' && groups.drop(1).all { it.length == 4 })))
     val parts = when {
         grouped -> TypedParts(negative, groups.joinToString(""), fraction)
         groups.size == 2 && fraction == null -> TypedParts(negative, groups[0], groups[1])
