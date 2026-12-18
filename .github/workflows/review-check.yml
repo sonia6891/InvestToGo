@@ -1,0 +1,24 @@
+name: StockBeast review checks
+on:
+  push:
+    branches: ['codex/check-ae490101']
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Parse changed app and test files
+        run: swiftc -frontend -parse App/Membership/MemberView.swift App/ETFToGoApp.swift App/Member/OfficialHistoryClient.swift App/Member/BacktestView.swift App/Account/CloudSync.swift App/ToolsView.swift App/Account/AccountView.swift App/Account/AccountGate.swift App/Member/PriceAlertsView.swift App/Game/DCAHistoryView.swift App/Member/ActiveTrackingView.swift Tests/AccountSyncTests.swift Tests/BacktestClientTests.swift
+      - name: Run core tests
+        run: swift test --package-path PocketCore
+      - name: Check font coverage
+        if: always()
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fonts"
+          "$RUNNER_TEMP/fonts/bin/pip" install --quiet fonttools==4.66.1
+          "$RUNNER_TEMP/fonts/bin/python" Scripts/subset_fonts.py --check
