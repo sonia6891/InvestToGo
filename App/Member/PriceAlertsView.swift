@@ -31,7 +31,7 @@ struct PriceAlertsView: View {
                 .accessibilityIdentifier("price-alerts-note")
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("到價提醒").font(.headline).foregroundStyle(Palette.ink); Text("價格到了你設定的數字就通知").font(.caption2).foregroundStyle(Palette.muted) } } }
+        .toolbar { ToolbarItem(placement: .principal) { VStack(spacing: 0) { Text("到價提醒").font(.headline).foregroundStyle(Palette.ink); Text("檢查報價時，到了設定價格就通知你").font(.caption2).foregroundStyle(Palette.muted) } } }
         // Reading the setting never asks for permission; asking waits for the first alert (`add`), or for alerts that
         // are here without `add` ever having run on this phone (restored from a backup): without the question they
         // would be judged and fired with no notification allowed to show.
@@ -96,10 +96,10 @@ struct PriceAlertsView: View {
             Text("我的提醒 \(store.alerts.count)／\(AlertEngine.limit)").font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
                 .accessibilityIdentifier("price-alert-count")
             if store.alerts.isEmpty {
-                Text("還沒有提醒。").font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 8)
+                Text("還沒設定到價提醒。").font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 8)
             }
             ForEach(store.alerts) { row($0) }
-            Text("每個提醒到價一次後自動停用，打開開關可以再提醒一次。").font(.caption).foregroundStyle(Palette.muted)
+            Text("通知一次後，提醒會自動關閉。想再收到通知，重新打開就好。").font(.caption).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         }
     }

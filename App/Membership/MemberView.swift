@@ -168,13 +168,17 @@ enum PlanPrice {
         }
     }
 
+    private var refreshID = UUID()
     func refreshMembership() async {
+        let id = UUID()
+        refreshID = id
         var held: Set<String> = []
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result, MembershipProducts.all.contains(transaction.productID), transaction.revocationDate == nil {
                 held.insert(transaction.productID)
             }
         }
+        guard id == refreshID, !Task.isCancelled else { return }
         apply(held)
     }
 
@@ -217,7 +221,7 @@ enum PlanPrice {
     /// in its subscription notifications, so 退訂紀錄 can show which version a cancellation came from. It is only a random
     /// number kept on this phone, so it goes also with 「傳送匿名使用統計」 off.
     func purchase(_ id: String) async {
-        guard let product = products[id] else { return }
+        guard !purchasing, let product = products[id] else { return }
         purchasing = true
         defer { purchasing = false }
         do {
@@ -227,16 +231,19 @@ enum PlanPrice {
                 await refreshMembership()
             case .success(.unverified):
                 message = "購買未能驗證，請稍後按「恢復購買」再試一次。"
-            case .pending: message = "購買等待確認中，完成後會自動解鎖。"
+            case .pending: message = "正在等待購買確認，通過後就會自動開通會員。"
             case .userCancelled: break
             @unknown default: break
             }
         } catch {
-            message = "購買沒有完成，請稍後再試一次。"
+            message = "這次購買未完成，請稍後再試。"
         }
     }
 
     func restore() async {
+        guard !purchasing else { return }
+        purchasing = true
+        defer { purchasing = false }
         do {
             try await AppStore.sync()
         } catch StoreKitError.userCancelled {
@@ -345,7 +352,7 @@ struct MemberView: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("member-retry")
             }
-            Text("訂閱會自動續訂，可隨時在 App Store 的訂閱設定取消；價格以 App Store 顯示為準。")
+            Text("訂閱會自動續訂。你可以隨時到 App Store 的「訂閱」取消續訂。價格以 App Store 顯示為準。")
                 .skinFont(.body(11)).skinForeground(\.sub).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
@@ -359,7 +366,7 @@ struct MemberView: View {
                     .accessibilityIdentifier("member-buy")
                 HStack(spacing: 6) {
                     Button { Task { await membership.restore() } } label: { Text("恢復購買").frame(minHeight: 44).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).accessibilityIdentifier("member-restore")
+                        .buttonStyle(.plain).disabled(membership.purchasing).accessibilityIdentifier("member-restore")
                     Text("·").accessibilityHidden(true)
                     Link(destination: Self.terms) { Text("條款").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                         .buttonStyle(.plain).accessibilityIdentifier("member-terms")
@@ -393,7 +400,7 @@ struct MemberView: View {
     }
     private var buyDisabled: Bool {
         guard let id = plan.product else { return true }
-        return ownsPlan || membership.products[id] == nil
+        return membership.purchasing || ownsPlan || membership.products[id] == nil
     }
 
     /// 換膚: the current skin's badge and name.

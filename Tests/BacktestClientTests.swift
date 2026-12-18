@@ -319,6 +319,23 @@ final class BacktestClientTests: XCTestCase {
         XCTAssertEqual(awake.values, [true, false, true, false])
     }
 
+    @MainActor func testCashDividendsSkipAdjustedPricesAndEditsClearResults() async throws {
+        let client = OfficialHistoryClient(fetcher: FakeHistoryFetcher(), root: root, minInterval: 0,
+                                           fugleKeySaved: { true }, fugleBars: { _, _ in
+            XCTFail("Cash dividends must not use adjusted prices")
+            return []
+        })
+        let model = BacktestModel(keepAwake: { _ in })
+        model.run(legs: [(symbol: "0050", weight: 1)], markets: ["0050": "TWSE"],
+                  listed: [:], monthly: 1000, years: 1, reinvest: false, client: client)
+        XCTAssertFalse(model.fromFugle)
+        for _ in 0..<400 where model.running { try await Task.sleep(nanoseconds: 25_000_000) }
+        XCTAssertNotNil(model.result)
+        model.invalidateInput()
+        XCTAssertNil(model.result)
+        XCTAssertFalse(model.running)
+    }
+
     /// A2. A failed run does not leave the screen on either.
     @MainActor func testFailedRunReleasesTheScreen() async throws {
         let fetcher = FakeHistoryFetcher(known: false)

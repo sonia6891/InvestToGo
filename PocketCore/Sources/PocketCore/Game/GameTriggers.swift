@@ -59,7 +59,7 @@ extension GameState {
     /// for nothing yet.
     mutating func logBuy(on date: Date, now: Date) -> [XPEvent] {
         let month = YearMonth(date), current = YearMonth(now)
-        guard month <= current else { return [] }
+        guard GameRules.taipei.startOfDay(for: date) <= GameRules.taipei.startOfDay(for: now) else { return [] }
         var events: [XPEvent] = []
         if month == current || month == current.previous() { events += recordDCA(on: date, now: now) } else { insertMonth(month) }
         if month == current { events += complete(.dcaLogged, now: now) }

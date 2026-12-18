@@ -88,6 +88,39 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(next.version, 2)
     }
 
+    private final class EditingBackend: SyncBackend {
+        let cloud = MemorySyncBackend()
+        var edit: (@MainActor () throws -> Void)?
+        func fetch(token: String) async throws -> CloudCopy? {
+            let copy = try await cloud.fetch(token: token)
+            if let edit { self.edit = nil; try await edit() }
+            return copy
+        }
+        func save(token: String, base: Int, payload: SyncPayload, device: String) async throws -> (saved: Bool, version: Int) {
+            try await cloud.save(token: token, base: base, payload: payload, device: device)
+        }
+        func deleteAccount(token: String, appleCode: String?) async throws {}
+    }
+
+    @MainActor func testEditDuringDownloadSurvivesAndMerges() async throws {
+        let backend = EditingBackend()
+        let store = PortfolioStore(url: directory.appendingPathComponent("edit.json"))
+        try store.save(holding("0050"))
+        let sync = CloudSync(backend: backend, defaults: suite())
+        sync.attach(store)
+        guard case .done = try await sync.beginFirstSync() else { return XCTFail("Expected first upload") }
+        var remote = store.data
+        remote.holdings.append(holding("0056"))
+        _ = try await backend.save(token: "t", base: 1, payload: SyncPayload.make(records: remote, alerts: [], settings: [:]), device: "other")
+        let local = holding("00878")
+        backend.edit = { try store.save(local) }
+        await sync.sync(check: true)
+        let expected: Set<String> = ["0050", "0056", "00878"]
+        XCTAssertEqual(Set(store.data.holdings.map(\.symbol)), expected)
+        let copy = try await backend.fetch(token: "t")
+        XCTAssertEqual(Set(copy?.payload.records.holdings.map(\.symbol) ?? []), expected)
+    }
+
     /// Phone A signs in first (its records go up), adds a holding (sent on the next sync); phone B, empty, signs in to
     /// the same account and gets everything without being asked.
     @MainActor func testTwoPhonesThroughTheCloud() async throws {

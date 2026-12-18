@@ -36,7 +36,7 @@ struct SignInScreen: View {
                     .accessibilityHidden(true)
                 VStack(spacing: 10) {
                     Text("存股獸").skinFont(.title(30)).foregroundStyle(skin.color(\.ink))
-                    Text("登入後，持股與紀錄會備份到雲端，換手機也不會不見。")
+                    Text("登入後，持股和紀錄會自動同步。換手機時，用同一個帳號就能找回已同步的資料。")
                         .skinFont(.body(15)).foregroundStyle(skin.color(\.sub))
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
@@ -149,7 +149,7 @@ struct FirstSyncScreen: View {
                             switchAccount
                         } else {
                             ProgressView().tint(skin.color(\.ink))
-                            Text("第一次登入會比對手機和雲端上的資料，請稍候。").skinFont(.body(14)).foregroundStyle(skin.color(\.sub))
+                            Text("正在比對手機和雲端的紀錄，請稍候。").skinFont(.body(14)).foregroundStyle(skin.color(\.sub))
                                 .multilineTextAlignment(.center)
                         }
                     }
@@ -167,7 +167,7 @@ struct FirstSyncScreen: View {
             }
             Button("取消", role: .cancel) { confirming = nil }
         } message: {
-            Text("被取代的那一份會先存成復原副本，之後仍可從「資料備份與還原」找回。")
+            Text("取代前會先留一份副本。之後可以到「資料備份與還原」找回原本的紀錄。")
         }
     }
 
