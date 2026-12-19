@@ -905,7 +905,10 @@ struct PrivacyView: View {
             .accessibilityIdentifier("privacy-battle")
             // 會員＋AI (packages I1, I2): what reaches the AI service, said as the privacy policy says it. Shown where
             // the plan is offered or its tools are open, like every other 會員＋AI word in the app.
-            if membership.showsAIPlan || membership.showsAITools { aiCard }
+            if membership.showsAIPlan || membership.showsAITools || membership.hasAI || membership.aiTrial {
+                AskVoicePrivacy()
+                aiCard
+            }
             Card { heading("富果金鑰"); paragraph("使用 iOS Keychain 保存，只傳給富果官方 API，不寫入備份。") }
             // App 上鎖 (2026-11-22 design): the passcode and 變更密碼; Face ID and 圖案密碼 in 快速登入 under it.
             AppLockSettingsCard()
@@ -920,7 +923,7 @@ struct PrivacyView: View {
     private var aiCard: some View {
         Card {
             heading("AI 助手（會員＋AI）")
-            paragraph("除了語音記帳（見下方），只有按下送出時，畫面上「我只看這幾行喔」列出的內容才會經由我們的伺服器交給 AI 服務（Anthropic）產生回覆；不含帳號、電子郵件或姓名，不會被保存，也不會拿去訓練模型。伺服器只記每月用了幾次。內容僅供參考，不構成投資建議。")
+            paragraph("其他 AI 功能會透過我們的伺服器，把你送出的內容交給 Anthropic 的 Claude 處理。我們不會另外提供你的帳號、電子郵件或姓名，也不會保存內容或拿去訓練 AI。伺服器只記每月用了幾次。回答僅供參考，不構成投資建議。")
             paragraph("說明書重點與集保 PDF 匯入在手機上讀取 PDF，只有按下按鈕時才送出其中的文字。")
             paragraph("語音記帳只在你點一下之後才聽，聲音交給 Apple 的語音辨識，不會錄下來，也不會傳到我們的伺服器。說完後，辨識出的文字會連同你持有的 ETF 代號與名稱，經由我們的伺服器交給 AI 整理成一筆，你確認後才會記下。App 不會在背景聆聽。")
         }

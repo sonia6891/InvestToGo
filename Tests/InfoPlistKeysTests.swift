@@ -21,6 +21,7 @@ final class InfoPlistKeysTests: XCTestCase {
         let microphone = info("NSMicrophoneUsageDescription") ?? ""
         XCTAssertFalse(microphone.isEmpty, "Listening for 語音記帳 needs NSMicrophoneUsageDescription")
         XCTAssertTrue(microphone.contains("語音記帳"), microphone)
+        XCTAssertTrue(microphone.contains("問怪獸"), microphone)
         let speech = info("NSSpeechRecognitionUsageDescription") ?? ""
         XCTAssertFalse(speech.isEmpty, "Speech to text for 語音記帳 needs NSSpeechRecognitionUsageDescription")
         XCTAssertTrue(speech.contains("文字"), speech)

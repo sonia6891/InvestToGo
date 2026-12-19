@@ -2,7 +2,7 @@ import Foundation
 import AVFoundation
 import Speech
 
-/// 語音記帳's ears: Taiwanese Mandarin speech to text with the Speech framework, on the phone whenever the phone can
+/// 問怪獸 and 語音記帳: Taiwanese Mandarin speech to text with the Speech framework, on the phone whenever the phone can
 /// (`requiresOnDeviceRecognition`), otherwise through Apple's speech service. The audio is only streamed to the
 /// recognizer while the person is speaking; it is never recorded to a file, kept or sent to our server.
 /// Permission is asked the first time the person taps to speak, never before.
@@ -18,6 +18,14 @@ import Speech
     @Published private(set) var state: State = .idle
     /// What was heard so far; the person may also type or correct it.
     @Published var transcript = ""
+
+    // Voice questions must never send a partial result on an error, cancellation or timeout.
+    private(set) var receivedFinal = false
+    private let transcriptLimit: Int
+
+    init(transcriptLimit: Int = VoiceEntry.transcriptLimit) {
+        self.transcriptLimit = transcriptLimit
+    }
 
     /// Taiwan's Mandarin, with its words for money and dates.
     static let locale = Locale(identifier: "zh-TW")
@@ -38,12 +46,18 @@ import Speech
     /// fund names and codes).
     func start(hints: [String]) async {
         guard state != .listening, state != .finishing else { return }
+        let starting = session
+        guard !Task.isCancelled else { return }
         guard let recognizer = SFSpeechRecognizer(locale: Self.locale), recognizer.isAvailable else {
             state = .blocked(VoiceCopy.unavailable)
             return
         }
-        guard await Self.speechAllowed() else { state = .blocked(VoiceCopy.speechDenied); return }
-        guard await Self.microphoneAllowed() else { state = .blocked(VoiceCopy.microphoneDenied); return }
+        let speech = await Self.speechAllowed()
+        guard starting == session, !Task.isCancelled else { return }
+        guard speech else { state = .blocked(VoiceCopy.speechDenied); return }
+        let mic = await Self.microphoneAllowed()
+        guard starting == session, !Task.isCancelled else { return }
+        guard mic else { state = .blocked(VoiceCopy.microphoneDenied); return }
         do {
             try begin(recognizer, hints: hints)
         } catch {
@@ -75,6 +89,7 @@ import Speech
     /// Leaving the screen: stop at once and drop whatever is still coming.
     func cancel() {
         session += 1
+        receivedFinal = false
         stopAudio()
         task?.cancel()
         task = nil
@@ -100,6 +115,7 @@ import Speech
         engine.prepare()
         try engine.start()
         session += 1
+        receivedFinal = false
         transcript = ""
         task?.cancel()
         task = recognizer.recognitionTask(with: request, resultHandler: Self.results(for: self, session: session))
@@ -125,10 +141,11 @@ import Speech
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    private func heard(_ text: String?, done: Bool, session: Int) {
+    private func heard(_ text: String?, done: Bool, final: Bool, session: Int) {
         guard session == self.session else { return }
-        if let text, !text.isEmpty { transcript = AIText.prefix(text, utf16: VoiceEntry.transcriptLimit) }
+        if let text, !text.isEmpty { transcript = AIText.prefix(text, utf16: transcriptLimit) }
         if done {
+            receivedFinal = final && text?.isEmpty == false
             if state == .listening || state == .finishing { stopAudio(); state = .idle }
             task = nil
             // Nothing after the final words: a later callback of this go is ignored.
@@ -146,9 +163,10 @@ import Speech
     nonisolated private static func results(for owner: VoiceRecognizer, session: Int) -> @Sendable (SFSpeechRecognitionResult?, Error?) -> Void {
         { [weak owner] result, error in
             let text = result?.bestTranscription.formattedString
-            let done = error != nil || (result?.isFinal ?? false)
+            let final = error == nil && result?.isFinal == true
+            let done = error != nil || final
             guard let owner else { return }
-            Task { @MainActor in owner.heard(text, done: done, session: session) }
+            Task { @MainActor in owner.heard(text, done: done, final: final, session: session) }
         }
     }
 
