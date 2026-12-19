@@ -64,15 +64,15 @@ enum AICopy {
 }
 
 /// 用 AI 之前的同意 (owner, 2026-12-19; App Review Guideline 5.1.2(i): say which third-party AI gets the data and ask
-/// first). Shown once, in the door of every 會員＋AI screen, before the tool itself; nothing is sent until
-/// 「我同意，開始用」. The same facts as 隱私與安全's AI section; Android's `AIConsent` uses the same words.
+/// first). Shown before the other 會員＋AI tools. Voice questions have their own opt-in in privacy settings.
+/// These tools never send data until the person agrees.
 enum AIConsent {
     /// Kept on this phone only.
     static let key = "ai.consent"
     static let title = "用 AI 之前，先跟你說一聲"
     static let lines = [
         "你按送出的內容，會經過我們的伺服器，交給 Anthropic 的 Claude 來回答。",
-        "送什麼出去，畫面上都會先寫給你看；語音記帳是說完就送出。",
+        "語音記帳說完就送出。「問怪獸」的語音提問可以在「隱私與安全」另外開啟。",
         "不含你的帳號、電子郵件或姓名，不會被保存，也不會拿去訓練 AI。",
     ]
     static let agree = "我同意，開始用"
@@ -137,7 +137,12 @@ struct AIGate<Content: View>: View {
 
     var body: some View {
         if membership.hasAI || membership.aiTrial {
-            AIConsentGate(content: content)
+            // AskPocketView checks its voice permission on tap and again before sending.
+            if tool == .ask {
+                content()
+            } else {
+                AIConsentGate(content: content)
+            }
         } else {
             lockCard
                 .accessibilityElement(children: .contain)

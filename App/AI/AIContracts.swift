@@ -69,7 +69,7 @@ struct AIChatMessage: Codable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey { case role, content }
 }
 
-/// What 問怪獸 sends about the pocket: exactly what the screen lists under 「我只看這幾行喔」 before the person sends.
+/// Portfolio data for 問怪獸. Its voice sharing options live in 隱私與安全.
 /// Without amounts (`amountsIncluded` false) no dollar figure is in it, only codes, names, shares and shares of the
 /// whole.
 struct AIPocketContext: Codable, Equatable {

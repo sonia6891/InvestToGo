@@ -329,6 +329,22 @@ final class AIClientTests: XCTestCase {
         XCTAssertFalse(hidden.lines.joined().contains("NT$"))
     }
 
+    func testVoiceAskRequiresConsentAndFinalWords() {
+        XCTAssertNil(AskPocket.question("0050", final: true, allowed: false))
+        XCTAssertNil(AskPocket.question("我的配息", final: false, allowed: true))
+        XCTAssertNil(AskPocket.question("  \n ", final: true, allowed: true))
+        XCTAssertNil(AskPocket.question("……？", final: true, allowed: true))
+        XCTAssertEqual(AskPocket.question("  0050  ", final: true, allowed: true), "0050")
+        XCTAssertEqual(AskPocket.question("  我的配息？\n", final: true, allowed: true), "我的配息？")
+        XCTAssertNotEqual(AskPocket.voiceKey, AIConsent.key)
+        XCTAssertNotEqual(AskPocket.voiceKey, AskPocket.amountsKey)
+    }
+
+    func testVoiceAskKeepsTheServerLimitWithoutSplittingCharacters() {
+        let prefix = String(repeating: "問", count: AskPocket.questionLimit - 1)
+        XCTAssertEqual(AskPocket.question(prefix + "😀", final: true, allowed: true), prefix)
+    }
+
     func testTheConversationStartsWithAQuestion() {
         let turns: [AIChatMessage] = (0..<13).map { (i: Int) -> AIChatMessage in
             let role: AIChatMessage.Role = i.isMultiple(of: 2) ? .user : .assistant
